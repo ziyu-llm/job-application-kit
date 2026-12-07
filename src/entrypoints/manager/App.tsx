@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react';
+import { groupCounts, isPlausibleApiKey, managerHash, PACK_GROUPS, PACK_GROUP_LABELS, parseManagerHash, type ManagerRoute, type PackGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type StoredData } from '../../contracts';
+import { readProfile, writeProfile, readSettings, writeSettings } from '../../storage';
+import { getEngine } from '../../storage/engine-client';
+import { maskApiKey, replaceFields, replaceResume } from './model';
+import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
+import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
+import { ResumePanel, resumeGaps } from './ResumePanel';
+import { CompanyPacks } from './CompanyPacks';
+import { TailorPage } from './TailorPage';
+import { InterviewPrepPage } from './InterviewPrepPage';
+import { BackupPanel } from './BackupPanel';
+import { restoreManagerBackup, useManagerPacks } from './useManagerPacks';
+import '../../styles/theme.css';
+import './style.css';
+
+const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。';
+type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
+
+export function App({ engineFactory = getEngine }: { engineFactory?: (opts: EngineOptions) => EngineApi }) {
+  const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
+  const [listGroup, setListGroup] = useState<PackGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
+  const [navOpen, setNavOpen] = useState(false);
+  const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
+  const [lang, setLang] = useState<Lang>('zh');
+  const { packs, packError } = useManagerPacks();
+  const [profile, setProfile] = useState<Profile>();
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  const [keyInput, setKeyInput] = useState('');
+  const [keyEditing, setKeyEditing] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState<PendingWork | null>(null);
+  const [splitErrors, setSplitErrors] = useState<Partial<Record<Lang, string>>>({});
+  const [dirty, setDirty] = useState(false);
+  const saveVersion = useRef(0);
+  const appliedHash = useRef(window.location.hash);
+  useEffect(() => { let active = true;
+    Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
+      if (active) {
+        setProfile(p); setSavedKey(s.apiKey);
+        if (!s.apiKey && !p.resumes.zh && !p.resumes.en) setDefaultPage('key');
+      }
+    }).catch(e => { if (active) setError(errorText(e)); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const sync = () => {
+      const hash = window.location.hash;
+      if (hash === appliedHash.current) return;
+      appliedHash.current = hash;
+      const route = parseManagerHash(hash);
+      setHashRoute(route);
+      if (route?.page === 'jobs') setListGroup(route.group);
+      setNavOpen(false);
+      setError('');
+    };
+    window.addEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('hashchange', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  }, []);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  async function change(next: Profile) {
+    setProfile(next); setDirty(true); setNotice('');
+    const version = ++saveVersion.current;
+    // 立即交给浏览器存储，不等防抖定时器或关页事件才发起写入。
+    try {
+      await writeProfile(next);
+      if (version === saveVersion.current) setDirty(false);
+      return true;
+    } catch {
+      if (version === saveVersion.current) setError('资料自动保存失败，请保持页面打开并重新修改后重试。');
+      return false;
+    }
+  }
+  async function run(work: () => Promise<void>, task: PendingWork = 'settings') {
+    setPending(task); setError(''); setNotice('');
+    try { await work(); } catch (e) { setError(errorText(e)); } finally { setPending(null); }
+  }
+  const engine = () => engineFactory({ apiKey: savedKey ?? '' });
+  async function splitResume(resume: ResumeDoc) {
+    setPending('splitting-resume');
+    setSplitErrors(errors => ({ ...errors, [resume.lang]: undefined }));
+    try {
+      if (!savedKey) throw new Error('请先保存 API key。');
+      if (!resume.text.trim()) throw new Error('请先导入简历原文。');
+      const fields = await engine().splitFields(resume);
+      const latest = await readProfile();
+      const original = latest.resumes[resume.lang];
+      if (original?.importedAt !== resume.importedAt || original.text !== resume.text) {
+        throw new Error('简历原文已更新，请刷新页面后重新拆字段。');
+      }
+      const next = replaceFields(latest, resume, fields);
+      if (await change(next)) {
+        const count = next.fields.filter(field => field.lang === resume.lang || field.lang === 'shared').length;
+        setNotice(`已拆成 ${count} 个字段，请逐项核对。`);
+      }
+    } catch (problem) {
+      setSplitErrors(errors => ({ ...errors, [resume.lang]: errorText(problem) }));
+    }
+  }
+  async function importResume(resume: ResumeDoc) {
+    if (await change(replaceResume(await readProfile(), resume))) await splitResume(resume);
+  }
+  async function restore(data: StoredData) {
+    setPending('settings'); setNotice(''); setError('');
+    try {
+      setProfile(await restoreManagerBackup(data));
+      setDirty(false);
+      setSplitErrors({});
+    } finally {
+      setPending(null);
+    }
+  }
+  const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
+    : pending === 'splitting-resume' ? '正在拆字段…' : null;
+  if (!profile) return <main><h1>个人资料</h1><p role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p></main>;
+  const noResume = !profile.resumes.zh && !profile.resumes.en;
+  const route: ManagerRoute = hashRoute ?? { page: defaultPage };
+  const panel = route.page;
+  function navigate(next: ManagerRoute) {
+    setHashRoute(next);
+    if (next.page === 'jobs') setListGroup(next.group);
+    setNavOpen(false);
+    setError('');
+    const hash = managerHash(next);
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    appliedHash.current = hash;
+  }
+  function updateField(field: ProfileField, patch: Partial<ProfileField>) {
+    const nextField = { ...field, ...patch, ...(patch.value !== undefined ? { userEdited: true } : {}) };
+    const fields = profile!.fields;
+    if (fields.some(item => item.id === field.id)) change({ ...profile!, fields: fields.map(item => item.id === field.id ? nextField : item) });
+    else if (nextField.value.trim()) change({ ...profile!, fields: [...fields, nextField] });
+  }
+  if (route.page === 'tailor' || route.page === 'prep') {
+    const pack = packs?.find(item => item.id === route.packId);
+    const Page = route.page === 'prep' ? InterviewPrepPage : TailorPage;
+    return pack ? <Page key={pack.id} pack={pack} profile={profile} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', packId: pack.id })} />
+      : <main className="tailor-page"><button className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button><p role={packError ? 'alert' : 'status'}>{packError || (packs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></main>;
+  }
+  const formKeys = FORM_GROUPS.flatMap(group => group.keys);
+  const filled = formKeys.filter(key => profile.formInfo?.[key]?.trim()).length;
+  const group = route.page === 'jobs' ? route.group : listGroup;
+  const jobsPage = panel === 'jobs' || panel === 'job';
+  const counts = groupCounts(packs ?? []);
+  const gaps = resumeGaps(profile, profile.resumes[lang] ? lang : profile.resumes.zh ? 'zh' : 'en');
+  const activeHash = jobsPage ? managerHash({ page: 'jobs', group }) : managerHash(route);
+  const navLink = (target: ManagerRoute, label: string, status: string | number, dot?: PackGroup) => {
+    const hash = managerHash(target);
+    return <button type="button" key={hash} aria-label={label} aria-current={activeHash === hash ? 'page' : undefined} className={activeHash === hash ? 'on' : ''} onClick={() => navigate(target)}>
+      <b>{dot && <span className="group-dot" data-group={dot} />}{label}</b><i>{status}</i>
+    </button>;
+  };
+  const currentLabel = jobsPage ? (group ? PACK_GROUP_LABELS[group] : '我的投递')
+    : ({ resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
+  return <main className="mg" data-panel={panel}>
+    <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
+      <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
+      <nav id="manager-nav" aria-label="资料目录">
+        {navLink({ page: 'jobs' }, '我的投递', packs?.length ?? 0)}
+        {PACK_GROUPS.map(item => navLink({ page: 'jobs', group: item }, PACK_GROUP_LABELS[item], counts[item], item))}
+        <p>我的资料</p>
+        {navLink({ page: 'resume' }, '简历', noResume ? '还没导入' : gaps ? `${gaps} 处空着` : '已导入')}
+        {navLink({ page: 'form' }, '网申常用资料', `${filled} / ${formKeys.length}`)}
+        {navLink({ page: 'thoughts' }, '我的想法', `${profile.thoughts.length} 条`)}
+        {navLink({ page: 'deep' }, '深度履历', `${profile.deepNotes.length} 段`)}
+        <p>设置</p>{navLink({ page: 'key' }, 'API key', savedKey ? '已保存' : '未填')}
+        {navLink({ page: 'backup' }, '备份', '')}
+      </nav><p className="mg-local">只存在这台电脑上，改了自动保存</p>
+    </div></aside>
+    <div className="mg-main">
+      <div className="savebar" role="status">{dirty ? '正在保存…' : '已保存'}</div>
+      <div aria-live="polite">{notice && <p role="status" className="mg-toast"><span>{notice}</span><button className="link" onClick={() => setNotice('')}>知道了</button></p>}{error && <p role="alert" className="error note">{error}</p>}</div>
+      {(!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始用之前，先做两件事</h3><ol>
+        <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>自动拆字段、生成匹配度、改动清单和开放题回答都要用它。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
+        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份。导入后拆成一格一格的字段。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
+      </ol></section>}
+      <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
+        {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
+          hasApiKey={!!savedKey} progress={resumeProgress} splitError={splitErrors[lang]}
+          onSplit={() => run(async () => {
+            const resume = profile.resumes[lang];
+            if (resume) await splitResume(resume);
+          }, 'splitting-resume')}
+          onPaste={text => run(() => importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
+          onUpload={file => run(async () => {
+            if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
+            const resume = await engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
+            await importResume(resume);
+          }, 'reading-resume')} />}
+        {panel === 'key' && <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">插件用你自己的 Claude API key 调用模型，生成匹配度、改动清单和开放题回答。key 只存在这台电脑上。</p></header><div className="paper settings-paper">
+          {savedKey && !keyEditing ? <div className="key-saved"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output><span className="saved">✓ 已保存</span><button type="button" className="secondary sm" onClick={() => setKeyEditing(true)}>更换 key</button><button type="button" className="secondary sm" onClick={() => run(async () => { await writeSettings({ apiKey: null }); setSavedKey(null); setKeyInput(''); setKeyEditing(false); setNotice('API key 已删除。'); })}>删除 key</button></div>
+          : <form className="key-form" onSubmit={event => { event.preventDefault(); run(async () => {
+            if (!isPlausibleApiKey(keyInput)) throw new Error('API key 格式不正确，请检查 sk-ant- 开头和完整内容。');
+            const key = keyInput.trim(); await writeSettings({ apiKey: key }); setSavedKey(key); setKeyInput(''); setKeyEditing(false); setNotice('API key 已保存。');
+          }); }}><label className="cell"><span>Claude API key</span><input aria-label="Claude API key" type="password" value={keyInput} autoComplete="off" spellCheck={false} onChange={event => setKeyInput(event.target.value)} placeholder="sk-ant-…" /></label><div className="btns"><button type="submit">保存 key</button>{savedKey && <button type="button" className="secondary" onClick={() => { setKeyInput(''); setKeyEditing(false); }}>取消更换</button>}</div></form>}
+          <p className="caption key-caption">保存时只检查格式。格式对，不代表接口一定能用。</p>
+        </div></section>}
+        {panel === 'form' && <FormInfoPanel value={profile.formInfo} onChange={formInfo => change({ ...profile, formInfo })} />}
+        {panel === 'thoughts' && <ThoughtsPanel profile={profile} onChange={change} />}
+        {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
+        {panel === 'backup' && <BackupPanel onRestore={restore} />}
+      </fieldset>
+      {jobsPage && <CompanyPacks key={group ?? 'all'} packs={packs} loadError={packError} group={group} selectedId={route.page === 'job' ? route.packId : undefined} navigate={navigate} />}
+    </div>
+  </main>;
+}

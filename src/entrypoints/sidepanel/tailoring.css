@@ -1,0 +1,37 @@
+.sidebar .tailoring-panel fieldset > * + * { margin-top: 14px; }
+.sidebar .tailoring-panel .inline { display: flex; align-items: center; gap: 10px; color: var(--ink2); }
+.sidebar .tailoring-panel .inline select { flex: 1; max-width: 180px; margin-top: 0; }
+.sidebar .pager { display: flex; align-items: center; gap: 6px; }
+.sidebar .pager h2 { flex: 1; min-width: 0; }
+.sidebar .pager :is(.num,small) { font-family: var(--bignum); }
+.sidebar .pager .sq { padding: 0; width: 30px; height: 30px; }
+.sidebar .dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.sidebar .dots button { min-width: 34px; padding: 4px 9px; border-color: var(--border); background: transparent; color: var(--ink2); font: 400 13px/1.6 var(--num); }
+.sidebar .dots button.red { color: var(--t-red); border-color: var(--t-red); }
+.sidebar .dots button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.sidebar .dots button.on.red { background: var(--t-red-wash); color: var(--t-red); border-color: var(--t-red); }
+.sidebar .dots button.last { font-family: var(--sans); }
+.sidebar .tag { display: inline-block; background: var(--accent-soft); color: var(--accent-text); border-radius: 999px; padding: 1px 9px; font-size: var(--t-xs); margin: 0 5px 5px 0; }
+.sidebar .tag.red { background: var(--t-red-wash); color: var(--t-red); }
+.sidebar .change { padding: 20px; }
+.sidebar .change-location { margin-bottom: 10px; color: var(--accent-text); font-size: 13px; }
+.sidebar .change .lbl { font-size: var(--t-xs); color: var(--accent-text); margin: 10px 0 4px; }
+.sidebar .before { color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+.sidebar .after { margin-top: 6px; font: var(--display-w) 19px/1.6 var(--display); white-space: pre-wrap; }
+.sidebar .after ins { text-decoration: none; background: var(--accent-soft); color: var(--ink); box-decoration-break: clone; }
+.sidebar .change.blocked .after { text-decoration: underline wavy var(--t-red); text-underline-offset: 4px; }
+.sidebar .note.bad > * + * { margin-top: 8px; }
+.sidebar .note.bad button { color: var(--accent-text); background: var(--paper); border-color: var(--border); }
+.sidebar .reason { font-size: 13px; }
+.sidebar .sources { margin-top: 12px; font-size: var(--t-xs); color: var(--muted); }
+.sidebar .sources p { margin-top: 8px; color: var(--ink2); }
+.sidebar .sources b { font-weight: 500; margin-right: 6px; }
+.sidebar .btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.sidebar .btns button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.sidebar .manual-edit { width: 100%; }
+.sidebar .full pre { max-height: none; margin: 0; padding: 20px; }
+.sidebar .full > * + * { margin-top: 12px; }
+.sidebar .full-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.sidebar .full-top p { color: var(--muted); font-size: 13px; }
+.sidebar .regenerate > * + * { margin-top: 9px; }
+.sidebar .step-body > .status:empty + * { margin-top: 0; }

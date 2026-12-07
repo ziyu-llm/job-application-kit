@@ -1,0 +1,179 @@
+// 导出 / 导入备份（第 4 轮，产品说明里一直欠着的）。数据只存在本机，换电脑、重装插件前靠它搬家。
+// 备份是一个 JSON 文件：全部资料和岗位，不含 API key。导入 = 整份换掉现在的资料和岗位，API key 留着现在的。
+// 导入的文件当成不可信的数据：格式不对整份拒绝；岗位里的网址只留 http / https。
+// 归属：Claude。
+import type { Lang } from './common';
+import { isHttpUrl, type CompanyPack } from './company';
+import type { Profile } from './profile';
+import { stripSecrets, type StoredData } from './settings';
+import type { Source } from './source';
+
+export const BACKUP_APP = 'job-application-kit';
+export const BACKUP_VERSION = 1;
+
+export interface BackupFile {
+  app: typeof BACKUP_APP;
+  version: typeof BACKUP_VERSION;
+  exportedAt: string;
+  /** settings.apiKey 一定是 null */
+  data: StoredData;
+}
+
+/** 导出：去掉 API key（备份文件可能被拷来拷去） */
+export function makeBackup(data: StoredData, now: string = new Date().toISOString()): BackupFile {
+  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now, data: stripSecrets(data) };
+}
+
+/** 备份文件名，例如 job-application-kit-backup-20261123.json（按本机日期） */
+export function backupFileName(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${BACKUP_APP}-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
+}
+
+export interface BackupSummary {
+  packs: number;
+  resumes: Lang[];
+  fields: number;
+  thoughts: number;
+  deepNotes: number;
+  /** 网申常用资料填了几项 */
+  formInfo: number;
+}
+
+/** 导入前给用户看的一句话用：这份数据里有多少东西 */
+export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): BackupSummary {
+  const { profile, packs } = data;
+  return {
+    packs: packs.length,
+    resumes: (['zh', 'en'] as const).filter((lang) => !!profile.resumes[lang]),
+    fields: profile.fields.length,
+    thoughts: profile.thoughts.length,
+    deepNotes: profile.deepNotes.length,
+    formInfo: Object.values(profile.formInfo ?? {}).filter((value) => typeof value === 'string' && value.trim()).length,
+  };
+}
+
+/** 例如「3 个岗位、中文和英文简历、42 个字段、2 条想法、1 段深度履历」。什么都没有时是「没有内容」 */
+export function summaryText(summary: BackupSummary): string {
+  const parts = [
+    summary.packs ? `${summary.packs} 个岗位` : '',
+    summary.resumes.length ? `${summary.resumes.map((lang) => (lang === 'zh' ? '中文' : '英文')).join('和')}简历` : '',
+    summary.fields ? `${summary.fields} 个字段` : '',
+    summary.formInfo ? `${summary.formInfo} 项网申常用资料` : '',
+    summary.thoughts ? `${summary.thoughts} 条想法` : '',
+    summary.deepNotes ? `${summary.deepNotes} 段深度履历` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join('、') : '没有内容';
+}
+
+export type ParsedBackup =
+  | { ok: true; exportedAt: string; data: StoredData; summary: BackupSummary }
+  /** error 是给用户看的中文 */
+  | { ok: false; error: string };
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isLang = (v: unknown): v is Lang => v === 'zh' || v === 'en';
+const isText = (v: unknown): v is string => typeof v === 'string';
+
+function sourceProblem(v: unknown, kind: Source['kind']): string | null {
+  if (!isObject(v)) return '不是一条资料';
+  if (!isText(v.id) || !v.id) return '缺少 id';
+  if (v.kind !== kind) return `kind 应为 ${kind}`;
+  if (!isLang(v.lang)) return '语言不对';
+  if (!isText(v.text)) return '缺少原文';
+  return null;
+}
+
+function profileProblem(v: unknown): string | null {
+  if (!isObject(v)) return '缺少个人资料';
+  if (!isObject(v.resumes)) return '个人资料里缺少简历这一项';
+  for (const [lang, resume] of Object.entries(v.resumes)) {
+    if (!isLang(lang)) return `简历的语言「${lang}」不认识`;
+    if (!isObject(resume) || !isText(resume.text) || resume.lang !== lang || !isText(resume.importedAt) || !Array.isArray(resume.warnings)) {
+      return `${lang === 'zh' ? '中文' : '英文'}简历不完整`;
+    }
+  }
+  for (const key of ['fields', 'thoughts', 'deepNotes'] as const) {
+    if (!Array.isArray(v[key])) return `个人资料里的 ${key} 不是列表`;
+  }
+  const fields = v.fields as unknown[];
+  if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared'))) {
+    return '有字段不完整';
+  }
+  if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text))) return '有想法不完整';
+  if (!(v.deepNotes as unknown[]).every((n) => isObject(n) && isText(n.id) && isText(n.title) && Array.isArray(n.techStack) && Array.isArray(n.items)
+    && n.items.every((item) => isObject(item) && isText(item.id) && isText(item.text) && isText(item.ownership)))) return '有深度履历不完整';
+  if (v.formInfo !== undefined && (!isObject(v.formInfo) || !Object.values(v.formInfo).every(isText))) return '网申常用资料不完整';
+  return null;
+}
+
+function packProblem(v: unknown): string | null {
+  if (!isObject(v)) return '不是一个岗位';
+  if (!isText(v.id) || !v.id) return '缺少 id';
+  if (!isText(v.company) || !isText(v.role) || !isLang(v.lang) || !isText(v.stage) || !isText(v.createdAt)) return '基本信息不完整';
+  const jd = sourceProblem(v.jd, 'jd');
+  if (jd) return `岗位描述${jd}`;
+  if (!Array.isArray(v.interviewNotes)) return '面经不是列表';
+  for (const note of v.interviewNotes) {
+    const problem = sourceProblem(note, 'interview_note');
+    if (problem) return `有一篇面经${problem}`;
+  }
+  if (!Array.isArray(v.findings) || !Array.isArray(v.confirmedFindings)) return '检查结果不完整';
+  return null;
+}
+
+const safeUrl = (url: unknown): string | undefined => (isText(url) && isHttpUrl(url) ? url : undefined);
+
+/** 网址只留 http / https：这些网址以后会被点开（打开投递页、面经原文） */
+function cleanPack(pack: CompanyPack): CompanyPack {
+  const cleanSource = (source: Source): Source => {
+    const { url, ...rest } = source;
+    const safe = safeUrl(url);
+    return safe ? { ...rest, url: safe } : rest;
+  };
+  const { applyUrl, ...rest } = pack;
+  const next: CompanyPack = { ...rest, jd: cleanSource(pack.jd), interviewNotes: pack.interviewNotes.map(cleanSource) };
+  const safeApply = safeUrl(applyUrl);
+  if (safeApply) next.applyUrl = safeApply;
+  return next;
+}
+
+/**
+ * 读一份备份文件的文字。格式不对就整份拒绝（不做「能读多少算多少」，免得导进半份资料）。
+ * 通过以后：API key 一律清成 null；岗位里不是 http / https 的网址去掉。
+ */
+export function parseBackup(text: string): ParsedBackup {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: '这不是备份文件：内容读不出来' };
+  }
+  if (!isObject(raw) || raw.app !== BACKUP_APP) return { ok: false, error: '这不是本插件导出的备份文件' };
+  if (typeof raw.version !== 'number' || !Number.isInteger(raw.version) || raw.version < 1) return { ok: false, error: '备份文件的版本号不对' };
+  if (raw.version > BACKUP_VERSION) return { ok: false, error: '这份备份是更新版本的插件导出的，请先更新插件再导入' };
+  const data = raw.data;
+  if (!isObject(data)) return { ok: false, error: '备份文件不完整：缺少数据' };
+  const profile = profileProblem(data.profile);
+  if (profile) return { ok: false, error: `备份文件不完整：${profile}` };
+  if (!Array.isArray(data.packs)) return { ok: false, error: '备份文件不完整：缺少岗位列表' };
+  const ids = new Set<string>();
+  for (const [index, pack] of data.packs.entries()) {
+    const problem = packProblem(pack);
+    if (problem) return { ok: false, error: `备份文件不完整：第 ${index + 1} 个岗位${problem}` };
+    const id = (pack as CompanyPack).id;
+    if (ids.has(id)) return { ok: false, error: `备份文件不完整：第 ${index + 1} 个岗位和前面的重复了` };
+    ids.add(id);
+  }
+  const clean: StoredData = {
+    profile: data.profile as Profile,
+    packs: (data.packs as CompanyPack[]).map(cleanPack),
+    settings: { apiKey: null },
+  };
+  return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean) };
+}
+
+/** 导入：资料和岗位整份换成备份里的，API key 留着现在的 */
+export function restoreBackup(current: StoredData, backup: StoredData): StoredData {
+  return { profile: backup.profile, packs: backup.packs, settings: { ...current.settings } };
+}

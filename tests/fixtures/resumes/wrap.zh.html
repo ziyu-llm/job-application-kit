@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>wrap.zh</title><style>
+@page{size:A4;margin:16mm 18mm}body{font-family:'Songti SC';font-size:10.5pt;line-height:1.5}
+h1{font-size:22pt;margin:0;letter-spacing:.6em}h2{font-size:12pt;border-bottom:1px solid #000;margin:12px 0 4px}
+.row{display:flex;justify-content:space-between;font-weight:bold}.sub{margin-bottom:2px}
+ul{margin:2px 0;padding-left:18px}li,p.b{text-align:justify}
+p.b{margin:0;padding-left:1.2em;text-indent:-1.2em}
+.stretch{text-align-last:justify;display:block;font-weight:bold}
+</style>
+<h1>林晓</h1><div>电话：138-0000-2718 ｜ 邮箱：xiao.lin@example.com ｜ 杭州</div>
+<h2>教育背景</h2>
+<div class="row"><span>东湖大学</span><span>2024.09 – 2026.06</span></div><div class="sub">计算机技术 硕士 ｜ GPA 3.7/4.0</div>
+<h2>实习经历</h2>
+<div class="row"><span>远帆科技</span><span>2025.05 – 2025.11</span></div><div class="sub">数据工程实习生</div>
+<ul>
+<li>气象数据接入与清洗：用Python与SQL编写定时同步任务，每小时汇总三百个站点的读数，统一时区和单位后写入仓库，保证气温、降水等常用字段十分钟内可查；</li>
+<li>读数校验与告警处理：为空值、跳变和重复上报设定阈值，异常读数自动进入待核对队列并通知值班同事，减少坏数据对日报和预测模型的干扰，让每天的汛情日报按时发出；</li>
+<li><span class="stretch">生成可直接对接的结果文件：</span>按约定格式输出JSON结果文件，并另存一份可导入排班系统的表格，方便门店店长每周下载核对，有问题直接在表里批注；</li>
+</ul>
+<h2>项目经历</h2>
+<div class="row"><span>门店客流预测系统</span><span>2024.10 – 2025.01</span></div>
+<p class="b">• 项目概览：基于Python构建门店客流预测流程，将天气、节假日和历史客流整理成统一特征表，按周输出各门店未来七天的客流预测与排班建议；</p>
+<p class="b">• 技术栈：Python、pandas、LightGBM、SQLite、pytest、特征工程、滚动回测、JSON Schema 校验；</p>
+<h2>专业技能</h2><div>SQL、Python、pandas、Spark、Airflow、Tableau、LightGBM、XGBoost、A/B 测试、统计推断、数据可视化、Linux、Git、Docker、英语（CET-6）</div>

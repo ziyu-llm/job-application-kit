@@ -1,0 +1,22 @@
+Zhixia Lin
+Phone: +86 138-0000-1024 | Email: zhixia.lin@example.com | GitHub: github.com/lzx-example | Hangzhou
+EDUCATION
+Dongchuan University, M.S. in Computer Science, Sep 2023 – Jun 2026
+GPA 3.7/4.0 | Courses: Natural Language Processing, Deep Learning, Machine Learning
+Dongchuan University, B.Eng. in Software Engineering, Sep 2019 – Jun 2023
+EXPERIENCE
+Xingtu Technology, NLP Algorithm Intern, Jun 2025 – Sep 2025
+- Participated in optimizing a customer-service intent classification model by fine-tuning BERT; accuracy improved from 86.2% to 89.5%
+- Built the data cleaning pipeline for annotation, cleaning and deduplicating 12,000 customer-service dialogue samples
+- Assisted in writing the offline evaluation report and collected 300+ bad cases
+PROJECTS
+RAG-based Course Q&A Assistant (course project, team of 3), Oct 2024 – Jan 2025
+- Our team built a retrieval-augmented QA system with Hugging Face Transformers and FAISS covering lecture notes of 2 courses
+- I was responsible for document chunking and vector retrieval; Top-5 retrieval hit rate reached 78%
+LoRA Fine-tuning for Legal Summarization (personal project), Feb 2025 – May 2025
+- Fine-tuned Qwen-7B with LoRA to summarize court judgments; ROUGE-L improved by 4.3 points over the baseline
+- Independently wrote the data cleaning, training and evaluation scripts; code is open-sourced on GitHub
+SKILLS
+Python, PyTorch, Hugging Face Transformers, LoRA, FAISS, Linux, Git
+AWARDS
+First-class Academic Scholarship for Graduate Students, Dongchuan University, 2024

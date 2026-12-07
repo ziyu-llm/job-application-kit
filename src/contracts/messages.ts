@@ -1,0 +1,106 @@
+// 插件内部消息：content script（codex-page）⇄ 侧边栏（codex-ui）。
+// 用 browser.runtime.sendMessage / browser.tabs.sendMessage 传递，消息体必须是下面的类型之一。
+//
+// 第 2 轮：content script 注入所有 frame（all_frames，网申表常在 iframe 里）。
+// - FIELD_FOCUSED 由所在 frame 用 runtime.sendMessage 发出；侧边栏从 sender.frameId 记下是哪个 frame。
+// - FILL_FIELD 必须用 tabs.sendMessage(tabId, msg, { frameId }) 只发给那个 frame，不能广播给所有 frame。
+// - GET_SELECTION 只问顶层页面（frameId 0）；iframe 里的岗位描述第 2 轮不支持，提示用户打开 iframe 的原页面。
+import type { Lang } from './common';
+
+/** 网页语言判断结果 */
+export interface PageLang {
+  lang: Lang;
+  /** high = <html lang> 和正文字符比例一致；low = 只靠一种信号或两者矛盾 */
+  confidence: 'high' | 'low';
+}
+
+// ---------- 侧边栏 → content script（请求） ----------
+
+export type PanelRequest =
+  /** 第 1 轮：用户点「收进来」，要当前页面选中的文字 */
+  | { type: 'GET_SELECTION' }
+  /** 第 1 轮：侧边栏打开或切换标签页时，问当前网页的语言 */
+  | { type: 'GET_PAGE_LANG' }
+  /**
+   * 第 2 轮：把内容填进这个 frame 里最近一次点中的输入框。
+   * fieldToken 必须和 FIELD_FOCUSED 里的一致，对不上（用户已经点了别的框）就回 FILL_RESULT ok=false。
+   * 永远不点提交、不按回车。
+   */
+  | { type: 'FILL_FIELD'; fieldToken: string; value: string };
+
+// ---------- content script → 侧边栏（回复或主动推送） ----------
+
+export type PageMessage =
+  /** 回复 GET_SELECTION。没有选中文字时 text 为空字符串 */
+  | { type: 'SELECTION_CAPTURED'; text: string; url: string; pageTitle: string; lang: PageLang }
+  /** 回复 GET_PAGE_LANG，或页面加载后主动推送一次 */
+  | { type: 'PAGE_LANG'; url: string; lang: PageLang }
+  /** 第 2 轮：用户点中了一个可以填的框 */
+  | ({ type: 'FIELD_FOCUSED' } & FocusedField)
+  /**
+   * 第 2 轮：FILL_FIELD 的结果。写完要再读一次框里的值，和要填的一致才算 ok
+   * （React 等框架可能把值改回去）。失败时侧边栏退回成「一键复制」，error 是给用户看的中文
+   */
+  | { type: 'FILL_RESULT'; ok: boolean; error?: string };
+
+/** 被点中的框。侧边栏靠 label / placeholder / name 猜这个框要填什么（见 fill.ts） */
+export interface FocusedField {
+  url: string;
+  /** page 生成的一次性标记，FILL_FIELD 原样带回 */
+  fieldToken: string;
+  /** 框的标题：<label for>、包着它的 <label>、aria-label、aria-labelledby，或框前面最近的一段文字。都没有就是空字符串 */
+  label: string;
+  placeholder: string;
+  /** name 属性，没有就是空字符串 */
+  name: string;
+  tag: 'input' | 'textarea' | 'contenteditable' | 'select';
+  /** input 的 type（text / email / tel / date …），其他为 null */
+  inputType: string | null;
+  /** maxlength 属性，没有就是 null。开放题的字数上限默认取它 */
+  maxLength: number | null;
+  /** 只有原生 <select> 有：每个选项的文字。自己画的下拉框认不出来，侧边栏退回成复制 */
+  options: string[] | null;
+}
+
+export type ExtensionMessage = PanelRequest | PageMessage;
+
+const TYPES: readonly ExtensionMessage['type'][] = [
+  'GET_SELECTION',
+  'GET_PAGE_LANG',
+  'FILL_FIELD',
+  'SELECTION_CAPTURED',
+  'PAGE_LANG',
+  'FIELD_FOCUSED',
+  'FILL_RESULT',
+];
+
+function isPageLang(v: unknown): v is PageLang {
+  const p = v as PageLang;
+  return !!p && (p.lang === 'zh' || p.lang === 'en') && (p.confidence === 'high' || p.confidence === 'low');
+}
+
+/** 收到消息时先过这个函数，不认识的消息直接丢掉 */
+export function isExtensionMessage(v: unknown): v is ExtensionMessage {
+  if (!v || typeof v !== 'object') return false;
+  const m = v as Record<string, unknown>;
+  if (!TYPES.includes(m.type as ExtensionMessage['type'])) return false;
+  switch (m.type) {
+    case 'SELECTION_CAPTURED':
+      return typeof m.text === 'string' && typeof m.url === 'string' && typeof m.pageTitle === 'string' && isPageLang(m.lang);
+    case 'PAGE_LANG':
+      return typeof m.url === 'string' && isPageLang(m.lang);
+    case 'FILL_FIELD':
+      return typeof m.fieldToken === 'string' && typeof m.value === 'string';
+    case 'FIELD_FOCUSED':
+      return typeof m.url === 'string' && typeof m.fieldToken === 'string' && typeof m.label === 'string' &&
+        typeof m.placeholder === 'string' && typeof m.name === 'string' &&
+        ['input', 'textarea', 'contenteditable', 'select'].includes(m.tag as string) &&
+        (m.inputType === null || typeof m.inputType === 'string') &&
+        (m.maxLength === null || (typeof m.maxLength === 'number' && m.maxLength > 0)) &&
+        (m.options === null || (Array.isArray(m.options) && m.options.every((o) => typeof o === 'string')));
+    case 'FILL_RESULT':
+      return typeof m.ok === 'boolean';
+    default:
+      return true;
+  }
+}

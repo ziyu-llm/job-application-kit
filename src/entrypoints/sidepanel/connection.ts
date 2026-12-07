@@ -1,0 +1,75 @@
+import { browser } from 'wxt/browser';
+import { isExtensionMessage, type PanelRequest, type FocusedField } from '../../contracts';
+
+export interface FocusedTarget { field: FocusedField; tabId: number; frameId: number }
+export type FillResult = { type: 'FILL_RESULT'; ok: boolean; error?: string };
+export interface PanelConnection {
+  request(message: Extract<PanelRequest, { type: 'GET_SELECTION' | 'GET_PAGE_LANG' }>): Promise<unknown>;
+  subscribeFocused(callback: (target: FocusedTarget | null) => void): () => void;
+  fill(tabId: number, frameId: number, fieldToken: string, value: string): Promise<FillResult>;
+  /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
+  subscribe(onPageChange: () => void): () => void;
+}
+export const pageConnection: PanelConnection = {
+  async request(message) {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id == null) throw new Error('找不到当前标签页，请打开招聘网页后重试。');
+    let response: unknown;
+    try { response = await browser.tabs.sendMessage(tab.id, message, { frameId: 0 }); }
+    catch { throw new Error('无法连接当前网页，请刷新招聘页后重试。浏览器内部页面不能使用此功能。'); }
+    if (!isExtensionMessage(response)) throw new Error('网页返回的消息格式不正确，请刷新后重试。');
+    return response;
+  },
+  async fill(tabId, frameId, fieldToken, value) {
+    const failure: FillResult = { type: 'FILL_RESULT', ok: false, error: '无法填入当前网页，请重新点中输入框，或复制后手动粘贴。' };
+    try {
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      if (tab?.id !== tabId) return failure;
+      const response: unknown = await browser.tabs.sendMessage(tabId, { type: 'FILL_FIELD', fieldToken, value }, { frameId });
+      if (!isExtensionMessage(response) || response.type !== 'FILL_RESULT') return failure;
+      return response.ok ? { type: 'FILL_RESULT', ok: true } : { ...failure, error: typeof response.error === 'string' && response.error ? response.error : failure.error };
+    } catch { return failure; }
+  },
+  subscribeFocused(callback) {
+    let active = true; let generation = 0; let order = 0; let accepted = 0; let focusedTab: number | undefined;
+    const revisions = new Map<number, number>();
+    const clear = () => { ++generation; focusedTab = undefined; if (active) callback(null); };
+    const updated = (_id: number, info: { status?: string; url?: string }) => {
+      if (info.status !== 'loading' && info.url === undefined) return;
+      revisions.set(_id, (revisions.get(_id) ?? 0) + 1);
+      if (_id === focusedTab) clear();
+    };
+    const message = (value: unknown, sender: { tab?: { id?: number }; frameId?: number }) => {
+      if (!isExtensionMessage(value) || value.type !== 'FIELD_FOCUSED' || sender.tab?.id == null || sender.frameId == null) return;
+      const tabId = sender.tab.id; const frameId = sender.frameId; const epoch = generation; const revision = revisions.get(tabId) ?? 0; const request = ++order;
+      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        if (active && epoch === generation && revision === (revisions.get(tabId) ?? 0) && request > accepted && tab?.id === tabId) { accepted = request; focusedTab = tabId; callback({ field: value, tabId, frameId }); }
+      }).catch(() => {});
+    };
+    browser.tabs.onActivated.addListener(clear); browser.tabs.onUpdated.addListener(updated); browser.runtime.onMessage.addListener(message);
+    return () => { active = false; ++generation; browser.tabs.onActivated.removeListener(clear); browser.tabs.onUpdated.removeListener(updated); browser.runtime.onMessage.removeListener(message); };
+  },
+  subscribe(onPageChange) {
+    let active = true;
+    const activated = () => onPageChange();
+    const updated = (_id: number, info: { status?: string; url?: string }, tab: { active?: boolean }) => {
+      if (tab.active && (info.status === 'complete' || info.url !== undefined)) onPageChange();
+    };
+    const message = (value: unknown, sender: { tab?: { id?: number } }) => {
+      if (!isExtensionMessage(value) || value.type !== 'PAGE_LANG' || sender.tab?.id == null) return;
+      const senderId = sender.tab.id;
+      void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        if (active && tab?.id === senderId) onPageChange();
+      }).catch(() => {});
+    };
+    browser.tabs.onActivated.addListener(activated);
+    browser.tabs.onUpdated.addListener(updated);
+    browser.runtime.onMessage.addListener(message);
+    return () => {
+      active = false;
+      browser.tabs.onActivated.removeListener(activated);
+      browser.tabs.onUpdated.removeListener(updated);
+      browser.runtime.onMessage.removeListener(message);
+    };
+  },
+};

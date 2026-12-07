@@ -1,0 +1,21 @@
+Ke Chen
+Phone: +86 137-0000-4096 | Email: ke.chen@example.com | Shanghai
+EDUCATION
+Beiling University, M.S. in Statistics, Sep 2024 – Jun 2026
+GPA 3.8/4.0 | Courses: Regression Analysis, Time Series, Causal Inference
+Beiling University, B.S. in Mathematics and Applied Mathematics, Sep 2020 – Jun 2024
+EXPERIENCE
+Qinghe Data, Data Analyst Intern, May 2025 – Aug 2025
+- Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments
+- Processed 20 million rows of daily user behavior logs with Hive and Spark SQL
+- Built a Tableau dashboard used by the operations team for weekly internal reviews
+- Contributed to feature engineering for a churn prediction model using XGBoost; validation AUC 0.81
+PROJECTS
+E-commerce Sales Forecasting (Kaggle competition, solo), Nov 2024 – Jan 2025
+- Feature engineering with pandas; blended LightGBM and XGBoost models; finished in the top 8%
+Bike-sharing Dispatch Analysis (course project, team of 3), Mar 2025 – Jun 2025
+- Our team analyzed campus bike-sharing trip data with R and Python and proposed morning-peak
+dispatch suggestions
+- I was responsible for data cleaning and visualization
+SKILLS
+SQL, Python, pandas, Spark, Hive, XGBoost, Tableau, A/B Testing, R

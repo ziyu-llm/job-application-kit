@@ -1,0 +1,27 @@
+.sidebar .fill-empty { text-align:center; color:var(--ink2); padding:50px 18px; }
+.sidebar .wait-box { width:132px; max-width:100%; height:38px; border-radius:8px; box-shadow:inset 0 0 0 1px var(--accent),0 0 0 5px var(--accent-soft); margin:0 auto 24px; padding:10px 14px; text-align:left; }
+.sidebar .wait-box i { display:block; width:1px; height:18px; background:var(--accent); }
+.sidebar .field-now { margin-bottom:14px; }
+.sidebar .field-now h2 { margin-top:8px; } .sidebar .kind { display:inline-block; margin-left:8px; border-radius:999px; padding:1px 9px; color:var(--accent-text); background:var(--accent-soft); }
+.sidebar .candidate-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:10px; padding:15px 14px; min-width:0; background:var(--paper); border-radius:var(--radius); }
+.sidebar .candidate-row + .candidate-row { margin-top:6px; }
+.sidebar .candidate-main { flex:1; min-width:0; } .sidebar .candidate-value { font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sidebar .candidate-preview { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; text-overflow:ellipsis; }
+.sidebar .candidate-detail { margin-top:4px; font-size:var(--t-xs); color:var(--muted); }
+.sidebar .candidate-buttons { display:flex; flex:none; flex-direction:row; gap:6px; } .sidebar .candidate-buttons button { padding:5px 9px; font-size:13px; }
+.sidebar .fill-search { margin-top:16px; } .sidebar .browse-all { margin-top:18px; }
+.sidebar .manual-questions { margin-top:24px; }
+.sidebar .answer-generation { padding:18px; background:var(--paper); border-radius:var(--radius); box-shadow:var(--shadow); margin:16px 0; }
+.sidebar .answer-generation p { font-size:13px; margin-bottom:12px; }
+.sidebar .answer-card,.sidebar .add-question { border-radius:var(--radius); padding:18px; background:var(--paper); box-shadow:var(--shadow); margin:14px 0; }
+.sidebar .answer-card > * + * { margin-top:12px; } .sidebar .answer-card h3 { font-size:14px; }
+.sidebar .answer-text { white-space:pre-wrap; font-size:15px; line-height:1.75; overflow-wrap:anywhere; }
+.sidebar .blocked-sentence { text-decoration:underline wavy var(--t-red); text-underline-offset:4px; }
+.sidebar .answer-card .note.bad button { margin-top:8px; }
+.sidebar .saved-answers { margin-top:18px; font-size:13px; }
+
+.sidebar .fill-search > div { max-height:250px; overflow-y:auto; }
+.sidebar .answer-card .btns > button { font-size:13px; padding:5px 14px; }
+
+.sidebar .candidate-language { display:inline-block; margin-left:6px; padding:0 6px; background:var(--wash); border-radius:5px; font-size:var(--t-xs); color:var(--ink2); }
+.sidebar .candidate-language.tailored { background:var(--accent-soft); color:var(--accent-text); }

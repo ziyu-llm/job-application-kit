@@ -1,0 +1,29 @@
+# 密钥和本地配置，绝不提交
+.env
+.env.*
+!.env.example
+
+# 依赖和构建产物
+node_modules/
+dist/
+__pycache__/
+.venv/
+
+# 系统文件
+.DS_Store
+
+# 个人说明和交接文件，不提交
+*.local.md
+
+# WXT 构建产物
+.output/
+.wxt/
+web-ext.config.ts
+stats.html
+*.log
+
+# 本机凭证（SharedNet 邀请和入座信息），绝不提交
+.local-secrets/
+
+# 个人隐私检查的配置和指纹（简历位置、关键词），绝不提交
+private/

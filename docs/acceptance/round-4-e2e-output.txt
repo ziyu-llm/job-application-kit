@@ -1,0 +1,462 @@
+==================== zh：14 道题，丢掉 0 道；87 句回答，被拦 12 句；追问链 3 条
+依据：面经 7，岗位描述 5，差距 2
+句子：关于你 35，通用知识 47，关于公司 3，承认差距 2；留空 10 句
+调用：出题 5132 tokens / 48s；写回答 6456 tokens / 55s；写回答 6257 tokens / 56s；写回答 5652 tokens / 67s；第③层检查 834 tokens / 9s
+
+[q1] 先做个自我介绍，然后挑一段实习经历，我们深入聊一聊。
+    依据（面经）：自我介绍，然后挑一段实习深挖
+    思路：简要介绍教育背景和 NLP 方向的积累 → 点出与岗位最相关的实习和项目，突出客服场景和数据工作 → 主动选一段自己负责最多的经历，作为深挖入口
+    · 面试官好，我叫林知夏，现在是东川大学计算机科学与技术专业的硕士，2026 年毕业，研究生阶段主修了自然语言处理、深度学习和机器学习。
+        出处：resume:zh「林知夏」
+        出处：resume:zh「东川大学 计算机科学与技术 硕士 2023.09 – 2026.06」
+        出处：resume:zh「主修课程：自然语言处理、深度学习、机器学习」
+      ⛔ [第2层 number] 数字 2,026 在引用原文里找不到
+    · 我本科做课程设计时第一次用 BERT 做文本分类，发现模型能从很少的标注里学到规律，从那以后就想往 NLP 方向深入。
+        出处：thought:algo-why-ai-zh「本科做课程设计时第一次用 BERT 做文本分类，发现模型能从很少的标注里学到规律，从那以后就想往 NLP 方向深入。」
+    · 和这个岗位最相关的是我在星图科技做 NLP 算法实习生的经历：我参与了组里的客服意图分类模型优化，主要做数据和微调实验，模型基于 BERT 微调，组里最终把准确率从 86.2% 提升到 89.5%。
+        出处：resume:zh「星图科技 NLP 算法实习生 2025.06 – 2025.09」
+        出处：resume:zh「参与客服意图分类模型优化，基于 BERT 微调」
+        出处：deep:xingtu:i1「我参与了其中的数据和微调实验部分，组里最终把准确率从 86.2% 提升到 89.5%。」
+    · 项目方面，我自己做过一个用 LoRA 在 Qwen-7B 上微调法律判决书摘要的项目，ROUGE-L 比基线提升 4.3 个点；另外在一个三人小组的 RAG 课程问答助手里，我负责文档切分和向量检索模块。
+        出处：resume:zh「使用 LoRA 在 Qwen-7B 上微调法律判决书摘要，ROUGE-L 比基线提升 4.3 个点」
+        出处：resume:zh「基于 RAG 的课程问答助手（课程项目，3 人小组）」
+        出处：resume:zh「我负责文档切分和向量检索模块」
+    · 这些经历和咱们岗位里的智能客服意图识别、大模型微调和检索增强生成方向都比较对得上。〔关于公司〕
+        出处：jd:e2e-zh「负责智能客服场景的意图识别、对话理解模型的训练、评测和迭代」
+        出处：jd:e2e-zh「探索大模型微调（LoRA 等）和检索增强生成在客服场景的落地」
+    · 想深入聊的话，我想选实习里的标注数据清洗流程，这块是我一个人搭的，最后清洗去重后保留了 1.2 万条客服对话样本。
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的」
+        出处：resume:zh「负责搭建标注数据清洗流程，清洗并去重 1.2 万条客服对话样本」
+
+[q2] 你在实习里做过数据清洗：数据是怎么清洗的？去重用的什么方法？阈值是怎么定的？
+    依据（面经）：数据是怎么清洗的？去重用的什么方法？阈值怎么定的？
+    思路：说明原始数据的问题和清洗目标 → 按顺序讲清洗流程中的各条规则 → 讲去重方法的选择和背后的考虑 → 讲阈值如何多轮调试、用什么标准判断合适
+    · 这批数据是客服对话样本，主要问题是里面有空对话和重复样本，而且客服话术本身高度重复，目标就是把这些无效和重复的去掉，留下干净的标注数据。
+        出处：deep:xingtu:i2「写规则去掉空对话和重复样本」
+        出处：deep:xingtu:i2「难点是客服话术高度重复」
+    · 整个流程是我一个人搭的，主要靠写规则：一条是去掉空对话，一条是去掉重复样本，最后保留了 1.2 万条。
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。」
+    · 【填：除了去空对话和去重之外是否还有其他清洗规则，以及各条规则的执行顺序】
+    · 去重我用的是编辑距离。
+        出处：deep:xingtu:i2「用编辑距离去重」
+    · 一般来说，精确匹配只能去掉一模一样的句子，而客服话术经常只差几个字，编辑距离能把这种近似重复也识别出来。〔通用知识〕
+    · 阈值这块调了好几轮，因为话术太像了，阈值定得不合适就容易误删或者漏删。
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮。」
+    · 【填：每轮怎么判断阈值是否合适（例如抽样检查误删/漏删），以及最终定下的阈值】
+
+[q3] BERT 和 GPT 在预训练目标上有什么区别？
+    依据（面经）：BERT 和 GPT 在预训练目标上有什么区别？
+    思路：BERT 的预训练目标：掩码语言模型，以及下一句预测 → GPT 的预训练目标：自回归的下一个词预测 → 两者在注意力掩码（双向和单向）上的差异 → 由此带来的擅长任务不同：理解类任务和生成类任务
+    · BERT 的预训练目标主要是掩码语言模型，就是随机遮住一部分 token，让模型根据上下文把它们预测出来，原版 BERT 还加了一个下一句预测任务，判断两句话是不是前后相连。〔通用知识〕
+    · GPT 用的是自回归的语言模型目标，也就是根据前面的所有词去预测下一个词。〔通用知识〕
+    · 这直接体现在注意力掩码上：BERT 是双向注意力，每个位置都能看到左右两边的上下文；GPT 是单向的因果掩码，每个位置只能看到它前面的内容。〔通用知识〕
+    · 所以 BERT 更擅长分类、抽取、匹配这类理解任务，GPT 天然适合做文本生成，比如续写、对话和摘要。〔通用知识〕
+
+[q4] 讲一下 LoRA 的原理。为什么它能减少显存？秩 r 一般怎么选？
+    依据（面经）：讲一下 LoRA 的原理，为什么能减少显存？秩 r 一般怎么选？
+    思路：低秩分解的思路：冻结原权重，只训练旁路的两个小矩阵 → 显存节省来源：可训练参数少，梯度和优化器状态随之变小 → 秩 r 和缩放系数的作用，以及常见取值范围 → 结合自己的微调项目，讲 r 的选择和对效果的影响
+    · LoRA 的思路是把预训练权重冻结住，在旁边加一条低秩的旁路，用两个小矩阵 A 和 B 的乘积来表示权重的增量，训练时只更新这两个小矩阵。〔通用知识〕
+    · 省显存主要是因为可训练参数大幅减少，对应的梯度和 Adam 这类优化器的状态也只需要为这些小矩阵保存，而原模型权重不需要存梯度。〔通用知识〕
+    · 秩 r 决定旁路的表达能力，r 越大能拟合的更新越复杂但参数也越多，常见取值在 4 到 64 之间，缩放系数 alpha 用来控制增量的幅度，通常和 r 搭配着调。〔通用知识〕
+    · 我自己的个人项目里，就是在单张 24G 显卡上用 LoRA 微调 Qwen-7B 做法律判决书摘要，ROUGE-L 比基线高 4.3 个点。
+        出处：deep:lora-legal:i1「个人项目，在单张 24G 显卡上用 LoRA 微调 Qwen-7B，ROUGE-L 比基线高 4.3 个点。」
+        出处：resume:zh「使用 LoRA 在 Qwen-7B 上微调法律判决书摘要」
+    · 【填：项目中 r 和 alpha 的具体取值、是否对比过不同 r，以及对 ROUGE-L 和显存的影响】
+
+[q5] RAG 系统里检索效果不好时，你会从哪几个方向排查？
+    依据（面经）：RAG 系统里检索效果不好时，你会从哪几个方向排查？
+    思路：先定位问题：评测检索命中，还是评测最终回答 → 文档侧：切分粒度、清洗质量、元数据 → 表示侧：向量模型是否匹配领域、查询改写 → 检索侧：召回数量、混合检索、重排序 → 结合课程问答项目中做过的切分对比来说明
+    · 我会先定位问题出在哪一环：单独评测检索的命中率，再看最终回答质量，区分是没检索到，还是检索到了但生成没用好。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · 文档侧要看切分粒度合不合适、原文清洗得干不干净，以及有没有标题、章节这类元数据可以辅助过滤。〔通用知识〕
+    · 表示侧要看向量模型和领域是否匹配，用户的问法和文档表述差别大的话，可以考虑做查询改写。〔通用知识〕
+    · 检索侧可以调整召回数量，尝试关键词和向量的混合检索，再加一个重排序模型把真正相关的排到前面。〔通用知识〕
+    · 在课程问答助手项目里，系统是三人小组一起搭的，前端和问答生成由另外两位同学负责，我负责文档切分和向量检索。
+        出处：deep:rag-course:i1「三人小组一起搭的系统，覆盖 2 门课程讲义，前端和问答生成由另外两位同学负责。」
+        出处：deep:rag-course:i2「我负责文档切分和向量检索」
+    · 当时我就从切分这个方向入手，比较了按段落切分和固定长度切分，最后 Top-5 命中率做到 78%。
+        出处：deep:rag-course:i2「比较了按段落切分和固定长度切分，最后 Top-5 命中率 78%。」
+    · 【填：两种切分方式各自的命中率对比，以及最终选了哪种、为什么】
+
+[q6] 手撕代码：实现一个带温度的 softmax。
+    依据（面经）：手撕代码：实现一个带温度的 softmax。
+    思路：写出公式：logits 除以温度后做 softmax → 实现时减去最大值，保证数值稳定 → 说明温度高低对分布平滑程度的影响 → 补充边界情况，比如温度趋近于 0 时的处理
+    · 带温度的 softmax 就是先把 logits 除以温度 T，再做普通的 softmax，公式是 p_i = exp(z_i / T) / Σ_j exp(z_j / T)。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · 实现时先把 z / T 减去它在最后一维上的最大值，再取指数。所有元素减去同一个常数，结果不变，但能避免 exp 上溢。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但写法是简历里省略主语的经历句，需要出处
+    · 用 PyTorch 写大概是这样：z = logits / T；z = z - z.max(dim=-1, keepdim=True).values；e = torch.exp(z)；return e / e.sum(dim=-1, keepdim=True)。〔通用知识〕
+    · 温度越高，分布越平滑，越接近均匀分布；温度越低，分布越尖锐，概率会集中到最大的那个 logit 上；T 等于 1 时就是普通的 softmax。〔通用知识〕
+    · 边界情况方面，先检查 T 必须大于 0。T 趋近于 0 时，结果会退化成 argmax 的 one-hot，所以可以给 T 设一个下限，比如 1e-6，或者 T 很小时直接走 argmax 分支；如果有多个并列最大值，就在它们之间平分概率。〔通用知识〕
+
+[q7] 讲讲你在实习中参与的客服意图分类模型优化：模型是怎么训练、评测和迭代的？
+    依据（岗位描述）：负责智能客服场景的意图识别、对话理解模型的训练、评测和迭代
+    思路：说明任务背景和自己在组里负责的部分 → 讲基于 BERT 微调的做法和做过的实验 → 讲离线评测的指标和 bad case 的分类分析 → 讲如何根据 bad case 反推数据或模型的改进方向
+    · 客服意图分类模型优化是我在星图科技实习时组里的项目，我参与的是其中的数据和微调实验部分。
+        出处：deep:xingtu:i1「意图分类模型优化是组里的项目，我参与了其中的数据和微调实验部分」
+        出处：field:zh.experience.0.company「星图科技」
+    · 数据这块，标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留了 1.2 万条；难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮。
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮。」
+    · 模型是基于 BERT 微调的，我参与做过的实验主要有【填：具体做过哪些微调实验，比如超参数、类别不平衡处理等】。
+        出处：resume:zh「参与客服意图分类模型优化，基于 BERT 微调」
+    · 最终组里把准确率从 86.2% 提升到了 89.5%。
+        出处：deep:xingtu:i1「组里最终把准确率从 86.2% 提升到 89.5%」
+    · 离线评测报告由导师主笔，我负责整理 bad case，一共 300 余条，按错误类型分成了 6 类；评测除了准确率，还看了【填：是否看过各类别的精确率、召回率或 F1】。
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类。」
+    · 根据这 6 类 bad case，我们反推出的改进方向是【填：6 类错误分别是什么，以及据此对数据或模型做了哪些调整】。
+        出处：deep:xingtu:i3「按错误类型分了 6 类」
+      ⛔ [第3层 new_fact] 原文只说 bad case 按错误类型分了 6 类，没有提到根据这些分类“反推出改进方向”或据此做过调整，句子多出了这层事实。
+
+[q8] 如果让你为意图识别任务建设训练数据和评测集，你会怎么制定标注规范、怎么做质量监控？
+    依据（岗位描述）：建设训练数据和评测集，负责数据清洗、标注规范和质量监控
+    思路：标注规范：意图体系定义、边界样例、易混类别的判定规则 → 质量控制：多人标注一致性检查和抽检复核 → 评测集构建：覆盖分布、长尾意图，与训练集隔离 → 持续监控：线上数据分布漂移和 bad case 回流
+    · 这个岗位要建设训练数据和评测集，负责数据清洗、标注规范和质量监控，我会分几步来做。〔关于公司〕
+        出处：jd:e2e-zh「建设训练数据和评测集，负责数据清洗、标注规范和质量监控」
+      ⛔ [第2层 missing_citation] 这句被标成「关于公司」，但内容在说你自己，需要你资料里的出处
+    · 标注规范上，先定好意图体系，每个意图写清楚定义、正例和反例，再给出边界样例；对易混类别写明判定规则，比如一句话里有多个意图时以哪个为准。〔通用知识〕
+    · 质量控制上，同一批数据让多人背靠背标注，用 Kappa 之类的指标算一致性，不一致的样本交给资深标注员仲裁，再按比例抽检复核，并把常见分歧补进规范里。〔通用知识〕
+    · 评测集要按线上真实分布采样，同时专门补充长尾意图和易混样本，并且和训练集严格去重隔离，近似重复的样本也要去掉。〔通用知识〕
+    · 去重这一点我在实习里有体会：客服话术高度重复，我搭清洗流程时用编辑距离去重，阈值调了好几轮。
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮」
+    · 持续监控上，要盯住线上意图分布和置信度分布有没有漂移，定期把低置信度样本和 bad case 回流去标注，再补进训练集和评测集。〔通用知识〕
+    · 实习时我整理过 300 余条 bad case，按错误类型分了 6 类，这种按错误类型分类的办法也可以用在回流分析上。
+        出处：deep:xingtu:i3「我负责整理 bad case，共 300 余条，按错误类型分了 6 类」
+
+[q9] 讲一下 Transformer 的结构，自注意力是怎么计算的？为什么要多头？
+    依据（岗位描述）：计算机相关专业硕士及以上，熟悉 PyTorch 和 Transformer 结构
+    思路：整体结构：编码器、解码器、残差连接和层归一化 → 自注意力的计算过程，以及除以根号 d 的原因 → 多头注意力的作用 → 位置编码的必要性和常见做法
+    · Transformer 由编码器和解码器堆叠而成：编码器每层是多头自注意力加前馈网络；解码器多了一个对编码器输出的交叉注意力，自注意力部分还要加因果掩码；每个子层外面都套着残差连接和层归一化。〔通用知识〕
+    · 自注意力的计算是：输入分别乘三个矩阵得到 Q、K、V，用 Q 乘 K 的转置得到相似度，除以根号 d_k 后做 softmax，得到权重，再去加权 V。〔通用知识〕
+    · 除以根号 d 是因为维度大了以后点积的方差会跟着变大，softmax 容易进入饱和区，梯度变得很小，缩放之后训练更稳定。〔通用知识〕
+    · 多头是把表示拆到多个子空间，各自算注意力再拼接起来，让模型能同时关注不同位置、不同类型的关系，比如句法关系和指代关系，总计算量和单头差不多。〔通用知识〕
+    · 自注意力本身对顺序不敏感，所以需要位置编码。常见做法有原论文的正弦位置编码、BERT 的可学习绝对位置编码，以及现在大模型常用的 RoPE 这类旋转位置编码。〔通用知识〕
+
+[q10] 在客服场景里，什么时候该用 LoRA 微调，什么时候该用检索增强生成？两者能不能结合？
+    依据（岗位描述）：探索大模型微调（LoRA 等）和检索增强生成在客服场景的落地
+    思路：微调适合解决的问题：话术风格、任务格式、领域理解 → RAG 适合解决的问题：知识频繁更新、需要可溯源的回答 → 两者结合的方式和各自的成本 → 结合自己做过的 LoRA 项目和 RAG 项目谈体会
+    · 微调适合解决模型“怎么说”的问题，比如客服的话术风格、固定的输出格式，或者对领域表达的理解，这些用 LoRA 训一个小适配器就能学进去，成本也比全参数微调低很多。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但写法是简历里省略主语的经历句，需要出处
+    · RAG 适合解决“知道什么”的问题，比如商品政策、业务规则这类经常更新的知识，以及需要给出出处、方便溯源的回答，更新知识库就行，不用重新训练。〔通用知识〕
+    · 两者可以结合：用 RAG 负责召回最新知识，用 LoRA 让模型学会怎么利用检索结果、按客服格式作答。成本上，微调主要花在标注数据和训练上，RAG 主要花在知识库维护、检索质量和推理延迟上。〔通用知识〕
+    · 我自己做过一个 LoRA 的个人项目，在单张 24G 显卡上微调 Qwen-7B 做法律判决书摘要，ROUGE-L 比基线高 4.3 个点。
+        出处：deep:lora-legal:i1「个人项目，在单张 24G 显卡上用 LoRA 微调 Qwen-7B，ROUGE-L 比基线高 4.3 个点。」
+        出处：resume:zh「使用 LoRA 在 Qwen-7B 上微调法律判决书摘要」
+    · RAG 是一个三人小组的课程项目，我负责文档切分和向量检索，比较了按段落切分和固定长度切分两种方式，最后 Top-5 命中率是 78%。
+        出处：deep:rag-course:i1「三人小组一起搭的系统」
+        出处：deep:rag-course:i2「我负责文档切分和向量检索，比较了按段落切分和固定长度切分，最后 Top-5 命中率 78%」
+      ⛔ [第2层 number] 数字 2 在引用原文里找不到
+    · 做完这两个项目，我对两者怎么取舍的具体体会是【填：从两个项目里得到的具体体会，比如切分方式对检索效果的影响、LoRA 训练时遇到的问题】。
+      ⛔ [第2层 number] 数字 2 在引用原文里找不到
+    · 我也希望以后做大模型落地相关的算法工作，尤其是数据质量和微调方向。
+        出处：thought:algo-career-zh「希望做大模型落地相关的算法工作，尤其是数据质量和微调方向。」
+
+[q11] 用 BERT 微调做文本分类时有哪些关键细节？和用大模型做分类相比各有什么优劣？
+    依据（岗位描述）：有 NLP 项目或实习经验，了解 BERT、大模型微调
+    思路：BERT 分类的做法：CLS 表示加分类头、学习率和训练轮数的设置 → 类别不平衡和过拟合的处理 → 大模型做分类的方式：提示词、微调 → 在效果、推理成本、延迟上对比两者，联系客服场景
+    · BERT 做分类一般取 [CLS] 位置的表示，接一个线性分类头，整个模型一起微调。学习率通常设在 2e-5 到 5e-5 之间，训练 2 到 4 个 epoch 基本就够，再配上 warmup 和线性衰减。〔通用知识〕
+    · 类别不平衡可以用加权交叉熵、重采样或者 focal loss 来处理。防过拟合主要靠 dropout、早停，以及按验证集挑 checkpoint，数据少的时候还可以做数据增强。〔通用知识〕
+    · 我在星图科技实习时参与过客服意图分类模型的优化，做法是基于 BERT 微调，我负责其中的数据和微调实验部分，组里最后把准确率从 86.2% 提到了 89.5%。
+        出处：resume:zh「参与客服意图分类模型优化，基于 BERT 微调，意图分类准确率从 86.2% 提升到 89.5%」
+        出处：deep:xingtu:i1「我参与了其中的数据和微调实验部分，组里最终把准确率从 86.2% 提升到 89.5%」
+      ⛔ [第2层 role_upgrade] 角色从「参与」升级成了「负责」
+    · 大模型做分类主要有两种方式：一种是零样本或少样本提示，把类别定义写进 prompt；另一种是用 LoRA 这类参数高效的方法做微调，让模型直接输出标签。〔通用知识〕
+    · 大模型微调我自己做过一个个人项目，在单张 24G 显卡上用 LoRA 微调 Qwen-7B 做法律判决书摘要，ROUGE-L 比基线高了 4.3 个点。
+        出处：deep:lora-legal:i1「在单张 24G 显卡上用 LoRA 微调 Qwen-7B，ROUGE-L 比基线高 4.3 个点」
+        出处：resume:zh「使用 LoRA 在 Qwen-7B 上微调法律判决书摘要」
+    · 两者比较一下：BERT 推理成本低、延迟是毫秒级，类别固定、标注又充足的时候效果很稳；大模型泛化能力强，对新意图和长尾说法更友好，但推理贵、延迟也高。〔通用知识〕
+    · 咱们岗位既要做智能客服场景的意图识别，也要探索大模型微调的落地。〔关于公司〕
+        出处：jd:e2e-zh「负责智能客服场景的意图识别、对话理解模型的训练、评测和迭代」
+        出处：jd:e2e-zh「探索大模型微调（LoRA 等）和检索增强生成在客服场景的落地」
+    · 比较实际的组合方式是：主流量交给 BERT 这类小模型，保证延迟；低置信度或新出现的意图交给大模型兜底；大模型还可以用来辅助生成标注数据。〔通用知识〕
+
+[q12] 你的简历里没有 Spark 等大规模数据处理经验，如果要清洗的客服数据有几千万条，你会怎么做？
+    依据（差距）：没有 Spark 等大规模数据处理经验
+    思路：坦诚说明目前的经验处在单机规模 → 分析单机流程放大后的瓶颈，比如两两比较的去重 → 讲可行的思路：分布式处理、分桶、近似去重方法 → 说明打算怎么补上这块能力
+    · 我目前没有用过 Spark，做过的数据处理都还是单机规模。〔承认差距〕
+    · 最接近的一段经历是在星图科技实习时，我一个人搭了标注数据清洗流程：写规则去掉空对话和重复样本，最后保留了 1.2 万条，其中用编辑距离去重的阈值调了好几轮。
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。」
+        出处：deep:xingtu:i2「用编辑距离去重时阈值调了好几轮」
+    · 这套做法放到几千万条数据上就行不通了：编辑距离去重要两两比较，复杂度是 O(n²)，根本跑不完，单机内存也放不下。〔通用知识〕
+    · 思路上可以先用 Spark 这类分布式框架，按分区并行处理规则类清洗，比如空对话和格式异常；完全重复的样本用哈希就能去掉。〔通用知识〕
+    · 近似重复可以用 MinHash 加 LSH 分桶，只在同一个桶里算相似度，这样两两比较就变成接近线性的复杂度；也可以用句向量配合近似最近邻检索来找相似样本。〔通用知识〕
+    · 向量检索这块我在课程项目里做过，负责的就是向量检索模块，也用过 FAISS。
+        出处：deep:rag-course:i2「我负责文档切分和向量检索」
+        出处：field:zh.skill.0.skills「FAISS」
+    · 接下来我打算【填：打算怎么补 Spark 等大规模数据处理能力】。
+
+[q13] 你没有线上模型部署和服务化经验，如果意图模型要上线，你觉得需要考虑哪些问题？
+    依据（差距）：没有线上模型部署和服务化经验
+    思路：坦诚说明目前主要做的是离线训练和评测 → 上线要考虑的方面：延迟、吞吐、模型压缩或蒸馏 → 服务化：接口封装、监控、灰度发布和回滚 → 上线后的效果监控和数据回流闭环
+    · 我目前没有线上模型部署和服务化的经验。〔承认差距〕
+    · 我做得比较多的是离线评测，比如实习时协助完成模型的离线评测报告。报告是导师主笔的，我负责整理 bad case，一共 300 多条，按错误类型分成了 6 类。
+        出处：resume:zh「协助完成模型离线评测报告，整理 bad case 共 300 余条」
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类。」
+    · 上线首先要看延迟和吞吐。客服场景要求实时响应，可以把模型蒸馏成更小的模型，或者做量化、导出成推理加速格式，再配合动态 batching 提高吞吐。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但写法是简历里省略主语的经历句，需要出处
+    · 服务化这块，要把模型封装成接口，定好输入输出格式和超时时间；同时监控 QPS、延迟和错误率，用灰度发布逐步放量，出了问题能快速回滚到旧版本。〔通用知识〕
+    · 上线后还要持续盯效果，比如看预测分布和置信度分布有没有漂移，定期抽一些线上数据做人工标注评估。〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但写法是简历里省略主语的经历句，需要出处
+    · 线上的 bad case 和低置信度样本要回流到标注和训练集，形成数据回流、再训练、再评测的闭环。〔通用知识〕
+    · 接下来我打算【填：打算怎么补线上部署和服务化能力】。
+
+[q14] 如果线上调用大模型失败或超时，你会设计什么样的重试策略？
+    依据（面经）：大模型调用失败或超时，你的重试策略是什么？
+    思路：区分错误类型：哪些可以重试，哪些不该重试 → 重试方式：指数退避、加入随机抖动、设置最大次数 → 兜底方案：降级到小模型或规则，返回默认话术 → 监控和告警，避免重试引发雪崩
+    · 第一步是区分错误类型：超时、限流、服务端 5xx 这类临时故障可以重试；参数错误、鉴权失败、内容被拦截这类错误，重试也没用，应该直接失败，转去走兜底。〔通用知识〕
+    · 重试用指数退避，间隔按 1 秒、2 秒、4 秒这样翻倍，再加一点随机抖动，避免大量请求在同一时刻一起重试。〔通用知识〕
+    · 最大重试次数一般设 2 到 3 次，而且要受整体超时预算的限制，客服场景下用户等不了太久；如果服务端返回了 Retry-After，就按它给的时间来等。〔通用知识〕
+    · 重试还是失败的话就降级，切到小模型或者规则匹配，比如用意图分类模型加模板回复；再不行就返回默认话术，或者转人工。〔通用知识〕
+    · 最后要监控失败率、重试次数和延迟，并设置告警。〔通用知识〕
+    · 同时可以加熔断器，失败率超过阈值就暂停调用、直接走降级；再用重试预算限制重试流量的占比，避免重试把下游打垮、引发雪崩。〔通用知识〕
+
+--- 追问链
+  星图科技 NLP 算法实习生｜从「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。」问起
+    1. 你一个人搭的这套清洗流程具体包含哪些步骤？每条规则是用来处理什么问题的？
+    2. 客服话术高度重复，你为什么选编辑距离来去重，而不是语义向量相似度？阈值调了好几轮，每一轮是根据什么来判断该往哪个方向调的？
+    3. 如果数据量变成现在的一百倍，两两计算编辑距离还可行吗？你会怎么改这套去重方案？
+  基于 RAG 的课程问答助手｜从「我负责文档切分和向量检索，比较了按段落切分和固定长度切分，最后 Top-5 命中率 78%。」问起
+    1. 你负责的文档切分和向量检索模块是怎么实现的？用了什么向量模型和索引？
+    2. 按段落切分和固定长度切分你是怎么比较的？命中率是怎么定义、怎么标注评测的？最后为什么选了这种方案？
+    3. 如果把讲义换成客服场景里的大量短问答对，或者文档量大十倍，你的切分策略和 FAISS 索引还适用吗？需要怎么调整？
+  LoRA 微调法律文本摘要模型｜从「个人项目，在单张 24G 显卡上用 LoRA 微调 Qwen-7B，ROUGE-L 比基线高 4.3 个点。」问起
+    1. 你是怎么在单张 24G 显卡上用 LoRA 微调 Qwen-7B 的？训练配置大致是什么样的？
+    2. LoRA 加在了哪些层、秩 r 怎么选的？这里的基线是什么？为什么用 ROUGE-L 衡量摘要质量，它有什么局限？
+    3. 如果显存只有一半，或者要把同样的方法迁移到客服对话数据上，你的方案还成立吗？需要改哪些地方？
+--- 模拟面试提示词：3312 字
+
+==================== en：13 道题，丢掉 0 道；86 句回答，被拦 30 句；追问链 3 条
+依据：面经 0，岗位描述 11，差距 2
+句子：关于你 40，通用知识 42，关于公司 1，承认差距 3；留空 13 句
+调用：出题 3607 tokens / 46s；写回答 3714 tokens / 33s；写回答 6787 tokens / 55s；写回答 7569 tokens / 62s；第③层检查 553 tokens / 8s
+
+[q1] Walk me through the intent classification work in your Xingtu internship. What was your part, and how did you evaluate and iterate on the model?
+    依据（岗位描述）：Train, evaluate and iterate intent classification and dialogue understanding models for customer-service products
+    思路：先说明项目背景和业务目标，讲清团队项目与本人负责部分的边界 → 讲本人参与的数据处理和微调实验具体做了什么 → 讲评测方式：用哪些指标、怎么做离线评测 → 讲迭代过程：根据 bad case 发现问题并改进的思路
+    · During my NLP Algorithm Intern role at Xingtu Technology, the intent classification work was a team project: we optimized a customer-service intent classification model by fine-tuning BERT.
+        出处：resume:en「Xingtu Technology, NLP Algorithm Intern」
+        出处：resume:en「Participated in optimizing a customer-service intent classification model by fine-tuning BERT」
+        出处：deep:xingtu:i1「意图分类模型优化是组里的项目」
+    · I didn't own the whole thing. I worked on the data part and the fine-tuning experiments, and the team ended up improving accuracy from 86.2% to 89.5%.
+        出处：deep:xingtu:i1「我参与了其中的数据和微调实验部分，组里最终把准确率从 86.2% 提升到 89.5%」
+    · On the data side, I built the annotation data cleaning pipeline myself. I wrote rules to remove empty dialogues and duplicate samples, and we kept 12,000 samples in the end.
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条」
+    · In the fine-tuning experiments, what I actually ran was 【填：which fine-tuning experiments you ran, e.g. which settings you compared】.
+    · For evaluation, the headline metric was accuracy, and we also looked at 【填：other metrics and how the offline test set was built】.
+        出处：resume:en「accuracy improved from 86.2% to 89.5%」
+    · My mentor wrote the offline evaluation report. My part was organizing the bad cases: more than 300 of them, which I grouped into 6 error types.
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类。」
+    · Grouping bad cases by error type is useful for iteration, because it tells you whether to fix labels, add data for a weak intent, or change the model setup.〔通用知识〕
+    · Concretely, the bad-case analysis led to 【填：which error types you found and what changes were made in the next iteration】.
+      ⛔ [第2层 role_upgrade] 原文没有说你「led」
+
+[q2] How would you design a full pipeline to train, evaluate and iterate an intent classification model for a customer-service product?
+    依据（岗位描述）：Train, evaluate and iterate intent classification and dialogue understanding models for customer-service products
+    思路：数据：意图体系定义、标注规范、类别不平衡处理 → 模型：基线选择与预训练模型微调方案 → 评测：整体指标与分类别指标、混淆矩阵、bad case 分析 → 迭代：错误分类归因、补数据或调整标签体系的闭环
+    · I'd start with the data. First define a clear intent taxonomy with the product team, then write annotation guidelines with examples and edge cases. To handle class imbalance, I'd use class weights, resampling, or targeted data collection for rare intents.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Cleaning matters a lot here. From my internship I know customer-service phrasing is highly repetitive, and when I deduplicated with edit distance I had to tune the threshold over several rounds.
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮」
+    · For the model, I'd begin with a simple baseline like TF-IDF plus logistic regression to set a floor, then fine-tune a pretrained Transformer such as BERT.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Fine-tuning BERT was also the approach in the Xingtu team project I took part in.
+        出处：resume:en「Participated in optimizing a customer-service intent classification model by fine-tuning BERT」
+    · For evaluation, I'd report overall accuracy and macro-F1, plus per-class precision and recall. I'd also use a confusion matrix to see which intents get mixed up, and review bad cases by hand.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Then I'd close the loop. For each error group, decide whether it's label noise, an ambiguous intent definition that needs merging or splitting, or a data gap that needs more examples. Fix that, retrain, and re-evaluate on the same fixed test set.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · At Xingtu I helped with this step by grouping 300+ bad cases into 6 error types.
+        出处：deep:xingtu:i3「我负责整理 bad case，共 300 余条，按错误类型分了 6 类」
+
+[q3] Tell me about a data cleaning pipeline you built. How did you handle duplicates and low-quality samples, and how would you monitor data quality over time?
+    依据（岗位描述）：Build training and evaluation datasets, including data cleaning and quality monitoring
+    思路：讲清洗流程的整体步骤和本人负责的程度 → 讲去重和过滤规则的设计，以及遇到的难点 → 讲阈值等参数怎么调、怎么验证效果 → 讲如果要持续做质量监控，会加哪些检查和指标
+    · At Xingtu Technology I built the annotation data cleaning pipeline for customer-service dialogue samples, and I built it on my own.
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的」
+        出处：resume:en「Built the data cleaning pipeline for annotation」
+    · The main steps were rules to remove empty dialogues and duplicate samples, and in the end we kept 12,000 samples.
+        出处：deep:xingtu:i2「写规则去掉空对话和重复样本，最后保留 1.2 万条」
+    · For other low-quality samples, I also filtered 【填：any other low-quality filters besides empty dialogues, if any】.
+    · The hardest part was that customer-service scripts are highly repetitive. With edit-distance deduplication, I had to tune the threshold over several rounds.
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮」
+    · To check whether a threshold was right, I 【填：how you validated each threshold, e.g. manually sampling pairs flagged as duplicates】.
+    · I haven't set up ongoing data quality monitoring myself yet.〔承认差距〕
+      ⛔ [第2层 missing_citation] 「承认差距」的句子里夹带了别的内容；做过的事要另起一句并标出处
+    · For ongoing monitoring, I'd track a few metrics on each new batch: duplicate rate, empty or very short sample rate, length distribution, label distribution drift, and annotator agreement. I'd set alerts when any of them moves past a threshold.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+
+[q4] How do you build a good evaluation set for an NLP model, and how do you make sure it reflects real production traffic?
+    依据（岗位描述）：Build training and evaluation datasets, including data cleaning and quality monitoring
+    思路：讲评测集与训练集的隔离，避免数据泄漏 → 讲采样策略：覆盖长尾类别和真实分布 → 讲标注一致性检查与质量控制 → 讲 bad case 收集与分类如何反哺评测集
+    · First, the eval set has to be strictly isolated from training data. That means removing exact and near-duplicates across splits, and ideally splitting by time or by conversation so the same dialogue can't leak into both.〔通用知识〕
+    · Near-duplicates are a real issue in customer-service data. When I cleaned annotation data at Xingtu, the phrasing was highly repetitive, and edit-distance dedup took several rounds of threshold tuning.
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮」
+    · For sampling, I'd draw a main set from recent production logs so it matches the real traffic distribution. I'd add a stratified set that oversamples long-tail intents, and report results on both.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · For label quality, I'd double-annotate a subset and measure agreement with something like Cohen's kappa. Disagreements get adjudicated, and the guidelines get updated when the same confusion keeps coming up.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · On bad cases, at Xingtu I organized 300+ bad cases into 6 error types for the offline evaluation report my mentor wrote.
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类。」
+    · Categorized bad cases like these can be turned into targeted slice test sets. Then each model version is tracked on those slices as well as the overall metric.〔通用知识〕
+
+[q5] Explain how LoRA works. Why choose LoRA over full fine-tuning, and what hyperparameters matter most?
+    依据（岗位描述）：Explore LLM fine-tuning (e.g. LoRA) and retrieval-augmented generation for production use cases
+    思路：讲 LoRA 的原理：低秩分解、冻结原权重、只训练增量矩阵 → 讲与全量微调相比在显存、存储、效果上的权衡 → 讲关键超参数：秩、缩放系数、作用的模块 → 结合简历里的 LoRA 项目说明实际做法
+    · LoRA freezes the pretrained weights and learns a low-rank update instead. The weight change is written as the product of two small matrices, B times A, with a rank much smaller than the layer dimensions, and only those two matrices are trained.〔通用知识〕
+    · B is usually initialized to zero, so training starts exactly from the base model. After training, the update can be merged back into the weights, so there's no extra inference latency.〔通用知识〕
+    · Compared with full fine-tuning, LoRA needs far less GPU memory because there are no gradients or optimizer states for the frozen weights. Each task only needs a small adapter file. Quality is often close to full fine-tuning, though it can fall behind when the task needs a lot of new knowledge.〔通用知识〕
+    · The hyperparameters that matter most are the rank r, the scaling factor alpha (the update is scaled by alpha over r), and which modules you apply it to, such as just the attention projections or all linear layers. Learning rate and LoRA dropout matter too.〔通用知识〕
+    · In a personal project, I used LoRA to fine-tune Qwen-7B on a single 24GB GPU to summarize court judgments.
+        出处：deep:lora-legal:i1「在单张 24G 显卡上用 LoRA 微调 Qwen-7B」
+        出处：resume:en「Fine-tuned Qwen-7B with LoRA to summarize court judgments」
+      ⛔ [第2层 new_fact] 「GB」在你的资料里找不到
+      ⛔ [第2层 new_fact] 「GPU」在你的资料里找不到
+    · I wrote the data cleaning, training and evaluation scripts myself, and ROUGE-L improved by 4.3 points over the baseline.
+        出处：resume:en「Independently wrote the data cleaning, training and evaluation scripts」
+        出处：resume:en「ROUGE-L improved by 4.3 points over the baseline」
+    · The settings I used were 【填：rank, alpha, target modules, and what you tried when tuning them】.
+
+[q6] Walk me through the RAG system in your course project. How would you improve retrieval quality if this were going into production?
+    依据（岗位描述）：Explore LLM fine-tuning (e.g. LoRA) and retrieval-augmented generation for production use cases
+    思路：讲系统整体架构，说清团队分工与本人负责的检索部分 → 讲文档切分策略的比较与选择 → 讲检索效果的评估方式 → 讲生产化改进方向：混合检索、重排序、切分优化、评测体系
+    · This was a course project built by a team of three: a retrieval-augmented QA system using Hugging Face Transformers and FAISS that covered the lecture notes of 2 courses.
+        出处：resume:en「RAG-based Course Q&A Assistant (course project, team of 3)」
+        出处：resume:en「Our team built a retrieval-augmented QA system with Hugging Face Transformers and FAISS covering lecture notes of 2 courses」
+    · The other two teammates handled the front end and answer generation, and I was responsible for document chunking and vector retrieval.
+        出处：deep:rag-course:i1「前端和问答生成由另外两位同学负责」
+        出处：resume:en「I was responsible for document chunking and vector retrieval」
+    · For chunking, I compared paragraph-based splitting with fixed-length splitting, and in the end I went with 【填：which chunking strategy I chose and why】.
+        出处：deep:rag-course:i2「比较了按段落切分和固定长度切分」
+    · I measured retrieval with Top-5 hit rate, which reached 78%, using 【填：how the evaluation questions and gold passages were prepared】.
+        出处：resume:en「Top-5 retrieval hit rate reached 78%」
+    · For production, the first thing I'd add is hybrid retrieval, combining BM25 keyword search with dense vectors so exact terms like product names or error codes don't get missed.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Then I'd put a cross-encoder reranker on top of the retrieved candidates, and tune chunk size and overlap, for example by adding section titles to each chunk so it keeps its context.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Finally, I'd build a proper evaluation set from real user queries and track metrics like hit rate and MRR on every change, plus collect bad cases from production to keep improving.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+
+[q7] When would you use RAG versus fine-tuning for a customer-service use case?
+    依据（岗位描述）：Explore LLM fine-tuning (e.g. LoRA) and retrieval-augmented generation for production use cases
+    思路：讲两者解决的问题不同：知识注入与行为风格适配 → 讲知识更新频率、成本、可解释性等维度的对比 → 讲两者结合的方案 → 落到客服场景举例说明如何选择
+    · They solve different problems: RAG is mainly about giving the model up-to-date or private knowledge, while fine-tuning is about changing its behavior, like output format, tone, or how it handles a specific task.〔通用知识〕
+    · If the knowledge changes often, RAG is cheaper because you just update the documents instead of retraining, and it's more explainable since you can show which source an answer came from.〔通用知识〕
+    · Fine-tuning has a higher upfront cost and needs labeled data, but it gives more consistent style and can let a smaller model do a narrow task well, with lower latency than a long retrieved prompt.〔通用知识〕
+    · In practice they work well together: you can fine-tune the model to follow the service script and to use retrieved context faithfully, and use RAG to supply the facts.〔通用知识〕
+    · So in customer service, I'd use RAG for things like product policies, prices and FAQs that change frequently, and fine-tuning for the stable parts, like the brand's tone, structured replies, or intent-specific response formats.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · I've touched both sides myself: I owned document chunking and vector retrieval in a RAG course project, and I fine-tuned Qwen-7B with LoRA on a single 24G GPU in a personal project.
+        出处：resume:en「I was responsible for document chunking and vector retrieval」
+        出处：deep:lora-legal:i1「在单张 24G 显卡上用 LoRA 微调 Qwen-7B」
+      ⛔ [第2层 new_fact] 「GPU」在你的资料里找不到
+
+[q8] Explain the Transformer architecture and self-attention. How does BERT differ from decoder-only models like Qwen?
+    依据（岗位描述）：M.S. in Computer Science or a related field; strong PyTorch skills and understanding of Transformer models
+    思路：讲自注意力的计算过程与多头注意力 → 讲位置编码、残差、层归一化等组件 → 讲编码器与仅解码器结构在训练目标和适用任务上的区别 → 结合自己用过的模型说明选型理由
+    · In self-attention, each token is projected into a query, key and value; we take the dot product of queries and keys, scale by the square root of the dimension, apply softmax, and use those weights to mix the values.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Multi-head attention runs several of these in parallel with different projections, so each head can focus on different relations, and then concatenates the results.〔通用知识〕
+    · Since attention itself has no notion of order, we add positional encodings, and each block also has residual connections and layer normalization around the attention and feed-forward layers to keep training stable.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · BERT is encoder-only and trained with masked language modeling, so every token sees context on both sides, which makes it strong for understanding tasks like classification.〔通用知识〕
+    · Decoder-only models like Qwen use causal masking and are trained to predict the next token, so they're naturally suited to generation tasks like summarization or dialogue.〔通用知识〕
+    · That matches how I've used them: during my internship I participated in fine-tuning BERT for customer-service intent classification, and in my personal project I fine-tuned Qwen-7B with LoRA to summarize court judgments.
+        出处：resume:en「Participated in optimizing a customer-service intent classification model by fine-tuning BERT」
+        出处：resume:en「Fine-tuned Qwen-7B with LoRA to summarize court judgments」
+
+[q9] How would you implement a fine-tuning loop for a text classifier in PyTorch? What are common pitfalls?
+    依据（岗位描述）：M.S. in Computer Science or a related field; strong PyTorch skills and understanding of Transformer models
+    思路：讲数据加载、模型、损失函数、优化器与学习率调度 → 讲训练与评估模式切换、梯度清零、设备管理 → 讲常见坑：过拟合、学习率过大、显存不足及对应处理 → 讲混合精度、梯度累积等实用技巧
+    · I'd tokenize the text into a Dataset and wrap it in a DataLoader, load a pretrained encoder with a classification head, use cross-entropy loss, AdamW as the optimizer, and a linear schedule with warmup for the learning rate.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · In each step I move the batch to the device, call model.train(), zero the gradients, do the forward pass, backpropagate, then step the optimizer and the scheduler.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · For evaluation I switch to model.eval() and wrap it in torch.no_grad(), otherwise dropout stays on and memory is wasted on gradients.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Common pitfalls are overfitting on small data, which I'd handle with a validation set and early stopping, a learning rate that's too high and wrecks the pretrained weights, so usually something like 2e-5 to 5e-5, and out-of-memory errors, which you fix by lowering batch size or max sequence length.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · Useful tricks are mixed precision with autocast and GradScaler to save memory and speed up training, gradient accumulation to simulate a bigger batch, and gradient clipping for stability.〔通用知识〕
+    · In my legal summarization project I independently wrote the data cleaning, training and evaluation scripts and fine-tuned Qwen-7B with LoRA on a single 24G GPU, and the techniques I relied on there were 【填：which tricks I actually used, e.g. mixed precision or gradient accumulation】.
+        出处：resume:en「Independently wrote the data cleaning, training and evaluation scripts」
+        出处：deep:lora-legal:i1「在单张 24G 显卡上用 LoRA 微调 Qwen-7B」
+      ⛔ [第2层 new_fact] 「GPU」在你的资料里找不到
+
+[q10] Which NLP project on your resume are you most proud of, and what did you personally own?
+    依据（岗位描述）：Hands-on NLP project or internship experience
+    思路：选一个项目，讲背景与目标 → 明确本人负责的部分与团队部分的边界 → 讲遇到的核心难点和解决办法 → 讲结果与收获
+    · I'm most proud of my work as an NLP Algorithm Intern at Xingtu Technology, where the group was optimizing a customer-service intent classification model.
+        出处：resume:en「Xingtu Technology, NLP Algorithm Intern, Jun 2025 – Sep 2025」
+        出处：deep:xingtu:i1「意图分类模型优化是组里的项目」
+    · The model optimization was a group effort: I participated in the data and fine-tuning experiments, and the group as a whole improved accuracy from 86.2% to 89.5%.
+        出处：deep:xingtu:i1「我参与了其中的数据和微调实验部分，组里最终把准确率从 86.2% 提升到 89.5%」
+    · The part I built on my own was the annotation data cleaning pipeline: I wrote rules to remove empty dialogues and duplicate samples, and kept 12,000 customer-service dialogue samples in the end.
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。」
+        出处：resume:en「Built the data cleaning pipeline for annotation, cleaning and deduplicating 12,000 customer-service dialogue samples」
+    · The hardest part was that customer-service phrasing is extremely repetitive, so when I deduplicated with edit distance I had to tune the threshold over several rounds.
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮」
+    · I settled on the final threshold by 【填：how I decided the final threshold, e.g. manually checking sampled pairs】.
+    · I also contributed to the offline evaluation report, which my mentor wrote: I organized more than 300 bad cases and grouped them into 6 error types.
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类」
+    · My main takeaway was 【填：what I learned from this work】.
+
+[q11] You don't have hands-on Spark experience. How would you process tens of millions of dialogue samples for training?
+    依据（差距）：没有 Spark 大规模数据处理经验
+    思路：坦诚说明没有 Spark 实战经验，但讲清已有的数据处理经验 → 讲对分布式数据处理基本概念的理解 → 讲大规模去重、清洗时的思路调整，如近似去重 → 讲如何快速上手 Spark 的学习计划
+    · I haven't used Spark in a real project.〔承认差距〕
+    · The closest thing I've done was at my Xingtu Technology internship: I built the annotation data cleaning pipeline on my own, with rules to drop empty dialogues and duplicate samples, and we kept about 12,000 customer-service dialogue samples.
+        出处：deep:xingtu:i2「标注数据清洗流程是我一个人搭的：写规则去掉空对话和重复样本，最后保留 1.2 万条。」
+        出处：resume:en「Built the data cleaning pipeline for annotation, cleaning and deduplicating 12,000 customer-service dialogue samples」
+    · The tricky part was that customer-service phrasing is very repetitive, so I had to tune the edit-distance threshold for deduplication over several rounds.
+        出处：deep:xingtu:i2「难点是客服话术高度重复，用编辑距离去重时阈值调了好几轮。」
+    · At tens of millions of samples, the idea is to split the data into partitions and run the same transformations in parallel across workers, keeping per-record work like filtering and normalization local and limiting expensive shuffles like group-bys and joins.〔通用知识〕
+    · Pairwise edit distance doesn't scale because it's quadratic, so I'd first do exact dedup with hashes of normalized text, then near-duplicate detection with MinHash and LSH, so only candidates in the same bucket get compared.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · To get up to speed on Spark, my plan is 【填：打算怎么补 Spark，例如学习资源、练手项目和时间安排】.
+      ⛔ [第2层 jd_keyword] 「Spark」来自岗位描述，你的资料里没有
+
+[q12] Your model work has been offline so far. What would you need to consider to deploy an NLP model to production?
+    依据（差距）：没有把模型部署到生产环境的经验
+    思路：坦诚说明缺少线上部署经验 → 讲推理延迟与吞吐：量化、蒸馏、批处理、推理框架 → 讲服务化与监控：接口、日志、线上指标、数据漂移 → 讲模型版本管理、灰度发布与回滚 → 讲如何把已有离线评测经验迁移到线上
+    · I haven't deployed a model to production yet.〔承认差距〕
+      ⛔ [第2层 missing_citation] 「承认差距」的句子里夹带了别的内容；做过的事要另起一句并标出处
+    · The first thing to look at is latency and throughput: you can shrink the model with quantization or distillation, use dynamic batching, and serve it with an optimized inference runtime like ONNX Runtime or TensorRT.〔通用知识〕
+    · Then it needs to be a proper service, with a stable API, request and prediction logging, online metrics like latency, error rate and confidence distribution, and checks for data drift between training data and live traffic.〔通用知识〕
+    · Every model version should be tracked along with its data and config, rolled out gradually to a small share of traffic first, and easy to roll back if the metrics drop.〔通用知识〕
+    · On the offline side, at my internship my mentor wrote the offline evaluation report, and my part was organizing the bad cases, more than 300 of them, which I grouped into 6 error types.
+        出处：deep:xingtu:i3「离线评测报告由导师主笔，我负责整理 bad case，共 300 余条，按错误类型分了 6 类。」
+    · An error taxonomy like that carries over to production: you can label sampled online errors with the same categories and see which types grow after a release.〔通用知识〕
+    · To build hands-on deployment experience, I plan to 【填：打算怎么补线上部署经验】.
+
+[q13] How would you monitor a deployed intent classifier and decide when to retrain it?
+    依据（岗位描述）：Experience deploying models to production is a plus
+    思路：讲线上监控指标：置信度分布、拒识率、人工抽检准确率 → 讲数据分布漂移的检测方法 → 讲新意图出现时的处理流程 → 讲重训练的触发条件与上线前的评测
+    · This role is about training and iterating intent classification models for customer-service products, so monitoring after launch is a big part of the job.〔关于公司〕
+        出处：jd:e2e-en「Train, evaluate and iterate intent classification and dialogue understanding models for customer-service products」
+      ⛔ [第3层 new_fact] 句子说「monitoring after launch is a big part of the job」，但引用的岗位描述只写了训练、评估和迭代意图分类与对话理解模型，没有提到上线后的监控。
+    · At my internship I took part in optimizing a customer-service intent classification model by fine-tuning BERT, working on the data and fine-tuning experiments, and the team brought accuracy from 86.2% to 89.5%.
+        出处：resume:en「Participated in optimizing a customer-service intent classification model by fine-tuning BERT; accuracy improved from 86.2% to 89.5%」
+        出处：deep:xingtu:i1「我参与了其中的数据和微调实验部分，组里最终把准确率从 86.2% 提升到 89.5%。」
+    · For a deployed classifier, I'd track the confidence distribution, the rejection or fallback rate, and accuracy from regular human spot checks on sampled traffic.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · To catch drift, I'd compare the live predicted-label distribution and input embedding distribution against the training data, using something like PSI or KL divergence with alert thresholds.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · For new intents, I'd cluster low-confidence and rejected queries, have someone review the clusters, and if a real new intent shows up, define it, annotate data and add it to the label set.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+    · I'd retrain when spot-check accuracy or drift metrics cross a threshold or a new intent is added, and before release the new model has to beat the current one on a fixed test set, a fresh sample of recent traffic and the known bad-case set, then go out through a small-traffic rollout.〔通用知识〕
+      ⛔ [第2层 missing_citation] 这句被标成「通用知识」，但内容在说你自己，需要出处
+
+--- 追问链
+  Xingtu Technology NLP Algorithm Intern｜从「Built the data cleaning pipeline for annotation, cleaning and deduplicating 12,000 customer-service dialogue samples」问起
+    1. What exactly did your data cleaning pipeline do, step by step?
+    2. How did you deduplicate highly repetitive customer-service utterances, and how did you choose and validate the similarity threshold?
+    3. If the dataset were ten times larger, would pairwise edit-distance deduplication still work? What would you change?
+  RAG-based Course Q&A Assistant｜从「I was responsible for document chunking and vector retrieval; Top-5 retrieval hit rate reached 78%」问起
+    1. How did you implement document chunking and vector retrieval in this project?
+    2. Why did you choose that chunking strategy, and how exactly did you measure the Top-5 hit rate?
+    3. If you couldn't use FAISS, or the corpus grew from 2 courses to hundreds, how would your retrieval design change?
+  LoRA Fine-tuning for Legal Summarization｜从「Fine-tuned Qwen-7B with LoRA to summarize court judgments; ROUGE-L improved by 4.3 points over the baseline」问起
+    1. What was your LoRA fine-tuning setup for Qwen-7B, and what was the baseline?
+    2. How did you fit training into your hardware budget, and why do you trust ROUGE-L as the measure of summary quality here?
+    3. If you had ten times more training data, or no GPU with enough memory for a 7B model, would the same approach still hold?
+--- 模拟面试提示词：6942 字
+
+模型调用 10 次；单次输出最多 7569 tokens（上限 16000）；依据对不上 0 道；第 ① 层问题 0 处

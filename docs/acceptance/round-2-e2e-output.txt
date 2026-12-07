@@ -1,0 +1,102 @@
+==================== 阿里巴巴 · AI数据工程师（中文）
+--- 改动清单：5 条，丢掉 0 条，被拦 0 句
+  [c1] 原句：- 负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验
+       改后：- 负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验，关注样本偏差对实验结论的影响（fact）
+       出处：resume:zh「负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验」
+       出处：thought:data-why-ai-zh「做 A/B 测试时发现很多实验结论被样本偏差带偏了」
+       理由：岗位强调评测驱动和评测体系设计，补上对样本偏差的关注，能体现你做评估时的严谨性。
+  [c2] 原句：- 使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志
+       改后：- 基于 Spark SQL 和 Hive 处理日均 2000 万行的用户行为日志，【填：具体做了哪些处理，如清洗/去重/聚合/产出哪些数据表】（fact）
+       出处：resume:zh「使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志」
+       理由：岗位最看重 Spark 等大规模数据处理能力，把 Spark 放到前面，并补充具体处理环节，更贴近岗位要求的数据清洗与处理工作。
+  [c3] 原句：- 搭建 Tableau 看板，供运营组内部每周复盘使用
+       改后：建议删掉
+       理由：运营看板和岗位要求的数据处理、评测方向关系不大，删掉可以把篇幅留给更相关的经历。
+  [c4] 原句：- 我负责数据清洗和可视化部分
+       改后：- 我负责其中骑行数据的清洗和可视化部分，【填：数据规模和清洗方法，如缺失值/异常值处理】（fact）
+       出处：resume:zh「我负责数据清洗和可视化部分」
+       出处：resume:zh「分析校园共享单车骑行数据」
+       理由：岗位职责中包含数据清洗，把你负责的清洗工作写具体，更能体现这方面的能力。
+  [c5] 原句：SQL、Python、pandas、Spark、Hive、XGBoost、Tableau、A/B 测试、R
+       改后：Python、SQL、Spark、Hive、pandas、A/B 测试、XGBoost、R、Tableau（fact）
+       出处：resume:zh「SQL、Python、pandas、Spark、Hive、XGBoost、Tableau、A/B 测试、R」
+       理由：岗位点名要求 Python 和 Spark 等技术栈，把这两项调到前面，可以让招聘方第一眼看到匹配的技能。
+--- 开放题「自我评价」：221 / 200 字，4 句，被拦 0 句
+  · 我是北岭大学统计学硕士在读，关注数据分析与机器学习评估方向。（fact）
+      出处：resume:zh「北岭大学 统计学 硕士 2024.09 – 2026.06」
+      出处：thought:data-why-ai-zh「我想把统计学的严谨带进机器学习的评估里」
+  · 在青禾数据实习期间，我使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志，并负责会员增长业务的 A/B 测试分析，设计并分析了 3 组实验。（fact）
+      出处：resume:zh「使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志」
+      出处：resume:zh「负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验」
+  · 我曾个人参加 Kaggle 电商销量预测比赛，用 LightGBM 和 XGBoost 融合建模，最终排名前 8%。（fact）
+      出处：resume:zh「电商销量预测（Kaggle 比赛，个人参赛）」
+      出处：resume:zh「使用 pandas 做特征工程，LightGBM 和 XGBoost 融合建模，最终排名前 8%」
+  · 做 A/B 测试时，我发现很多实验结论被样本偏差带偏，因此希望把统计学的严谨带进机器学习的评估里。（fact）
+      出处：thought:data-why-ai-zh「做 A/B 测试时发现很多实验结论被样本偏差带偏了，我想把统计学的严谨带进机器学习的评估里。」
+--- 开放题「为什么申请这家公司 / 这个岗位」：263 / 300 字，5 句，被拦 0 句
+  · 这个岗位强调以数据驱动、评测驱动的方式构建数据迭代闭环，建立从数据处理到评测的全链路数据体系。（company）
+      出处：jd:jd-03「以数据驱动、评测驱动的方式，构建数据高效迭代闭环，建立从数据寻源、标注、处理、合成到评测的全链路数据体系」
+  · 我做 A/B 测试时发现很多实验结论被样本偏差带偏，因此想把统计学的严谨带进机器学习的评估里，这正是我申请的原因。（fact）
+      出处：thought:data-why-ai-zh「做 A/B 测试时发现很多实验结论被样本偏差带偏了，我想把统计学的严谨带进机器学习的评估里。」
+  · 我是统计学硕士，修读回归分析、因果推断等课程，并在青禾数据实习期间负责会员增长业务的 A/B 测试分析，设计并分析了 3 组实验。（fact）
+      出处：resume:zh「北岭大学 统计学 硕士」
+      出处：resume:zh「主修课程：回归分析、时间序列、因果推断」
+      出处：resume:zh「负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验」
+  · 岗位还要求熟悉 Spark 等技术栈，处理海量数据清洗中的问题。（company）
+      出处：jd:jd-03「熟悉Spark/Flink/Ray等开源技术栈」
+      出处：jd:jd-03「解决海量数据在清洗、脱敏及增强过程中的计算瓶颈」
+  · 实习中我使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志，课程项目中负责数据清洗和可视化部分。（fact）
+      出处：resume:zh「使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志」
+      出处：resume:zh「我负责数据清洗和可视化部分」
+
+==================== Microsoft · Data Scientist, CoreAI（英文）
+--- 改动清单：4 条，丢掉 0 条，被拦 0 句
+  [c1] 原句：- Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments
+       改后：- Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments measuring the impact of 【填：which product changes were tested and the result / ship decision】（fact）
+       出处：resume:en「Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments」
+       理由：岗位核心职责是设计和分析 A/B 实验来衡量产品改动影响并帮助团队决定是否上线，补上测试内容和实验结论能让这条最相关的经历更具体。
+  [c2] 原句：- Processed 20 million rows of daily user behavior logs with Hive and Spark SQL
+       改后：- Analyzed 20 million rows of daily user behavior logs with Hive and Spark SQL to surface 【填：trends or questions found in the user behavior data】（fact）
+       出处：resume:en「Processed 20 million rows of daily user behavior logs with Hive and Spark SQL」
+       理由：岗位要求探索产品使用数据等大数据集来发现趋势和新问题，补上从日志中得到的发现比只写处理数据量更贴合。
+  [c3] 原句：- Built a Tableau dashboard used by the operations team for weekly internal reviews
+       改后：- Built a Tableau dashboard tracking 【填：key metrics tracked on the dashboard】, used by the operations team for weekly internal reviews（fact）
+       出处：resume:en「Built a Tableau dashboard used by the operations team for weekly internal reviews」
+       理由：岗位要求搭建指标和看板来持续追踪结果，写明看板追踪的具体指标能体现指标设计能力。
+  [c4] 原句：SQL, Python, pandas, Spark, Hive, XGBoost, Tableau, A/B Testing, R
+       改后：A/B Testing & Experiment Design, SQL, Python, R, Spark, Hive, pandas, Tableau, XGBoost（fact）
+       出处：resume:en「SQL, Python, pandas, Spark, Hive, XGBoost, Tableau, A/B Testing, R」
+       出处：resume:en「designed and analyzed 3 experiments」
+       理由：岗位最看重实验设计与分析，把 A/B 测试和实验设计放在技能首位，并把分析语言排在前面，更符合岗位重点。
+--- 开放题「Tell us about yourself」：764 / 800 字，5 句，被拦 0 句
+  · I'm Ke Chen, an M.S. student in Statistics at Beiling University with a B.S. in Mathematics and Applied Mathematics and coursework in regression, time series, and causal inference.（fact）
+      出处：resume:en「Beiling University, M.S. in Statistics, Sep 2024 – Jun 2026」
+      出处：resume:en「Beiling University, B.S. in Mathematics and Applied Mathematics, Sep 2020 – Jun 2024」
+      出处：resume:en「Courses: Regression Analysis, Time Series, Causal Inference」
+  · As a Data Analyst Intern at Qinghe Data, I owned A/B testing analysis for the membership growth team, designing and analyzing 3 experiments.（fact）
+      出处：resume:en「Qinghe Data, Data Analyst Intern, May 2025 – Aug 2025」
+      出处：resume:en「Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments」
+  · I processed 20 million rows of daily user behavior logs with Hive and Spark SQL and built a Tableau dashboard the operations team used for weekly internal reviews.（fact）
+      出处：resume:en「Processed 20 million rows of daily user behavior logs with Hive and Spark SQL」
+      出处：resume:en「Built a Tableau dashboard used by the operations team for weekly internal reviews」
+  · In a solo Kaggle e-commerce sales forecasting competition, I blended LightGBM and XGBoost models and finished in the top 8%.（fact）
+      出处：resume:en「E-commerce Sales Forecasting (Kaggle competition, solo), Nov 2024 – Jan 2025」
+      出处：resume:en「blended LightGBM and XGBoost models; finished in the top 8%」
+  · Running A/B tests showed me how often sample bias skews conclusions, and I want to bring statistical rigor to how machine learning systems are evaluated.（fact）
+      出处：thought:data-why-ai-en「Running A/B tests showed me how often conclusions are skewed by sample bias. I want to bring statistical rigor into how machine learning systems are evaluated.」
+--- 开放题「Why do you want to join this company?」：728 / 800 字，5 句，被拦 0 句
+  · This CoreAI role centers on designing and analyzing experiments, such as A/B tests, to measure the impact of product changes and help teams decide what to ship.（company）
+      出处：jd:jd-04「Design and analyze experiments, such as A/B tests, to measure the impact of product changes and help teams decide what to ship.」
+      出处：jd:jd-04「Build an understanding of CoreAI products and the customers who use them」
+  · At Qinghe Data, I owned A/B testing analysis for the membership growth team and designed and analyzed 3 experiments.（fact）
+      出处：resume:en「Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments」
+  · Running A/B tests showed me how often conclusions are skewed by sample bias, and I want to bring statistical rigor into how machine learning systems are evaluated.（fact）
+      出处：thought:data-why-ai-en「Running A/B tests showed me how often conclusions are skewed by sample bias. I want to bring statistical rigor into how machine learning systems are evaluated.」
+  · The role also involves exploring large datasets, such as product usage data, and building dashboards to track outcomes.（company）
+      出处：jd:jd-04「Explore large datasets, such as product usage data」
+      出处：jd:jd-04「build metrics, dashboards, and automated reports or data pipelines to track outcomes over time」
+  · I processed 20 million rows of daily user behavior logs with Hive and Spark SQL and built a Tableau dashboard used by the operations team for weekly internal reviews.（fact）
+      出处：resume:en「Processed 20 million rows of daily user behavior logs with Hive and Spark SQL」
+      出处：resume:en「Built a Tableau dashboard used by the operations team for weekly internal reviews」
+
+模型调用 12 次；原句不是原文精确片段 0 条；第 ① 层问题 0 处
