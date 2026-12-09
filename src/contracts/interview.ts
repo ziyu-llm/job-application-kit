@@ -1,7 +1,6 @@
 // 阶段 ③ 拿到面试：收面经、面试准备包、模拟面试提示词（第 4 轮，2026-11-23 产品负责人点头）。见 docs/product.md 第 5 节。
 // 这里放数据格式、模型输出格式、「出题 / 写回答」的规则原文，以及侧边栏和管理页共用的写法。
 // 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话照样过三层诚实检查。
-// 归属：Claude。其他模块只读；要改请在群里 @ Claude。
 import type { JsonSchema, Lang } from './common';
 import { generatedSentenceSchema, HONESTY_RULES } from './apply';
 import { isHttpUrl, withoutFindingPrefix, type CompanyPack } from './company';

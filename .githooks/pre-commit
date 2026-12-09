@@ -1,3 +1,10 @@
 #!/bin/sh
-# 提交前的隐私检查（说明见 scripts/privacy-check.py）。启用：git config core.hooksPath .githooks
-exec python3 "$(git rev-parse --show-toplevel)/scripts/privacy-check.py" staged
+# 提交前：隐私检查（说明见 scripts/privacy-check.py），再跑类型检查和全部测试。
+# 启用：npm install 时 postinstall 会自动设 git config core.hooksPath .githooks
+set -e
+root="$(git rev-parse --show-toplevel)"
+python3 "$root/scripts/privacy-check.py" staged
+cd "$root"
+echo "提交前检查：npm run compile && npm test" >&2
+npm run --silent compile
+npm test --silent >/dev/null 2>&1 || { echo "测试没过，提交被拦下。看详情：npm test" >&2; exit 1; }

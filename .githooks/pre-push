@@ -1,3 +1,8 @@
 #!/bin/sh
-# 推送前的隐私检查：要推上去的每个提交的内容、提交信息、作者邮箱都查一遍
-exec python3 "$(git rev-parse --show-toplevel)/scripts/privacy-check.py" push "$1"
+# 推送前：隐私检查（要推上去的每个提交的内容、提交信息、作者邮箱都查一遍），再跑 npm run check（类型检查 + 测试 + 打包）。
+set -e
+root="$(git rev-parse --show-toplevel)"
+python3 "$root/scripts/privacy-check.py" push "$1"
+cd "$root"
+echo "推送前检查：npm run check" >&2
+npm run --silent check >/dev/null 2>&1 || { echo "npm run check 没过，推送被拦下。看详情：npm run check" >&2; exit 1; }

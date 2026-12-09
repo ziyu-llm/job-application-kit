@@ -1,7 +1,7 @@
 // 读 PDF 要把纸上折行的句子接回去（2026-11-23 产品负责人：「很多句话都断开了，英文简历也是一样……从根本出发把识别修好」）。
 // 测试简历 resumes/wrap.{zh,en}.pdf 是虚构的，用同目录的 wrap.*.html 在 Chrome 里打印成 PDF：
 // 两端对齐的长句会折行、有一行被拉宽（字距变大）、日期靠右、实习经历的圆点是画出来的（不是文字）、项目经历的圆点是打出来的「•」。
-// 归属：Claude 写，codex-engine 让它变绿。不要用 -u 更新快照；觉得快照该变，先在群里 @ 规划者。
+// 不要用 -u 更新快照；觉得快照该变，先问产品负责人。
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';

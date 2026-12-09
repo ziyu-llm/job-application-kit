@@ -1,5 +1,4 @@
 // 交接单的公共部分：语言、校验结果，以及一个只支持 structured outputs 子集的 JSON Schema 校验器。
-// 归属：Claude。其他模块只读；要改请在群里 @ Claude。
 
 export type Lang = 'zh' | 'en';
 export const LANGS: readonly Lang[] = ['zh', 'en'];

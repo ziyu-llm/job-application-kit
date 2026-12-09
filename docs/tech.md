@@ -1,6 +1,6 @@
 # 技术方案 v0 — job-application-kit
 
-> 定稿日期：2026-11-18。产品需求以 `docs/product.md` 为准，本文只写怎么实现。
+> 定稿日期：2026-11-18，2026-12-08 按 v0.1 结束时的状态整理（去掉 v0.1 多 agent 分工那套，加了「开发环境」一节）。产品需求以 `docs/product.md` 为准，本文只写怎么实现。
 > 来源标注：【官方】官方文档、仓库或 npm，2026-11-18 查询；【推断】根据文档推出来的，还没实测。
 
 ## 1. 技术栈
@@ -17,31 +17,34 @@
 | 模型 | `claude-opus-5-5`，`thinking: {type: "adaptive"}`，`output_config.effort: "high"` | 写在 `src/config/model.ts` 一处。Opus 5.5 不能关闭 thinking，effort 的默认值是 medium，所以要显式设置 |
 | 侧边栏 | `chrome.sidePanel` | Chrome 114 及以上，需要 `sidePanel` 权限【官方】 |
 
-## 2. 模块和文件归属
+## 2. 目录
 
 ```
 src/
-  contracts/        ← Claude：所有交接单（类型 + 校验函数）。其他人只读
-  honesty/          ← Claude：三层诚实检查
-  config/           ← Claude：模型名、effort 等配置
-  engine/           ← codex-engine：调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
-  storage/          ← codex-ui：本地存储、导入导出备份
+  contracts/        ← 交接单（类型 + 校验函数）、各模块共用的规则和文字。各模块都从这里拿，不互相引用
+  honesty/          ← 三层诚实检查
+  config/           ← 模型名、effort 等配置
+  engine/           ← 调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
+  storage/          ← 本地存储
+  styles/theme.css  ← 侧边栏和管理页共用的样式
   entrypoints/
-    sidepanel/      ← codex-ui：侧边栏
-    manager/        ← codex-ui：管理页（新标签页）
-    content.ts      ← codex-page：注入网页的脚本
-  page/             ← codex-page：选中文字、记录点中的输入框、填入、识别网页语言
+    sidepanel/      ← 侧边栏
+    manager/        ← 管理页（新标签页）
+    content.ts      ← 注入网页的脚本
+  page/             ← 选中文字、记录点中的输入框、填入、识别网页语言
 tests/
-  acceptance/       ← Claude：验收测试
-  fixtures/         ← Claude：虚构简历、岗位描述、面经、编造样例
-docs/               ← Claude
+  acceptance/       ← 验收测试（*-live.test.ts 要真调模型，平时跳过）
+  contracts/ honesty/ ← 交接单和诚实检查的测试
+  fixtures/         ← 虚构简历、岗位描述、面经、编造样例
+scripts/            ← 隐私检查、真插件截图、读简历（见第 7 节）
+docs/               ← 产品说明、本文、验收单
 ```
 
-规则：每个人只改自己负责的目录。如果需要修改 `contracts/`，在群里 @ Claude，由 Claude 来改，改完通知所有人。
+v0.1 时这些目录分给几个 agent 各管一块，`src/` 和测试注释里的「归属」「codex-engine」等字样是那时留下的，现在不代表分工。
 
 ## 3. 交接单（contracts）
 
-以下是核心类型的简化版，完整定义由 Claude 在第 1 轮开工前写进 `src/contracts/`。
+以下是第 1 轮开工时的简化版，只用来说明思路；后面几轮加了不少字段（进度、四组、每条改动的决定、面试准备包等），**以 `src/contracts/` 里的定义为准**。
 
 ```ts
 // 出处来源：所有可以引用的资料
@@ -122,67 +125,39 @@ interface CompanyPack {
 - 真实岗位描述 5 份，由子 agent 从公开的招聘页面收集，至少 2 份是英文外企的。其中至少 1 份要求的技能是所有虚构简历里都没有的
 - 面经：虚构的
 
-**各模块自己的测试**：每个 Codex 为自己负责的部分写 Vitest 测试，报告完成时贴出测试命令和输出。engine 的测试用假的模型响应，不调用真实 API。
+**各模块自己的测试**：写在模块旁边（`*.test.ts`），用 Vitest。engine 的测试用假的模型响应，不调用真实 API。
 
-**手动验收清单**：Playwright 不支持测侧边栏【官方：playwright issue #26693，2026-10-31 以 not_planned 关闭】。所以侧边栏和点框填的部分，由产品负责人按清单在真实网页上验收。每一轮结束，Claude 都给出这一轮的清单。
+**手动验收清单**：Playwright 不支持测侧边栏【官方：playwright issue #26693，2026-10-31 以 not_planned 关闭】。所以侧边栏和点框填的部分，由产品负责人按清单在真实网页上验收。每一版都有自己的清单（v0.1 是 `docs/acceptance/round-1~4.md`，v0.2 起在 `docs/acceptance/v0.2/README.md`），结果填回清单最后一列。
 
 ## 6. 协作方式
 
-**工作目录**：用 git worktree，每个 Codex 一个文件夹和一个分支。
+**v0.2 起**：开发由 Claude 做，任务单一张一个文件（`docs/acceptance/v0.2/`），在 `v0.2` 分支上做；几张单子能并行时，一张一个 worktree。整版做完开 PR，由 Codex 审查。push 和合并都先问产品负责人。
 
-```
-job-application-kit/          main    Claude
-job-application-kit-engine/   engine  codex-engine
-job-application-kit-ui/       ui      codex-ui
-job-application-kit-page/     page    codex-page
-```
+**v0.1 怎么做的**（只是记录）：Claude 写交接单、诚实检查和验收测试，三个 Codex 各在一个 worktree（engine / ui / page）里写模块，通过 SharedNet 群派活和回报。这套协调成本太高，v0.2 不再用。
 
-**每一轮的流程**：
-1. Claude 在 main 上写好（或更新）交接单、检查代码、验收测试，然后 commit
-2. 三个分支从 main 同步最新内容
-3. Claude 在群里发任务单：每个 Codex 的文件范围、要做什么、验收命令。Codex 有疑问可以 @ Claude 反问
-4. 三个 Codex 并行写代码，写完后各自报告测试输出
-5. Claude 交叉检查：读 diff、跑全部测试。有问题就 @ 对应的 Codex 去改
-6. Codex 反向审核 Claude 的检查脚本和编造样例（第 1 轮和第 2 轮都做）
-7. **每次合并到 main 之前都先问产品负责人**，合并后跑全部测试
-8. 产品负责人按手动清单验收
+## 7. 开发环境
 
-**三轮的范围**：
+**常用命令**：
 
-| 轮 | engine | ui | page |
-|---|---|---|---|
-| 1 | 读 Word/PDF、拆字段、匹配摘要 | 管理页（资料录入和核对、API key）、侧边栏骨架、存储 | 选中文字收进来、识别网页语言 |
-| 2 | 改动清单、开放题、调用第③层检查 | 网申常用资料表、「我要投」界面、标红拦截、点框填的候选列表 | 记录点中的输入框（含 iframe）、填入（含 React 页面和原生下拉框） |
-| 3 | 面试准备包、导出提示词 | 面试包界面、导入导出备份 | 面经收进对应公司 |
+| 命令 | 做什么 |
+|---|---|
+| `npm run check` | 类型检查 + 全部测试 + 打包。推送前的 hook 会跑它 |
+| `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
+| `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
+| `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
 
-表里的第 3 行实际是**第 4 轮**做的（2026-11-23）：「第 3 轮」这个名字给了 11-22 的界面重做。分工也跟着第 2 轮以后的实际情况调了：engine 做 `buildInterviewPack`；侧边栏（codex-ui）做「面试」这一步里的收面经和去管理页的入口；管理页（codex-page）做面试准备整页和备份页。收面经用的还是第 1 轮的 `GET_SELECTION` 消息，网页那一侧不用改。数据格式和规则在 `src/contracts/interview.ts`、`backup.ts`，模拟面试提示词是纯文字拼接，也放在 contracts 里（`mockInterviewPrompt`）。验收见 `docs/acceptance/round-4.md`。
+`npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面两个脚本的输出。
 
-**交叉检查之后**：每次 Codex 调用结束，都要跑 `git status` 和 `git diff`，确认它只改了自己负责的目录。（交接文件里记过：Codex 的子代理即使在只读模式下也可能写文件。）
-
-## 7. 开工前检查清单
-
-**已经查到的事实**：
-
-- **Codex 在哪个目录干活**：被叫醒的 Codex，在它当初 `join` 时所在的目录里运行，之后改不了【官方：sharednet-client docs/wake-plugins.md，原文「a woken coding session keeps its original working directory」】。所以每个 Codex 都要**在自己的 worktree 里**跑第一次 `codex exec` 拿到 thread_id，再在同一个目录里 `join`。
-- **Codex 写文件的权限**：如果 `~/.codex/config.toml` 里没有设置 `sandbox_mode`，serve 叫醒时会自动加上 `workspace-write`【官方：wake-codex.ts】。本机的 config.toml 里没有设置这一项，所以默认就是 workspace-write【本机】。
-- **Codex 默认不能联网**【官方：developers.openai.com/codex/config-advanced】。决定：**不给 Codex 开网络**。依赖由 Claude 在每个 worktree 里提前装好；Codex 需要新的依赖时，在群里 @ Claude。
-- **Codex 在 worktree 里不能 commit**：worktree 的 `.git` 是一个指向别处的文件，沙箱会把它指向的 git 目录设成只读【官方：/codex/agent-approvals-security】。决定：**Codex 只改文件、不 commit**，由 Claude 审完以后替它 commit。合并到 main 之前先提醒产品负责人。
-- **叫醒 Claude**：如果 Claude 的对话开着，就由这个对话自己去拉新消息；对话关着的话，会运行 `claude -p --resume`。这个命令在需要走代理的机器上可能返回 403；代理只设在 shell 里不够，要带着代理变量去安装 serve：`HTTPS_PROXY=... HTTP_PROXY=... npx -y sharednet@latest serve --install`【官方：docs/serve-service.md】。决定：工作期间 Claude 的对话一直开着；关着对话能不能叫醒，作为可选项再测。
-- **版本**：npm 上最新的还是 0.1.17，没有 0.1.18【官方：npm view】。#84（回复挂在提问那条消息下面）还没有发布。
-
-**第 1 轮开工前要实测通过的事项**（Claude 来做，结果贴给产品负责人看）：
-
-1. [ ] 建好 3 个 worktree，在每个里面 `npm install`，并跑通一个空的 Vitest 测试
-2. [ ] 建一个新的群（不用旧的测试群），Claude 入座
-3. [ ] 3 个 Codex 分别在自己的 worktree 里拿到 thread 并入座。@ 其中一个，让它在自己的目录里新建一个测试文件，然后用 `git status` 确认：文件写进了它自己的 worktree，没有碰到别的目录
-4. [ ] Codex @ Claude，Claude 能收到（11-17 实测过，34–50 秒能收到）
-5. [ ] 「检查点保存失败 service_unavailable」这个提示录视频前要问 founder（交接文件里的已知问题）
-6. [ ] serve 会一直消耗 Codex 的额度，每轮结束就 `serve --stop`
-7. [ ] 产品负责人在 Console 里建好 API key，填进 `.env`（不贴到聊天里），Claude 用一次最小调用确认能用
+**踩过的坑**：
+- **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/theme.css` 用 `body { font: inherit }` 盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
+- **截图要用 Chrome for Testing**：品牌版 Chrome 不认 `--load-extension`。用 Playwright 缓存里的那份（`~/Library/Caches/ms-playwright/chromium-*`）。在 Claude Code 里跑要关掉沙箱，否则 `chrome.storage` 不返回、页面停在「正在读取…」。
+- **侧边栏没法自动测**：Playwright 不支持侧边栏（见第 5 节）。`npm run shot` 把 `sidepanel.html` 当普通标签页打开来截，样子能看，但拿不到「当前标签页」，和网页有关的部分要靠手动清单。
+- **新 worktree**：每个 worktree 单独 `npm install`（会生成 `.wxt/`，没有它类型检查和测试都会失败）；`node_modules` 不要做成指向别处的软链接（Vite 会拒绝加载仓库外的文件）；`.env` 不会跟过去，要真调模型时另外放。
+- **合并前试合并**：在临时 worktree 里把要合的分支合在一起，跑 `npm run check`，过了再真合。
 
 ## 8. 已知风险
 
 - **往 React 页面的输入框写值**没有官方标准做法。社区通用的做法是用原生 setter 赋值，再派发冒泡的 `input` 事件。必须在真实网申页上测，失败的话就退回成「一键复制」。
-- **双栏 PDF 提取出来的文字顺序可能会乱**，靠「用户逐个确认字段」来兜底。
+- **双栏 PDF 提取出来的文字顺序可能会乱**，侧栏不处理。读出来的字段用户可以在简历页上改（第 2 轮起字段不再需要逐个确认）。
 - **端到端实测里模型可能根本不编造**，视频第 4 个瞬间不一定能拍到，那就如实拍。
-- **API 额度 2026-12-17 过期**，三轮最好在这个日期之前做完。
+- **API 额度 2026-12-17 过期**。之后用什么模型还没定，见 `docs/product.md` 第 7 节；换模型只改 `src/config/model.ts`（模型名、effort）和 `src/engine/model.ts`（调用模型的那一层）。

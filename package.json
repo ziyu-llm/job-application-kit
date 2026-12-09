@@ -9,7 +9,10 @@
     "build": "wxt build",
     "compile": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "wxt prepare"
+    "check": "npm run compile && npm test && npm run build",
+    "read-resume": "node scripts/read-resume.mjs",
+    "shot": "node scripts/shot-extension.mjs",
+    "postinstall": "wxt prepare && (git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true)"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.10.0",
