@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 第 4 轮端到端实测（docs/acceptance/round-4.md 完成标准第 7 条）：虚构简历 + 虚构岗位 + 虚构面经，真实生成一份面试准备包。
+// 第 4 轮端到端实测（docs/acceptance/v0.1/round-4.md 完成标准第 7 条）：虚构简历 + 虚构岗位 + 虚构面经，真实生成一份面试准备包。
 // 会花钱，默认跳过。跑之前先告诉产品负责人（一份准备包最多 6 次模型调用）：
 //   LIVE=1 E2E_RUNS=zh,en E2E_OUT=<输出文件> npx vitest run tests/acceptance/e2e-r4-live.test.ts --silent=false
 // E2E_RUNS 不写就两份都跑：zh = 中文岗位 + 2 篇面经 + 2 条差距；en = 英文岗位，不收面经（只靠岗位描述和差距出题）。

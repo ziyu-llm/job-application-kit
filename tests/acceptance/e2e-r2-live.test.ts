@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 第 2 轮端到端实测（docs/acceptance/round-2.md 完成标准第 4 条）：虚构简历 + 1 个中文岗位 + 1 个英文岗位，
+// 第 2 轮端到端实测（docs/acceptance/v0.1/round-2.md 完成标准第 4 条）：虚构简历 + 1 个中文岗位 + 1 个英文岗位，
 // 真实跑一遍「我要投」：改动清单 + 2 道开放题，每次生成后都过三层检查。会花钱，默认跳过。跑之前先告诉产品负责人：
 //   LIVE=1 E2E_OUT=<输出文件> npx vitest run tests/acceptance/e2e-r2-live.test.ts --silent=false
 import { readFileSync, writeFileSync } from 'node:fs';
