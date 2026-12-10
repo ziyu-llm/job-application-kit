@@ -10,4 +10,4 @@
 
 - 模型给的引用可能是编的或者改过字，所以第一层「代码查引用」是长期底线，不能省。
 - 官方给了另一条路：不要求输出 JSON，让模型一行写一个值并带引用，再由我们的代码拆成结构【官方：platform.claude.com/docs/en/build-with-claude/citations「Get structured data with citations」】。以后想改用 Citations，得先证明这样拆出来的结构和现在一样稳，并且重跑两套盲测。
-- 以后加别的模型厂商，它们大多没有 Citations 这种功能，现在这套「自己查」的做法反而能通用。
+- 这套做法不依赖哪一家模型的特有功能，以后加别的厂商照样能用。
