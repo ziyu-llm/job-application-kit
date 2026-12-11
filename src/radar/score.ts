@@ -1,7 +1,7 @@
 // 岗位雷达打分（任务单 09）：哪些岗位要打分、分几批、今天还能自动发几次、一批批打完怎么存。
 // 调模型的那一步从外面传进来（scoreBatch），这里不碰网络和界面。见 docs/product.md 第 6 节「花多少钱」、docs/tech.md 第 8 节「打分」。
 import { estimateScoreCost, RADAR_BATCH_SIZE, RADAR_DAILY_CALLS, RadarFormatError, type RadarData, type RadarJob, type RadarScoreInput, type RadarScoreResult } from '../contracts';
-import { radarList } from './radar';
+import { localDay, radarList } from './radar';
 
 /** 一批岗位打一次分（真的是 engine.scoreRadarBatch）。格式不对抛 RadarFormatError */
 export type ScoreBatch = (jobs: RadarScoreInput[]) => Promise<Record<string, RadarScoreResult>>;
@@ -34,6 +34,8 @@ export interface ScorePlan {
   /** 不问用户、查完自动发的次数：第一次运行前是 0；之后是今天剩下的额度和要的次数里小的那个 */
   autoCalls: number;
   usedToday: number;
+  /** 今天（按打分时间的本机日期）已经打完几个岗位。「今天新岗位比较多」的弹窗里写 */
+  scoredToday: number;
 }
 
 export function scorePlan(data: RadarData, today: string): ScorePlan {
@@ -47,6 +49,7 @@ export function scorePlan(data: RadarData, today: string): ScorePlan {
     firstRun,
     autoCalls: firstRun ? 0 : Math.min(batches.length, Math.max(0, RADAR_DAILY_CALLS - used)),
     usedToday: used,
+    scoredToday: Object.values(data.scores ?? {}).filter(s => localDay(new Date(s.scoredAt)) === today).length,
   };
 }
 
@@ -75,6 +78,8 @@ export interface ScoringOutcome {
   calls: number;
   /** 格式不对、这次没打上分的批数 */
   formatFailed: number;
+  /** 格式不对、这次没打上分的岗位数（界面上说岗位数，不说调用次数） */
+  formatFailedJobs: number;
 }
 
 /**
@@ -87,8 +92,12 @@ export async function runScoring(before: RadarData, opts: ScoringOptions): Promi
   let data = before;
   let calls = 0;
   let formatFailed = 0;
-  for (const [i, batch] of batches.entries()) {
-    opts.onProgress?.(`正在打分 ${i + 1} / ${batches.length} 次（这一次 ${batch.length} 个岗位）…`);
+  let formatFailedJobs = 0;
+  let done = 0;
+  const total = batches.reduce((n, b) => n + b.length, 0);
+  for (const batch of batches) {
+    opts.onProgress?.(`正在打分，已打完 ${done} / ${total} 个岗位…`);
+    done += batch.length;
     const input = batch.map(job => ({ id: job.id, company: job.company, title: job.title, location: job.location, text: data.details![job.id]! }));
     let results: Record<string, RadarScoreResult> | null = null;
     try {
@@ -96,6 +105,7 @@ export async function runScoring(before: RadarData, opts: ScoringOptions): Promi
     } catch (problem) {
       if (!(problem instanceof RadarFormatError)) throw problem;
       formatFailed++;
+      formatFailedJobs += batch.length;
     }
     calls++;
     const at = opts.now();
@@ -107,5 +117,5 @@ export async function runScoring(before: RadarData, opts: ScoringOptions): Promi
     };
     await opts.save(data);
   }
-  return { data, calls, formatFailed };
+  return { data, calls, formatFailed, formatFailedJobs };
 }

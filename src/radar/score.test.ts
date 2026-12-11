@@ -17,7 +17,7 @@ function radar(n: number, extra: Partial<RadarData> = {}): RadarData {
   };
 }
 const result = (score: number, pass = true): RadarScoreResult => ({
-  dimensions: MATCH_DIMENSIONS.map((dimension, i) => ({ dimension, score: score + i })), aiRelated: pass, newGradOk: true, reason: '虚构理由。', summary: '虚构摘要。',
+  dimensions: MATCH_DIMENSIONS.map((dimension, i) => ({ dimension, score: score + i })), aiRelated: pass, newGradOk: true, category: 'tech', reason: '虚构理由。', summary: '虚构摘要。',
 });
 /** 假的模型：每个岗位按编号给分；pass 决定通不通过 */
 const fakeScore = (pass: (id: string) => boolean = () => true) => vi.fn<ScoreBatch>(async (jobs: RadarScoreInput[]) =>
@@ -125,9 +125,11 @@ describe('格式不对', () => {
       if (n === 2) throw new RadarFormatError();
       return Object.fromEntries(jobs.map(j => [j.id, result(60)]));
     });
-    const { data, calls, formatFailed } = await run(radar(25), scoreBatch);
+    const { data, calls, formatFailed, formatFailedJobs } = await run(radar(25), scoreBatch);
     expect(calls).toBe(3);
     expect(formatFailed).toBe(1);
+    // 界面上说的是岗位数，不说调用次数
+    expect(formatFailedJobs).toBe(10);
     expect(Object.keys(data.scores!)).toHaveLength(15);
     // 第二批的 10 个没有记成「判过」，也不算进没显示的个数；下次重来的就是这 10 个
     const second = scoreBatch.mock.calls[1]![0].map(j => j.id);
@@ -182,6 +184,13 @@ describe('花钱的上限', () => {
   it('今天已经用了 3 次：只能再自动发 2 次', () => {
     expect(scorePlan(radar(70, { firstScoreDone: true, scoreCalls: { day: today, count: 3 } }), today).autoCalls).toBe(2);
     expect(scorePlan(radar(70, { firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 5 } }), today).autoCalls).toBe(5);
+  });
+
+  it('今天已经打完几个：按打分时间的本机日期数（超过 50 个的弹窗里写）', () => {
+    const at = (d: number) => new Date(2026, 11, d, 12).toISOString();
+    const s = (d: number) => ({ ...result(60), scoredAt: at(d) });
+    const data = radar(4, { firstScoreDone: true, scores: { 'NVIDIA:j00': s(11), 'NVIDIA:j01': s(11), 'NVIDIA:j02': s(10) } });
+    expect(scorePlan(data, today)).toMatchObject({ scoredToday: 2, pending: 1 });
   });
 
   it('没有要打分的：0 次、0 元', () => {

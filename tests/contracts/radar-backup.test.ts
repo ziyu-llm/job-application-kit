@@ -64,7 +64,7 @@ describe('雷达数据和备份', () => {
   it('任务单 09 加的打分结果、今天的打分次数、第一次运行跑过没有也进备份；打分结果格式不对整份拒绝', async () => {
     const scored: RadarData = {
       ...radar, firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 2 },
-      scores: { 'Intel:JR9000002': { dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score: 70 })), aiRelated: true, newGradOk: true, reason: '虚构理由。', summary: '虚构摘要。', scoredAt: '2026-12-10T08:00:00.000Z' } },
+      scores: { 'Intel:JR9000002': { dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score: 70 })), aiRelated: true, newGradOk: true, category: 'product', reason: '虚构理由。', summary: '虚构摘要。', scoredAt: '2026-12-10T08:00:00.000Z' } },
     };
     await writeRadar(scored);
     const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
@@ -77,6 +77,7 @@ describe('雷达数据和备份', () => {
     const withRadar = (r: unknown) => parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: r } }));
     const score = scored.scores!['Intel:JR9000002']!;
     expect(withRadar({ ...scored, scores: { x: { ...score, dimensions: [] } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, category: 'design' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
     expect(withRadar({ ...scored, scores: { x: { ...score, aiRelated: 'yes' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
     expect(withRadar({ ...scored, scoreCalls: { day: '2026-12-10', count: '2' } })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
     expect(withRadar({ ...scored, firstScoreDone: 'yes' })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });

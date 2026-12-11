@@ -62,7 +62,7 @@ describe('分两段、分页', () => {
   const jobs = Array.from({ length: 25 }, (_, i) => job(`j${String(i).padStart(2, '0')}`, i % 2 ? 'Intel' : 'NVIDIA', day(i)));
   const seen = Object.fromEntries(jobs.map((j, i) => [j.id, i < 3 ? '2026-12-10' : '2026-12-08']));
   // 任务单 09 起只显示判断通过的：都给通过、同样的分，看分段和翻页
-  const passed = (score: number): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: true, newGradOk: true, reason: '虚构', summary: '虚构', scoredAt: 'x' });
+  const passed = (score: number): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: true, newGradOk: true, category: 'tech', reason: '虚构', summary: '虚构', scoredAt: 'x' });
   const scores = Object.fromEntries(jobs.map(j => [j.id, passed(70)]));
   const data: RadarData = { seen, jobs, scores };
 

@@ -8,7 +8,7 @@ import type { ModelRequest, ModelResponse } from './model';
 const response = (value: unknown): ModelResponse => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(value) }] });
 const input = (id: string, text = 'Build LLM inference services. Requirements: MS in CS, Python.'): RadarScoreInput => ({ id, company: 'NVIDIA', title: `Fixture ${id}`, location: 'China, Shanghai', text });
 const dims = (s: number) => MATCH_DIMENSIONS.map(dimension => ({ dimension, score: s }));
-const item = (id: string, extra: object = {}) => ({ id, dimensions: dims(70), aiRelated: true, newGradOk: true, reason: '做大模型推理，应届可投。', summary: '负责大模型推理服务。要求计算机硕士和 Python。', ...extra });
+const item = (id: string, extra: object = {}) => ({ id, dimensions: dims(70), aiRelated: true, newGradOk: true, category: 'tech', reason: '做大模型推理，应届可投。', summary: '负责大模型推理服务。要求计算机硕士和 Python。', ...extra });
 
 function engineWith(value: unknown) {
   const model = vi.fn(async (_request: ModelRequest) => response(value));
@@ -26,10 +26,14 @@ describe('scoreRadarBatch', () => {
     for (const key of MATCH_DIMENSIONS) expect(request.system).toContain(MATCH_RUBRIC[key]);
     expect(request.system).toContain('不要输出总分或结论档');
     expect(request.system).toContain('只概括岗位描述');
+    // 类别（任务单 09 返工）：研发算法工程 = tech，产品 = product，运营市场销售开发者关系技术支持 = other
+    expect(request.system).toContain('开发者关系');
+    expect(request.system).toMatch(/category/);
     const prompt = JSON.parse(request.prompt);
     expect(prompt.jobs).toEqual(jobs);
     expect(result['NVIDIA:a']).toMatchObject({ aiRelated: true, newGradOk: true, summary: '负责大模型推理服务。要求计算机硕士和 Python。' });
     expect(result['NVIDIA:b']!.aiRelated).toBe(false);
+    expect(result['NVIDIA:a']!.category).toBe('tech');
   });
 
   it('简历按这一批岗位描述多数的语言挑（英文岗位用英文简历），和匹配度一样只带简历和网申字段', async () => {
@@ -62,6 +66,8 @@ describe('scoreRadarBatch', () => {
     ['同一个岗位两次', { jobs: [item('a'), item('a')] }],
     ['维度缺一个', { jobs: [item('a'), item('b', { dimensions: dims(70).slice(1) })] }],
     ['分数超出 0-100', { jobs: [item('a'), item('b', { dimensions: dims(120) })] }],
+    ['类别不认识', { jobs: [item('a'), item('b', { category: 'design' })] }],
+    ['没有类别', { jobs: [item('a'), { ...item('b'), category: undefined }] }],
     ['摘要是空的', { jobs: [item('a'), item('b', { summary: ' ' })] }],
     ['缺字段', { jobs: [item('a'), { id: 'b', dimensions: dims(70) }] }],
     ['不是对象', ['a', 'b']],

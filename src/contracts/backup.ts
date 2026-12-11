@@ -5,6 +5,7 @@
 import type { Lang } from './common';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
+import { RADAR_CATEGORIES } from './radar';
 import type { Profile } from './profile';
 import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
@@ -126,9 +127,9 @@ function jobProblem(v: unknown): string | null {
 
 const RADAR_STATUS = ['ok', 'failed', 'rate-limited', 'skipped'];
 
-/** 一个岗位的打分结果：4 个维度齐全、两个判断是真假、理由和摘要是文字 */
+/** 一个岗位的打分结果：4 个维度齐全、两个判断是真假、类别认识、理由和摘要是文字 */
 const radarScoreOk = (s: unknown): boolean => isObject(s) && validateDimensionScores(s.dimensions).ok
-  && typeof s.aiRelated === 'boolean' && typeof s.newGradOk === 'boolean' && isText(s.reason) && isText(s.summary) && isText(s.scoredAt);
+  && typeof s.aiRelated === 'boolean' && typeof s.newGradOk === 'boolean' && (RADAR_CATEGORIES as readonly unknown[]).includes(s.category) && isText(s.reason) && isText(s.summary) && isText(s.scoredAt);
 
 function radarProblem(v: unknown): string | null {
   if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '雷达数据不完整';

@@ -75,6 +75,8 @@ export interface RadarScore {
   aiRelated: boolean;
   /** 应届能不能投（模型判断，包括资深不资深） */
   newGradOk: boolean;
+  /** 岗位类别（2026-12-11 产品负责人定）：技术岗 / 产品岗 / 其他。任务单 10 按它做筛选 */
+  category: RadarCategory;
   /** 一句理由 */
   reason: string;
   /** 岗位描述摘要：中文两三句，只概括岗位描述，不加岗位描述里没有的 */
@@ -82,6 +84,11 @@ export interface RadarScore {
   /** ISO 时间 */
   scoredAt: string;
 }
+
+/** 岗位类别：tech = 研发、算法、工程；product = 产品；other = 运营、市场、销售、开发者关系、技术支持等 */
+export const RADAR_CATEGORIES = ['tech', 'product', 'other'] as const;
+export type RadarCategory = (typeof RADAR_CATEGORIES)[number];
+export const RADAR_CATEGORY_LABELS: Record<RadarCategory, string> = { tech: '技术岗', product: '产品岗', other: '其他' };
 
 /** 送去打分的一个岗位 */
 export interface RadarScoreInput {
@@ -127,9 +134,9 @@ export function estimateScoreCost(batchSizes: readonly number[]): number {
   return batchSizes.reduce((sum, n) => sum + RADAR_CALL_BASE_USD + n * RADAR_JOB_USD, 0);
 }
 
-/** 界面上写的钱：「约 0.45 美元」 */
-export function costText(usd: number): string {
-  return `约 ${usd < 0.01 ? '0.01' : usd.toFixed(2)} 美元`;
+/** 界面上写的钱数（美元，两位小数）：「0.45」。不到 1 分写 0.01 */
+export function usdText(usd: number): string {
+  return usd < 0.01 && usd > 0 ? '0.01' : usd.toFixed(2);
 }
 
 const radarJobSchema = {
@@ -139,10 +146,11 @@ const radarJobSchema = {
     dimensions: matchOutputSchema.properties.dimensions,
     aiRelated: { type: 'boolean', description: '读岗位描述判断这个岗位跟 AI 沾不沾边；AI 产品、运营、解决方案、开发者关系、销售等非技术岗只要和 AI 有关也算' },
     newGradOk: { type: 'boolean', description: '应届毕业生能不能投：要求多年工作经验或资深的算不能投' },
+    category: { type: 'string', enum: RADAR_CATEGORIES, description: '岗位类别：tech = 研发、算法、工程；product = 产品；other = 运营、市场、销售、开发者关系、技术支持等' },
     reason: { type: 'string', description: '一句理由，中文' },
     summary: { type: 'string', description: '岗位描述摘要，中文两三句，只概括岗位描述里写了的，不加岗位描述里没有的内容' },
   },
-  required: ['id', 'dimensions', 'aiRelated', 'newGradOk', 'reason', 'summary'],
+  required: ['id', 'dimensions', 'aiRelated', 'newGradOk', 'category', 'reason', 'summary'],
   additionalProperties: false,
 } as const satisfies JsonSchema;
 
@@ -170,6 +178,7 @@ export function parseRadarScores(output: unknown, ids: readonly string[]): Recor
       dimensions: MATCH_DIMENSIONS.map(key => item.dimensions.find(d => d.dimension === key)!),
       aiRelated: item.aiRelated,
       newGradOk: item.newGradOk,
+      category: item.category,
       reason: item.reason.trim(),
       summary: item.summary.trim(),
     };
