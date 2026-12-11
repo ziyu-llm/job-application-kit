@@ -234,8 +234,8 @@ describe('追问链：项目和出处都要对得上', () => {
 
 // ---------- 写回答 ----------
 
-describe('写参考回答：每 5 道题一批', () => {
-  it(`12 道题：出题 1 次 + 写回答 3 次 + 第 ③ 层检查 1 次；每批只带自己的题`, async () => {
+describe('写参考回答：每 3 道题一批', () => {
+  it(`12 道题：出题 1 次 + 写回答 4 次 + 第 ③ 层检查 1 次；每批只带自己的题`, async () => {
     const { result, of, model } = run({
       questions: jdQuestions(12),
       answers: (batch) => ({ answers: batch.map((x) => ({ questionId: x.id, sentences: [fact('实习时我搭了标注数据的清洗流程。', 'resume:zh', RESUME_LINE)] })) }),
@@ -244,19 +244,19 @@ describe('写参考回答：每 5 道题一批', () => {
     expect(of('questions')).toHaveLength(1);
     expect(of('answers')).toHaveLength(Math.ceil(12 / INTERVIEW_ANSWER_BATCH));
     expect(of('check')).toHaveLength(1);
-    expect(model).toHaveBeenCalledTimes(5);
+    expect(model).toHaveBeenCalledTimes(6);
     const batches = of('answers').map((call) => (call.prompt.questions as PromptQuestion[]).map((x) => x.id)).sort((a, b) => Number(a[0]!.slice(1)) - Number(b[0]!.slice(1)));
-    expect(batches).toEqual([['q1', 'q2', 'q3', 'q4', 'q5'], ['q6', 'q7', 'q8', 'q9', 'q10'], ['q11', 'q12']]);
+    expect(batches).toEqual([['q1', 'q2', 'q3'], ['q4', 'q5', 'q6'], ['q7', 'q8', 'q9'], ['q10', 'q11', 'q12']]);
     expect(interviewPack.questions.map((x) => x.versions![0]!.answer.map((s) => s.id))).toEqual(Array.from({ length: 12 }, (_, i) => [`prep:q${i + 1}:v1:a1`]));
   });
 
-  it(`${INTERVIEW_MAX_QUESTIONS} 道题一共 6 次调用`, async () => {
+  it(`${INTERVIEW_MAX_QUESTIONS} 道题一共 9 次调用`, async () => {
     const { result, model } = run({
       questions: jdQuestions(INTERVIEW_MAX_QUESTIONS),
       answers: (batch) => ({ answers: batch.map((x) => ({ questionId: x.id, sentences: [fact('实习时我搭了标注数据的清洗流程。', 'resume:zh', RESUME_LINE)] })) }),
     });
     await result;
-    expect(model).toHaveBeenCalledTimes(6);
+    expect(model).toHaveBeenCalledTimes(9);
   });
 
   it('写回答那次调用：两段规则原样放进 system；prompt 里有岗位描述、用户资料和这批题，不带面经原文', async () => {
@@ -548,10 +548,10 @@ describe('出错和边界', () => {
     await expect(run({ questions: jdQuestions(1), drillDowns: '不是列表' }).result).rejects.toThrow(message);
     await expect(run({ questions: jdQuestions(1), answers: () => ({ answers: '不是列表' }) }).result).rejects.toThrow(message);
     await expect(run({ questions: jdQuestions(1), answers: () => '这不是 JSON' }).result).rejects.toThrow(message);
-    // 12 道题分 3 批，只要有一批坏了就整个失败
+    // 12 道题分 4 批，只要有一批坏了就整个失败
     await expect(run({
       questions: jdQuestions(12),
-      answers: (batch) => (batch[0]!.id === 'q6' ? { wrong: true } : { answers: batch.map((x) => ({ questionId: x.id, sentences: [general('通用思路。')] })) }),
+      answers: (batch) => (batch[0]!.id === 'q7' ? { wrong: true } : { answers: batch.map((x) => ({ questionId: x.id, sentences: [general('通用思路。')] })) }),
     }).result).rejects.toThrow(message);
   });
 });

@@ -74,7 +74,7 @@ export function removeInterviewNote<P extends Pick<Job, 'interviewNotes'>>(job: 
 /** 最多几道题 */
 export const INTERVIEW_MAX_QUESTIONS = 20;
 /** 参考回答一次调用写几道题（一次全写会超出模型单次输出的长度上限） */
-export const INTERVIEW_ANSWER_BATCH = 5;
+export const INTERVIEW_ANSWER_BATCH = 3; // 任务单 14 起一道题最多 3 版，5 道一批实测输出到 12337 tokens（上限 16000），2026-12-10 改成 3 道
 
 /**
  * 一道题的依据。三种：

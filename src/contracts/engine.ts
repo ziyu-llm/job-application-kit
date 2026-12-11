@@ -84,7 +84,7 @@ export interface EngineApi {
    * 输入：notes = 这个岗位收的面经（可以是空数组）；gaps = interviewGaps(job)（可以是空数组）；lang = interviewLang(job)。
    * 资料：interviewSources(profile, lang)，一份简历都没有时它抛 NoResumeError，这时不调用模型。项目列表：interviewProjects(profile, resumeLang)。
    *
-   * 分三步，模型调用次数 = 1 + ⌈题数 / INTERVIEW_ANSWER_BATCH⌉ + 1，20 道题是 6 次：
+   * 分三步，模型调用次数 = 1 + ⌈题数 / INTERVIEW_ANSWER_BATCH⌉ + 1，20 道题是 9 次：
    *
    * 1. 出题（1 次）：system 里原样放 INTERVIEW_QUESTION_RULES，
    *    prompt = JSON.stringify({ lang, jd, notes, gaps, projects, sources })，schema = interviewQuestionsOutputSchema。

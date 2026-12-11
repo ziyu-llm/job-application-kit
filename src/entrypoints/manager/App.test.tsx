@@ -1193,7 +1193,7 @@ describe('面试准备页', () => {
     vi.mocked(engine.buildInterviewPack).mockReturnValueOnce(generation.promise);
     await writeSettings({ apiKey: 'fixture-interview-only' });
     await openPrep(job);
-    expect(host.querySelector('.prep-strip')?.textContent).toContain('最多 6 次模型调用');
+    expect(host.querySelector('.prep-strip')?.textContent).toContain('最多 9 次模型调用');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('复制模拟面试提示词');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('一题一题看');
     await click('生成面试准备包');

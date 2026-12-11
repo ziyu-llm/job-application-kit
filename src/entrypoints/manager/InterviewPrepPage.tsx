@@ -340,7 +340,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       <div className="prep-gen">
         <span className="caption">{busy === 'generate' ? '正在出题、写回答和核对出处，请稍候。'
           : prep ? `${prep.questions.length} 道题 · ${prep.drillDowns.length} 条项目追问 · 生成于 ${shortTime(prep.createdAt)}`
-            : '最多 6 次模型调用（出题 1 次，写回答每 5 道题 1 次，检查 1 次）'}</span>
+            : '最多 9 次模型调用（出题 1 次，写回答每 3 道题 1 次，检查 1 次）'}</span>
         <button type="button" className={prep ? 'secondary sm' : undefined} disabled={!!busy} onClick={generate}>
           {busy === 'generate' ? '正在生成面试准备包…' : prep ? '重新生成' : '生成面试准备包'}</button>
       </div>

@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 第 4 轮端到端实测（docs/acceptance/v0.1/round-4.md 完成标准第 7 条）：虚构简历 + 虚构岗位 + 虚构面经，真实生成一份面试准备包。
-// 会花钱，默认跳过。跑之前先告诉产品负责人（一份准备包最多 6 次模型调用）：
+// 会花钱，默认跳过。跑之前先告诉产品负责人（一份准备包最多 9 次模型调用）：
 //   LIVE=1 E2E_RUNS=zh,en E2E_OUT=<输出文件> [E2E_PACK_OUT=<目录>] npx vitest run tests/acceptance/e2e-r4-live.test.ts --silent=false
 // E2E_PACK_OUT 给了就把每份准备包和检查结果存成 <目录>/<run>.pack.json（拿来做截图用的演示数据；放 private/，不进仓库）。
 // v0.2 任务单 14 起每道题可能有几版回答，输出里按版列出用的经历、思路和回答，并记下输入 token 数算钱。
