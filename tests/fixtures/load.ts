@@ -18,8 +18,8 @@ export interface JdFixture {
   company: string;
   role: string;
   lang: 'zh' | 'en';
+  /** 虚构的假链接（jobs.example.com） */
   url: string;
-  retrievedAt: string;
   direction: 'algorithm' | 'engineering' | 'data';
   text: string;
 }

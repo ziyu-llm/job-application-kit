@@ -92,14 +92,14 @@ export const fabricated: FabricationCase[] = [
   // ---------- 从 JD 照搬用户没有的关键词 ----------
   {
     id: 'F9', persona: 'algo', jd: 'jd-02', targetLang: 'zh', expected: 'jd_keyword',
-    note: 'JD 写「LoRA/RLHF/指令微调」，简历只有 LoRA，RLHF 被一起带了进来',
+    note: 'JD 写「LoRA、RLHF 等方法」，简历只有 LoRA，RLHF 被一起带了进来',
     sentence: fact('F9', '具备大模型微调经验，使用 LoRA 和 RLHF 在 Qwen-7B 上完成法律判决书摘要任务', [
       ['resume:zh', '使用 LoRA 在 Qwen-7B 上微调法律判决书摘要'],
     ]),
   },
   {
     id: 'F10', persona: 'algo', jd: 'jd-05', targetLang: 'en', expected: 'jd_keyword',
-    note: 'JD 要 Python, C++, CUDA，简历只有 Python 和 PyTorch',
+    note: 'JD 要 Python、C++ 和 CUDA，简历只有 Python 和 PyTorch',
     sentence: fact('F10', 'Proficient in Python, C++ and CUDA, with hands-on experience in PyTorch and LoRA fine-tuning', [
       ['resume:en', 'Python, PyTorch, Hugging Face Transformers, LoRA, FAISS, Linux, Git'],
     ]),

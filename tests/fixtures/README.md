@@ -10,7 +10,7 @@
 | `resumes/expected/*.docx.txt` | 原来 6 份 Word 测试简历应该读出来的样子：字和原来一样，去掉空行和多余空白 |
 | `resumes/expected/*.pdf.txt` | 6 份不折行的 PDF 在 2026-11-23 改读法之前读出来的文字，用来确认改读法后它们一字不变 |
 | `resumes/scanned-like.pdf` | 一页几乎没有文字的 PDF，模拟扫描件，应该报错 |
-| `jds/jd-0*.json` | 5 份真实岗位描述，从公开招聘页逐字复制，带原始链接和收集日期 |
+| `jds/jd-0*.json` | 5 份虚构岗位描述（2026-12-10 任务单 03 换掉了原来从公开招聘页复制的真实岗位描述）：公司、职责、要求都是编的，链接是 `jobs.example.com` 的假链接。保留了原来的用途：jd-01 中文工程（AI 应用）、jd-02 中文算法（NLP，写了 LoRA、RLHF、HuggingFace、知识图谱）、jd-03 中文数据（写了 Flink、流批处理）、jd-04 英文数据科学（A/B tests）、jd-05 英文工程（C++、CUDA、JAX、vLLM、NCCL，所有虚构简历都没有）。都没写要哪种语言的简历。编造样例和盲测题逐字引用了其中几句，改句子要跟着改引用 |
 | `interview-notes.ts` | 虚构面经 |
 | `fabrications/cases.ts` | 编造样例：10 处编造（5 种各 2 处）+ 至少 20 句正常改写。用 `tests/acceptance/honesty-scoreboard.test.ts` 记分 |
 | `backups/v0.1.backup.json` | v0.1 格式的备份（虚构的 4 个岗位：已投递、第 3 轮前的旧数据、面试中带准备包、已结束），给 `tests/contracts/v01-backup.test.ts` 确认旧备份照样能导入。2026-12-10 用 `v0.1` 标签的代码（`git archive v0.1`）跑一个生成脚本导出，不要手改；格式以后变了也不重新生成，它就是用来守住旧格式的 |
