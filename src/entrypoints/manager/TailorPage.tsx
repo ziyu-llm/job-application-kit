@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   canAccept, canCopyDecidedText, CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeNeedsAction, decidedChangeText, decidedResumeText,
-  decisionCounts, fieldSegments, findingKey, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, profileToSources,
+  decisionCounts, fieldSegments, findingKey, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, profileToSources, sectionHeadings,
   setChangeDecision, tailoringStale, unresolvedFindings, visibleChanges, withApplyStarted, withResumeStep, withTailoring, withoutBullet,
   type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type EngineApi, type EngineOptions, type Lang, type Profile, type SourceKind, type TailoringChange,
 } from '../../contracts';
@@ -45,6 +45,8 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   const jobId = job.id;
   const entries = resumeEntries(profile, resumeLang);
   const changeMap = mapChangesToFields(profile, resumeLang, list);
+  /** 每一段用简历原文里写的标题；原文里找不到的段退回统一叫法（任务单 06） */
+  const headings = sectionHeadings(profile, resumeLang);
   const byField = new Map<string, ChangeSpot[]>();
   for (const spot of Object.values(changeMap.spots)) {
     const fieldSpots = byField.get(spot.fieldId) ?? [];
@@ -168,7 +170,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           {renderLines(changeMap.lines.filter(line => line.place.kind === 'top'))}
           <ResumeSections entries={entries} renderHeading={section => {
             const lines = changeMap.lines.filter(line => line.place.kind === 'heading' && line.place.section === section);
-            return lines.length ? <span className="revision-heading">{lines.map(line => <span key={line.start}>{renderLineContent(line)}</span>)}</span> : null;
+            return lines.length ? <span className="revision-heading">{lines.map(line => <span key={line.start}>{renderLineContent(line)}</span>)}</span> : headings[section] ?? null;
           }} renderEntry={entry => <>
             <div className="revision-entry">
               <ResumeEntryContent entry={entry} renderField={field => <ResumeFieldContent field={field} spots={byField.get(field.id)} renderChange={renderMark} />} />

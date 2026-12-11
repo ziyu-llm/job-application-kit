@@ -921,6 +921,23 @@ describe('第 3 轮：管理页改简历', () => {
     expect(host.querySelector('.resume-sheet .revision-mark')).toBeNull();
   });
 
+  it('每段标题用简历原文写的（含没有改动的段）；原文没小标题的段退回统一叫法；「简历」页不变（任务单 06）', async () => {
+    const text = ['孟遥', '求学经历', '溪川大学 软件工程 本科 2022.09 – 2026.06', '实践经历', '木棉科技 前端开发实习生 2025.06 – 2025.09',
+      '- 把订单列表页从 jQuery 迁到 React', '雨棚计划 2025.03 – 2025.05', '- 给社区图书角做了借阅小程序'].join('\n');
+    const fields = ([
+      ['basic', 0, 'name', '孟遥'], ['education', 0, 'school', '溪川大学'],
+      ['experience', 0, 'company', '木棉科技'], ['experience', 0, 'description', '- 把订单列表页从 jQuery 迁到 React'],
+      ['project', 0, 'name', '雨棚计划'], ['project', 0, 'description', '- 给社区图书角做了借阅小程序'],
+    ] as const).map(([section, index, key, value]): ProfileField => ({ id: ['zh', section, index, key].join('.'), section, index, key, value, quote: value, lang: 'zh' }));
+    const changes = [{ id: 'own-0', before: '- 把订单列表页从 jQuery 迁到 React', reason: '对上岗位的 React 要求。', after: null }];
+    await openTailor(jobFixture('own-headings', { tailoring: { ...tailoringFixture, changes } }), { ...eng, resumes: { zh: { ...eng.resumes.zh!, text } }, fields });
+    const titles = () => [...host.querySelectorAll('.resume-sheet .resume-section > h2')].map(item => item.textContent);
+    // 实践经历这段有改动，求学经历没有；项目那段原文没有小标题，退回统一叫法
+    expect(titles()).toEqual(['求学经历', '实践经历', '项目经历']);
+    await hash('#resume'); await render();
+    expect(titles()).toEqual(['教育经历', '实习经历', '项目经历']);
+  });
+
   it('没拆出字段时在纸首按原文顺序显示改动，找不到原文的改动不画', async () => {
     const start = '云帆智能';
     const end = '项目经历';

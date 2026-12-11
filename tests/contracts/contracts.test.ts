@@ -145,6 +145,10 @@ describe('消息和设置', () => {
     expect(isExtensionMessage({ type: 'GET_SELECTION' })).toBe(true);
     expect(isExtensionMessage({ type: 'SELECTION_CAPTURED', text: 'x', url: 'u', pageTitle: 't', lang: { lang: 'zh', confidence: 'high' } })).toBe(true);
     expect(isExtensionMessage({ type: 'SELECTION_CAPTURED', text: 'x' })).toBe(false);
+    // 任务单 06：PAGE_LANG 可以带 jobLike（像不像岗位描述），带了就必须是 true / false
+    expect(isExtensionMessage({ type: 'PAGE_LANG', url: 'u', lang: { lang: 'zh', confidence: 'high' } })).toBe(true);
+    expect(isExtensionMessage({ type: 'PAGE_LANG', url: 'u', lang: { lang: 'zh', confidence: 'high' }, jobLike: true })).toBe(true);
+    expect(isExtensionMessage({ type: 'PAGE_LANG', url: 'u', lang: { lang: 'zh', confidence: 'high' }, jobLike: 'yes' })).toBe(false);
     expect(isExtensionMessage({ type: 'HACK' })).toBe(false);
     expect(isExtensionMessage('GET_SELECTION')).toBe(false);
   });

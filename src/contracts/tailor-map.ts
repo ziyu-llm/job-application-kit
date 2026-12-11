@@ -214,6 +214,43 @@ export function mapChangesToFields(profile: Pick<Profile, 'resumes' | 'fields'>,
   return map;
 }
 
+/**
+ * 每一段在简历原文里写的标题，例如 { experience: '实践经历', education: 'EDUCATION & HONORS' }（任务单 06，2026-12-10）。
+ * 改简历页用它代替统一写的「实习经历」等；原文里找不到这一段的标题时不给，界面退回统一叫法。
+ * 判断和 mapChangesToFields 里「算标题」是同一套条件：只有一行、这一行里没有字段的内容、
+ * 后面紧跟着（中间没有别的字）另一段的第一个字段、上一个路标属于别的段。
+ * 另外多几条，免得把上一段没拆进字段的句子当成标题：不带列表符号、不超过 30 个字、没有数字、
+ * 不以句号逗号分号结尾、冒号后面没有别的内容（「技术栈：Python」不算，「Skills:」算）。
+ * 同一段有好几个候选时取原文里最前面的那个。
+ */
+export function sectionHeadings(profile: Pick<Profile, 'resumes' | 'fields'>, lang: Lang): Partial<Record<FieldSection, string>> {
+  const raw = profile.resumes[lang]?.text ?? '';
+  const out: Partial<Record<FieldSection, string>> = {};
+  if (!raw) return out;
+  const text = fold(raw);
+  const fields = profile.fields.filter((f) => f.lang === lang || f.lang === 'shared');
+  const spans = fields.flatMap((field) => valueSpans(text.s, fold(field.quote ?? '').s, fold(field.value).s).map(([s, e, q]) => ({ field, s, e, q })));
+  const seen = new Map<string, number>();
+  for (const span of spans) seen.set(span.field.id, (seen.get(span.field.id) ?? 0) + 1);
+  const anchors = spans.filter((span) => seen.get(span.field.id) === 1);
+  for (const line of raw.matchAll(/[^\r\n]+/g)) {
+    if (/^\s*[-•·*]\s/.test(line[0])) continue;
+    const body = line[0].trim();
+    if (!body || [...body].length > 30 || /\p{N}/u.test(body) || /[。．.，,；;]$/u.test(body) || /[:：]\s*\S/u.test(body)) continue;
+    const lineStart = line.index + line[0].indexOf(body);
+    const la = foldedIndex(text, lineStart);
+    const lb = foldedIndex(text, lineStart + body.length);
+    const next = spans.filter((span) => span.s >= lb).sort((x, y) => x.s - y.s)[0];
+    if (!next || next.field.section === 'basic' || out[next.field.section] !== undefined) continue;
+    const prev = anchors.filter((span) => span.s < lb).sort((x, y) => y.s - x.s)[0];
+    if (prev?.field.section === next.field.section) continue;
+    if (/[\p{L}\p{N}]/u.test(text.s.slice(lb, Math.max(lb, next.q)))) continue;
+    if (spans.some((span) => span.s < lb && span.e > la)) continue;
+    out[next.field.section] = body.replace(/[:：]$/u, '').trim();
+  }
+  return out;
+}
+
 /** 原字符串里的位置 pos，换成压缩后的位置：第一个来自 pos 或它之后的字符 */
 function foldedIndex(f: Folded, pos: number): number {
   let lo = 0;
