@@ -33,8 +33,11 @@ export type PanelRequest =
 export type PageMessage =
   /** 回复 GET_SELECTION。没有选中文字时 text 为空字符串 */
   | { type: 'SELECTION_CAPTURED'; text: string; url: string; pageTitle: string; lang: PageLang }
-  /** 回复 GET_PAGE_LANG，或页面加载后主动推送一次 */
-  | { type: 'PAGE_LANG'; url: string; lang: PageLang }
+  /**
+   * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
+   * jobLike（任务单 06）：页面上有没有至少 2 个岗位描述常见的小标题，侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
+   */
+  | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean }
   /** 第 2 轮：用户点中了一个可以填的框 */
   | ({ type: 'FIELD_FOCUSED' } & FocusedField)
   /**
@@ -88,7 +91,7 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
     case 'SELECTION_CAPTURED':
       return typeof m.text === 'string' && typeof m.url === 'string' && typeof m.pageTitle === 'string' && isPageLang(m.lang);
     case 'PAGE_LANG':
-      return typeof m.url === 'string' && isPageLang(m.lang);
+      return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean');
     case 'FILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof m.value === 'string';
     case 'FIELD_FOCUSED':

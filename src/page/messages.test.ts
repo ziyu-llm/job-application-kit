@@ -44,12 +44,19 @@ describe('handleMessage', () => {
   it('returns the current page language and URL', () => {
     setupPage();
     expect(handleMessage({ type: 'GET_PAGE_LANG' }, document, window)).toEqual({
-      type: 'PAGE_LANG', url: document.URL, lang: { lang: 'en', confidence: 'low' },
+      type: 'PAGE_LANG', url: document.URL, lang: { lang: 'en', confidence: 'low' }, jobLike: false,
     });
     document.body.textContent = '欢迎加入我们的团队，参与开发招聘系统。'.repeat(2);
     expect(handleMessage({ type: 'GET_PAGE_LANG' }, document, window)).toMatchObject({
       lang: { lang: 'zh', confidence: 'high' },
     });
+  });
+
+  it('says whether the page looks like a JD from its headings (block elements become separate lines)', () => {
+    document.body.innerHTML = '<nav>首页</nav><h3>岗位职责</h3><p>参与大模型应用的后端开发</p><h3>任职要求</h3><ul><li>熟悉 Python</li></ul><script>var 岗位职责 = 1;</script>';
+    expect(handleMessage({ type: 'GET_PAGE_LANG' }, document, window)).toMatchObject({ jobLike: true });
+    document.body.innerHTML = '<h1>Engineering blog</h1><h2>Requirements</h2><p>Read the docs first.</p>';
+    expect(handleMessage({ type: 'GET_PAGE_LANG' }, document, window)).toMatchObject({ jobLike: false });
   });
 
   it('uses the selected English JD on an otherwise Chinese page', () => {

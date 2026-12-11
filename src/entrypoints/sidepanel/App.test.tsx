@@ -30,7 +30,7 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   selection = { type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'en', confidence: 'high' } };
-  language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' } };
+  language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
   connection = { request: vi.fn(async message => message.type === 'GET_PAGE_LANG' ? language : selection), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
   engine = { buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }), findings: [] })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
@@ -451,6 +451,21 @@ describe('方案 E 首页与投递进度', () => {
     expect(host.querySelector('.manager-link')?.textContent).toContain('个人资料与 API key');
     expect(host.querySelector('.manager-link')?.getAttribute('href')).toBe('/manager.html#resume');
     if (mode === 'form') { await click('继续填这家'); expect(host.querySelector('main')?.dataset.step).toBe('fill'); }
+  });
+  it.each([false, undefined])('没收过的页面不像岗位描述（jobLike=%s）：中性提示，收进来照样能点（任务单 06）', async jobLike => {
+    language = { type: 'PAGE_LANG', url: 'https://example.com/blog', lang: { lang: 'zh', confidence: 'high' }, jobLike };
+    await writeJobs([]);
+    vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/blog' }]);
+    await mount();
+    const now = host.querySelector('.now')!;
+    expect(now.querySelector('h2')?.textContent).toBe('这一页不像岗位描述');
+    expect(now.textContent).not.toContain('像是岗位描述');
+    const button = now.querySelector('button')!;
+    expect(button.textContent).toBe('收进来');
+    expect(button.disabled).toBe(false);
+    await click('收进来');
+    expect(connection.request).toHaveBeenLastCalledWith({ type: 'GET_SELECTION' });
+    expect(await readJobs()).toHaveLength(1);
   });
   it('接着做保留进度小格，分组列表显示总分和当前步骤', async () => {
     await writeJobs([savedJob({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedJob({ id: 'old', company: '旧数据' })]);

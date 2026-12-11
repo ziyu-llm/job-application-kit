@@ -18,7 +18,7 @@ import './style.css';
 const errorText = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。';
 export function App({ connection = pageConnection, engineFactory = getEngine }: { connection?: PanelConnection; engineFactory?: (options: EngineOptions) => EngineApi }) {
   const [focused, setFocused] = useState<FocusedTarget | null>(null);
-  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang }>({ url: '', lang: 'zh' });
+  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; jobLike: boolean }>({ url: '', lang: 'zh', jobLike: false });
   const [applyTabs, setApplyTabs] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
@@ -48,7 +48,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       void Promise.all([browser.tabs.query({ active: true, currentWindow: true }), connection.request({ type: 'GET_PAGE_LANG' }).catch(() => null)]).then(([tabs, message]) => {
         if (!active || request !== version) return;
         const langMessage = isExtensionMessage(message) && message.type === 'PAGE_LANG' ? message : null;
-        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh' });
+        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', jobLike: langMessage?.jobLike === true });
       }).catch(() => {});
     };
     load(); const unpage = connection.subscribe(load); const unfocus = connection.subscribeFocused(setFocused);
@@ -166,7 +166,8 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const manager = <a className="manager-link" href={`/manager.html${managerHash({ page: 'resume' })}`} target="_blank" rel="noreferrer"><span><strong>个人资料与 API key</strong><small>简历、网申常用资料、想法、深度履历</small></span><span aria-hidden="true">↗</span></a>;
   if (!job && group) return <main className="sidebar"><div className="sb-scroll group-screen">{status}<JobsGroup jobs={jobs ?? []} group={group} query={query} sort={sort} disabled={locked} onQuery={setQuery} onSort={setSort} onBack={() => { setListGroup(undefined); setQuery(''); setSort('recent'); }} onOpen={openJob} /></div></main>;
   if (!job) return <main className="sidebar" data-step="match"><div className="sb-scroll home">
-    <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => openJob(here)}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : <><h2>这一页像是岗位描述</h2><p>选中岗位描述的文字，收进来，看看值不值得投。</p><button className="big" disabled={locked} onClick={collect}>收进来</button></>}{status}</section>
+    <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => openJob(here)}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : (page.jobLike ? <><h2>这一页像是岗位描述</h2><p>选中岗位描述的文字，收进来，看看值不值得投。</p><button className="big" disabled={locked} onClick={collect}>收进来</button></>
+      : <><h2>这一页不像岗位描述</h2><p>如果它其实是岗位描述，选中文字也可以照样收进来。</p><button className="big ghost" disabled={locked} onClick={collect}>收进来</button></>)}{status}</section>
     {!jobs && <p className="cap">正在读取岗位…</p>}
     <JobsHome jobs={jobs ?? []} disabled={locked || !jobs} onGroup={setListGroup} onOpen={target => { openJob(target); if (groupOf(target) === 'interviewing') setStep('interview'); }} />
     {manager}
