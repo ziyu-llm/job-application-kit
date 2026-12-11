@@ -91,7 +91,7 @@ export function RadarPage({ radar, onSaved, check, onSettings }: Props) {
       <span role="status">{progress ?? (radar.lastCheck ? <>今天 <b>{fresh}</b> 个新的 · 上次查 {checkedAt(radar.lastCheck.at)}</> : '还没查过')}</span>
       <button type="button" className="secondary sm" disabled={progress !== null || companies.length === 0} onClick={() => void runCheck()}>{progress !== null ? '正在查…' : '现在查一下'}</button>
     </div></header>
-    {progress && <p className="caption radar-wait">每次请求之间隔几秒，免得招聘网站嫌请求太多。第一次要拉的岗位描述多，大约要 5 分钟，这个页面先别关。</p>}
+    {progress && <p className="caption radar-wait">每次请求之间隔几秒，免得招聘网站嫌请求太多。第一次要拉的岗位描述多（三家一百多个），大约要 10 分钟，这个页面先别关。</p>}
     {(error || failed.length > 0) && <div role="alert" className="note error radar-alert">
       {error && <p>{error}</p>}
       {failed.map(c => <p key={c.company}><b>{c.company} {when}没拉到</b>：{c.error ?? '原因不明'}。{radar.jobs.some(job => job.company === c.company) ? '下面列的是它上次查到的。' : ''}</p>)}
@@ -105,7 +105,7 @@ export function RadarPage({ radar, onSaved, check, onSettings }: Props) {
       ? <><h2>{failed.map(c => c.company).join('、')} {when}没拉到</h2><p>不是没有新岗位，是没查到：原因写在上面。{failed.some(c => c.status === 'rate-limited') ? '被限速的那家明天会再查。' : '过一会儿再点「现在查一下」试试。'}</p></>
       : radar.lastCheck
       ? <><h2>{RADAR_WINDOW_DAYS} 天内没有新发布的岗位</h2><p>过几天再来查一下。</p></>
-      : <><h2>还没查过</h2><p>点「现在查一下」，插件会去 {companiesText} 的招聘网站看一遍中国大陆的岗位，再一个个拉岗位描述。每次请求之间隔几秒，第一次大约要 5 分钟。</p></>}</section>}
+      : <><h2>还没查过</h2><p>点「现在查一下」，插件会去 {companiesText} 的招聘网站看一遍中国大陆的岗位，再一个个拉岗位描述。每次请求之间隔几秒，第一次大约要 10 分钟。</p></>}</section>}
     {view.total > 0 && <div className="radar-split">
       <div className="paper radar-list" ref={listRef}>
         {view.sections.map(section => <section key={section.key} aria-label={section.label}>

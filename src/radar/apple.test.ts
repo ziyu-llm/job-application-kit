@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLE_SITE, parseAppleSearch } from './apple';
+import { APPLE_SITE, parseAppleDetail, parseAppleSearch } from './apple';
 import { checkRadar, type RadarDeps } from './check';
 import { isManagement } from './rules';
 import { APPLE_TOTAL, applePages, appleSearchHtml } from '../../tests/fixtures/radar/apple';
@@ -46,16 +46,14 @@ describe('Apple 招聘页（用虚构的同格式网页，不真请求）', () =
     expect(apple!.dropped).toMatchObject({ intern: 2, management: 3, old: 2, outside: 0 });
   });
 
-  it('岗位 id、发布日期（换成本机日期）、地点、原帖网址；列表里的摘要先当岗位描述存，不另外拉', async () => {
+  it('岗位 id、发布日期（换成本机日期）、地点、原帖网址；详情页地址就是原帖网址（列表摘要没有任职要求，要另外拉）', async () => {
     const { deps } = fakeApple();
     const [apple] = await checkRadar([APPLE_SITE], deps);
     const first = applePages[0]![0]!;
+    const url = `https://jobs.apple.com/zh-cn/details/${first.positionId}/${first.transformedPostingTitle}`;
     expect(apple!.jobs[0]).toEqual({
-      id: `Apple:${first.positionId}`, company: 'Apple', title: first.postingTitle, location: '上海', postedOn: '2026-12-10',
-      url: `https://jobs.apple.com/zh-cn/details/${first.positionId}/${first.transformedPostingTitle}`,
+      id: `Apple:${first.positionId}`, company: 'Apple', title: first.postingTitle, location: '上海', postedOn: '2026-12-10', url, detailUrl: url,
     });
-    expect(apple!.jobs[0]!.detailUrl).toBeUndefined();
-    expect(apple!.descriptions?.[`Apple:${first.positionId}`]).toBe(first.jobSummary);
     expect(apple!.jobs.at(-1)!.postedOn).toBe('2026-11-26');
   });
 
@@ -72,6 +70,13 @@ describe('Apple 招聘页（用虚构的同格式网页，不真请求）', () =
     const [apple] = await checkRadar([APPLE_SITE], deps);
     expect(sent).toHaveLength(2);
     expect(apple).toMatchObject({ status: 'rate-limited', jobs: [] });
+  });
+});
+
+describe('Apple 详情页', () => {
+  it('改版了（找不到那段 JSON，或没有职责和要求）：抛「格式变了」', () => {
+    expect(() => parseAppleDetail('<html></html>')).toThrow('格式变了');
+    expect(() => parseAppleDetail('<script>window.__staticRouterHydrationData = JSON.parse("{\\"loaderData\\":{\\"jobDetails\\":{\\"jobsData\\":{}}}}");</script>')).toThrow('格式变了');
   });
 });
 

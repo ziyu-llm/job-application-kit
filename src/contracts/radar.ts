@@ -14,7 +14,7 @@ export interface RadarJob {
   postedOn: string | null;
   /** 原帖网址 */
   url: string;
-  /** 拉岗位描述全文的接口地址（任务单 08）。没有的（Apple 的描述在列表里就有）不另外拉 */
+  /** 拉岗位描述全文的地址（任务单 08）：Workday 是详情接口，Apple 是详情页（就是原帖网址） */
   detailUrl?: string;
 }
 

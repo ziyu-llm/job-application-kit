@@ -54,3 +54,23 @@ export const applePages: AppleResult[][] = [
 ];
 /** 真网页的总数（中国大陆约 660 个），翻页靠它判断还有没有下一页 */
 export const APPLE_TOTAL = 660;
+
+/**
+ * 岗位详情页（jobs.apple.com/zh-cn/details/<positionId>/<标题>）：网页里同样嵌一段 JSON，在 loaderData.jobDetails.jobsData，
+ * 字段名照 2026-12-10 实测的网页：jobSummary、description（职责）、minimumQualifications、preferredQualifications，都是用换行分条的纯文字。
+ * 内容全是编的。
+ */
+export function appleDetailHtml(result: AppleResult): string {
+  const jobsData = {
+    positionId: result.positionId,
+    postingTitle: result.postingTitle,
+    jobSummary: result.jobSummary,
+    description: `虚构职责：搭建 ${result.postingTitle} 用到的服务 \n和产品团队一起上线新功能 `,
+    minimumQualifications: '虚构最低要求：计算机或相关专业本科及以上\n熟悉一门编程语言',
+    preferredQualifications: '虚构加分项：做过机器学习相关的项目\n能用英文沟通',
+    postDateInGMT: result.postDateInGMT,
+  };
+  const data = { loaderData: { root: {}, jobDetails: { jobsData, requestUrl: '' } } };
+  return `<!DOCTYPE html><html><head><title>${result.postingTitle}</title></head><body><div id="root"></div>
+<script>window.__staticRouterHydrationData = JSON.parse(${JSON.stringify(JSON.stringify(data))});</script></body></html>`;
+}

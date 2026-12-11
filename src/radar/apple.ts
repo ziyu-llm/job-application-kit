@@ -1,8 +1,9 @@
 // 岗位雷达：Apple 招聘页（中国大陆）。见 docs/tech.md 第 8 节。
 // 搜索页的网页里嵌着一段 JSON（window.__staticRouterHydrationData），一页 20 条，带发布日期、团队和一段岗位摘要。
 // 按最新发布排（sort=newest，2026-12-10 实测有效），翻到 14 天前就停，不用 33 页全翻。
+// 列表摘要没有任职要求，所以每个过了规则的岗位再请求一次详情页，取职责、最低要求、加分项（2026-12-10 产品负责人定）。
 import { RADAR_WINDOW_DAYS, type RadarJob } from '../contracts';
-import type { RadarSite } from './check';
+import { htmlToText, type RadarSite } from './check';
 import { INTERN_TITLE, isManagement, NOT_MAINLAND } from './rules';
 
 export const APPLE_SEARCH = 'https://jobs.apple.com/zh-cn/search?location=china-CHNC&sort=newest';
@@ -16,7 +17,6 @@ interface AppleResult {
   postingTitle: string;
   transformedPostingTitle?: string;
   postDateInGMT: string;
-  jobSummary?: string;
   team?: { teamCode?: string; teamName?: string };
   locations?: { name?: string; city?: string }[];
 }
@@ -34,16 +34,33 @@ function hydrationLiteral(html: string): string | null {
   return null;
 }
 
-/** 从搜索页 HTML 里拿出那段 JSON；找不到或结构不对抛错（「格式变了」） */
-export function parseAppleSearch(html: string): AppleSearch {
-  let search: unknown;
+/** 网页里那段 JSON 的 loaderData；找不到或读不出来返回 undefined */
+function loaderData(html: string): Record<string, unknown> | undefined {
   try {
     const literal = hydrationLiteral(html);
-    search = literal ? (JSON.parse(JSON.parse(literal) as string) as { loaderData?: { search?: unknown } }).loaderData?.search : undefined;
-  } catch { search = undefined; }
-  const s = search as Partial<AppleSearch> | undefined;
+    return literal ? (JSON.parse(JSON.parse(literal) as string) as { loaderData?: Record<string, unknown> }).loaderData : undefined;
+  } catch { return undefined; }
+}
+
+/** 从搜索页 HTML 里拿出那段 JSON；找不到或结构不对抛错（「格式变了」） */
+export function parseAppleSearch(html: string): AppleSearch {
+  const s = loaderData(html)?.search as Partial<AppleSearch> | undefined;
   if (!s || !Array.isArray(s.searchResults) || typeof s.totalRecords !== 'number') throw new Error('招聘网站返回的格式变了');
   return s as AppleSearch;
+}
+
+interface AppleDetail { jobSummary?: unknown; description?: unknown; minimumQualifications?: unknown; preferredQualifications?: unknown }
+
+/**
+ * 详情页 → 纯文字：岗位简介、职责、最低要求、加分项，各一段，前面一行写这段是什么。
+ * 只存这些字（不存约 170KB 的网页）。职责和最低要求都没有，就当改版了抛错。
+ */
+export function parseAppleDetail(html: string): string {
+  const d = (loaderData(html)?.jobDetails as { jobsData?: AppleDetail } | undefined)?.jobsData;
+  const part = (v: unknown) => (typeof v === 'string' ? htmlToText(v).split('\n').map(line => line.trim()).join('\n').trim() : '');
+  if (!d || (!part(d.description) && !part(d.minimumQualifications))) throw new Error('招聘网站返回的格式变了');
+  const sections: [string, unknown][] = [['岗位简介', d.jobSummary], ['职责', d.description], ['最低要求', d.minimumQualifications], ['加分项', d.preferredQualifications]];
+  return sections.map(([label, v]) => [label, part(v)] as const).filter(([, text]) => text).map(([label, text]) => `${label}\n${text}`).join('\n\n');
 }
 
 const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
@@ -59,7 +76,6 @@ export const APPLE_SITE: RadarSite = {
   company: 'Apple',
   list: async (send, deps, dropped) => {
     const jobs: RadarJob[] = [];
-    const descriptions: Record<string, string> = {};
     for (let page = 1; page <= MAX_PAGES; page++) {
       deps.onProgress?.(`正在查 Apple，第 ${page} 页…`);
       const search = parseAppleSearch(await (await send(`${APPLE_SEARCH}&page=${page}`)).text());
@@ -77,16 +93,17 @@ export const APPLE_SITE: RadarSite = {
         if (isManagement(title)) { dropped.management++; continue; }
         const id = `Apple:${r.positionId}`;
         if (jobs.some(job => job.id === id)) continue; // 翻页时新岗位插进来，后一页可能重复出现上一页的
-        jobs.push({
-          id, company: 'Apple', title, location, postedOn,
-          url: `https://jobs.apple.com/zh-cn/details/${encodeURIComponent(r.positionId)}${r.transformedPostingTitle ? `/${encodeURIComponent(r.transformedPostingTitle)}` : ''}`,
-        });
-        // 列表里带的摘要先当岗位描述用（没有任职要求；够不够用见 docs/tech.md 第 8 节）
-        if (r.jobSummary?.trim()) descriptions[id] = r.jobSummary.trim();
+        // 详情页就是原帖：任职要求在这一页里
+        const url = `https://jobs.apple.com/zh-cn/details/${encodeURIComponent(r.positionId)}${r.transformedPostingTitle ? `/${encodeURIComponent(r.transformedPostingTitle)}` : ''}`;
+        jobs.push({ id, company: 'Apple', title, location, postedOn, url, detailUrl: url });
       }
       // 按最新发布排，见到超过 14 天的就不用往后翻了
       if (reachedOld || page * 20 >= search.totalRecords || search.searchResults.length === 0) break;
     }
-    return { jobs, descriptions };
+    return { jobs };
+  },
+  detail: async (send, job) => {
+    if (!job.detailUrl) throw new Error('没有全文地址');
+    return parseAppleDetail(await (await send(job.detailUrl)).text());
   },
 };

@@ -7,7 +7,7 @@ import { MULTI_LOCATIONS } from './rules';
  * 把一次检查的结果并进存着的雷达数据：
  * 查成功的公司，岗位换成这次的；没拉到的公司，留着它上次的岗位（界面另外说明这家没拉到）。
  * 这次列出来的岗位都记进「见过的」，第一次见到的日期不覆盖。
- * 遇到 429 的公司记下今天的日期（今天不再请求它）；列表里带的描述（Apple）存成全文。
+ * 遇到 429 的公司记下今天的日期（今天不再请求它）。
  * 最后删掉过了 14 天的岗位和它们的全文（pruneRadar）。
  */
 export function applyCheck(before: RadarData, results: SiteResult[], at: string, today: string): RadarData {
@@ -19,7 +19,6 @@ export function applyCheck(before: RadarData, results: SiteResult[], at: string,
   const blocked = Object.fromEntries(Object.entries(before.blocked ?? {}).filter(([, day]) => day === today));
   for (const r of results) if (r.status === 'rate-limited') blocked[r.company] = today;
   const details = { ...before.details };
-  for (const r of results) Object.assign(details, r.descriptions ?? {});
   return pruneRadar({
     ...before,
     seen,

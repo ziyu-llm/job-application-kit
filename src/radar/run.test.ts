@@ -4,13 +4,13 @@ import { htmlToText, type RadarDeps } from './check';
 import { detailTodo, missingDetails, pruneRadar, radarList } from './radar';
 import { runRadar } from './run';
 import { intelLike, nvidiaLike } from '../../tests/fixtures/radar/workday';
-import { APPLE_TOTAL, applePages, appleSearchHtml } from '../../tests/fixtures/radar/apple';
+import { APPLE_TOTAL, appleDetailHtml, applePages, appleSearchHtml } from '../../tests/fixtures/radar/apple';
 
 type Fake = typeof nvidiaLike;
 const workdays: Record<string, Fake> = { 'nvidia.wd5.myworkdayjobs.com': nvidiaLike, 'intel.wd1.myworkdayjobs.com': intelLike as unknown as Fake };
 
 /**
- * 假的三家招聘网站：Workday 列表（POST …/jobs）、Workday 岗位全文（GET …/job/…）、Apple 搜索页。
+ * 假的三家招聘网站：Workday 列表（POST …/jobs）、Workday 岗位全文（GET …/job/…）、Apple 搜索页和岗位详情页。
  * status(url, 第几个请求) 可以让某个请求回 429 / 500。
  */
 function fakeSites(today = '2026-12-10', status?: (url: string, index: number) => number) {
@@ -24,6 +24,10 @@ function fakeSites(today = '2026-12-10', status?: (url: string, index: number) =
       const code = status?.(url, sent.length - 1) ?? 200;
       if (code !== 200) return new Response('', { status: code });
       const host = new URL(url).host;
+      if (host === 'jobs.apple.com' && url.includes('/details/')) {
+        const result = applePages.flat().find(r => url.includes(`/details/${r.positionId}/`));
+        return result ? new Response(appleDetailHtml(result)) : new Response('', { status: 404 });
+      }
       if (host === 'jobs.apple.com') return new Response(appleSearchHtml(applePages[Number(new URL(url).searchParams.get('page')) - 1] ?? [], APPLE_TOTAL));
       const fake = workdays[host]!;
       if (url.endsWith('/jobs')) {
@@ -35,7 +39,9 @@ function fakeSites(today = '2026-12-10', status?: (url: string, index: number) =
       return Response.json({ jobPostingInfo: { title: name, jobDescription: `<p>虚构全文：${name}</p><ul><li>要做的事 &amp; 要求</li></ul>` } });
     },
   };
-  const count = (kind: 'list' | 'detail' | 'apple', host?: string) => sent.filter(url => (kind === 'apple' ? url.includes('apple.com')
+  /** list / detail 是 Workday 的列表 / 全文；apple 是 Apple 搜索页，apple-detail 是 Apple 详情页 */
+  const count = (kind: 'list' | 'detail' | 'apple' | 'apple-detail', host?: string) => sent.filter(url => (kind === 'apple' ? url.includes('apple.com/zh-cn/search')
+    : kind === 'apple-detail' ? url.includes('apple.com/zh-cn/details/')
     : !url.includes('apple.com') && (kind === 'list') === url.endsWith('/jobs') && (!host || url.includes(host)))).length;
   return { deps, sent, count };
 }
@@ -47,7 +53,7 @@ const saver = () => {
 const now = () => '2026-12-10T08:00:00.000Z';
 
 describe('拉岗位描述全文', () => {
-  it('只给通过规则、14 天内的岗位拉，每个请求一次详情接口；Apple 用列表里的摘要，不另外拉', async () => {
+  it('只给通过规则、14 天内的岗位拉，每个请求一次详情接口（Apple 是详情页）', async () => {
     const { deps, sent, count } = fakeSites();
     const { save, saves } = saver();
     const data = await runRadar(emptyRadar(), deps, save, { now });
@@ -58,12 +64,16 @@ describe('拉岗位描述全文', () => {
     const detailUrls = sent.filter(url => url.includes('/job/'));
     expect(detailUrls.sort()).toEqual(workdayJobs.map(job => job.detailUrl).sort());
     expect(count('apple')).toBe(2);
+    // Apple：过了规则的 5 个（实习、零售店经理、超过 14 天的不拉），每个请求一次详情页
+    const appleJobs = listed.filter(job => job.company === 'Apple');
+    expect(appleJobs).toHaveLength(5);
+    expect(sent.filter(url => url.includes('/details/')).sort()).toEqual(appleJobs.map(job => job.detailUrl).sort());
     for (const job of listed) expect(data.details?.[job.id], job.title).toBeTruthy();
     expect(data.details?.[workdayJobs[0]!.id]).toMatch(/^虚构全文：\S+\n\n- 要做的事 & 要求$/);
     expect(Object.keys(data.details ?? {})).toHaveLength(listed.length);
     // 查完列表存一次，之后每拉到一个全文存一次（页面中途关掉也不白拉）
-    expect(saves).toHaveLength(1 + 6);
-    expect(Object.keys(saves[0]!.details ?? {}).every(id => id.startsWith('Apple:'))).toBe(true);
+    expect(saves).toHaveLength(1 + 6 + 5);
+    expect(saves[0]!.details).toEqual({});
   });
 
   it('拉过的不重复拉：第二次只请求列表，不再请求详情', async () => {
@@ -72,6 +82,8 @@ describe('拉岗位描述全文', () => {
     const second = fakeSites();
     await runRadar(data, second.deps, saver().save, { now });
     expect(second.count('detail')).toBe(0);
+    expect(first.count('apple-detail')).toBe(5);
+    expect(second.count('apple-detail')).toBe(0);
     expect(second.count('list')).toBe(first.count('list'));
   });
 
@@ -98,6 +110,30 @@ describe('拉岗位描述全文', () => {
     expect(next.sent.filter(url => url.includes('nvidia') && url.includes('/job/'))).toHaveLength(3);
     expect(nextDay.blocked).toEqual({});
     expect(missingDetails(nextDay, '2026-12-11')).toEqual({});
+  });
+
+  it('Apple 详情页存成纯文字：岗位简介、职责、最低要求、加分项都在（09 判断应届能不能投要用任职要求）', async () => {
+    const data = await runRadar(emptyRadar(), fakeSites().deps, saver().save, { now });
+    const first = applePages[0]![0]!;
+    const text = data.details?.[`Apple:${first.positionId}`] ?? '';
+    expect(text).toContain(first.jobSummary);
+    expect(text).toContain('职责\n虚构职责：搭建');
+    expect(text).toContain('最低要求\n虚构最低要求：计算机或相关专业本科及以上\n熟悉一门编程语言');
+    expect(text).toContain('加分项\n虚构加分项：做过机器学习相关的项目');
+    expect(text).not.toContain('<');
+  });
+
+  it('拉 Apple 详情页遇到 429：Apple 剩下的不拉、今天不再请求，不重试；别家照常', async () => {
+    let appleDetails = 0;
+    const { deps, sent } = fakeSites('2026-12-10', url => (url.includes('/details/') && ++appleDetails === 2 ? 429 : 200));
+    const data = await runRadar(emptyRadar(), deps, saver().save, { now });
+    expect(sent.filter(url => url.includes('/details/'))).toHaveLength(2);
+    expect(data.blocked).toEqual({ Apple: '2026-12-10' });
+    expect(missingDetails(data, '2026-12-10')).toEqual({ Apple: 4 });
+    expect(sent.filter(url => url.includes('/job/'))).toHaveLength(6);
+    const again = fakeSites('2026-12-10');
+    await runRadar(data, again.deps, saver().save, { now });
+    expect(again.sent.filter(url => url.includes('apple.com'))).toEqual([]);
   });
 
   it('列表请求遇到 429：这一家今天不查了，其余两家照常（包括拉全文）', async () => {

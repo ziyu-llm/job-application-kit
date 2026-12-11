@@ -24,8 +24,6 @@ export interface SiteResult {
   jobs: RadarJob[];
   dropped: Dropped;
   error?: string;
-  /** 列表里已经带了描述的（Apple）：岗位 id → 描述，不用另外拉 */
-  descriptions?: Record<string, string>;
 }
 
 /** 招聘网站说请求太多 */
@@ -51,8 +49,8 @@ export function makeSend(deps: Pick<RadarDeps, 'fetch' | 'wait'>): Send {
 export interface RadarSite {
   company: string;
   /** 查列表：返回过了本地规则、14 天内发布的岗位；删掉的个数记进 dropped */
-  list: (send: Send, deps: RadarDeps, dropped: Dropped) => Promise<{ jobs: RadarJob[]; descriptions?: Record<string, string> }>;
-  /** 拉一个岗位的描述全文（纯文字）。列表里已经带描述的公司不写这一项 */
+  list: (send: Send, deps: RadarDeps, dropped: Dropped) => Promise<{ jobs: RadarJob[] }>;
+  /** 拉一个岗位的描述全文（纯文字），地址是 job.detailUrl */
   detail?: (send: Send, job: RadarJob) => Promise<string>;
 }
 
@@ -74,8 +72,8 @@ export async function checkRadar(sites: readonly RadarSite[], deps: RadarDeps, o
       continue;
     }
     try {
-      const { jobs, descriptions } = await site.list(send, deps, dropped);
-      results.push({ company: site.company, status: 'ok', jobs, dropped, ...(descriptions ? { descriptions } : {}) });
+      const { jobs } = await site.list(send, deps, dropped);
+      results.push({ company: site.company, status: 'ok', jobs, dropped });
     } catch (problem) {
       if (problem instanceof RateLimited) results.push({ company: site.company, status: 'rate-limited', jobs: [], dropped, error: RATE_LIMITED_TEXT });
       else results.push({ company: site.company, status: 'failed', jobs: [], dropped, error: problem instanceof Error ? problem.message : '请求失败' });
