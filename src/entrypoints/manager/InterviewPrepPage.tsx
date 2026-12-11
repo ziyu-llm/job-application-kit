@@ -77,7 +77,7 @@ function Flags({ question, findings }: { question: InterviewQuestion; findings: 
   </p>;
 }
 
-/** 卡片墙上的一道题：题目；依据一行小字；回答思路；参考回答默认收起。点卡片从这张开始一题一题看 */
+/** 卡片墙上的一道题：题目；依据一行小字；待核对 / 要你补；参考回答默认收起（回答思路只在抽认卡翻面里，2026-12-11 定）。点卡片从这张开始一题一题看 */
 function QuestionCard({ question, lang, findings, disabled, onConfirm, onStart }: {
   question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean;
   onConfirm: (finding: CheckFinding) => void; onStart: () => void;
@@ -86,7 +86,6 @@ function QuestionCard({ question, lang, findings, disabled, onConfirm, onStart }
   return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
     <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{question.question}</button></h3>
     <Basis text={basisLine(question.basis)} />
-    <Outline question={question} />
     <div className="prep-card-foot">
       <Flags question={question} findings={findings} />
       <button type="button" className="link prep-answer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起参考回答' : '看参考回答'}</button>

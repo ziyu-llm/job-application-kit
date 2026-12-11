@@ -1138,7 +1138,7 @@ describe('面试准备页', () => {
     expect(host.querySelector('.prep-note-form')?.textContent).toContain('已收 0 篇，最多 10 篇');
   });
 
-  it('生成以后按类型摆成卡片墙：依据一行、回答思路、参考回答默认收起且不带标签和出处；拦下的原因说人话；仍可复制模拟面试提示词', async () => {
+  it('生成以后按类型摆成卡片墙：依据一行、不放回答思路、参考回答默认收起且不带标签和出处；拦下的原因说人话；仍可复制模拟面试提示词', async () => {
     const match = matchFixture({ gaps: ['暂缺流处理经历'] });
     const base = jobFixture('练习/英文', { lang: 'zh', tailoring: { ...tailoringFixture, lang: 'en' }, match });
     const job = { ...addInterviewNote(base, { text: 'Backend interview\nDescribe a deployment you worked on.', url: 'https://example.com/backend' }, 'basis'), group: 'submitted' as const };
@@ -1195,7 +1195,9 @@ describe('面试准备页', () => {
     const card = groups[0]!.querySelector('.prep-card')!;
     expect(card.querySelector('h3')?.textContent).toBe('Describe a deployment you worked on.');
     expect(card.querySelector('.prep-basis')?.textContent).toBe('出自面经：Describe a deployment you worked on.');
-    expect([...card.querySelectorAll('.prep-outline li')].map(li => li.textContent)).toEqual(result.interviewPack.questions[0]!.outline);
+    // 2026-12-11 产品负责人定：墙上不放回答思路，只在抽认卡翻面里
+    expect(card.querySelector('.prep-outline')).toBeNull();
+    expect(card.textContent).not.toContain('交代脚本的用途');
     expect(card.querySelector('.prep-flags')?.textContent).toBe('2 处待核对1 处要你补');
     expect(card.querySelector('.prep-answer')).toBeNull();
     expect(groups[1]!.querySelector('.prep-basis')?.textContent).toBe('匹配度里的差距：暂缺流处理经历');

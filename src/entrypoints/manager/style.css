@@ -309,7 +309,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .prep-basis { min-width: 0; color: var(--muted); font-size: var(--t-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prep-basis::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: .5em; border-radius: 50%; background: var(--accent); opacity: .55; transform: translateY(-2px); }
 .prep-outline { padding-inline-start: 1.3em; color: var(--ink2); display: grid; gap: 2px; }
-.prep-card .prep-outline { font-size: .93rem; }
 .prep-card-foot { display: grid; gap: 8px; margin-top: auto; padding-top: 4px; justify-items: start; }
 .prep-flags { display: flex; gap: 12px; font-size: var(--t-xs); }
 .prep-flags .red { color: var(--t-red); }
