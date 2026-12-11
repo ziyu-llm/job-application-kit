@@ -1205,7 +1205,16 @@ describe('面试准备页', () => {
     // 参考回答点开：一段话，不带标签和出处；【填：】高亮；被拦下的画波浪线，原因不提「通用知识」
     await act(async () => card.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
     expect(card.querySelector('.prep-answer-toggle')?.textContent).toBe('收起参考回答');
-    expect(card.querySelector('.prep-answer > p')?.textContent).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
+    // 还是一段连续的话：在被拦的句子后面断开，原因行插在中间，后面的句子接着往下排
+    expect([...card.querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(' ')).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
+    // 2026-12-11 产品负责人定：被拦下的原因和「确认没问题」紧跟在那句后面
+    expect([...card.querySelector('.prep-answer')!.children].map(el => el.className)).toEqual(['prep-answer-run', 'prep-finding', 'prep-answer-run', 'prep-finding', 'prep-answer-run']);
+    for (const [index, reason] of ['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处'].entries()) {
+      const finding = card.querySelectorAll('.prep-finding')[index]!;
+      const sentence = finding.previousElementSibling!.lastElementChild!;
+      expect(sentence.querySelector('.prep-blocked')?.textContent).toBe(result.interviewPack.questions[0]!.answer[index]!.text);
+      expect(finding.textContent).toBe(`${reason}确认没问题`);
+    }
     expect(card.textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
     expect(card.querySelector('details, blockquote, .prep-kind')).toBeNull();
     expect(card.querySelector('mark.prep-placeholder')?.textContent).toBe('【填：验证办法】');

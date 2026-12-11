@@ -315,7 +315,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .prep-flags .red { color: var(--t-red); }
 .prep-flags .fill { color: var(--accent-text); }
 .prep-card button.link.prep-answer-toggle { font-size: var(--t-xs); color: var(--accent-text); }
-.prep-answer { display: grid; gap: 10px; cursor: auto; }
+.prep-answer { display: grid; gap: 6px; cursor: auto; }
+.prep-answer > .prep-finding { margin-bottom: 6px; }
 .prep-answer > p { white-space: pre-wrap; line-height: 1.85; }
 .prep-placeholder { padding-inline: .16em; border-radius: 2px; background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
 .prep-blocked { text-decoration: underline wavy var(--t-red); text-underline-offset: 3px; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react';
 import {
   addInterviewNote, basisLine, DRILL_GROUP_LABEL, findingKey, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
   mockInterviewPrompt, notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepFindingReason, prepGroups,
@@ -48,24 +48,35 @@ function Outline({ question }: { question: InterviewQuestion }) {
 }
 
 /**
- * 参考回答：一段干净的话，不带「通用知识」这类标签和出处（标签和出处照存，只是不显示）。
- * 被拦下的句子画红色波浪线，段落下面写原因和「确认没问题」。
+ * 参考回答：一段连续的话，不带「通用知识」这类标签和出处（标签和出处照存，只是不显示）。
+ * 被拦下的句子画红色波浪线；在它后面断开，原因和「确认没问题」紧跟着插在那句下面，后面的句子接着往下排
+ * （2026-12-11 产品负责人定，照原型 ?v=c）。
  */
 function Answer({ question, lang, findings, disabled, onConfirm }: {
   question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean; onConfirm: (finding: CheckFinding) => void;
 }) {
   if (question.answer.length === 0) return <p className="caption">这道题没有生成参考回答</p>;
   const gap = lang === 'en' ? ' ' : '';
-  return <div className="prep-answer">
-    <p>{question.answer.map((sentence, position) => {
-      const blocked = findings.some(finding => finding.sentenceId === sentence.id);
-      return <span key={sentence.id}>{position > 0 && gap}<span className={blocked ? 'prep-blocked' : undefined}>{withPlaceholders(sentence.text)}</span></span>;
-    })}</p>
-    {findings.map(finding => <div className="prep-finding" key={findingKey(finding)}>
-      <span>{prepFindingReason(finding)}</span>
-      <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
-    </div>)}
-  </div>;
+  const blocks: JSX.Element[] = [];
+  let run: JSX.Element[] = [];
+  const flush = (key: string) => {
+    if (run.length) blocks.push(<p className="prep-answer-run" key={`run:${key}`}>{run}</p>);
+    run = [];
+  };
+  for (const sentence of question.answer) {
+    const issues = findings.filter(finding => finding.sentenceId === sentence.id);
+    run.push(<span key={sentence.id}>{run.length > 0 && gap}<span className={issues.length ? 'prep-blocked' : undefined}>{withPlaceholders(sentence.text)}</span></span>);
+    if (!issues.length) continue;
+    flush(sentence.id);
+    for (const finding of issues) {
+      blocks.push(<div className="prep-finding" key={findingKey(finding)}>
+        <span>{prepFindingReason(finding)}</span>
+        <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
+      </div>);
+    }
+  }
+  flush('end');
+  return <div className="prep-answer">{blocks}</div>;
 }
 
 function Flags({ question, findings }: { question: InterviewQuestion; findings: CheckFinding[] }) {
