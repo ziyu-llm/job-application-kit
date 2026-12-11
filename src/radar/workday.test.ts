@@ -64,11 +64,11 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
     expect(nvidia!.jobs[3]!.postedOn).toBe('2026-11-26');
   });
 
-  it('按员工类型筛：请求里只带正式、应届、合同工，不带实习和管理层；地区按中国大陆筛', async () => {
+  it('按员工类型筛：请求里不带实习、学生；Workday 的「Management」类型照样带上（管理层只看标题）；地区按中国大陆筛', async () => {
     const { deps, sent } = fakeWorkday(hosts);
     await checkRadar(WORKDAY_SITES, deps);
     const pages = sent.filter(one => Object.keys(one.body.appliedFacets).length);
-    expect(pages[0]!.body.appliedFacets).toEqual({ locationHierarchy1: ['loc-cn'], workerSubType: ['sub-regular', 'sub-ncg', 'sub-regular-fixed'] });
+    expect(pages[0]!.body.appliedFacets).toEqual({ locationHierarchy1: ['loc-cn'], workerSubType: ['sub-regular', 'sub-ncg', 'sub-mgmt', 'sub-regular-fixed'] });
     expect(pages.at(-1)!.body.appliedFacets).toEqual({ locations: ['i-sh', 'i-cd', 'i-vc'], workerSubType: ['i-regular', 'i-contract'] });
     expect(pages[0]!.body).toMatchObject({ limit: 20, offset: 0, searchText: '' });
   });
@@ -100,11 +100,11 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
     expect(intel!.status).toBe('ok');
   });
 
-  it('发布时间读不懂的岗位不列出来，单独记个数', async () => {
+  it('发布时间读不懂的岗位照样列出来（发布日期记成 null），单独记个数', async () => {
     const odd = { ...intelLike, pages: [[{ ...intelLike.pages[0]![0]!, postedOn: 'Posted last week' }]], total: 1 } as unknown as Fake;
     const { deps } = fakeWorkday({ ...hosts, 'intel.wd1.myworkdayjobs.com': odd });
     const [, intel] = await checkRadar(WORKDAY_SITES, deps);
-    expect(intel!.jobs).toEqual([]);
+    expect(intel!.jobs.map(job => [job.title, job.postedOn])).toEqual([['AI Software Engineer', null]]);
     expect(intel!.dropped.unreadable).toBe(1);
   });
 });

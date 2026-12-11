@@ -39,9 +39,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
   const saveVersion = useRef(0);
   const appliedHash = useRef(window.location.hash);
   useEffect(() => { let active = true;
-    Promise.all([readProfile(), readSettings(), readRadar()]).then(([p, s, r]) => {
+    // 雷达数据单独读，不挡着个人资料和其他页面
+    readRadar().then(r => { if (active) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开管理页。'); });
+    Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
       if (active) {
-        setProfile(p); setSavedKey(s.apiKey); setRadar(r);
+        setProfile(p); setSavedKey(s.apiKey);
         if (!s.apiKey && !p.resumes.zh && !p.resumes.en) setDefaultPage('key');
       }
     }).catch(e => { if (active) setError(errorText(e)); });
@@ -125,7 +127,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
   }
   const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
     : pending === 'splitting-resume' ? '正在拆字段…' : null;
-  if (!profile || !radar) return <main><h1>个人资料</h1><p role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p></main>;
+  if (!profile) return <main><h1>个人资料</h1><p role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p></main>;
   const noResume = !profile.resumes.zh && !profile.resumes.en;
   const route: ManagerRoute = hashRoute ?? { page: defaultPage };
   const panel = route.page;
@@ -169,7 +171,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
       <nav id="manager-nav" aria-label="资料目录">
-        {navLink({ page: 'radar' }, '新岗位', radarList(radar, localDay()).length)}
+        {navLink({ page: 'radar' }, '新岗位', radar ? radarList(radar, localDay()).length : '')}
         {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
         {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>

@@ -128,7 +128,8 @@ const RADAR_STATUS = ['ok', 'failed', 'rate-limited', 'skipped'];
 function radarProblem(v: unknown): string | null {
   if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '雷达数据不完整';
   if (!Object.values(v.seen).every(isText)) return '雷达数据不完整';
-  if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'postedOn', 'url'].every(key => isText(j[key])))) return '雷达里有岗位不完整';
+  if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '雷达里有岗位不完整';
+  if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '雷达里有重复的岗位';
   const check = v.lastCheck;
   if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
     && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';

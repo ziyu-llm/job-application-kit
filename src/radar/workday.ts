@@ -61,20 +61,27 @@ export function postedDaysAgo(text: string): number | null {
 
 // ---------- 本地规则：只删实习、不在中国大陆、管理层 ----------
 
-/** 员工类型：实习 / 学生、管理层不要（NVIDIA 的实习岗也标 Full time，所以要看员工类型，不看全职兼职） */
-const DROP_SUBTYPE = /intern|student|management/i;
+/**
+ * 员工类型：实习 / 学生不要（NVIDIA 的实习岗也标 Full time，所以要看员工类型，不看全职兼职）。
+ * Workday 另有「Management」这一类，这里不按它删，管理层只看标题（docs/tech.md 第 8 节；按类型删不删待产品负责人定）。
+ */
+const DROP_SUBTYPE = /intern|student/i;
 /** 标题兜底：员工类型漏标的实习 */
 const INTERN_TITLE = /\bintern(ship)?\b|实习/i;
 /** 管理层：总监、负责人这类带团队的。不含 manager（产品经理、项目经理不带人），交给模型判断 */
 const MANAGEMENT_TITLE = /\b(director|head of|vice president|vp|chief|general manager)\b|总监|负责人|总经理/i;
-/** 中国大陆的地点写法；「N Locations」是多地，请求时已按中国大陆筛过，留下 */
+/** 中国大陆的地点写法 */
 const MAINLAND = /^(China|PRC)\s*,|^Virtual China\b/i;
 const NOT_MAINLAND = /hong kong|taiwan|macau|香港|台湾|澳门/i;
-const MULTI = /^\d+ Locations$/i;
+/**
+ * 「N Locations」是多地，列表里看不到具体是哪几个地方。请求时已按中国大陆筛过，至少有一个在中国大陆，所以留下。
+ * 已知漏洞：「台湾 + 上海」这种多地岗位也会留下，要分清得每个岗位多请求一次详情，没做。
+ */
+export const MULTI_LOCATIONS = /^(\d+) Locations$/i;
 
 export function inMainlandChina(location: string): boolean {
   const text = location.trim();
-  if (MULTI.test(text)) return true;
+  if (MULTI_LOCATIONS.test(text)) return true;
   return MAINLAND.test(text) && !NOT_MAINLAND.test(text);
 }
 
@@ -89,6 +96,7 @@ export interface RadarDeps {
   onProgress?: (text: string) => void;
 }
 
+/** 各种原因删掉的个数；unreadable 是发布时间读不懂的个数（没删，照样列出） */
 export interface Dropped { intern: number; outside: number; management: number; old: number; unreadable: number }
 export interface SiteResult { company: string; status: RadarCheckStatus; jobs: RadarJob[]; dropped: Dropped; error?: string }
 
@@ -154,16 +162,17 @@ async function checkSite(site: WorkdaySite, deps: RadarDeps, post: (url: string,
     const reply = await post(url, { appliedFacets, limit: PAGE_SIZE, offset, searchText: '' });
     let reachedOld = false;
     for (const p of reply.jobPostings) {
+      // 读不懂的发布时间照样列出（本地规则只删三种），清单上写「发布时间不明」，单独记个数
       const days = postedDaysAgo(p.postedOn ?? '');
-      if (days === null) { dropped.unreadable++; continue; }
-      if (days > RADAR_WINDOW_DAYS) { dropped.old++; reachedOld = true; continue; }
+      if (days === null) dropped.unreadable++;
+      else if (days > RADAR_WINDOW_DAYS) { dropped.old++; reachedOld = true; continue; }
       if (INTERN_TITLE.test(p.title)) { dropped.intern++; continue; }
       if (!inMainlandChina(p.locationsText ?? '')) { dropped.outside++; continue; }
       if (MANAGEMENT_TITLE.test(p.title)) { dropped.management++; continue; }
       const reqId = p.bulletFields?.[0] ?? p.externalPath;
       jobs.push({
         id: `${site.company}:${reqId}`, company: site.company, title: p.title.trim(), location: (p.locationsText ?? '').trim(),
-        postedOn: daysBefore(deps.today, days), url: `https://${site.host}/en-US/${site.site}${p.externalPath}`,
+        postedOn: days === null ? null : daysBefore(deps.today, days), url: `https://${site.host}/en-US/${site.site}${p.externalPath}`,
       });
     }
     // 接口按发布时间从新到旧排，见到超过 14 天的就不用往后翻了

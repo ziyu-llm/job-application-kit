@@ -9,8 +9,8 @@ export interface RadarJob {
   title: string;
   /** 招聘网站写的地点原文，例如「China, Shanghai」「PRC, Beijing」「2 Locations」 */
   location: string;
-  /** 发布日期（本机日期 YYYY-MM-DD）。网站只给「N Days Ago」，按查的那天往前推算 */
-  postedOn: string;
+  /** 发布日期（本机日期 YYYY-MM-DD）。网站只给「N Days Ago」，按查的那天往前推算；读不懂时是 null（照样列出，写「发布时间不明」） */
+  postedOn: string | null;
   /** 原帖网址 */
   url: string;
 }
@@ -21,7 +21,7 @@ export type RadarCheckStatus = 'ok' | 'failed' | 'rate-limited' | 'skipped';
 export interface RadarCompanyCheck {
   company: string;
   status: RadarCheckStatus;
-  /** 过了本地规则、14 天内的岗位数（status 为 ok 时才有意义） */
+  /** 这次查到、列进清单的岗位数；没查到（status 不是 ok）时是 0 */
   found: number;
   /** 给用户看的中文原因（没拉到时） */
   error?: string;

@@ -48,17 +48,18 @@ describe('新岗位页', () => {
     expect(button('正在查…').disabled).toBe(true);
     await act(async () => finish([
       { company: 'NVIDIA', status: 'ok', jobs: [job('a', 'NVIDIA', 'Deep Learning Compiler Engineer', 'China, Shanghai', 3)], dropped: none },
-      { company: 'Intel', status: 'ok', jobs: [job('b', 'Intel', 'AI Software Engineer', 'PRC, Beijing', 0)], dropped: none },
+      { company: 'Intel', status: 'ok', jobs: [job('b', 'Intel', 'AI Software Engineer', 'PRC, Beijing', 0), { ...job('c', 'Intel', 'Compiler Engineer', '2 Locations', 0), postedOn: null }], dropped: { ...none, unreadable: 1 } },
     ]));
     expect(check).toHaveBeenCalledTimes(1);
     expect(rows()).toEqual([
       ['AI Software Engineer', 'Intel', '北京', '今天发布'],
       ['Deep Learning Compiler Engineer', 'NVIDIA', '上海', '3 天前'],
+      ['Compiler Engineer', 'Intel', '2 个城市', '发布时间不明'],
     ]);
-    expect(host.querySelector('nav [aria-label="新岗位"]')?.textContent).toBe('新岗位2');
+    expect(host.querySelector('nav [aria-label="新岗位"]')?.textContent).toBe('新岗位3');
     const saved = await readRadar();
-    expect(saved.jobs).toHaveLength(2);
-    expect(saved.seen).toEqual({ 'NVIDIA:a': today, 'Intel:b': today });
+    expect(saved.jobs).toHaveLength(3);
+    expect(saved.seen).toEqual({ 'NVIDIA:a': today, 'Intel:b': today, 'Intel:c': today });
   });
 
   it('一家没拉到时明说是哪家、为什么，不悄悄显示成没有岗位', async () => {

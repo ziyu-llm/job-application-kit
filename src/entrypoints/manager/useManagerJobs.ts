@@ -31,18 +31,21 @@ export function restoreManagerBackup(backup: StoredData) {
     const current = await readManagerData();
     const restored = restoreBackup(current, backup);
     await writeProfile(restored.profile);
+    let jobsWritten = false;
     try {
       await writeJobs(restored.packs);
+      jobsWritten = true;
+      // 旧备份没有雷达数据：本机已有的不动
+      if (backup.radar) await writeRadar(backup.radar);
     } catch (problem) {
       try {
         await writeProfile(current.profile);
+        if (jobsWritten) await writeJobs(current.packs);
       } catch {
-        throw new Error('岗位导入失败，个人资料也未能恢复，请重新打开管理页核对。');
+        throw new Error('导入失败，原来的资料也未能恢复，请重新打开管理页核对。');
       }
       throw problem;
     }
-    // 旧备份没有雷达数据：本机已有的不动
-    if (backup.radar) await writeRadar(restored.radar!);
     return restored.profile;
   });
 }
