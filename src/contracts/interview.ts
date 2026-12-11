@@ -403,7 +403,7 @@ export function prepDeck(pack: Pick<InterviewPack, 'questions' | 'drillDowns'>, 
   return [...questions, ...drills];
 }
 
-const BASIS_LINE_PREFIX: Record<QuestionBasis['kind'], string> = { interview_note: '出自面经', jd: '岗位描述写了', gap: '匹配度里的差距' };
+const BASIS_LINE_PREFIX: Record<QuestionBasis['kind'], string> = { interview_note: '出自面经', jd: '岗位描述写了', gap: '差距' };
 
 /** 依据缩成一行小字（红线要求每道题都注明依据）：写明是哪种依据，换行和多余空白收成一个空格 */
 export function basisLine(basis: QuestionBasis): string {

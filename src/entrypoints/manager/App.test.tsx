@@ -1200,7 +1200,7 @@ describe('面试准备页', () => {
     expect(card.textContent).not.toContain('交代脚本的用途');
     expect(card.querySelector('.prep-flags')?.textContent).toBe('2 处待核对1 处要你补');
     expect(card.querySelector('.prep-answer')).toBeNull();
-    expect(groups[1]!.querySelector('.prep-basis')?.textContent).toBe('匹配度里的差距：暂缺流处理经历');
+    expect(groups[1]!.querySelector('.prep-basis')?.textContent).toBe('差距：暂缺流处理经历');
 
     // 参考回答点开：一段话，不带标签和出处；【填：】高亮；被拦下的画波浪线，原因不提「通用知识」
     await act(async () => card.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());

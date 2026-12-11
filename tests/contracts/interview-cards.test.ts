@@ -68,7 +68,7 @@ describe('依据缩成一行', () => {
   it('写明是哪种依据，原文里的换行和多余空白收成一个空格', () => {
     expect(basisLine({ kind: 'interview_note', sourceId: 'interview:p1:n1', quote: '一面\n  讲一下 LoRA' })).toBe('出自面经：一面 讲一下 LoRA');
     expect(basisLine({ kind: 'jd', sourceId: 'jd:p1', quote: '负责对话模型的训练' })).toBe('岗位描述写了：负责对话模型的训练');
-    expect(basisLine(gapBasis)).toBe('匹配度里的差距：没有线上部署经验');
+    expect(basisLine(gapBasis)).toBe('差距：没有线上部署经验');
   });
 });
 
