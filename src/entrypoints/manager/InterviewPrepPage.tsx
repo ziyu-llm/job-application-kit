@@ -85,8 +85,9 @@ function QuestionCard({ question, lang, findings, disabled, onConfirm, onStart }
   const [open, setOpen] = useState(false);
   return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
     <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{question.question}</button></h3>
-    <Basis text={basisLine(question.basis)} />
+    {/* 依据、标记、「看参考回答」贴卡片底部（照原型）；同一行卡片一样高 */}
     <div className="prep-card-foot">
+      <Basis text={basisLine(question.basis)} />
       <Flags question={question} findings={findings} />
       <button type="button" className="link prep-answer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起参考回答' : '看参考回答'}</button>
       {open && <Answer question={question} lang={lang} findings={findings} disabled={disabled} onConfirm={onConfirm} />}
