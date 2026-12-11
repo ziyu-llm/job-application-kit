@@ -16,7 +16,8 @@ describe('发布时间换算成天数', () => {
   });
 });
 
-import { checkRadar, WORKDAY_SITES, type RadarDeps } from './workday';
+import { WORKDAY_SITES } from './workday';
+import { checkRadar, type RadarDeps } from './check';
 import { intelLike, nvidiaLike } from '../../tests/fixtures/radar/workday';
 
 type Fake = typeof nvidiaLike;
@@ -60,6 +61,7 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
       id: `NVIDIA:${nvidiaLike.pages[0]![0]!.bulletFields[0]}`, company: 'NVIDIA', title: 'Deep Learning Compiler Engineer',
       location: 'China, Shanghai', postedOn: '2026-12-10',
       url: `https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite${nvidiaLike.pages[0]![0]!.externalPath}`,
+      detailUrl: `https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite${nvidiaLike.pages[0]![0]!.externalPath}`,
     });
     expect(nvidia!.jobs[3]!.postedOn).toBe('2026-11-26');
   });
@@ -84,12 +86,22 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
     expect(Math.min(...waits)).toBeGreaterThanOrEqual(3000);
   });
 
-  it('遇到 429 立刻停：不重试，后面的公司也不查', async () => {
+  it('遇到 429 这一家立刻停、不重试；别家是另一个网站，照常查（任务单 08 起）', async () => {
     const { deps, sent } = fakeWorkday(hosts, { status: (_, index) => (index === 1 ? 429 : 200) });
     const [nvidia, intel] = await checkRadar(WORKDAY_SITES, deps);
-    expect(sent).toHaveLength(2);
+    expect(sent.map(one => new URL(one.url).host.split('.')[0])).toEqual(['nvidia', 'nvidia', 'intel', 'intel']);
     expect(nvidia).toMatchObject({ status: 'rate-limited', jobs: [] });
-    expect(intel).toMatchObject({ status: 'skipped', jobs: [] });
+    expect(nvidia!.error).toContain('429');
+    expect(intel).toMatchObject({ status: 'ok' });
+  });
+
+  it('今天已经遇到过 429 的那家，这次一个请求也不发', async () => {
+    const { deps, sent } = fakeWorkday(hosts);
+    const [nvidia, intel] = await checkRadar(WORKDAY_SITES, deps, { blocked: { NVIDIA: '2026-12-10', Intel: '2026-12-09' } });
+    expect(sent.every(one => one.url.includes('intel'))).toBe(true);
+    expect(nvidia).toMatchObject({ status: 'rate-limited', jobs: [] });
+    expect(nvidia!.error).toContain('明天再查');
+    expect(intel!.status).toBe('ok');
   });
 
   it('接口出错或格式变了，记成这家没拉到，不当成「没有新岗位」', async () => {

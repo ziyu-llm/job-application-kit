@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRadar, type RadarData, type RadarJob } from '../contracts';
 import { applyCheck, cityText, postedText, radarList, radarPageView } from './radar';
-import type { SiteResult } from './workday';
+import type { SiteResult } from './check';
 
 const job = (id: string, company: string, postedOn: string | null, title = id): RadarJob => ({
   id: `${company}:${id}`, company, title, location: 'China, Shanghai', postedOn, url: `https://example.com/${id}`,
@@ -49,6 +49,10 @@ describe('清单', () => {
     expect(cityText('2 Locations')).toBe('2 个城市');
     expect(cityText('PRC, Hainan Sheng')).toBe('海南');
     expect(cityText('PRC, Xiamen')).toBe('Xiamen');
+    // Apple 写中文，多地用「 / 」隔开（任务单 08）
+    expect(cityText('上海都会区')).toBe('上海');
+    expect(cityText('中国内地')).toBe('中国内地');
+    expect(cityText('上海 / 深圳都会区')).toBe('上海、深圳');
   });
 });
 

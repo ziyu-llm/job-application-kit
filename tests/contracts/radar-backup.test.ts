@@ -40,6 +40,27 @@ describe('雷达数据和备份', () => {
     expect((await readManagerData()).packs).toHaveLength(4);
   });
 
+  it('任务单 08 加的岗位全文、遇到 429 的公司、不查的公司也进备份；格式不对整份拒绝；全文地址不是 http / https 的去掉', async () => {
+    const full: RadarData = {
+      ...radar,
+      jobs: [{ ...radar.jobs[0]!, detailUrl: 'https://intel.wd1.myworkdayjobs.com/wday/cxs/intel/External/job/x' }],
+      details: { 'Intel:JR9000002': '虚构全文：要做的事和要求。' }, blocked: { NVIDIA: '2026-12-10' }, off: ['Apple'],
+    };
+    await writeRadar(full);
+    const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
+    await fakeBrowser.reset();
+    const parsed = parseBackup(text);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(full);
+    const base = JSON.parse(v01);
+    expect(parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, off: 'Apple' } } }))).toEqual({ ok: false, error: '备份文件不完整：新岗位设置不完整' });
+    expect(parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, details: { x: 1 } } } }))).toEqual({ ok: false, error: '备份文件不完整：雷达里的岗位描述不完整' });
+    const sneaky = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, jobs: [{ ...full.jobs[0], detailUrl: 'javascript:alert(1)' }] } } }));
+    if (!sneaky.ok) throw new Error(sneaky.error);
+    expect(sneaky.data.radar!.jobs[0]!.detailUrl).toBeUndefined();
+  });
+
   it('本机从没查过时读出来是空的', async () => {
     expect(await readRadar()).toEqual({ seen: {}, jobs: [] });
   });

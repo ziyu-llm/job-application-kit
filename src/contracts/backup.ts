@@ -130,15 +130,25 @@ function radarProblem(v: unknown): string | null {
   if (!Object.values(v.seen).every(isText)) return '雷达数据不完整';
   if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '雷达里有岗位不完整';
   if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '雷达里有重复的岗位';
+  if (!v.jobs.every(j => (j as { detailUrl?: unknown }).detailUrl === undefined || isText((j as { detailUrl?: unknown }).detailUrl))) return '雷达里有岗位不完整';
+  // 任务单 08 加的三项都是可选的：岗位全文、遇到 429 的公司、不查的公司
+  if (v.details !== undefined && !(isObject(v.details) && Object.values(v.details).every(isText))) return '雷达里的岗位描述不完整';
+  if (v.blocked !== undefined && !(isObject(v.blocked) && Object.values(v.blocked).every(isText))) return '雷达数据不完整';
+  if (v.off !== undefined && !(Array.isArray(v.off) && v.off.every(isText))) return '新岗位设置不完整';
   const check = v.lastCheck;
   if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
     && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';
   return null;
 }
 
-/** 雷达岗位的网址会被点开（看原帖），不是 http / https 的那条去掉 */
+/** 雷达岗位的网址会被点开（看原帖），不是 http / https 的那条去掉；全文地址会被请求，不是 http / https 的去掉 */
 function cleanRadar(radar: RadarData): RadarData {
-  return { ...radar, jobs: radar.jobs.filter((job: RadarJob) => isHttpUrl(job.url)) };
+  const jobs = radar.jobs.filter((job: RadarJob) => isHttpUrl(job.url)).map((job: RadarJob) => {
+    if (job.detailUrl === undefined || isHttpUrl(job.detailUrl)) return job;
+    const { detailUrl: _dropped, ...rest } = job;
+    return rest;
+  });
+  return { ...radar, jobs };
 }
 
 const safeUrl = (url: unknown): string | undefined => (isText(url) && isHttpUrl(url) ? url : undefined);

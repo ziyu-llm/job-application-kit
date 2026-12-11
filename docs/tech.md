@@ -167,7 +167,7 @@ interface CompanyPack {
 产品上怎么用见 `docs/product.md` 第 6 节。下面是 2026-12-10 用一次性脚本实测三家公开接口得到的情况（脚本和数据在本机 `private/prototypes/radar/`，不进仓库）。
 
 **插件里能直接请求 NVIDIA、Intel（2026-12-10 实测，任务单 07）**：在真插件（Chrome for Testing 加载打包后的插件）的管理页里直接 `fetch` 两家的 Workday 接口，全部返回 200 和正常的 JSON，没有跨域报错，也不用登录或 cookie。做法：
-- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。没加这两项时跨域请求会不会被拦，没试（省请求次数）。
+- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。任务单 08 又加了 `https://jobs.apple.com/*`（Apple 招聘页），用户看到的提示同下。没加这两项时跨域请求会不会被拦，没试（省请求次数）。
 - 用户看到的提示：
   - 官方文档写了：在 `host_permissions` 和 `content_scripts.matches` 里加或改网址规则会触发权限提示；更新时加了会触发提示的权限，插件会先被停用，用户同意后才重新启用；要看提示，文档给的办法是打包成 .crx 拖进 `chrome://extensions`，或用 Extension Update Testing Tool【官方：developer.chrome.com/docs/extensions/develop/concepts/permission-warnings、/declare-permissions，2026-12-10 查询】。
   - 实测：加了这两项以后，在 `chrome://extensions` 详情页看到的网站访问权限是「Allow on all sites」（插件本来就有一个对所有网站生效的网页脚本，`content_scripts` 的 `<all_urls>`），没有单独列出这两个网址。
@@ -182,29 +182,20 @@ interface CompanyPack {
 | 公司 | 怎么拿 | 实测（2026-12-10） |
 |---|---|---|
 | NVIDIA、Intel | 两家都用 Workday 招聘系统：POST `https://<公司域名>/wday/cxs/<tenant>/<site>/jobs`，请求体 `{appliedFacets, limit: 20, offset, searchText}`，返回 JSON，一页 20 条 | NVIDIA 能按「中国」地区筛；实习岗也标「Full time」，要用「员工类型」那一项筛（正式员工 / 实习 / 管理 / 应届）。Intel 没有国家这一项，要看地点是不是「PRC, …」或「Virtual China」开头。发布时间只给「Posted 3 Days Ago」「Posted 30+ Days Ago」这种文字，14 天以内够用 |
-| Apple | `https://jobs.apple.com/zh-cn/search?location=china-CHNC&page=N` 的网页里嵌着一段 JSON（`window.__staticRouterHydrationData`），一页 20 条，有总数、发布日期、团队（学生岗的团队代码是 `STDNT`） | 中国大陆 649 个，去掉实习和管理层后 556 个，其中 14 天内发布的 55 个。整页约 300KB，全部翻完要 33 页，所以要按最新发布排序、翻到 14 天前就停（网址有排序参数，按最新排的效果没实测） |
+| Apple | `https://jobs.apple.com/zh-cn/search?location=china-CHNC&sort=newest&page=N` 的网页里嵌着一段 JSON（`window.__staticRouterHydrationData`），一页 20 条，有总数、发布日期（`postDateInGMT`，GMT 时间）、团队（学生岗的团队代码是 `STDNT`）、一段岗位摘要（`jobSummary`） | 中国大陆 649 个，去掉实习和管理层后 556 个，其中 14 天内发布的 55 个。整页约 300KB，全部翻完要 33 页，所以按最新发布排、翻到 14 天前就停。排序参数实测见下面 |
 
-**限速**：Workday 连着请求 10 次左右就返回 429（没有 Retry-After），继续请求后 NVIDIA 直接拒绝连接一段时间（像是封了本机 IP）。雷达是在用户自己的电脑上跑的，被封的是用户的网络，用户自己打开官网也可能受影响。所以：每次请求之间隔几秒；遇到 429 当天就停，第二天再说，不重试、不换身份标识绕过。
+**Apple 按最新排的参数（2026-12-10 实测，任务单 08）**：
+- `sort=newest` 有效：第 1 页 20 条的发布日期从新到旧（12-11 GMT → 12-08 GMT），网页里那段 JSON 也回写了 `sort: "newest"`。
+- 不带 `sort` 时（JSON 里 `sort` 是空字符串）第 1 页的 20 个岗位和带 `sort=newest` 时一模一样、顺序也一样，说明现在的默认排序就是最新在前。代码里仍然写明 `sort=newest`，默认排序以后变了也不受影响；另外最多翻 8 页，排序万一失效也不会一路翻到底。
+- 发布时间是 GMT：太平洋时间 12 月 10 日晚上看到的「2026-12-11T06:57Z」是本机的 12 月 10 日，代码按本机日期算发布了几天。
+- 用了 2 次请求（带和不带 `sort` 各 1 次第 1 页），用本机脚本发的，不是插件。
 
-**本地规则**（只删三种，见产品说明）：实习看招聘网站标的岗位类型（Workday 的「员工类型」：先发一次不带筛选的请求拿到各类型的 id，再只带名字里没有 intern / student 的类型去查），标题里有 intern / 实习的也删；中国大陆看地区或地点字段；管理层看标题（director、head of、vice president、总监等）。已知漏洞：Workday 列表里多地岗位只写「N Locations」，看不出具体在哪，请求时已按中国大陆筛过所以留下，「台湾 + 上海」这种也会留下，要分清得每个岗位多请求一次详情。发布时间读不懂的岗位不删，清单上写「发布时间不明」。已知漏掉的：Apple 零售店的「CN-高级经理」「CN-经理」，要加「经理」，但不能误伤「产品经理」「项目经理」这类不带人的岗位，写代码时用实测数据调。
+**Apple 的岗位描述**（任务单 08）：列表里每个岗位带一段 `jobSummary`（实测一般几百到一千多字），只讲这个岗位做什么，**没有任职要求**。2026-12-10 产品负责人定：Apple 列表摘要没有任职要求，补拉详情页（09 判断「应届能不能投」要用）。详情页就是原帖 `https://jobs.apple.com/zh-cn/details/<positionId>/<标题>`，网页里同样嵌着 JSON（`loaderData.jobDetails.jobsData`），有 `jobSummary`、`description`（职责）、`minimumQualifications`（最低要求）、`preferredQualifications`（加分项），都是用换行分条的纯文字；一页约 170KB。只存拼好的纯文字（「岗位简介 / 职责 / 最低要求 / 加分项」四段），不存网页。规矩和 NVIDIA、Intel 的全文一样：只拉过了规则、14 天内、还没拉过的；共用 4 秒间隔；429 这一家当天停；单个出错跳过、下次再试；过了 14 天一起删。职责和最低要求都找不到时当改版，算这个岗位没拉到。
 
-**什么时候查**：插件启动时（`runtime.onStartup`：装了这个插件的 Chrome 用户资料启动时触发）看今天查过没有，没查过就查；另外用 `chrome.alarms` 每天兜底一次。电脑睡着时 alarm 不会叫醒电脑，醒来以后补发错过的【官方：developer.chrome.com/docs/extensions/reference/api/runtime 和 /alarms，2026-12-10 查询】。Chrome 关着时插件不跑。
+**NVIDIA、Intel 的岗位描述全文**（任务单 08）：列表接口只给岗位名、地点、发布时间。详情接口是 GET `https://<公司域名>/wday/cxs/<tenant>/<site><externalPath>`（`externalPath` 就是列表里每个岗位的那一项），返回 JSON，全文在 `jobPostingInfo.jobDescription`（HTML，转成纯文字存）。只给通过本地规则、14 天内、还没拉过的岗位拉；每个隔 4 秒，和列表请求共用一个间隔。拉到一个存一个（页面中途关了也不白拉）；同一个岗位不重复拉；岗位过了 14 天、不再列出时，全文一起删。单个岗位出错（例如刚下线）跳过，下次再试。
 
-**打分**：
-- 10 个岗位合成一次调用，用 structured outputs 输出每个岗位的 4 个维度分、AI 沾不沾边、应届能不能投、一句理由；总分和结论档由程序按 `MATCH_RUBRIC` 算，和单个岗位的匹配度用同一把尺。
-- 每天最多 5 次调用；第一次运行先问、不受这个限制。
-- 已判过的岗位（不管通过没通过）记下岗位 ID 和结果，不再重判；「不感兴趣」的记下来以后不再显示。
-- 实现后拿几个岗位对比「10 个一批打的分」和「单个打的分」差多少，看批量打分可不可信。要真调模型，跑之前先问产品负责人。
-
-**成本估算**（按 Claude Opus 5.5 每百万 token 输入 4 美元、输出 20 美元，用 10 个一批的提示词大小推算，没实测）：每个岗位约 0.015 美元；第一次运行约 100 个岗位、约 10 次调用、约 1.5 美元；之后每天一般 1 次调用。
-
-**不接 LinkedIn**：开源项目 ai-job-search 的 `linkedin-search` 用的是 LinkedIn 不登录也能看的职位页，从网页里拆数据；它默认是关着的，说明里写明 LinkedIn 用户协议（§8.2）禁止自动访问，只能个人少量用【官方：github.com/ai-job-search-dev/community-portals 的 `portals/global/linkedin-search/SKILL.md`，2026-12-10 查询】。我们的插件要公开给别人用，不接。
-
-## 9. 已知风险
-
-- **往 React 页面的输入框写值**没有官方标准做法。社区通用的做法是用原生 setter 赋值，再派发冒泡的 `input` 事件。必须在真实网申页上测，失败的话就退回成「一键复制」。
-- **双栏 PDF 提取出来的文字顺序可能会乱**，侧栏不处理。读出来的字段用户可以在简历页上改（第 2 轮起字段不再需要逐个确认）。
-- **端到端实测里模型可能根本不编造**，视频第 4 个瞬间不一定能拍到，那就如实拍。
-- **API 额度 2026-12-17 过期**：产品负责人换一个新的 Claude key 接着用（2026-12-08 定）。以后换模型只改 `src/config/model.ts`（模型名、effort）和 `src/engine/model.ts`（调用模型的那一层）。
-- **雷达拉得太猛会被封本机 IP**（见第 8 节）。三家改了招聘页或接口，雷达就拿不到数据，要有「这家今天没拉到」的提示，不能悄悄显示「没有新岗位」。
-- **插件里直接请求招聘接口**：NVIDIA、Intel 已在真插件里实测能请求（第 8 节，2026-12-10）；Apple 还没在插件里试过。
+**插件里实测一次完整的「现在查一下」（2026-12-10，任务单 08）**：真插件（Chrome for Testing 加载打包后的插件，本机原来没有雷达数据）：
+- 第 1 次：82 个请求，全部 200，没有 429，两次请求最短隔 4.5 秒，共 415 秒（约 7 分钟）。列表 10 个（NVIDIA 3、Intel 3、Apple 4 页），岗位描述全文 72 个（NVIDIA 33、Intel 39，约 6 分钟）。过了规则、14 天内：NVIDIA 33、Intel 39、Apple 46，共 118 个。全文长度（字符）中位数 NVIDIA 约 2900、Intel 约 4400；Apple 这时还用列表摘要，中位数约 800（后来改成拉详情页，见下面）。
+- 紧接着第 2 次：10 个请求（只有列表），全文 0 个，46 秒。拉过的不重复拉。
+- Apple 在插件里直接请求能通（加了 `https://jobs.apple.com/*` 以后），没有跨域报错。
+- 补拉 Apple 详情页（同一天另跑一次，本机先灌进上面第 2 次的数据、去掉 Apple 的旧摘要）：列表 10 个 + Apple 详情页 46 个，全部 200，没有 429，共 318 秒（约 5 分钟）；NVIDIA、Intel 没有新的要拉。46 个都拉到了，每个都有「最低要求」和「加分项」，拼好的纯文字中位数约 2900 字符。调试工具另外记到 5 个没有状态码的请求，看时间间隔（最短 1.6 秒）像是其中 5 个详情页跳转了一次（插件的 fetch 自动跟着跳转），没另外核实。

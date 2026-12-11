@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { readRadar, writeRadar, writeSettings } from '../../storage';
-import { localDay, daysBefore, type SiteResult } from '../../radar';
-import type { RadarJob } from '../../contracts';
+import { applyCheck, runRadar, localDay, daysBefore, type SiteResult } from '../../radar';
+import type { RadarData, RadarJob } from '../../contracts';
+import type { RadarCheck } from './RadarPage';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -26,6 +27,12 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
+/** 假的「查一下」：把给定的各家结果并进数据、存一次（真的 runRadar 另有测试） */
+const fromResults = (results: SiteResult[]): RadarCheck => async (before, { save }) => {
+  const next = applyCheck(before, results, new Date().toISOString(), today);
+  await save(next);
+  return next;
+};
 const render = (radarCheck: Parameters<typeof App>[0]['radarCheck']) => act(async () => { root.render(<App engineFactory={engineFactory} radarCheck={radarCheck} />); });
 const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent === text)!;
 /** 左边清单每一行：[岗位名, 第二行「公司 · 城市 · N 天前发布」] */
@@ -44,7 +51,10 @@ describe('新岗位页', () => {
 
   it('点「现在查一下」：列出岗位名、公司、城市、发布了几天，存进本机并记下见过的岗位', async () => {
     let finish!: (results: SiteResult[]) => void;
-    const check = vi.fn((onProgress: (text: string) => void) => { onProgress('正在查 NVIDIA…'); return new Promise<SiteResult[]>(ok => { finish = ok; }); });
+    const check = vi.fn<RadarCheck>((before, hooks) => {
+      hooks.onProgress('正在查 NVIDIA…');
+      return new Promise<SiteResult[]>(ok => { finish = ok; }).then(results => fromResults(results)(before, hooks));
+    });
     await render(check);
     await act(async () => button('现在查一下').click());
     expect(button('正在查…').disabled).toBe(true);
@@ -69,24 +79,61 @@ describe('新岗位页', () => {
 
   it('一家没拉到时明说是哪家、为什么，不悄悄显示成没有岗位', async () => {
     await writeRadar({ seen: {}, jobs: [job('old', 'Intel', 'Compiler Engineer', 'PRC, Shanghai', 5)] });
-    await render(async () => [
-      { company: 'NVIDIA', status: 'rate-limited', jobs: [], dropped: none, error: '招聘网站说请求太多（429），今天先不查了' },
-      { company: 'Intel', status: 'skipped', jobs: [], dropped: none, error: '前面遇到请求太多，这次先不查' },
-    ]);
+    await render(fromResults([
+      { company: 'NVIDIA', status: 'rate-limited', jobs: [], dropped: none, error: '招聘网站说请求太多（429），今天先不查这家了，明天再查' },
+      { company: 'Intel', status: 'failed', jobs: [], dropped: none, error: '招聘网站返回的格式变了' },
+    ]));
     await act(async () => button('现在查一下').click());
     const alert = host.querySelector('[role=alert]')?.textContent ?? '';
-    expect(alert).toContain('NVIDIA 这次没查到：招聘网站说请求太多（429），今天先不查了');
-    expect(alert).toContain('Intel 这次没查到');
+    expect(alert).toContain('NVIDIA 今天没拉到：招聘网站说请求太多（429），今天先不查这家了，明天再查');
+    expect(alert).toContain('Intel 今天没拉到：招聘网站返回的格式变了。下面列的是它上次查到的。');
     expect(groups()).toEqual(['更早（14 天内发布的） · 1 个']);
     expect(rows()).toEqual([['Compiler Engineer', 'Intel·上海·5 天前发布']]);
   });
 
   it('查过但 14 天内没有岗位时说清楚', async () => {
-    await render(async () => [
+    await render(fromResults([
       { company: 'NVIDIA', status: 'ok', jobs: [], dropped: none }, { company: 'Intel', status: 'ok', jobs: [], dropped: none },
-    ]);
+    ]));
     await act(async () => button('现在查一下').click());
     expect(host.textContent).toContain('14 天内没有新发布的岗位');
+  });
+
+  it('某家没拉到、清单又是空的：大字写「XX 今天没拉到」，不显示成「没有新岗位」', async () => {
+    await render(fromResults([
+      { company: 'NVIDIA', status: 'ok', jobs: [], dropped: none },
+      { company: 'Apple', status: 'failed', jobs: [], dropped: none, error: '招聘网站返回 503' },
+    ]));
+    await act(async () => button('现在查一下').click());
+    expect(host.querySelector('.radar-empty h2')?.textContent).toBe('Apple 今天没拉到');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Apple 今天没拉到：招聘网站返回 503');
+    expect(host.textContent).not.toContain('没有新发布的岗位');
+  });
+
+  it('岗位描述还没拉全时说清楚：哪家还差几个、什么时候接着拉', async () => {
+    const withDetailUrl = (j: RadarJob) => ({ ...j, detailUrl: `${j.url}/detail` });
+    const data: RadarData = {
+      seen: {}, jobs: [withDetailUrl(job('a', 'NVIDIA', 'Fixture A', 'China, Shanghai', 1)), withDetailUrl(job('b', 'NVIDIA', 'Fixture B', 'China, Shanghai', 1)), withDetailUrl(job('c', 'Intel', 'Fixture C', 'PRC, Beijing', 1))],
+      details: { 'NVIDIA:a': '虚构全文' }, blocked: { NVIDIA: today },
+      lastCheck: { at: new Date().toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 2 }, { company: 'Intel', status: 'ok', found: 1 }] },
+    };
+    await writeRadar(data);
+    await render(vi.fn());
+    const note = host.querySelector('.radar-alert[role=status]')?.textContent ?? '';
+    expect(note).toContain('NVIDIA 还有 1 个岗位的描述没拉到，今天请求太多，明天接着拉');
+    expect(note).toContain('Intel 还有 1 个岗位的描述没拉到，下次查的时候接着拉');
+  });
+
+  it('查的时候进度写在上方（拉全文要几分钟，不能看起来像卡住）', async () => {
+    let finish!: () => void;
+    await render((before, { onProgress }) => {
+      onProgress('正在拉岗位描述 12 / 70（NVIDIA），还要约 4 分钟…');
+      return new Promise<RadarData>(ok => { finish = () => ok(before); });
+    });
+    await act(async () => button('现在查一下').click());
+    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在拉岗位描述 12 / 70（NVIDIA），还要约 4 分钟…');
+    expect(host.textContent).toContain('这个页面先别关');
+    await act(async () => finish());
   });
 });
 
@@ -132,5 +179,44 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
     expect(detail()?.querySelector('h2')?.textContent).toBe(rows()[0]![0]);
     await act(async () => button('上一页').click());
     expect(rows()).toHaveLength(20);
+  });
+});
+
+describe('设置 → 新岗位设置', () => {
+  const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.radar-company input[type=checkbox]')];
+
+  it('设置下面有「新岗位设置」，默认三家都勾着', async () => {
+    window.history.replaceState(null, '', '#radar-settings');
+    await render(vi.fn());
+    const labels = [...host.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'));
+    expect(labels.slice(labels.indexOf('API key'))).toEqual(['API key', '新岗位设置', '备份']);
+    expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位设置');
+    expect(host.querySelector('nav [aria-label="新岗位设置"]')?.textContent).toBe('新岗位设置查 3 家');
+    expect([...host.querySelectorAll('.radar-company')].map(l => l.textContent)).toEqual(['NVIDIA', 'Intel', 'Apple']);
+    expect(boxes().every(box => box.checked)).toBe(true);
+  });
+
+  it('取消勾选 Apple：存进本机；再点「现在查一下」不请求 Apple，只请求另外两家', async () => {
+    window.history.replaceState(null, '', '#radar-settings');
+    const sent: string[] = [];
+    const check: RadarCheck = (before, { onProgress, save }) => runRadar(before, {
+      today, wait: async () => {}, onProgress,
+      fetch: async input => { sent.push(new URL(String(input)).host); return new Response('', { status: 500 }); },
+    }, save);
+    await render(check);
+    await act(async () => boxes()[2]!.click());
+    expect(boxes().map(box => box.checked)).toEqual([true, true, false]);
+    expect((await readRadar()).off).toEqual(['Apple']);
+    expect(host.querySelector('nav [aria-label="新岗位设置"]')?.textContent).toBe('新岗位设置查 2 家');
+
+    await act(async () => window.location.hash = '#radar');
+    await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    expect(host.querySelector('.kicker')?.textContent).toContain('NVIDIA、Intel ·');
+    await act(async () => button('现在查一下').click());
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.some(h => h.includes('apple'))).toBe(false);
+    expect(new Set(sent)).toEqual(new Set(['nvidia.wd5.myworkdayjobs.com', 'intel.wd1.myworkdayjobs.com']));
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('NVIDIA 今天没拉到');
+    expect((await readRadar()).off).toEqual(['Apple']);
   });
 });

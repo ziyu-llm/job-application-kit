@@ -11,7 +11,8 @@ import { JobsPage } from './JobsPage';
 import { TailorPage } from './TailorPage';
 import { InterviewPrepPage } from './InterviewPrepPage';
 import { BackupPanel } from './BackupPanel';
-import { RadarPage, realRadarCheck, type RadarCheck } from './RadarPage';
+import { checkedCompanies, RadarPage, realRadarCheck, type RadarCheck } from './RadarPage';
+import { RadarSettingsPage } from './RadarSettingsPage';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
 import '../../styles/theme.css';
 import './style.css';
@@ -166,7 +167,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
     </button>;
   };
   const currentLabel = jobsPage ? (group ? JOB_GROUP_LABELS[group] : '我的投递')
-    : ({ radar: '新岗位', resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
+    : ({ radar: '新岗位', 'radar-settings': '新岗位设置', resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
   return <main className="mg" data-panel={panel}>
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
@@ -180,6 +181,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
         {navLink({ page: 'thoughts' }, '我的想法', `${profile.thoughts.length} 条`)}
         {navLink({ page: 'deep' }, '深度履历', `${profile.deepNotes.length} 段`)}
         <p>设置</p>{navLink({ page: 'key' }, 'API key', savedKey ? '已保存' : '未填')}
+        {navLink({ page: 'radar-settings' }, '新岗位设置', radar ? `查 ${checkedCompanies(radar).length} 家` : '')}
         {navLink({ page: 'backup' }, '备份', '')}
       </nav><p className="mg-local">只存在这台电脑上，改了自动保存</p>
     </div></aside>
@@ -216,7 +218,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
         {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
         {panel === 'backup' && <BackupPanel onRestore={restore} />}
       </fieldset>
-      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} />}
+      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} onSettings={() => navigate({ page: 'radar-settings' })} />}
+      {panel === 'radar-settings' && <RadarSettingsPage radar={radar} onSaved={setRadar} />}
       {jobsPage && <JobsPage key={group ?? 'all'} jobs={jobs} loadError={jobError} group={group} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
     </div>
   </main>;

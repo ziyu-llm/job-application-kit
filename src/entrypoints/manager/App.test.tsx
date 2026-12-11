@@ -326,7 +326,7 @@ describe('管理页交互', () => {
     const nav = host.querySelector('nav')!;
     expect([...nav.querySelectorAll('button')].map(button => button.textContent)).toEqual([
       '新岗位0', '我的投递1', '待投递1', '已投递0', '面试中0', '已结束0',
-      expect.stringMatching(/^简历\d+ 处空着$/), '网申常用资料2 / 17', `我的想法${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '备份',
+      expect.stringMatching(/^简历\d+ 处空着$/), '网申常用资料2 / 17', `我的想法${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
     ]);
     expect(host.querySelector('section[aria-label="简历与字段"]')).not.toBeNull();
     expect(host.querySelector('section[aria-label="我的想法"]')).toBeNull();
