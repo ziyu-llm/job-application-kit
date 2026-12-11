@@ -116,7 +116,8 @@ export const radarTotal = (score: Pick<RadarScore, 'dimensions'>): number => ove
 
 /**
  * 成本估算（docs/tech.md 第 8 节「成本估算」）：一次调用 = 固定部分（提示词、评分尺、简历）+ 每个岗位一份（岗位描述、输出、思考）。
- * 两个数是 2026-12-11 实测（任务单 09 批量和单个对比的 11 次调用）按 Opus 5.5 价格（输入 4 美元 / 百万 token、输出 20 美元 / 百万 token）算出来的，只是估算。
+ * 两个数来自 2026-12-11 实测（任务单 09 批量和单个对比的 11 次调用，按 Opus 5.5 输入 4 美元 / 百万 token、输出 20 美元 / 百万 token 算）：
+ * 10 个一批实际 0.143 美元（估 0.15），单个平均 0.039 美元（估 0.042）。简历长、岗位描述长的人会更贵，只是估算。
  */
 export const RADAR_CALL_BASE_USD = 0.03;
 export const RADAR_JOB_USD = 0.012;
