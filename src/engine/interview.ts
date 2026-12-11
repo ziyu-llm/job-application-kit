@@ -14,6 +14,7 @@ const ANSWER_ITEM_SCHEMA = interviewAnswersOutputSchema.properties.answers.items
 
 type PromptQuestion = Omit<InterviewQuestion, 'answer'>;
 type RawQuestion = Pick<PromptQuestion, 'question' | 'outline'> & {
+  type: NonNullable<InterviewQuestion['type']>;
   basis: { kind: QuestionBasis['kind']; sourceId: string | null; quote: string };
 };
 type RawDrillDown = { projectId: string; sourceId: string; quote: string; chain: string[] };
@@ -69,7 +70,7 @@ function parseQuestions(
     }
     if (questions.length < INTERVIEW_MAX_QUESTIONS) {
       questions.push({
-        id: `q${questions.length + 1}`, question, basis,
+        id: `q${questions.length + 1}`, question, type: raw.type, basis,
         outline: raw.outline.map((line) => line.trim()).filter(Boolean),
       });
     }
@@ -103,7 +104,8 @@ async function answerBatch(
 ): Promise<InterviewQuestion[]> {
   const output = await structuredOutput(model, {
     system: `${INTERVIEW_HONESTY_RULES}\n\n${INTERVIEW_ANSWER_RULES}`,
-    prompt: JSON.stringify({ ...material, questions }),
+    // 写回答只带 { id, question, basis, outline }（engine.ts 的约定），题目类型只给界面分组用
+    prompt: JSON.stringify({ ...material, questions: questions.map(({ id, question, basis, outline }) => ({ id, question, basis, outline })) }),
     schema: interviewAnswersOutputSchema,
   }, FORMAT_ERROR);
   if (validateSchema(envelope(interviewAnswersOutputSchema), output).length) throw new Error(FORMAT_ERROR);

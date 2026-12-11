@@ -1,12 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
-  addInterviewNote, ANSWER_KIND_LABELS, BASIS_LABELS, basisNote, findingKey, FORM_INFO_KEYS, FORM_INFO_LABELS,
-  formInfoFieldId, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl, mockInterviewPrompt, notesChangedSince,
-  noteTitle, PLACEHOLDER_PATTERN, questionFindings, removeInterviewNote, sourceId, withInterviewPack,
-  type CheckFinding, type Citation, type Job, type EngineApi, type EngineOptions, type InterviewQuestion, type Profile, type Source,
+  addInterviewNote, basisLine, DRILL_GROUP_LABEL, findingKey, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
+  mockInterviewPrompt, notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepFindingReason, prepGroups,
+  questionFindings, removeInterviewNote, withInterviewPack,
+  type CheckFinding, type DrillDown, type EngineApi, type EngineOptions, type InterviewQuestion, type Job, type Lang, type PrepCard,
+  type PrepDeckScope, type Profile,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
-import { fieldLabels } from './model';
 import { updateJobs } from './useManagerJobs';
 
 interface Props {
@@ -16,86 +16,166 @@ interface Props {
   onBack: () => void;
 }
 
-function prepSourceNames(profile: Profile, jd: Source) {
-  const names = new Map<string, string>([
-    [sourceId.resume('zh'), '中文简历'], [sourceId.resume('en'), '英文简历'], [jd.id, '岗位描述'],
-  ]);
-  for (const field of profile.fields) {
-    const id = sourceId.profileField(field.id);
-    const label = fieldLabels[field.key] ?? '字段';
-    if (field.lang === 'shared') {
-      for (const lang of ['zh', 'en']) names.set(`${id}:${lang}`, `个人资料 · ${label}`);
-    } else names.set(id, `个人资料 · ${label}`);
-  }
-  for (const key of FORM_INFO_KEYS) {
-    for (const lang of ['zh', 'en']) names.set(`${sourceId.profileField(formInfoFieldId(key))}:${lang}`, `网申常用资料 · ${FORM_INFO_LABELS[key].label}`);
-  }
-  for (const thought of profile.thoughts) names.set(sourceId.profileThought(thought.id), `我的想法 · ${thought.title}`);
-  for (const note of profile.deepNotes) {
-    for (const item of note.items) names.set(sourceId.deepNote(note.id, item.id), `深度履历 · ${note.title}`);
-  }
-  return names;
+/** 卡片墙，或者「一题一题看」（抽认卡）：哪个范围、第几张 */
+type View = { mode: 'wall' } | { mode: 'flash'; scope: PrepDeckScope; index: number };
+
+const scopeLabel = (scope: PrepDeckScope) => (scope === 'all' ? '全部' : scope === 'drill' ? DRILL_GROUP_LABEL : PREP_GROUP_LABELS[scope]);
+const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim();
+const pad = (n: number) => String(n).padStart(2, '0');
+function shortTime(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+/** 留给用户自己补的【填：……】绿底高亮 */
+function withPlaceholders(text: string) {
+  let offset = 0;
+  const parts = [...text.matchAll(PLACEHOLDER_PATTERN)].map(match => {
+    const before = text.slice(offset, match.index);
+    offset = match.index + match[0].length;
+    return <span key={match.index}>{before}<mark className="prep-placeholder">{match[0]}</mark></span>;
+  });
+  return <>{parts}{text.slice(offset)}</>;
+}
+/** 卡片上的按钮、链接自己管点击，不算「点这张卡片」 */
+const fromControl = (event: MouseEvent) => !!(event.target as Element).closest('button, a, summary');
+
+function Basis({ text }: { text: string }) {
+  return <p className="prep-basis" title={text}>{text}</p>;
 }
 
-function NoteLink({ note, label }: { note: Source; label: string }) {
-  return note.url && isHttpUrl(note.url) ? <a href={note.url.trim()} target="_blank" rel="noreferrer">{label}</a> : <span>{label}</span>;
+function Outline({ question }: { question: InterviewQuestion }) {
+  return question.outline.length > 0 ? <ol className="prep-outline">{question.outline.map((line, position) => <li key={position}>{line}</li>)}</ol> : null;
 }
 
-function SourceQuote({ citation, names }: { citation: Citation; names: ReadonlyMap<string, string> }) {
-  return <div className="prep-quote">
-    <p className="caption">{names.get(citation.sourceId) ?? '出处已不在当前资料里'}</p>
-    <blockquote>{citation.quote}</blockquote>
+/**
+ * 参考回答：一段干净的话，不带「通用知识」这类标签和出处（标签和出处照存，只是不显示）。
+ * 被拦下的句子画红色波浪线，段落下面写原因和「确认没问题」。
+ */
+function Answer({ question, lang, findings, disabled, onConfirm }: {
+  question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean; onConfirm: (finding: CheckFinding) => void;
+}) {
+  if (question.answer.length === 0) return <p className="caption">这道题没有生成参考回答</p>;
+  const gap = lang === 'en' ? ' ' : '';
+  return <div className="prep-answer">
+    <p>{question.answer.map((sentence, position) => {
+      const blocked = findings.some(finding => finding.sentenceId === sentence.id);
+      return <span key={sentence.id}>{position > 0 && gap}<span className={blocked ? 'prep-blocked' : undefined}>{withPlaceholders(sentence.text)}</span></span>;
+    })}</p>
+    {findings.map(finding => <div className="prep-finding" key={findingKey(finding)}>
+      <span>{prepFindingReason(finding)}</span>
+      <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
+    </div>)}
   </div>;
 }
 
-function PrepQuestion({ question, index, note, findings, names, disabled, onConfirm }: {
-  question: InterviewQuestion;
-  index: number;
-  note?: Source;
-  findings: CheckFinding[];
-  names: ReadonlyMap<string, string>;
-  disabled: boolean;
-  onConfirm: (finding: CheckFinding) => void;
+function Flags({ question, findings }: { question: InterviewQuestion; findings: CheckFinding[] }) {
+  const fills = question.answer.reduce((n, sentence) => n + (sentence.text.match(PLACEHOLDER_PATTERN)?.length ?? 0), 0);
+  if (!findings.length && !fills) return null;
+  return <p className="prep-flags">
+    {findings.length > 0 && <span className="red">{findings.length} 处待核对</span>}
+    {fills > 0 && <span className="fill">{fills} 处要你补</span>}
+  </p>;
+}
+
+/** 卡片墙上的一道题：题目；依据一行小字；回答思路；参考回答默认收起。点卡片从这张开始一题一题看 */
+function QuestionCard({ question, lang, findings, disabled, onConfirm, onStart }: {
+  question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean;
+  onConfirm: (finding: CheckFinding) => void; onStart: () => void;
 }) {
-  const headingId = `prep-question-${index + 1}`;
-  return <section className="prep-question" aria-labelledby={headingId}>
-    <h3 id={headingId} tabIndex={-1}><span className="prep-number">{index + 1}</span>{' '}{question.question}</h3>
-    <div className="prep-quote">
-      <p className="caption">依据：{BASIS_LABELS[question.basis.kind]}{note && <> · <NoteLink note={note} label={noteTitle(note)} /></>}</p>
-      <blockquote>{question.basis.quote}</blockquote>
+  const [open, setOpen] = useState(false);
+  return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
+    <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{question.question}</button></h3>
+    <Basis text={basisLine(question.basis)} />
+    <Outline question={question} />
+    <div className="prep-card-foot">
+      <Flags question={question} findings={findings} />
+      <button type="button" className="link prep-answer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起参考回答' : '看参考回答'}</button>
+      {open && <Answer question={question} lang={lang} findings={findings} disabled={disabled} onConfirm={onConfirm} />}
     </div>
-    {question.outline.length > 0 && <div>
-      <h4>回答思路</h4>
-      <ol className="prep-outline">{question.outline.map((line, position) => <li key={position}>{line}</li>)}</ol>
-    </div>}
-    <div>
-      <h4>参考回答</h4>
-      {question.answer.length === 0 ? <p className="caption">这道题没有生成参考回答</p> : <ul className="prep-answer">
-        {question.answer.map(sentence => {
-          const issues = findings.filter(finding => finding.sentenceId === sentence.id);
-          const label = ANSWER_KIND_LABELS[sentence.kind];
-          let offset = 0;
-          const content = [...sentence.text.matchAll(PLACEHOLDER_PATTERN)].map(match => {
-            const before = sentence.text.slice(offset, match.index);
-            offset = match.index + match[0].length;
-            return <span key={match.index}>{before}<mark className="prep-placeholder">{match[0]}</mark></span>;
-          });
-          return <li key={sentence.id}>
-            <p>{label && <span className="prep-kind">{label}</span>}
-              <span className={issues.length ? 'prep-blocked' : undefined}>{content}{sentence.text.slice(offset)}</span>
-            </p>
-            {sentence.citations.length > 0 && <details className="prep-citations">
-              <summary>出处</summary>
-              {sentence.citations.map((citation, position) => <SourceQuote key={position} citation={citation} names={names} />)}
-            </details>}
-            {issues.map(finding => <div className="prep-finding" key={findingKey(finding)}>
-              <p>{finding.reason}</p>
-              <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
-            </div>)}
-          </li>;
-        })}
-      </ul>}
+  </article>;
+}
+
+/** 卡片墙上的追问链：三层全摊开 */
+function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }) {
+  return <article className="paper prep-card prep-drill" onClick={event => { if (!fromControl(event)) onStart(); }}>
+    <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{drill.projectTitle}</button></h3>
+    <Basis text={`从你资料里这句问起：${oneLine(drill.basis.quote)}`} />
+    <ol className="prep-outline">{drill.chain.map((step, position) => <li key={position}>{step}</li>)}</ol>
+  </article>;
+}
+
+/** 抽认卡：正面是题目和一行依据，翻面是回答思路和参考回答；追问链一层一层露出来 */
+function Flashcards({ cards, scope, index, lang, findingsOf, disabled, onConfirm, onMove, onExit }: {
+  cards: PrepCard[]; scope: PrepDeckScope; index: number; lang: Lang;
+  findingsOf: (question: InterviewQuestion) => CheckFinding[]; disabled: boolean;
+  onConfirm: (finding: CheckFinding) => void; onMove: (index: number) => void; onExit: () => void;
+}) {
+  const [flipped, setFlipped] = useState(false);
+  const [layer, setLayer] = useState(1);
+  const card = cards[index];
+  const turn = () => (card?.kind === 'drill' ? setLayer(current => Math.min(3, current + 1)) : setFlipped(current => !current));
+  function move(to: number) {
+    if (to < 0 || to >= cards.length) return;
+    setFlipped(false); setLayer(1); onMove(to);
+  }
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as Element | null;
+      if (target?.closest?.('input, textarea, select')) return;
+      if (event.key === 'ArrowRight') move(index + 1);
+      else if (event.key === 'ArrowLeft') move(index - 1);
+      // 焦点在按钮上时空格是按那个按钮，不翻面
+      else if (event.key === ' ' && !target?.closest?.('button, a')) { event.preventDefault(); turn(); }
+      else if (event.key === 'Escape') onExit();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+  if (!card) return null;
+  const noun = card.kind === 'drill' ? '个' : '题';
+  let body;
+  if (card.kind === 'drill') {
+    body = <article className="paper prep-fc prep-fc-drill">
+      <p className="prep-kicker">{DRILL_GROUP_LABEL}</p>
+      <p className="prep-fc-q">{card.drill.projectTitle}</p>
+      <Basis text={`从你资料里这句问起：${oneLine(card.drill.basis.quote)}`} />
+      <ol className="prep-layers">{card.drill.chain.map((step, position) => <li key={position}
+        className={position + 1 < layer ? 'done' : position + 1 === layer ? 'now' : 'next'}>
+        <span className="lv">第 {position + 1} 层</span><p>{position + 1 <= layer ? step : '……'}</p>
+      </li>)}</ol>
+      <p className="prep-fc-hint">{layer < 3
+        ? <button type="button" className="secondary" onClick={turn}>再追问一层（{layer + 1} / 3）</button>
+        : '三层都问完了，换下一个'}</p>
+    </article>;
+  } else if (!flipped) {
+    body = <article className="paper prep-fc prep-fc-front" onClick={event => { if (!fromControl(event)) turn(); }}>
+      <p className="prep-fc-no">{index + 1}<small>/ {cards.length}</small></p>
+      <p className="prep-fc-q">{card.question.question}</p>
+      <Basis text={basisLine(card.question.basis)} />
+      <p className="prep-fc-hint">先自己想一想，再<button type="button" className="link" onClick={turn}>点一下翻面</button>看思路和参考回答</p>
+    </article>;
+  } else {
+    body = <article className="paper prep-fc prep-fc-back">
+      <p className="prep-fc-q-small">{card.question.question}</p>
+      {card.question.outline.length > 0 && <section><h4>回答思路</h4><Outline question={card.question} /></section>}
+      <section><h4>参考回答</h4>
+        <Answer question={card.question} lang={lang} findings={findingsOf(card.question)} disabled={disabled} onConfirm={onConfirm} />
+      </section>
+      <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>翻回题目</button></p>
+    </article>;
+  }
+  return <section className="prep-flash" aria-label="一题一题看">
+    <div className="prep-flash-bar">
+      <button type="button" className="link" onClick={onExit}>‹ 回到卡片墙</button>
+      <span className="caption prep-flash-count">{scopeLabel(scope)} · 第 {index + 1} / {cards.length} 张</span>
     </div>
+    {body}
+    <nav className="prep-flash-nav" aria-label="切换卡片">
+      <button type="button" className="secondary" disabled={index === 0} onClick={() => move(index - 1)}>‹ 上一{noun}</button>
+      <div className="prep-dots" aria-hidden="true">{cards.map((_, position) => <i key={position} className={position === index ? 'on' : undefined} />)}</div>
+      <button type="button" className="secondary" disabled={index === cards.length - 1} onClick={() => move(index + 1)}>下一{noun} ›</button>
+    </nav>
+    <p className="prep-keys">← → 切换　空格翻面</p>
   </section>;
 }
 
@@ -105,12 +185,18 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'generate' | 'other' | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [view, setView] = useState<View>({ mode: 'wall' });
   const inFlight = useRef(false);
   const prep = job.interviewPack;
   const changes = notesChangedSince(job);
-  const names = prepSourceNames(profile, job.jd);
   const mockPrompt = mockInterviewPrompt(job, profile);
-  const outlinedQuestions = prep?.questions.map(question => ({ question, findings: questionFindings(job, question) })) ?? [];
+  const groups = prep ? prepGroups(prep) : [];
+  const fullDeck = prep ? prepDeck(prep, 'all') : [];
+  const findingsOf = (question: InterviewQuestion) => questionFindings(job, question);
+  const deck = prep && view.mode === 'flash' ? prepDeck(prep, view.scope) : [];
+  const flash = view.mode === 'flash' && deck.length > 0 ? { scope: view.scope, index: Math.min(view.index, deck.length - 1) } : null;
+  const showForm = adding || job.interviewNotes.length === 0;
 
   async function run(work: () => Promise<void>, task: 'generate' | 'other' = 'other') {
     if (inFlight.current) return;
@@ -136,6 +222,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
         jd: job.jd, notes: job.interviewNotes, gaps: interviewGaps(job), profile: await readProfile(), lang: interviewLang(job),
       });
       await updateJobs([job.id], current => withInterviewPack(current, result));
+      setView({ mode: 'wall' });
       setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题找不到依据，已丢掉` : '面试准备包已生成。');
     }, 'generate');
   }
@@ -147,35 +234,47 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
     }));
   }
 
+  /** 点一张卡片：在「全部」里从这张开始 */
+  function startAt(match: (card: PrepCard) => boolean) {
+    setView({ mode: 'flash', scope: 'all', index: Math.max(0, fullDeck.findIndex(match)) });
+  }
+
   return <main className="tailor-page prep-page">
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
       <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
-      {mockPrompt && <button type="button" className="secondary" disabled={!!busy} onClick={() => run(async () => {
-        await navigator.clipboard.writeText(mockPrompt);
-        setNotice('模拟面试提示词已复制。');
-      })}>复制模拟面试提示词</button>}
+      <div className="prep-head-btns">
+        {mockPrompt && <button type="button" className="secondary" disabled={!!busy} onClick={() => run(async () => {
+          await navigator.clipboard.writeText(mockPrompt);
+          setNotice('模拟面试提示词已复制。');
+        })}>复制模拟面试提示词</button>}
+        {!flash && fullDeck.length > 0 && <button type="button" onClick={() => setView({ mode: 'flash', scope: 'all', index: 0 })}>一题一题看 ›</button>}
+      </div>
     </header>
     {notice && <p className="note prep-feedback" role="status">{notice}</p>}
     {error && <p className="note error prep-feedback" role="alert">{error}</p>}
-    <div className="prep-layout" data-index={outlinedQuestions.length > 0}>
-      <section className="paper prep-notes" aria-labelledby="prep-notes-title">
-        <header className="prep-section-head"><h2 id="prep-notes-title">面经</h2><p className="caption">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p></header>
-        {job.interviewNotes.length > 0 && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
-          <strong>{noteTitle(note)}</strong>
-          <div className="btns">
-            {note.url && isHttpUrl(note.url) && <NoteLink note={note} label="打开原文" />}
-            <button type="button" className="link" disabled={!!busy} aria-label={`删除面经：${noteTitle(note)}`} onClick={() => {
-              if (window.confirm('删除这篇面经？')) void run(() => updateJobs([job.id], current => removeInterviewNote(current, note.id)));
-            }}>删除</button>
-          </div>
-        </li>)}</ul>}
-        <form className="prep-note-form" onSubmit={event => {
+    <section className="paper prep-strip" aria-label="面经和生成">
+      <div className="prep-notes">
+        <div className="prep-note-row">
+          <h2>面经</h2>
+          {job.interviewNotes.length > 0 && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
+            <span>{noteTitle(note)}</span>
+            <span className="prep-note-acts">
+              {note.url && isHttpUrl(note.url) && <a href={note.url.trim()} target="_blank" rel="noreferrer" aria-label={`打开原文：${noteTitle(note)}`}>原文</a>}
+              <button type="button" className="link" disabled={!!busy} aria-label={`删除面经：${noteTitle(note)}`} onClick={() => {
+                if (window.confirm('删除这篇面经？')) void run(() => updateJobs([job.id], current => removeInterviewNote(current, note.id)));
+              }}>删除</button>
+            </span>
+          </li>)}</ul>}
+          {job.interviewNotes.length > 0 && <button type="button" className="link prep-add-note" aria-expanded={showForm} onClick={() => setAdding(!adding)}>
+            {adding ? '收起' : '＋ 加一篇'}</button>}
+        </div>
+        {showForm && <form className="prep-note-form" onSubmit={event => {
           event.preventDefault();
           void run(async () => {
             const noteId = crypto.randomUUID();
             await updateJobs([job.id], current => addInterviewNote(current, { text, url }, noteId));
-            setText(''); setUrl('');
+            setText(''); setUrl(''); setAdding(false);
             setNotice('面经已收下。');
           });
         }}>
@@ -184,38 +283,41 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
             <label className="cell"><span>原文链接（可选）</span><input value={url} onChange={event => setUrl(event.target.value)} disabled={!!busy} /></label>
             <button type="submit" className="secondary" disabled={!!busy}>收下面经</button>
           </div>
-        </form>
-      </section>
-      {outlinedQuestions.length > 0 && <nav className="paper prep-index" aria-labelledby="prep-index-title">
-        <h2 id="prep-index-title">题目清单 <span className="display-count">{outlinedQuestions.length}</span></h2>
-        <ol>{outlinedQuestions.map(({ question, findings }, index) => <li key={question.id}>
-          <button type="button" className="link" aria-controls={`prep-question-${index + 1}`} onClick={() => document.getElementById(`prep-question-${index + 1}`)?.focus()}>
-            <span className="prep-number">{index + 1}</span><span>{question.question}{findings.length > 0 && <small className="error">待核对</small>}</span>
-          </button>
-        </li>)}</ol>
-      </nav>}
-      <article className="paper prep-paper" aria-labelledby="prep-paper-title">
-        <header className="prep-section-head">
-          <h2 id="prep-paper-title">面试准备包</h2>
-          <button type="button" disabled={!!busy} onClick={generate}>{busy === 'generate' ? '正在生成面试准备包…' : prep ? '重新生成' : '生成面试准备包'}</button>
-        </header>
-        {busy === 'generate' ? <p className="caption" role="status">正在出题、写回答和核对出处，请稍候。</p>
-          : !prep && <p className="caption">最多 6 次模型调用（出题 1 次，写回答每 5 道题 1 次，检查 1 次）</p>}
-        {(changes.added > 0 || changes.removed > 0) && <p className="note prep-note-change" role="status">
-          生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成才会用上
-        </p>}
-        {prep && outlinedQuestions.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
-        {outlinedQuestions.map(({ question, findings }, index) => <PrepQuestion key={question.id} question={question} index={index}
-          note={basisNote(job, question.basis)} findings={findings} names={names} disabled={!!busy} onConfirm={confirmFinding} />)}
-        {prep && prep.drillDowns.length > 0 && <section className="prep-drills" aria-label="项目追问链">
-          <h2>项目追问链</h2>
-          {prep.drillDowns.map(drill => <div className="prep-drill" key={drill.projectId}>
-            <h3>{drill.projectTitle}</h3>
-            <SourceQuote citation={drill.basis} names={names} />
-            <ol className="prep-outline">{drill.chain.map((step, index) => <li key={index}>{step}</li>)}</ol>
-          </div>)}
-        </section>}
-      </article>
-    </div>
+          <p className="caption">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p>
+        </form>}
+      </div>
+      <div className="prep-gen">
+        <span className="caption">{busy === 'generate' ? '正在出题、写回答和核对出处，请稍候。'
+          : prep ? `${prep.questions.length} 道题 · ${prep.drillDowns.length} 条项目追问 · 生成于 ${shortTime(prep.createdAt)}`
+            : '最多 6 次模型调用（出题 1 次，写回答每 5 道题 1 次，检查 1 次）'}</span>
+        <button type="button" className={prep ? 'secondary sm' : undefined} disabled={!!busy} onClick={generate}>
+          {busy === 'generate' ? '正在生成面试准备包…' : prep ? '重新生成' : '生成面试准备包'}</button>
+      </div>
+    </section>
+    {(changes.added > 0 || changes.removed > 0) && <p className="note prep-note-change" role="status">
+      生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成才会用上
+    </p>}
+    {prep && fullDeck.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
+    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} lang={prep.lang} findingsOf={findingsOf}
+      disabled={!!busy} onConfirm={confirmFinding} onMove={index => setView({ mode: 'flash', scope: flash.scope, index })} onExit={() => setView({ mode: 'wall' })} />}
+    {prep && !flash && <>
+      {groups.map(group => <section className="prep-group" key={group.key} aria-label={group.label}>
+        <div className="prep-group-head">
+          <h2>{group.label}</h2><span className="display-count">{group.questions.length}</span>
+          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: group.key, index: 0 })}>这一组一题一题看 ›</button>
+        </div>
+        <div className="prep-wall">{group.questions.map(question => <QuestionCard key={question.id} question={question} lang={prep.lang}
+          findings={findingsOf(question)} disabled={!!busy} onConfirm={confirmFinding}
+          onStart={() => startAt(card => card.kind === 'question' && card.question.id === question.id)} />)}</div>
+      </section>)}
+      {prep.drillDowns.length > 0 && <section className="prep-group" aria-label={DRILL_GROUP_LABEL}>
+        <div className="prep-group-head">
+          <h2>{DRILL_GROUP_LABEL}</h2><span className="display-count">{prep.drillDowns.length}</span>
+          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: 'drill', index: 0 })}>这一组一题一题看 ›</button>
+        </div>
+        <div className="prep-wall">{prep.drillDowns.map(drill => <DrillCard key={drill.projectId} drill={drill}
+          onStart={() => startAt(card => card.kind === 'drill' && card.drill.projectId === drill.projectId)} />)}</div>
+      </section>}
+    </>}
   </main>;
 }
