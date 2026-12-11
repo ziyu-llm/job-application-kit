@@ -131,7 +131,7 @@ function radarProblem(v: unknown): string | null {
   if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'postedOn', 'url'].every(key => isText(j[key])))) return '雷达里有岗位不完整';
   const check = v.lastCheck;
   if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
-    && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number'))) return '雷达上次检查的记录不完整';
+    && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';
   return null;
 }
 
