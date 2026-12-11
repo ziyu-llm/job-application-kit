@@ -233,21 +233,40 @@ describe('buildOpenAnswer', () => {
 describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边界', (method) => {
   const generation = method === 'buildTailoring' ? { changes: [change] } : { sentences: [fact()] };
 
-  it.each(['fact', 'company'] as const)('%s 句没有引用仍保留，由第②层标红，不计入 dropped', async (kind) => {
+  // v0.2 起（任务单 02）：第 ② 层只怀疑，连同怀疑交给第 ③ 层，拦不拦由 ③ 定
+  it.each(['fact', 'company'] as const)('%s 句没有引用仍保留，第②层的怀疑交给第③层，③ 判成立才拦，不计入 dropped', async (kind) => {
     const missing = { ...fact(), kind, citations: [] };
     const output = method === 'buildTailoring' ? { changes: [{ ...change, after: missing }] } : { sentences: [missing] };
     const { engine, model } = fakeEngine(output);
+    const confirm = (id: string) => ({ problems: [{ sentenceId: id, type: 'missing_citation', reason: '这句没有出处。' }] });
+    model.mockImplementation(async (request) => {
+      if (request.schema !== meaningCheckSchema) return response(output);
+      return response(confirm(JSON.parse(request.prompt).sentences[0].sentenceId));
+    });
     const result = await engine[method](answerInput);
+    const id = 'tailoring' in result ? 'tailor:c1' : `answer:${result.answer.id}:1`;
     if ('tailoring' in result) {
       expect(result.dropped).toBe(0);
       expect(result.tailoring.changes).toHaveLength(1);
-      expect(result.tailoring.changes[0]!.after).toEqual({ ...missing, id: 'tailor:c1' });
-      expect(result.findings).toContainEqual(expect.objectContaining({ sentenceId: 'tailor:c1', layer: 2, type: 'missing_citation' }));
+      expect(result.tailoring.changes[0]!.after).toEqual({ ...missing, id });
     } else {
-      expect(result.answer.sentences).toEqual([{ ...missing, id: `answer:${result.answer.id}:1` }]);
-      expect(result.findings).toContainEqual(expect.objectContaining({ sentenceId: result.answer.sentences[0]!.id, layer: 2, type: 'missing_citation' }));
+      expect(result.answer.sentences).toEqual([{ ...missing, id }]);
     }
-    expect(model).toHaveBeenCalledOnce();
+    expect(model).toHaveBeenCalledTimes(2);
+    const [item] = JSON.parse(model.mock.calls[1]![0].prompt).sentences;
+    expect(item).toMatchObject({ sentenceId: id, evidence: [], suspicions: [expect.objectContaining({ type: 'missing_citation' })] });
+    expect(result.findings).toEqual([{ sentenceId: id, layer: 3, type: 'missing_citation', reason: '这句没有出处。' }]);
+  });
+
+  it('第②层怀疑、第③层判没问题的句子不拦', async () => {
+    const upgraded = { text: '意图分类模型的优化由我主导。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '参与' }], placeholder: null };
+    const output = method === 'buildTailoring' ? { changes: [{ ...change, after: upgraded }] } : { sentences: [upgraded] };
+    const { engine, model } = fakeEngine(output);
+    const result = await engine[method](answerInput);
+    expect(model).toHaveBeenCalledTimes(2);
+    const [item] = JSON.parse(model.mock.calls[1]![0].prompt).sentences;
+    expect(item.suspicions.map((x: { type: string }) => x.type)).toContain('role_upgrade');
+    expect(result.findings).toEqual([]);
   });
 
   it.each(['zh', 'en'] as const)('只发送 %s 的简历、字段（含未确认）、shared、form 和想法；排除深度履历', async (lang) => {

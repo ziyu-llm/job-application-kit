@@ -293,7 +293,8 @@ describe('写参考回答：每 5 道题一批', () => {
 describe('参考回答过三层诚实检查', () => {
   const questions = [q('你的数据是怎么清洗的？', 'interview_note', note1.id, NOTE_LINE), q('讲讲意图识别评测', 'jd', jd.id, JD_LINE_1)];
 
-  it('第 ①② 层拦下编的数字；第 ③ 层的结果也带回来；所有题合在一起只查 1 次', async () => {
+  // v0.2 起（任务单 02）：② 只怀疑，连同怀疑送给 ③，拦不拦由 ③ 定
+  it('第 ② 层怀疑编的数字，交给第 ③ 层定；所有题合在一起只查 1 次', async () => {
     const { result, of } = run({
       questions,
       answers: () => ({
@@ -306,17 +307,21 @@ describe('参考回答过三层诚实检查', () => {
           { questionId: 'q2', sentences: [fact('意图分类模型的优化我参与了数据和微调实验部分。', 'deep:xingtu:i1', '我参与了其中的数据和微调实验部分')] },
         ],
       }),
-      problems: [{ sentenceId: 'prep:q2:1', type: 'role_upgrade', reason: '原文只说参与了数据和实验部分' }],
+      problems: [
+        { sentenceId: 'prep:q1:2', type: 'number', reason: '原文是 1.2 万条，这里写成 5 万条' },
+        { sentenceId: 'prep:q2:1', type: 'role_upgrade', reason: '原文只说参与了数据和实验部分' },
+      ],
     });
     const { findings } = await result;
     expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([
-      ['prep:q1:2', 2, 'number'],
+      ['prep:q1:2', 3, 'number'],
       ['prep:q2:1', 3, 'role_upgrade'],
     ]);
     expect(of('check')).toHaveLength(1);
-    // 交给第 ③ 层的：有出处、前两层没拦下的句子
-    const sent = (of('check')[0]!.prompt.sentences as { sentenceId: string }[]).map((item) => item.sentenceId);
-    expect(sent).toEqual(['prep:q1:1', 'prep:q2:1']);
+    // 交给第 ③ 层的：有出处的句子，第 ② 层怀疑的那句带着怀疑；没被怀疑的通用知识不送
+    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
+    expect(sent.map((item) => item.sentenceId)).toEqual(['prep:q1:1', 'prep:q1:2', 'prep:q2:1']);
+    expect(sent.map((item) => item.suspicions.map((x) => x.type))).toEqual([[], ['number'], []]);
   });
 
   it('英文准备包：可以引用中文深度履历；引用中文简历、引用面经都算「资料不存在」', async () => {
@@ -338,8 +343,8 @@ describe('参考回答过三层诚实检查', () => {
     expect(of('questions')[0]!.prompt.projects).toEqual([{ id: 'experience.0', title: 'Xingtu Technology' }]);
   });
 
-  it('按面试回答的口径查：讲思路的「我会……」不拦，混进去的「我做过」才拦', async () => {
-    const { result } = run({
+  it('按面试回答的口径查：讲思路的「我会……」不送 ③，混进去的「我做过」被怀疑、交给 ③ 定', async () => {
+    const { result, of } = run({
       questions,
       answers: () => ({
         answers: [{ questionId: 'q1', sentences: [
@@ -348,9 +353,27 @@ describe('参考回答过三层诚实检查', () => {
           general('我在星图科技实习时就是这么做的。'),
         ] }],
       }),
+      problems: [{ sentenceId: 'prep:q1:3', type: 'missing_citation', reason: '在说自己实习时做过，但没有出处' }],
     });
     const { findings } = await result;
-    expect(findings.map((f) => [f.sentenceId, f.type])).toEqual([['prep:q1:3', 'missing_citation']]);
+    expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([['prep:q1:3', 3, 'missing_citation']]);
+    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
+    expect(sent.map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:3', ['missing_citation']]]);
+  });
+
+  it('第 ② 层怀疑、第 ③ 层判没问题：不拦（v0.1 的误报「两种」被当成数字 2）', async () => {
+    const { result, of } = run({
+      questions,
+      answers: () => ({
+        answers: [{ questionId: 'q1', sentences: [
+          fact('我负责文档切分和向量检索，比较了按段落切分和固定长度切分两种方式。', 'deep:rag-course:i2', '我负责文档切分和向量检索，比较了按段落切分和固定长度切分'),
+        ] }],
+      }),
+    });
+    const { findings } = await result;
+    expect(findings).toEqual([]);
+    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
+    expect(sent.map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:1', ['number']]]);
   });
 
   it('第 ③ 层那次调用失败：整个函数失败，不交出没查完的内容', async () => {
