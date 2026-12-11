@@ -84,6 +84,8 @@ interface CompanyPack {
 
 **v0.2 出题多一个字段**：面试准备包的每道题由模型多给一个「类型」（项目深挖 / 技术基础 / 行为题 / 你的短板），面试准备页按它分组（见 `docs/product.md` 第 5 节）。旧的准备包没有这个字段，按 ADR 0005 读的时候兼容、不改存着的数据：依据是差距的题归「你的短板」，其余归「其他」组（2026-12-10 定，见任务单 05）。
 
+**v0.2 参考回答多版（任务单 14）**：写回答那次调用给每道题输出几版回答（出题那次不改），存进 `InterviewQuestion.versions`，每版 = 用的经历（一句 fact，必须引用用户资料）+ 这版的回答思路（按句标出处）+ 这版的参考回答。句子 id 是 `prep:<题号>:v<第几版>:<e | o序号 | a序号>`，几版之间不重复，所以检查结果和「确认没问题」各版分开。所有版本的句子合在一次诚实检查里（第 ③ 层仍只调 1 次）。旧准备包没有 `versions`，读的时候用 `answerVersions()` 把 `outline` + `answer` 当成一版，存着的数据不改（ADR 0005）。
+
 插件内部的消息（content script 和侧边栏之间）也定义在 `contracts/messages.ts` 里，例如 `SELECTION_CAPTURED`、`FIELD_FOCUSED`、`FILL_FIELD`、`PAGE_LANG`。
 
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处是否真实，由第一层检查来保证（这条决定见 ADR 0006）。

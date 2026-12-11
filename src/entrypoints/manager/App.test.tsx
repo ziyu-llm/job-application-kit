@@ -13,9 +13,9 @@ import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import {
   addInterviewNote, backupSummary, changeDecision, findingKey, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
-  managerHash, mockInterviewPrompt, NoResumeError, parseBackup, prepSentenceId, profileToSources, progressOf,
+  managerHash, mockInterviewPrompt, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
   setChangeDecision, sourceId, STORAGE_KEYS, summaryText,
-  type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type TailoringResult,
+  type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult,
 } from '../../contracts';
 
 let host: HTMLDivElement;
@@ -1193,7 +1193,7 @@ describe('面试准备页', () => {
     vi.mocked(engine.buildInterviewPack).mockReturnValueOnce(generation.promise);
     await writeSettings({ apiKey: 'fixture-interview-only' });
     await openPrep(job);
-    expect(host.querySelector('.prep-strip')?.textContent).toContain('最多 6 次模型调用');
+    expect(host.querySelector('.prep-strip')?.textContent).toContain('最多 9 次模型调用');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('复制模拟面试提示词');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('一题一题看');
     await click('生成面试准备包');
@@ -1392,6 +1392,97 @@ describe('面试准备页', () => {
     await click('一题一题看 ›');
     expect(host.querySelector('.prep-flash-count')?.textContent).toBe('全部 · 第 1 / 2 张');
     expect((await readJobs())[0]).toEqual(job);
+  });
+
+  // v0.2 任务单 14：项目深挖、行为题按不同经历给几版回答，版本切换只放在抽认卡回答面上
+  it('几版回答：墙上标「N 版回答」；回答面上方切换第几版，用的经历、思路、回答、拦下的句子、【填】、「确认没问题」都跟着换；换一张卡回到第 1 版', async () => {
+    const said = (id: string, text: string, extra: Partial<SourcedSentence> = {}): SourcedSentence => ({ id, text, kind: 'general', citations: [], placeholder: null, ...extra });
+    const version = (n: number, experience: string, label: string): AnswerVersion => ({
+      experience: said(prepVersionSentenceId('q1', n, 'e'), experience, { kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: label }] }),
+      outline: [said(prepVersionSentenceId('q1', n, 'o1'), `先讲${label}的背景`), said(prepVersionSentenceId('q1', n, 'o2'), `再讲${label}里具体做了什么`, { kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: label }] })],
+      answer: [said(prepVersionSentenceId('q1', n, 'a1'), `${label}的第一句。`), said(prepVersionSentenceId('q1', n, 'a2'), `${label}的第二句【填：效果数字】。`, { kind: 'fact', placeholder: '效果数字' })],
+    });
+    const basis = { kind: 'jd' as const, sourceId: sourceId.jd('versions'), quote: '开发并维护组内服务。' };
+    const pack: InterviewPack = {
+      lang: 'zh', noteIds: [], createdAt: '2026-12-10T00:00:00Z', drillDowns: [],
+      questions: [
+        { id: 'q1', type: 'project', question: '讲一个你做过的服务改造', basis, outline: ['通用思路'], answer: [],
+          versions: [version(1, '用组内服务重构那段实习经历来讲', '服务重构'), version(2, '用课程项目里写部署脚本的事', '部署脚本')] },
+        { id: 'q2', type: 'basics', question: '容器和虚拟机有什么区别', basis, outline: ['先讲隔离方式'], answer: [],
+          versions: [{ experience: null, outline: [], answer: [said(prepVersionSentenceId('q2', 1, 'a1'), '容器共享宿主机内核。')] }] },
+      ],
+    };
+    const job = jobFixture('versions', {
+      interviewPack: pack,
+      findings: [
+        { sentenceId: prepVersionSentenceId('q1', 1, 'a1'), layer: 3, type: 'number', reason: '第 1 版的这句数字对不上' },
+        { sentenceId: prepVersionSentenceId('q1', 2, 'e'), layer: 1, type: 'missing_citation', reason: '这版用的经历没有标出你资料里的出处' },
+        { sentenceId: prepVersionSentenceId('q1', 2, 'o2'), layer: 3, type: 'new_fact', reason: '第 2 版思路里多了原文没有的事' },
+      ],
+    });
+    await openPrep(job);
+    const group = (label: string) => host.querySelector<HTMLElement>(`.prep-group[aria-label="${label}"]`)!;
+    // 墙上：标记行写几版；所有版本的待核对、要你补加起来；只有一版的题不写
+    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答3 处待核对2 处要你补');
+    expect(group('技术基础').querySelector('.prep-flags')).toBeNull();
+    expect(group('项目深挖').querySelector('.prep-answer, .prep-versions')).toBeNull();
+
+    await act(async () => group('项目深挖').querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
+    const back = () => host.querySelector<HTMLElement>('.prep-fc-back')!;
+    const tabs = () => [...back().querySelectorAll<HTMLButtonElement>('.prep-version')];
+    const shown = () => ({
+      experience: back().querySelector('.prep-exp > p')?.textContent,
+      outline: [...back().querySelectorAll('.prep-outline li > span')].map(el => el.textContent),
+      answer: [...back().querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(''),
+      blocked: [...back().querySelectorAll('.prep-blocked')].map(el => el.textContent),
+      reasons: [...back().querySelectorAll('.prep-finding > span')].map(el => el.textContent),
+      fills: [...back().querySelectorAll('mark.prep-placeholder')].map(el => el.textContent),
+    });
+    expect(tabs().map(tab => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual([
+      ['第 1 版 · 用组内服务重构那段实习经历来讲', 'true'], ['第 2 版 · 用课程项目里写部署脚本的事', 'false'],
+    ]);
+    expect([...back().querySelectorAll('h4')].map(h => h.textContent)).toEqual(['这版用的经历', '回答思路', '参考回答']);
+    expect(shown()).toEqual({
+      experience: '用组内服务重构那段实习经历来讲',
+      outline: ['先讲服务重构的背景', '再讲服务重构里具体做了什么'],
+      answer: '服务重构的第一句。服务重构的第二句【填：效果数字】。',
+      blocked: ['服务重构的第一句。'], reasons: ['第 1 版的这句数字对不上'], fills: ['【填：效果数字】'],
+    });
+    expect(back().textContent).not.toContain('通用思路');
+
+    await act(async () => tabs()[1]!.click());
+    expect(tabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(shown()).toEqual({
+      experience: '用课程项目里写部署脚本的事',
+      outline: ['先讲部署脚本的背景', '再讲部署脚本里具体做了什么'],
+      answer: '部署脚本的第一句。部署脚本的第二句【填：效果数字】。',
+      blocked: ['用课程项目里写部署脚本的事', '再讲部署脚本里具体做了什么'],
+      reasons: ['这版用的经历没有标出你资料里的出处', '第 2 版思路里多了原文没有的事'],
+      fills: ['【填：效果数字】'],
+    });
+    // 在第 2 版确认思路里那条，只放行那一条；第 1 版的照旧拦着
+    await act(async () => back().querySelector<HTMLButtonElement>('.prep-outline .prep-finding button')!.click());
+    expect((await readJobs())[0]?.confirmedFindings).toEqual([`${prepVersionSentenceId('q1', 2, 'o2')}:new_fact`]);
+    expect(shown().blocked).toEqual(['用课程项目里写部署脚本的事']);
+    expect(tabs()[1]!.getAttribute('aria-selected')).toBe('true');
+    await act(async () => tabs()[0]!.click());
+    expect(shown().blocked).toEqual(['服务重构的第一句。']);
+
+    // 换到下一张再回来：回到第 1 版
+    await act(async () => tabs()[1]!.click());
+    await click('下一题 ›');
+    expect(host.querySelector('.prep-fc-front .prep-fc-q')?.textContent).toBe('容器和虚拟机有什么区别');
+    await click('点一下翻面');
+    // 只有一版：没有切换，也没有「用的经历」；这一版没写思路，用出题那次的思路
+    expect(back().querySelector('.prep-versions, .prep-exp')).toBeNull();
+    expect([...back().querySelectorAll('.prep-outline li')].map(li => li.textContent)).toEqual(['先讲隔离方式']);
+    await click('‹ 上一题');
+    await click('点一下翻面');
+    expect(tabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(shown().experience).toBe('用组内服务重构那段实习经历来讲');
+    // 墙上的数跟着少一处
+    await click('‹ 回到卡片墙');
+    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答2 处待核对2 处要你补');
   });
 
   it('生成时缺 key 会提醒，NoResumeError 原样显示', async () => {

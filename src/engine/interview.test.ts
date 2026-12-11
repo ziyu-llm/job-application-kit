@@ -47,13 +47,14 @@ it('即使另一批的题没有回答，也不能用串到本批的答案补上'
     }
     const { questions } = JSON.parse(request.prompt) as { questions: { id: string }[] };
     return reply({ answers: questions.some(({ id }) => id === 'q6') ? [
-      { questionId: 'q1', sentences: [general] },
-      { questionId: 'q6', sentences: [general] },
+      { questionId: 'q1', versions: [{ experience: null, outline: [], sentences: [general] }] },
+      { questionId: 'q6', versions: [{ experience: null, outline: [], sentences: [general] }] },
     ] : [] });
   });
   const { interviewPack } = await createEngine({ apiKey: '' }, { model }).buildInterviewPack(input);
   expect(interviewPack.questions[0]).toMatchObject({ id: 'q1', answer: [] });
-  expect(interviewPack.questions[5]?.answer).toEqual([{ ...general, id: 'prep:q6:1' }]);
+  expect(interviewPack.questions[0]?.versions).toBeUndefined();
+  expect(interviewPack.questions[5]?.versions).toEqual([{ experience: null, outline: [], answer: [{ ...general, id: 'prep:q6:v1:a1' }] }]);
 });
 
 it.each([
@@ -63,12 +64,12 @@ it.each([
   const model = vi.fn(async (request: ModelRequest) => {
     if (request.schema.properties?.questions) return reply({ questions: [question], drillDowns: [] });
     if (request.schema.properties?.answers) {
-      return reply({ answers: [{ questionId: 'q1', sentences: [{
+      return reply({ answers: [{ questionId: 'q1', versions: [{ experience: null, outline: [], sentences: [{
         text: '我搭建了标注数据清洗流程。',
         kind: 'fact',
         citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }],
         placeholder: null,
-      }] }] });
+      }] }] }] });
     }
     return invalid;
   });

@@ -8,7 +8,7 @@ import type { CheckFinding } from './finding';
 import { isMatchV2, NoResumeError } from './match';
 import { profileToSources, type Profile } from './profile';
 import { advanceGroup } from './progress';
-import { type Citation, type SentenceKind, type Source, type SourcedSentence, sourceId } from './source';
+import { citationSchema, type Citation, type SentenceKind, type Source, type SourcedSentence, sourceId } from './source';
 
 // ---------- 面经 ----------
 
@@ -74,7 +74,7 @@ export function removeInterviewNote<P extends Pick<Job, 'interviewNotes'>>(job: 
 /** 最多几道题 */
 export const INTERVIEW_MAX_QUESTIONS = 20;
 /** 参考回答一次调用写几道题（一次全写会超出模型单次输出的长度上限） */
-export const INTERVIEW_ANSWER_BATCH = 5;
+export const INTERVIEW_ANSWER_BATCH = 3; // 任务单 14 起一道题最多 3 版，5 道一批实测输出到 12337 tokens（上限 16000），2026-12-10 改成 3 道
 
 /**
  * 一道题的依据。三种：
@@ -109,13 +109,35 @@ export interface InterviewQuestion {
    */
   type?: QuestionType;
   basis: QuestionBasis;
-  /** 回答思路：讲哪几个点、按什么顺序。给用户自己看，一律中文，不写具体的事实和数字 */
+  /**
+   * 出题那次给的回答思路：讲哪几个点、按什么顺序。一律中文，不写具体的事实和数字。
+   * v0.2 任务单 14 起每一版回答有自己的思路（AnswerVersion.outline），这里留着当那一版没写思路时的替补
+   */
   outline: string[];
   /**
-   * 参考回答，按句拆开，id = `prep:<questionId>:<序号>`（序号从 1 开始）。
+   * v0.1 和任务单 14 以前生成的参考回答，按句拆开，id = `prep:<questionId>:<序号>`（序号从 1 开始）。
    * fact 句必须有出处，取不到的地方留【填：……】；general、company、gap 句界面按 ANSWER_KIND_LABELS 单独标出来。
-   * 这道题模型没写出回答时是空数组，界面写「这道题没有生成参考回答」。
+   * 任务单 14 起新生成的回答放在 versions 里，这里是空数组。读的时候一律用 answerVersions()，不要直接读这两个字段
    */
+  answer: SourcedSentence[];
+  /**
+   * 参考回答的几个版本（v0.2 任务单 14）：每版用一段不同的经历来答。只有项目深挖、行为题能有多版，最多 INTERVIEW_MAX_VERSIONS 版。
+   * 旧准备包没有这个字段，answerVersions() 读的时候把 outline + answer 当成一版，存着的数据不改（ADR 0005）。
+   * 这道题模型没写出回答时也没有这个字段
+   */
+  versions?: AnswerVersion[];
+}
+
+/** 一道题的一版参考回答（v0.2 任务单 14） */
+export interface AnswerVersion {
+  /**
+   * 这版用的是哪段经历，一句中文（「用某某实习里给问卷归类那件事」）。是关于用户的话：kind = fact，必须引用用户资料，
+   * 和回答里的句子一起过诚实检查。讲不出用哪段经历的题（技术基础等）是 null。id = prepVersionSentenceId(q, 版, 'e')
+   */
+  experience: SourcedSentence | null;
+  /** 这版的回答思路，一句一条，中文。点名这段经历里具体的事的那条是 fact，要有出处；只说讲什么的是 general。id 用 'o1'、'o2'… */
+  outline: SourcedSentence[];
+  /** 这版的参考回答，规矩和 InterviewQuestion.answer 一样。id 用 'a1'、'a2'… */
   answer: SourcedSentence[];
 }
 
@@ -142,7 +164,36 @@ export interface InterviewPack {
 
 /** 准备包里所有参考回答的句子 id 都以它开头，重新生成时按它清掉旧的检查结果 */
 export const PREP_SENTENCE_PREFIX = 'prep:';
+/** 任务单 14 以前的句子 id（InterviewQuestion.answer） */
 export const prepSentenceId = (questionId: string, index: number) => `${PREP_SENTENCE_PREFIX}${questionId}:${index}`;
+/**
+ * 任务单 14 起每一版里的句子 id：`prep:<questionId>:v<第几版>:<哪一句>`。哪一句：e = 用的经历，o1、o2… = 回答思路，a1、a2… = 参考回答。
+ * 几版之间 id 不重复，所以每一版的检查结果和「确认没问题」各管各的
+ */
+export const prepVersionSentenceId = (questionId: string, version: number, part: string) =>
+  `${PREP_SENTENCE_PREFIX}${questionId}:v${version}:${part}`;
+
+/** 一道题最多几版回答 */
+export const INTERVIEW_MAX_VERSIONS = 3;
+/** 能给多版回答的题目类型：项目深挖、行为题。技术基础、你的短板只给一版 */
+export const MULTI_VERSION_TYPES: readonly QuestionType[] = ['project', 'behavior'];
+
+/**
+ * 读一道题的几版回答。新准备包用 versions；旧准备包（没有 versions）把 outline + answer 当成一版，用的经历是 null，存着的数据不改（ADR 0005）。
+ * 某一版没写回答思路时，用出题那次给的思路顶上。
+ */
+export function answerVersions(question: Pick<InterviewQuestion, 'id' | 'outline' | 'answer' | 'versions'>): AnswerVersion[] {
+  const fallback = question.outline.map((text, position): SourcedSentence => ({
+    id: `${PREP_SENTENCE_PREFIX}${question.id}:o${position + 1}`, text, kind: 'general', citations: [], placeholder: null,
+  }));
+  if (!question.versions?.length) return [{ experience: null, outline: fallback, answer: question.answer }];
+  return question.versions.map((version) => (version.outline.length ? version : { ...version, outline: fallback }));
+}
+
+/** 一版回答里所有要过诚实检查、可能被拦下的句子：用的经历、回答思路、参考回答 */
+export function versionSentences(version: AnswerVersion): SourcedSentence[] {
+  return [...(version.experience ? [version.experience] : []), ...version.outline, ...version.answer];
+}
 
 /** 面试准备用哪种语言出题、写回答：跟着这个岗位的投递语言走（「我要投」里换过就用换过的） */
 export function interviewLang(job: Pick<Job, 'lang' | 'tailoring'>): Lang {
@@ -262,7 +313,33 @@ export const ANSWER_KIND_LABELS: Record<SentenceKind, string | null> = {
   fact: null, general: '通用知识', company: '关于公司', gap: '承认差距',
 };
 
-/** 第 2 步：给一批题写参考回答（每批最多 INTERVIEW_ANSWER_BATCH 道） */
+/** 一版回答用的经历：一句关于用户的话，必须引用用户资料（kind 固定是 fact，不用模型给） */
+export const answerExperienceSchema = {
+  type: 'object',
+  properties: {
+    text: { type: 'string', description: '这版用的是哪段经历，一句中文，例如「用某某实习里给问卷归类那件事」' },
+    citations: { type: 'array', items: citationSchema, description: '至少一条，指向用户资料里这段经历的一句' },
+  },
+  required: ['text', 'citations'],
+  additionalProperties: false,
+} as const satisfies JsonSchema;
+
+/** 一版回答（v0.2 任务单 14） */
+export const answerVersionSchema = {
+  type: 'object',
+  properties: {
+    experience: {
+      anyOf: [answerExperienceSchema, { type: 'null' }],
+      description: '这版用的经历；讲不出用哪段经历的题（多数技术基础题）填 null；多版时每一版都要填',
+    },
+    outline: { type: 'array', description: '这一版的回答思路，2-5 条，中文，每条一句，按讲的顺序', items: interviewSentenceSchema },
+    sentences: { type: 'array', description: '这一版的参考回答按句拆开，每句单独标出处', items: interviewSentenceSchema },
+  },
+  required: ['experience', 'outline', 'sentences'],
+  additionalProperties: false,
+} as const satisfies JsonSchema;
+
+/** 第 2 步：给一批题写参考回答（每批最多 INTERVIEW_ANSWER_BATCH 道）。任务单 14 起每道题是几版回答 */
 export const interviewAnswersOutputSchema = {
   type: 'object',
   properties: {
@@ -272,9 +349,13 @@ export const interviewAnswersOutputSchema = {
         type: 'object',
         properties: {
           questionId: { type: 'string', description: 'questions 里给的 id' },
-          sentences: { type: 'array', description: '参考回答按句拆开，每句单独标出处', items: interviewSentenceSchema },
+          versions: {
+            type: 'array',
+            description: `这道题的几版回答，每版用一段不同的经历；只有 project、behavior 类型可以多于 1 版，最多 ${INTERVIEW_MAX_VERSIONS} 版`,
+            items: answerVersionSchema,
+          },
         },
-        required: ['questionId', 'sentences'],
+        required: ['questionId', 'versions'],
         additionalProperties: false,
       },
     },
@@ -319,15 +400,23 @@ export const INTERVIEW_QUESTION_RULES = [
 ].join('\n');
 
 export const INTERVIEW_ANSWER_RULES = [
-  '任务：给 questions 里的每道面试题写一份参考回答，用户会照着准备，面试时自己说出来。',
-  '每道题输出一项，questionId 用给的 id；回答按句拆开，每句单独标 kind 和出处。',
+  '任务：给 questions 里的每道面试题写参考回答，用户会照着准备，面试时自己说出来。',
+  '每道题输出一项，questionId 用给的 id；versions 是这道题的几版回答，每版用用户的一段不同经历来答。',
+  `几版：只有 type 是 project（项目深挖）和 behavior（行为题）的题可以给多版，最多 ${INTERVIEW_MAX_VERSIONS} 版；`
+    + '而且要用户资料里真有 2 段及以上互不相同、都能拿来答这道题的经历才给多版。找不到第 2 段就只给 1 版，不要硬凑，不要把同一段经历换个说法当成另一版。'
+    + 'type 是 basics、gap 的题只给 1 版。最合适的经历放第 1 版。',
+  'experience：这版用的是哪段经历，一句中文，例如「用某某实习里给问卷归类那件事」。它是关于用户的话，citations 至少一条，从用户资料里逐字复制这段经历的一句。'
+    + '多版时每一版都要填；讲不出用哪段经历的题（多数技术基础题）填 null。',
+  'outline：这一版的回答思路，2-5 条，一律用中文，每条一句，按讲的顺序。questions 里给的 outline 是通用的思路，每版在它的基础上结合这段经历来写：'
+    + '可以点名这段经历里具体的事（做了什么、遇到什么问题、怎么判断效果），点名具体事的那条 kind 用 fact 并标出处；只说讲什么、不涉及具体事实的（「先交代背景」）kind 用 general。',
+  'sentences：这一版的参考回答，按句拆开，每句单独标 kind 和出处。下面的规矩对 sentences 和 outline 都适用。',
   '关于用户自己的话（做过什么、用过什么、结果是多少）kind 用 fact，只能从用户资料里取。资料里取不到、但这道题需要的内容，写成【填：要补什么】，不要自己编。',
   '技术原理、概念解释、通用做法，以及「我会怎么做」这类打算和思路（「我会先定位问题出在哪一环」），kind 用 general，不需要出处。',
   'general 句里不能出现用户做过的事（「我做过」「我在某某实习时」「I built」「in my project」）：那是 fact，要单独一句并标出处。',
   '关于这家公司和这个岗位的话，kind 用 company，只能引用岗位描述。',
   '承认用户没有某项经验的话（例如「我没有用过 Spark」「这一块我还没做过」），kind 用 gap，不需要出处。gap 句只说缺什么，一句说完，不要用「但是」「不过」接别的内容。',
   '留空的句子尽量只写【填：……】，要补的内容（包括技能名）写在括号里面，括号外面不要再带岗位描述里的技能词。',
-  '按这道题的 outline 的顺序写。每道题 3-8 句，说人话，能直接讲出来，不要写成书面报告。',
+  '按这一版 outline 的顺序写。每版 3-8 句，说人话，能直接讲出来，不要写成书面报告。',
   '依据是 gap 的题：先用一句 gap 句如实承认没有这段经历；再另起一句讲用户资料里最接近的经历（fact，标出处）；打算怎么补，资料里没有就写成【填：打算怎么补】。不要把没做过的说成做过。',
   '回答用 lang 这种语言写。',
 ].join('\n');
@@ -342,11 +431,21 @@ export function withInterviewPack<P extends Job>(job: P, result: { interviewPack
   return { ...next, interviewPack: result.interviewPack, findings: [...next.findings, ...result.findings] };
 }
 
-/** 这道题的参考回答里，还没被用户确认放行的问题。界面给这些句子画红色波浪线、写原因、给「确认没问题」 */
-export function questionFindings(job: FindingState, question: Pick<InterviewQuestion, 'answer'>): CheckFinding[] {
-  const ids = new Set(question.answer.map((sentence) => sentence.id));
+/** 这些句子里，还没被用户确认放行的问题 */
+function openFindings(job: FindingState, sentences: readonly SourcedSentence[]): CheckFinding[] {
+  const ids = new Set(sentences.map((sentence) => sentence.id));
   const confirmed = new Set(job.confirmedFindings);
   return job.findings.filter((finding) => ids.has(finding.sentenceId) && !confirmed.has(`${finding.sentenceId}:${finding.type}`));
+}
+
+/** 这道题所有版本的参考回答（连同用的经历、回答思路）里，还没被用户确认放行的问题。卡片墙上「N 处待核对」用它 */
+export function questionFindings(job: FindingState, question: Pick<InterviewQuestion, 'id' | 'outline' | 'answer' | 'versions'>): CheckFinding[] {
+  return openFindings(job, answerVersions(question).flatMap(versionSentences));
+}
+
+/** 某一版回答里还没被用户确认放行的问题。界面给这些句子画红色波浪线、写原因、给「确认没问题」 */
+export function versionFindings(job: FindingState, version: AnswerVersion): CheckFinding[] {
+  return openFindings(job, versionSentences(version));
 }
 
 /** 准备包生成以后，面经加了几篇、删了几篇。都是 0 就不用提示 */
