@@ -71,9 +71,10 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   function onForm(target: Job) { return target.stage !== 'collected' && ((page.tabId !== undefined && applyTabs[target.id] === page.tabId) || isApplyPageUrl(page.url, target)); }
   // 只在页面/关联标签页发生变化时自动切步，不干扰用户点击进度条回看其他步骤。
   useEffect(() => { const current = currentJob.current; if (current && onForm(current)) setStep('fill'); }, [page.url, page.tabId, applyTabs]);
+  // 所有打开岗位的入口都走这里：「面试中」的岗位一律停在面试（任务单 15），其余在投递页上停填网申，否则停在第一件没做的事。
   function openJob(next: Job) {
     currentJob.current = next; setJob(next); setTailorIndex(0); setTailorCount(next.tailoring?.changes.length ?? 0);
-    setLanguage(next.tailoring?.lang ?? next.lang); setStep(onForm(next) ? 'fill' : currentJobStep(next));
+    setLanguage(next.tailoring?.lang ?? next.lang); setStep(groupOf(next) === 'interviewing' ? 'interview' : onForm(next) ? 'fill' : currentJobStep(next));
     setGate(false); setEditing(false); setLinkEditing(false); setError(''); setNotice('');
   }
   async function updateJob(id: string, update: (current: Job) => Job) {
@@ -169,7 +170,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
     <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => openJob(here)}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : (page.jobLike ? <><h2>这一页像是岗位描述</h2><p>选中岗位描述的文字，收进来，看看值不值得投。</p><button className="big" disabled={locked} onClick={collect}>收进来</button></>
       : <><h2>这一页不像岗位描述</h2><p>如果它其实是岗位描述，选中文字也可以照样收进来。</p><button className="big ghost" disabled={locked} onClick={collect}>收进来</button></>)}{status}</section>
     {!jobs && <p className="cap">正在读取岗位…</p>}
-    <JobsHome jobs={jobs ?? []} disabled={locked || !jobs} onGroup={setListGroup} onOpen={target => { openJob(target); if (groupOf(target) === 'interviewing') setStep('interview'); }} />
+    <JobsHome jobs={jobs ?? []} disabled={locked || !jobs} onGroup={setListGroup} onOpen={openJob} />
     {manager}
   </div></main>;
   const progress = progressOf(job);
