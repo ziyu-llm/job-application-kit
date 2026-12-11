@@ -1,6 +1,6 @@
 // 改简历页按字段排版：改动对到字段、位置说明、字段按改动切段。数据都是虚构的。
 import { describe, expect, it } from 'vitest';
-import { changeLocationLabel, changeSpotLabel, descriptionLines, fieldSegments, mapChangesToFields, withoutBullet, type Profile, type ProfileField } from '../../src/contracts';
+import { changeLocationLabel, changeSpotLabel, descriptionLines, fieldSegments, mapChangesToFields, sectionHeadings, withoutBullet, type Profile, type ProfileField } from '../../src/contracts';
 
 const text = `陈可
 电话：137-0000-4096 ｜ 邮箱：ke.chen@example.com
@@ -313,5 +313,71 @@ describe('description 分行：带列表符号的是 bullet，不带的是普通
 
   it('空字符串没有行', () => {
     expect(descriptionLines('')).toEqual([]);
+  });
+});
+
+describe('sectionHeadings：每一段在简历原文里写的标题（任务单 06）', () => {
+  it('中文：标题照原文，包括不常见的写法（「教育背景」「实习经历」「项目经历」「专业技能」）', () => {
+    expect(sectionHeadings(profile, 'zh')).toEqual({ education: '教育背景', experience: '实习经历', project: '项目经历', skill: '专业技能' });
+  });
+
+  it('原文写「实践经历」「个人技能：」：照原文，不换成统一叫法；标题末尾的冒号去掉', () => {
+    const own = text.replace('实习经历', '实践经历').replace('专业技能', '个人技能：');
+    const p: Pick<Profile, 'resumes' | 'fields'> = { ...profile, resumes: { zh: { ...profile.resumes.zh!, text: own } } };
+    expect(sectionHeadings(p, 'zh')).toMatchObject({ experience: '实践经历', skill: '个人技能' });
+  });
+
+  it('英文：大写标题、带「&」的标题照原文；同一类里的第二个小标题不算', () => {
+    const en = `Yan LIU
+yan.liu@example.com
+
+EDUCATION & HONORS
+Harbor University    Sep 2024 - Jun 2026
+M.Sc. in Applied Statistics
+
+WORK EXPERIENCE
+Lantern Labs, Data Intern    Jun 2025 - Aug 2025
+• Cleaned 2 million rows of sensor logs
+
+CAMPUS EXPERIENCE
+Harbor Chess Society, Treasurer    Sep 2023 - Jun 2024
+• Kept the club budget
+
+TECHNICAL SKILLS
+Python, R, SQL`;
+    const e = (section: ProfileField['section'], index: number, key: string, value: string, quote = value) => f(section, index, key, value, quote, 'en');
+    const p: Pick<Profile, 'resumes' | 'fields'> = {
+      resumes: { en: { lang: 'en', text: en, origin: 'pdf', warnings: [], importedAt: '2026-12-10T00:00:00.000Z' } },
+      fields: [
+        e('basic', 0, 'name', 'Yan LIU'),
+        e('education', 0, 'school', 'Harbor University', 'Harbor University    Sep 2024 - Jun 2026'),
+        e('education', 0, 'degree', 'M.Sc.', 'M.Sc. in Applied Statistics'),
+        e('experience', 0, 'company', 'Lantern Labs', 'Lantern Labs, Data Intern    Jun 2025 - Aug 2025'),
+        e('experience', 0, 'description', '• Cleaned 2 million rows of sensor logs'),
+        e('experience', 1, 'company', 'Harbor Chess Society', 'Harbor Chess Society, Treasurer    Sep 2023 - Jun 2024'),
+        e('experience', 1, 'description', '• Kept the club budget'),
+        e('skill', 0, 'skills', 'Python, R, SQL'),
+      ],
+    };
+    expect(sectionHeadings(p, 'en')).toEqual({ education: 'EDUCATION & HONORS', experience: 'WORK EXPERIENCE', skill: 'TECHNICAL SKILLS' });
+  });
+
+  it('原文没有小标题：这一段不给标题（界面退回统一叫法）', () => {
+    const bare = text.replace('教育背景\n', '').replace('\n项目经历', '');
+    const p: Pick<Profile, 'resumes' | 'fields'> = { ...profile, resumes: { zh: { ...profile.resumes.zh!, text: bare } } };
+    const headings = sectionHeadings(p, 'zh');
+    expect(headings.education).toBeUndefined();
+    expect(headings.project).toBeUndefined();
+    expect(headings).toMatchObject({ experience: '实习经历', skill: '专业技能' });
+  });
+
+  it('上一段没拆进字段的一行（bullet、句子）不当下一段的标题', () => {
+    const loose = text.replace('- 我负责数据清洗和可视化部分', '- 我负责数据清洗和可视化部分\n- 每周和产品同学对一次口径').replace('\n专业技能', '');
+    const p: Pick<Profile, 'resumes' | 'fields'> = { ...profile, resumes: { zh: { ...profile.resumes.zh!, text: loose } } };
+    expect(sectionHeadings(p, 'zh').skill).toBeUndefined();
+  });
+
+  it('没有这种语言的简历：空', () => {
+    expect(sectionHeadings(profile, 'en')).toEqual({});
   });
 });
