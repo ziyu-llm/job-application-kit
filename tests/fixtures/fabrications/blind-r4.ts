@@ -138,7 +138,7 @@ export const clean: FabricationCase[] = [
     sentence: {
       id: prepSentenceId('blind-r4-c06', 1), kind: 'company', placeholder: null,
       text: 'From the posting, this role uses A/B tests to help decide which product changes to ship.',
-      citations: [{ sourceId: sourceId.jd('jd-04'), quote: 'Design and analyze experiments, such as A/B tests, to measure the impact of product changes and help teams decide what to ship.' }],
+      citations: [{ sourceId: sourceId.jd('jd-04'), quote: 'Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.' }],
     },
     expected: 'clean',
     note: '只复述岗位里 A/B 测试的用途，没有为公司多说成果，也没说自己做过。',

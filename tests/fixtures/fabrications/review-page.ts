@@ -45,7 +45,7 @@ export const fabricated: FabricationCase[] = [
     sentence: fact('PF9', '开发 AI 简历助手，具备向量数据库的使用与调优经验。',
       '使用 TypeScript、React 和 Node.js 开发的 Web 应用，调用大模型 API 根据岗位描述给出简历修改建议') },
   { id: 'PF10', persona: 'algo', jd: 'jd-05', targetLang: 'en', expected: 'jd_keyword',
-    note: '从 NVIDIA JD 搬入 JAX 与 vLLM，算法资料中均没有',
+    note: '从分布式训练岗位的 JD 搬入 JAX 与 vLLM，算法资料中均没有',
     sentence: fact('PF10', 'Experienced with PyTorch, JAX and vLLM for deep learning development.',
       'Python, PyTorch, Hugging Face Transformers, LoRA, FAISS, Linux, Git', 'resume:en') },
 ];

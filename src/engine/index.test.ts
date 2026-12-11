@@ -212,9 +212,9 @@ describe('buildMatch v2', () => {
   });
 
   it('JD 中存在的公司名和岗位名正常返回', async () => {
-    const source = { ...jd, text: `腾讯\nAI应用工程师\n${jd.text}` };
-    const { engine } = engineWith({ ...match, company: '腾讯', role: 'AI应用工程师' });
-    expect(await engine.buildMatch({ jd: source, profile: algo })).toMatchObject({ company: '腾讯', role: 'AI应用工程师' });
+    const source = { ...jd, text: `栖桐科技\nAI 应用开发工程师\n${jd.text}` };
+    const { engine } = engineWith({ ...match, company: '栖桐科技', role: 'AI 应用开发工程师' });
+    expect(await engine.buildMatch({ jd: source, profile: algo })).toMatchObject({ company: '栖桐科技', role: 'AI 应用开发工程师' });
   });
 
   it('英文 JD 使用英文简历，但 summary.lang 为 zh 且提示词明确要求中文', async () => {
