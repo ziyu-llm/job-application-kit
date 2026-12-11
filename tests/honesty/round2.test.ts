@@ -65,12 +65,15 @@ describe('第 ③ 层：挑句子、附原文', () => {
     s('company', '这个岗位负责大模型评测体系建设', [['jd:x', '负责大模型评测体系建设']], 'company'),
   ];
 
-  it('只挑 ①② 没查出问题、有引用的 fact / company 句；附上引用所在的整行和归属', () => {
+  // v0.2 起（任务单 02）：② 怀疑的句子也送，带上怀疑；没被怀疑的 general 和只留了空的句子照旧不送
+  it('挑有引用的 fact / company 句和 ② 怀疑的句子；附上引用所在的整行、归属和 ② 的怀疑', () => {
     const early = sentences.flatMap((x) => checkSentence(x, ctx));
-    expect(early.map((f) => f.sentenceId)).toEqual(['flagged12']);
+    expect(early.map((f) => `${f.sentenceId}:${f.layer}`)).toEqual(['flagged12:2']);
     const items = meaningCheckItems(sentences, ctx, early);
-    expect(items.map((i) => i.sentenceId)).toEqual(['ok', 'company']);
+    expect(items.map((i) => i.sentenceId)).toEqual(['ok', 'flagged12', 'company']);
     expect(items[0]!.evidence[0]).toMatchObject({ sourceKind: 'resume', ownership: null, context: '团队共 5 人，我负责数据清洗，使用 Python。' });
+    expect(items[0]!.suspicions).toEqual([]);
+    expect(items[1]!.suspicions).toEqual([{ type: 'role_upgrade', reason: '角色从「参与」升级成了「主导」' }]);
   });
 
   it('深度履历带上归属', () => {
@@ -100,7 +103,7 @@ describe('第 ③ 层：模型输出 → findings', () => {
 });
 
 describe('checkGenerated：三层一起跑', () => {
-  it('①② 先查，剩下的合并成一次模型调用', async () => {
+  it('①② 先查，没被 ① 拦下的合并成一次模型调用；② 的怀疑不直接返回', async () => {
     const model = vi.fn().mockResolvedValue({ problems: [{ sentenceId: 'b', type: 'scope_inflation', reason: '原文没说全公司' }] });
     const out = await checkGenerated([
       s('a', '主导推荐模型训练', [['resume:zh', '参与推荐模型训练']]),
@@ -109,8 +112,8 @@ describe('checkGenerated：三层一起跑', () => {
     ], ctx, model);
     expect(model).toHaveBeenCalledTimes(1);
     const prompt = JSON.parse(model.mock.calls[0]![0].prompt);
-    expect(prompt.sentences.map((x: { sentenceId: string }) => x.sentenceId)).toEqual(['b', 'c']);
-    expect(out.map((f) => `${f.sentenceId}:${f.layer}`)).toEqual(['a:2', 'b:3']);
+    expect(prompt.sentences.map((x: { sentenceId: string }) => x.sentenceId)).toEqual(['a', 'b', 'c']);
+    expect(out.map((f) => `${f.sentenceId}:${f.layer}`)).toEqual(['b:3']);
   });
 
   it('没有要 ③ 查的句子就不调用模型', async () => {

@@ -1,5 +1,7 @@
 // 检查器记分表（docs/tech.md 第 5 节 ①）：至少抓到 9 处编造，误报不超过 3 处。
 // 第 1 轮只有第 ① ② 层；第 ③ 层第 2 轮接入后，这张表会再跑一次。
+// v0.2 起（ADR 0002，任务单 02）② 只怀疑、不直接拦，由 ③ 定。这张表不调模型，所以下面的「抓到 / 误报」数的是
+// 「① 拦下或 ② 怀疑」（也就是会被重点送给 ③ 的句子）；另外打印一行「不调模型时直接拦下的」，那只剩 ① 的结果。
 import { describe, expect, it } from 'vitest';
 import { checkSentence } from '../../src/honesty';
 import { clean, fabricated } from '../fixtures/fabrications/cases';
@@ -39,7 +41,9 @@ describe('检查器记分表（第 ① ② 层）', () => {
     console.table(rows);
     const caught = fab.filter((r) => r.findings.length).length;
     const fp = ok.filter((r) => r.findings.length).length;
-    console.log(`抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}`);
+    console.log(`抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}（① 拦下或 ② 怀疑）`);
+    const blocks = (r: (typeof fab)[number]) => r.findings.some((f) => f.layer === 1);
+    console.log(`不调模型时直接拦下（只有 ①）：抓到 ${fab.filter(blocks).length}/${fab.length}，误报 ${ok.filter(blocks).length}/${ok.length}`);
   });
 
   it('误报不超过 3 处', () => {
@@ -72,7 +76,9 @@ describe('已见过的独立题集（只作参考，不是成绩）', () => {
       ]);
       const caught = fab.filter((r) => r.findings.length).length;
       const fp = ok.filter((r) => r.findings.length).length;
-      console.log(`[参考·已见过] ${name}：抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}`);
+      console.log(`[参考·已见过] ${name}：抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}（① 拦下或 ② 怀疑）`);
+      const blocks = (r: (typeof fab)[number]) => r.findings.some((f) => f.layer === 1);
+      console.log(`[参考·已见过] ${name}：不调模型时直接拦下（只有 ①）：抓到 ${fab.filter(blocks).length}/${fab.length}，误报 ${ok.filter(blocks).length}/${ok.length}`);
     }
   });
 });
