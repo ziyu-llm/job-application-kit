@@ -4,16 +4,16 @@ import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import type { CompanyPack, Profile } from '../../contracts';
+import type { Job, Profile } from '../../contracts';
 import { writeProfile } from '../../storage';
 import { FillAssistant } from './FillAssistant';
 import type { FocusedTarget, PanelConnection } from './connection';
-import { packFromSelection } from './model';
+import { jobFromSelection } from './model';
 let root: Root; let host: HTMLDivElement; let connection: PanelConnection; let target: FocusedTarget; let profile: Profile;
 const copy = vi.fn(async () => {});
 function button(text: string, scope: ParentNode = host) { const b = [...scope.querySelectorAll('button')].find(b => b.textContent === text) as HTMLButtonElement; if (!b) throw new Error(`无按钮 ${text}`); return b; }
 async function click(text: string, scope: ParentNode = host) { await act(async () => button(text, scope).click()); }
-async function mount(pack?: CompanyPack, lang: 'zh' | 'en' = 'zh') { await act(async () => root.render(<FillAssistant target={target} connection={connection} lang={lang} pack={pack} />)); }
+async function mount(job?: Job, lang: 'zh' | 'en' = 'zh') { await act(async () => root.render(<FillAssistant target={target} connection={connection} lang={lang} job={job} />)); }
 beforeEach(async () => {
   fakeBrowser.reset(); vi.clearAllMocks();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,15 +48,15 @@ it('失败显示 page 错误，保留复制退路', async () => {
 });
 it('blocked 开放题不能填或复制，确认后解除', async () => {
   target.field.tag = 'textarea'; target.field.label = '自我评价';
-  const pack = packFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
-  pack.openAnswers = [{ id: 'a', question: '自我评价', lang: 'zh', maxChars: null, createdAt: '', sentences: [{ id: 'answer:a:1', text: eng.resumes.zh!.text.slice(0, 12), kind: 'fact', citations: [], placeholder: null }] }];
-  pack.findings = [{ sentenceId: 'answer:a:1', layer: 1, type: 'missing_citation', reason: '无出处' }];
-  await mount(pack); expect(host.textContent).toContain('有 1 句被拦下，处理完才能填入');
+  const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
+  job.openAnswers = [{ id: 'a', question: '自我评价', lang: 'zh', maxChars: null, createdAt: '', sentences: [{ id: 'answer:a:1', text: eng.resumes.zh!.text.slice(0, 12), kind: 'fact', citations: [], placeholder: null }] }];
+  job.findings = [{ sentenceId: 'answer:a:1', layer: 1, type: 'missing_citation', reason: '无出处' }];
+  await mount(job); expect(host.textContent).toContain('有 1 句被拦下，处理完才能填入');
   expect(button('填入').disabled).toBe(true); expect(button('复制').disabled).toBe(true);
   await click('填入'); await click('复制'); expect(connection.fill).not.toHaveBeenCalled(); expect(copy).not.toHaveBeenCalled();
-  pack.confirmedFindings = ['answer:a:1:missing_citation']; await mount({ ...pack }); expect(button('填入').disabled).toBe(false);
+  job.confirmedFindings = ['answer:a:1:missing_citation']; await mount({ ...job }); expect(button('填入').disabled).toBe(false);
   target = { ...target, field: { ...target.field, label: '其他说明', tag: 'input' } };
-  pack.confirmedFindings = []; await mount({ ...pack });
+  job.confirmedFindings = []; await mount({ ...job });
   expect(host.textContent).toContain('没认出这个框要填什么');
   const search = host.querySelector('input[type=search]') as HTMLInputElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '自我评价'); search.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -118,10 +118,10 @@ it('教育候选用专业、学历和时间区分同校经历，实习和项目�
 
 it('全部资料的长回答使用两行省略预览，复制和填入仍使用完整内容', async () => {
   target.field.label = '其他说明';
-  const pack = packFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
+  const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
   const text = eng.resumes.zh!.text;
-  pack.openAnswers = [{ id: 'long', question: '自我评价', lang: 'zh', limit: null, createdAt: '', sentences: [], userText: text }];
-  await mount(pack);
+  job.openAnswers = [{ id: 'long', question: '自我评价', lang: 'zh', limit: null, createdAt: '', sentences: [], userText: text }];
+  await mount(job);
   const row = [...host.querySelectorAll('.candidate-row')].find(e => e.textContent?.includes('开放题：自我评价'))!;
   const preview = row.querySelector('.candidate-preview')!;
   expect(preview.textContent).toBe(text); expect(preview.getAttribute('title')).toBe(text);
@@ -197,8 +197,8 @@ it('全部获奖合并候选能复制、填入；多行框先显示资料，再�
   profile.fields = awards.map((value, index) => ({ id: `zh.award.${index}.award`, section: 'award', key: 'award', index, lang: 'zh', value, quote: value }));
   await writeProfile(profile);
   target = { ...target, field: { ...target.field, label: '获奖情况', tag: 'textarea' } };
-  const pack = packFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
-  await act(async () => root.render(<FillAssistant target={target} connection={connection} lang="zh" pack={pack} onSave={vi.fn()} />));
+  const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
+  await act(async () => root.render(<FillAssistant target={target} connection={connection} lang="zh" job={job} onSave={vi.fn()} />));
   const row = host.querySelector('.candidate-row')!;
   expect(row.textContent).toContain('全部获奖（2 条）');
   await click('复制', row); expect(copy).toHaveBeenLastCalledWith(awards.join('\n'));
@@ -219,20 +219,20 @@ it('推荐和全部资料都标出采用的改后句，撤回后恢复原句', a
   const after = '开发提示词模板管理模块的 REST API';
   profile.fields = [{ id: 'zh.experience.0.description', lang: 'zh', section: 'experience', index: 0, key: 'description', value: before, quote: before }];
   await writeProfile(profile);
-  const pack = packFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-22');
+  const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-22');
   const change = { id: 'c1', before, after: { id: 'tailor:c1', text: after, citations: [{ sourceId: 'resume:zh', quote: before }], placeholder: null, kind: 'fact' as const }, reason: '简化表达' };
-  pack.tailoring = { perChange: true, lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '', changes: [{ ...change, decision: 'accept' }] };
+  job.tailoring = { perChange: true, lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '', changes: [{ ...change, decision: 'accept' }] };
   target.field.label = 'Job Description';
-  await mount(pack);
+  await mount(job);
   expect(host.querySelector('.candidate-value')?.textContent).toBe(after);
   expect(host.querySelector('.candidate-language.tailored')?.textContent).toBe('改过的句子');
   await click('填入'); expect(connection.fill).toHaveBeenLastCalledWith(42, 7, 'f-token', after);
   await click('不是这个？在全部资料里找');
   expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(after);
   expect(host.querySelector('.fill-search .tailored')?.textContent).toBe('改过的句子');
-  await mount({ ...pack, tailoring: { ...pack.tailoring, changes: [change] } });
+  await mount({ ...job, tailoring: { ...job.tailoring, changes: [change] } });
   expect(host.querySelector('.candidate-value')?.textContent).toBe(before); expect(host.querySelector('.tailored')).toBeNull();
-  await mount({ ...pack, findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '仍被拦下' }] });
+  await mount({ ...job, findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '仍被拦下' }] });
   expect(host.querySelector('.candidate-value')?.textContent).toBe(before);
   expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(before);
 });

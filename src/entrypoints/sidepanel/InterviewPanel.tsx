@@ -1,10 +1,10 @@
-import { isHttpUrl, noteTitle, notesChangedSince, type CompanyPack, type Source } from '../../contracts';
+import { isHttpUrl, noteTitle, notesChangedSince, type Job, type Source } from '../../contracts';
 
-export function InterviewPanel({ pack, disabled, onCollect, onRemove }: {
-  pack: CompanyPack; disabled: boolean; onCollect: () => void; onRemove: (note: Source) => void;
+export function InterviewPanel({ job, disabled, onCollect, onRemove }: {
+  job: Job; disabled: boolean; onCollect: () => void; onRemove: (note: Source) => void;
 }) {
-  const { interviewNotes, interviewPack } = pack;
-  const { added, removed } = notesChangedSince(pack);
+  const { interviewNotes, interviewPack } = job;
+  const { added, removed } = notesChangedSince(job);
   const changes = [added ? `加了 ${added} 篇` : '', removed ? `删了 ${removed} 篇` : ''].filter(Boolean).join('、');
   return <>
     <section className="paper step-paper" aria-label="面经">

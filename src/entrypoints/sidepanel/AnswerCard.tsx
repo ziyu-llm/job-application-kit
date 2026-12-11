@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { answerLimit, countByUnit, findingKey, limitOverBy, openAnswerBlocked, openAnswerText, unresolvedFindings, type CheckFinding, type CompanyPack, type OpenAnswer } from '../../contracts';
+import { answerLimit, countByUnit, findingKey, limitOverBy, openAnswerBlocked, openAnswerText, unresolvedFindings, type CheckFinding, type Job, type OpenAnswer } from '../../contracts';
 
-export function AnswerCard({ answer, pack, busy, failed = false, editable = true, showQuestion = true, fillable, onFill, onCopy, onConfirm, onEdit, onDelete }: {
-  answer: OpenAnswer; pack: CompanyPack; busy: boolean; failed?: boolean; editable?: boolean; showQuestion?: boolean; fillable: boolean;
+export function AnswerCard({ answer, job, busy, failed = false, editable = true, showQuestion = true, fillable, onFill, onCopy, onConfirm, onEdit, onDelete }: {
+  answer: OpenAnswer; job: Job; busy: boolean; failed?: boolean; editable?: boolean; showQuestion?: boolean; fillable: boolean;
   onFill: () => void; onCopy: () => void; onConfirm: (finding: CheckFinding) => void;
   onEdit: (text: string) => Promise<boolean>; onDelete: () => void;
 }) {
   const [draft, setDraft] = useState<string>();
   const text = openAnswerText(answer); const limit = answerLimit(answer); const unit = limit?.unit === 'words' ? '词' : '字';
   const count = countByUnit(text, limit?.unit ?? 'chars'); const over = limitOverBy(text, limit);
-  const findings = answer.userText === undefined ? unresolvedFindings(pack, answer.sentences.map(s => s.id)) : [];
-  const blocked = openAnswerBlocked(pack, answer); const blockedCount = new Set(findings.map(f => f.sentenceId)).size;
+  const findings = answer.userText === undefined ? unresolvedFindings(job, answer.sentences.map(s => s.id)) : [];
+  const blocked = openAnswerBlocked(job, answer); const blockedCount = new Set(findings.map(f => f.sentenceId)).size;
   return <article className="answer-card" aria-label={`回答：${answer.question}`}>{showQuestion && <h3>{answer.question}</h3>}
     {blockedCount > 0 && <p className="error">有 {blockedCount} 句被拦下，处理完才能填入</p>}
     {blocked ? <div className="answer-text">{answer.sentences.map((sentence, i) => {

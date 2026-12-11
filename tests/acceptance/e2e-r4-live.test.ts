@@ -65,7 +65,7 @@ Qualifications
 - Experience with large-scale data processing (Spark) is a plus
 - Experience deploying models to production is a plus`,
 };
-const note = (packId: string, n: number, source: Source): Source => ({ ...source, id: sourceId.interviewNote(packId, `n${n}`) });
+const note = (jobId: string, n: number, source: Source): Source => ({ ...source, id: sourceId.interviewNote(jobId, `n${n}`) });
 
 export const RUNS: Record<string, { lang: Lang; jd: Source; notes: Source[]; gaps: string[] }> = {
   zh: {
@@ -99,16 +99,16 @@ describe.skipIf(!live)('第 4 轮端到端实测（真实调用模型）', () =>
       const run = RUNS[name];
       if (!run) throw new Error(`E2E_RUNS 里不认识「${name}」`);
       const from = usage.length;
-      const { interviewPack: pack, findings, dropped } = await engine.buildInterviewPack({ jd: run.jd, notes: run.notes, gaps: run.gaps, profile, lang: run.lang });
+      const { interviewPack: prep, findings, dropped } = await engine.buildInterviewPack({ jd: run.jd, notes: run.notes, gaps: run.gaps, profile, lang: run.lang });
       const sources = [...interviewSources(profile, run.lang).sources, run.jd, ...run.notes];
       const flagged = new Set(findings.map((f) => f.sentenceId));
-      const sentences = pack.questions.flatMap((q) => q.answer);
-      say(`==================== ${name}：${pack.questions.length} 道题，丢掉 ${dropped} 道；${sentences.length} 句回答，被拦 ${flagged.size} 句；追问链 ${pack.drillDowns.length} 条`);
-      say(`依据：${(['interview_note', 'jd', 'gap'] as const).map((k) => `${BASIS_LABELS[k]} ${pack.questions.filter((q) => q.basis.kind === k).length}`).join('，')}`);
+      const sentences = prep.questions.flatMap((q) => q.answer);
+      say(`==================== ${name}：${prep.questions.length} 道题，丢掉 ${dropped} 道；${sentences.length} 句回答，被拦 ${flagged.size} 句；追问链 ${prep.drillDowns.length} 条`);
+      say(`依据：${(['interview_note', 'jd', 'gap'] as const).map((k) => `${BASIS_LABELS[k]} ${prep.questions.filter((q) => q.basis.kind === k).length}`).join('，')}`);
       say(`句子：${(['fact', 'general', 'company', 'gap'] as const).map((k) => `${ANSWER_KIND_LABELS[k] ?? '关于你'} ${sentences.filter((s) => s.kind === k).length}`).join('，')}；留空 ${sentences.filter((s) => s.placeholder !== null).length} 句`);
       say(`调用：${usage.slice(from).map((u) => `${u.kind} ${u.output} tokens / ${u.seconds}s`).join('；')}`);
       say();
-      for (const q of pack.questions) {
+      for (const q of prep.questions) {
         const basisSource = q.basis.kind === 'gap' ? undefined : sources.find((s) => s.id === q.basis.sourceId);
         const ok = q.basis.kind === 'gap' ? run.gaps.includes(q.basis.quote) : !!basisSource && basisSource.text.includes(q.basis.quote);
         if (!ok) badBasis++;
@@ -127,16 +127,16 @@ describe.skipIf(!live)('第 4 轮端到端实测（真实调用模型）', () =>
         say();
       }
       say('--- 追问链');
-      for (const d of pack.drillDowns) {
+      for (const d of prep.drillDowns) {
         say(`  ${d.projectTitle}｜从「${d.basis.quote}」问起`);
         d.chain.forEach((step, i) => say(`    ${i + 1}. ${step}`));
       }
       layer1 += findings.filter((f) => f.layer === 1).length;
-      const prompt = mockInterviewPrompt({ company: '青禾智能', role: run.lang === 'zh' ? 'NLP 算法工程师' : 'Machine Learning Engineer, NLP', jd: run.jd, interviewNotes: run.notes, interviewPack: pack }, profile);
+      const prompt = mockInterviewPrompt({ company: '青禾智能', role: run.lang === 'zh' ? 'NLP 算法工程师' : 'Machine Learning Engineer, NLP', jd: run.jd, interviewNotes: run.notes, interviewPack: prep }, profile);
       say(`--- 模拟面试提示词：${prompt?.length ?? 0} 字`);
       say();
-      expect(pack.questions.length, '至少出了几道题').toBeGreaterThan(0);
-      expect(pack.questions.length).toBeLessThanOrEqual(INTERVIEW_MAX_QUESTIONS);
+      expect(prep.questions.length, '至少出了几道题').toBeGreaterThan(0);
+      expect(prep.questions.length).toBeLessThanOrEqual(INTERVIEW_MAX_QUESTIONS);
     }
     say(`模型调用 ${usage.length} 次；单次输出最多 ${Math.max(...usage.map((u) => u.output))} tokens（上限 16000）；依据对不上 ${badBasis} 道；第 ① 层问题 ${layer1} 处`);
     const out = lines.join('\n');

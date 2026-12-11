@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { backupFileName, backupSummary, makeBackup, parseBackup, summaryText, type ParsedBackup, type StoredData } from '../../contracts';
-import { readManagerData } from './useManagerPacks';
+import { readManagerData } from './useManagerJobs';
 
 type ImportPreview = { backup: Extract<ParsedBackup, { ok: true }>; current: string };
 

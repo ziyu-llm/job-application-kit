@@ -2,7 +2,7 @@
 // engine 的测试用假的模型响应，不调用真实 API。
 import type { Lang } from './common';
 import type { CheckFinding } from './finding';
-import type { AnswerLimit, OpenAnswer, TailoringResult } from './company';
+import type { AnswerLimit, OpenAnswer, TailoringResult } from './job';
 import type { InterviewPack } from './interview';
 import type { MatchSummary } from './match';
 import type { Profile, ProfileField, ResumeDoc } from './profile';
@@ -47,7 +47,7 @@ export interface EngineApi {
   //   不用深度履历（它只用于面试准备）。lang 这种语言没有简历：抛 MissingResumeError，不调用模型。
   // - 提示词里原样放 apply.ts 的 HONESTY_RULES 和各自的规则（TAILORING_RULES / OPEN_ANSWER_RULES）。
   // - 生成后用 honesty 的 checkGenerated 跑三层检查（第 ③ 层的那次模型调用由 engine 发，见 honesty/meaning.ts），
-  //   返回的 findings 交给 ui 合并进 pack.findings。检查的那次调用失败：整个函数抛错，不能把没查完的内容交出去。
+  //   返回的 findings 交给 ui 合并进 job.findings。检查的那次调用失败：整个函数抛错，不能把没查完的内容交出去。
   // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，交给第 ① 层标红）只丢那一条。
 
   /**
@@ -81,7 +81,7 @@ export interface EngineApi {
 
   /**
    * 面试准备包。类型、模型输出格式、规则原文都在 interview.ts。
-   * 输入：notes = 这个岗位收的面经（可以是空数组）；gaps = interviewGaps(pack)（可以是空数组）；lang = interviewLang(pack)。
+   * 输入：notes = 这个岗位收的面经（可以是空数组）；gaps = interviewGaps(job)（可以是空数组）；lang = interviewLang(job)。
    * 资料：interviewSources(profile, lang)，一份简历都没有时它抛 NoResumeError，这时不调用模型。项目列表：interviewProjects(profile, resumeLang)。
    *
    * 分三步，模型调用次数 = 1 + ⌈题数 / INTERVIEW_ANSWER_BATCH⌉ + 1，20 道题是 6 次：

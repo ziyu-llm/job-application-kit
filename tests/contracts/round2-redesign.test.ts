@@ -1,13 +1,13 @@
 // 第 2 轮收尾（界面重做，2026-11-21 产品负责人定）：投递链接和进度、开放题的字数限制从网申框来。
 import { describe, expect, it } from 'vitest';
 import {
-  type CompanyPack,
+  type Job,
   type OpenAnswer,
   answerLimit,
   applyStepsDone,
   applyUrlOf,
   countByUnit,
-  currentPackStep,
+  currentJobStep,
   isApplyPageUrl,
   isHttpUrl,
   limitFromField,
@@ -16,7 +16,7 @@ import {
   progressOf,
 } from '../../src/contracts';
 
-function pack(over: Partial<CompanyPack> = {}): CompanyPack {
+function job(over: Partial<Job> = {}): Job {
   return {
     id: 'p1', company: '阿里巴巴', role: 'AI数据工程师', lang: 'zh',
     jd: { id: 'jd:p1', kind: 'jd', lang: 'zh', text: '岗位描述', url: 'https://talent.example.com/job/123' },
@@ -27,9 +27,9 @@ function pack(over: Partial<CompanyPack> = {}): CompanyPack {
 
 describe('投递链接', () => {
   it('没粘贴过就用收岗位时的网址；粘贴过以粘贴的为准', () => {
-    expect(applyUrlOf(pack())).toBe('https://talent.example.com/job/123');
-    expect(applyUrlOf(pack({ applyUrl: 'https://apply.example.com/form?id=9' }))).toBe('https://apply.example.com/form?id=9');
-    expect(applyUrlOf(pack({ jd: { id: 'jd:p1', kind: 'jd', lang: 'zh', text: 'x' } }))).toBeNull();
+    expect(applyUrlOf(job())).toBe('https://talent.example.com/job/123');
+    expect(applyUrlOf(job({ applyUrl: 'https://apply.example.com/form?id=9' }))).toBe('https://apply.example.com/form?id=9');
+    expect(applyUrlOf(job({ jd: { id: 'jd:p1', kind: 'jd', lang: 'zh', text: 'x' } }))).toBeNull();
   });
 
   it('只收 http / https 网址', () => {
@@ -42,39 +42,39 @@ describe('投递链接', () => {
   });
 
   it('网址开头和投递链接一样就算投递页；# 后面不算；不能把 id=12 认成 id=123', () => {
-    const p = pack({ applyUrl: 'https://apply.example.com/form/' });
+    const p = job({ applyUrl: 'https://apply.example.com/form/' });
     expect(isApplyPageUrl('https://apply.example.com/form', p)).toBe(true);
     expect(isApplyPageUrl('https://apply.example.com/form/step2?x=1', p)).toBe(true);
     expect(isApplyPageUrl('https://apply.example.com/form#top', p)).toBe(true);
     expect(isApplyPageUrl('https://apply.example.com/formula', p)).toBe(false);
     expect(isApplyPageUrl('https://other.example.com/form', p)).toBe(false);
 
-    const q = pack({ applyUrl: 'https://a.com/apply?id=12' });
+    const q = job({ applyUrl: 'https://a.com/apply?id=12' });
     expect(isApplyPageUrl('https://a.com/apply?id=12&step=2', q)).toBe(true);
     expect(isApplyPageUrl('https://a.com/apply?id=123', q)).toBe(false);
 
-    expect(isApplyPageUrl('https://a.com/x', pack({ jd: { id: 'j', kind: 'jd', lang: 'zh', text: 'x' } }))).toBe(false);
+    expect(isApplyPageUrl('https://a.com/x', job({ jd: { id: 'j', kind: 'jd', lang: 'zh', text: 'x' } }))).toBe(false);
   });
 });
 
 describe('投递进度', () => {
-  it('旧公司包没有 progress，当成什么都没做', () => {
-    expect(progressOf(pack())).toEqual({ resume: 'todo' });
-    expect(applyStepsDone(pack())).toBe(0);
+  it('旧数据里的岗位没有 progress，当成什么都没做', () => {
+    expect(progressOf(job())).toEqual({ resume: 'todo' });
+    expect(applyStepsDone(job())).toBe(0);
   });
 
   it('改简历做完或跳过都算一步；打开过投递页、点过填完了各算一步', () => {
-    expect(applyStepsDone(pack({ progress: { resume: 'skipped' } }))).toBe(1);
-    expect(applyStepsDone(pack({ progress: { resume: 'done', applyOpenedAt: 't' } }))).toBe(2);
-    expect(applyStepsDone(pack({ progress: { resume: 'done', applyOpenedAt: 't', formDoneAt: 't' } }))).toBe(3);
+    expect(applyStepsDone(job({ progress: { resume: 'skipped' } }))).toBe(1);
+    expect(applyStepsDone(job({ progress: { resume: 'done', applyOpenedAt: 't' } }))).toBe(2);
+    expect(applyStepsDone(job({ progress: { resume: 'done', applyOpenedAt: 't', formDoneAt: 't' } }))).toBe(3);
   });
 
-  it('打开公司包时停在哪一步：没点我要投 → 匹配；之后停在第一件没做的事', () => {
-    expect(currentPackStep(pack())).toBe('match');
-    expect(currentPackStep(pack({ stage: 'applying' }))).toBe('tailor');
-    expect(currentPackStep(pack({ stage: 'applying', progress: { resume: 'skipped' } }))).toBe('go');
-    expect(currentPackStep(pack({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: 't' } }))).toBe('fill');
-    expect(currentPackStep(pack({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: 't', formDoneAt: 't' } }))).toBe('fill');
+  it('打开岗位时停在哪一步：没点我要投 → 匹配；之后停在第一件没做的事', () => {
+    expect(currentJobStep(job())).toBe('match');
+    expect(currentJobStep(job({ stage: 'applying' }))).toBe('tailor');
+    expect(currentJobStep(job({ stage: 'applying', progress: { resume: 'skipped' } }))).toBe('go');
+    expect(currentJobStep(job({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: 't' } }))).toBe('fill');
+    expect(currentJobStep(job({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: 't', formDoneAt: 't' } }))).toBe('fill');
   });
 });
 

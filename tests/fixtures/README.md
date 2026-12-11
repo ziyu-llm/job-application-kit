@@ -13,6 +13,7 @@
 | `jds/jd-0*.json` | 5 份真实岗位描述，从公开招聘页逐字复制，带原始链接和收集日期 |
 | `interview-notes.ts` | 虚构面经 |
 | `fabrications/cases.ts` | 编造样例：10 处编造（5 种各 2 处）+ 至少 20 句正常改写。用 `tests/acceptance/honesty-scoreboard.test.ts` 记分 |
+| `backups/v0.1.backup.json` | v0.1 格式的备份（虚构的 4 个岗位：已投递、第 3 轮前的旧数据、面试中带准备包、已结束），给 `tests/contracts/v01-backup.test.ts` 确认旧备份照样能导入。2026-12-10 用 `v0.1` 标签的代码（`git archive v0.1`）跑一个生成脚本导出，不要手改；格式以后变了也不重新生成，它就是用来守住旧格式的 |
 | `load.ts` | 读取以上数据的辅助函数 |
 
 **这里的简历全部是虚构的，也可以直接在插件里导入，用来手动试**（读 PDF / Word、拆字段、改简历、填网申）。

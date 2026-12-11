@@ -1,9 +1,9 @@
-import { isMatchV2, overallScore, matchVerdict, MATCH_VERDICT_LABELS, MATCH_DIMENSION_LABELS, langConflict, type CompanyPack, type Lang } from '../../contracts';
+import { isMatchV2, overallScore, matchVerdict, MATCH_VERDICT_LABELS, MATCH_DIMENSION_LABELS, langConflict, type Job, type Lang } from '../../contracts';
 const BANDS = ['不合适', '偏弱', '一般', '合适', '很合适'];
-export function SidebarMatch({ pack, onSwitchLanguage, disabled }: { pack: CompanyPack; onSwitchLanguage: (lang: Lang) => void; disabled: boolean }) {
-  if (!pack.match) return <p>岗位原文已保存，还没有匹配度。</p>;
-  if (!isMatchV2(pack.match)) return <p>这是旧版匹配结果，点「生成匹配度」更新。</p>;
-  const match = pack.match; const score = overallScore(match); const band = Math.min(4, Math.floor(score / 20)); const conflict = langConflict(pack.lang, match);
+export function SidebarMatch({ job, onSwitchLanguage, disabled }: { job: Job; onSwitchLanguage: (lang: Lang) => void; disabled: boolean }) {
+  if (!job.match) return <p>岗位原文已保存，还没有匹配度。</p>;
+  if (!isMatchV2(job.match)) return <p>这是旧版匹配结果，点「生成匹配度」更新。</p>;
+  const match = job.match; const score = overallScore(match); const band = Math.min(4, Math.floor(score / 20)); const conflict = langConflict(job.lang, match);
   return <div className="paper sidebar-match" aria-label="匹配度">
     <div className="score-top"><strong>{score}</strong><span>/ 100</span><b>{MATCH_VERDICT_LABELS[matchVerdict(score)][match.lang]}</b></div>
     <div className="scale" aria-label={`匹配度 ${score} 分`}><div className="scale-track">{BANDS.map((label, i) => <i key={label} className={i === band ? 'on' : ''} />)}<span style={{ left: `${score}%` }} /></div><div className="scale-labels">{BANDS.map((label, i) => <span key={label} className={i === band ? 'on' : ''}>{label}</span>)}</div></div>

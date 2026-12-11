@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { groupCounts, isPlausibleApiKey, managerHash, PACK_GROUPS, PACK_GROUP_LABELS, parseManagerHash, type ManagerRoute, type PackGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type StoredData } from '../../contracts';
+import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type StoredData } from '../../contracts';
 import { readProfile, writeProfile, readSettings, writeSettings } from '../../storage';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
 import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
 import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
 import { ResumePanel, resumeGaps } from './ResumePanel';
-import { CompanyPacks } from './CompanyPacks';
+import { JobsPage } from './JobsPage';
 import { TailorPage } from './TailorPage';
 import { InterviewPrepPage } from './InterviewPrepPage';
 import { BackupPanel } from './BackupPanel';
-import { restoreManagerBackup, useManagerPacks } from './useManagerPacks';
+import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
 import '../../styles/theme.css';
 import './style.css';
 
@@ -19,11 +19,11 @@ type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
 
 export function App({ engineFactory = getEngine }: { engineFactory?: (opts: EngineOptions) => EngineApi }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
-  const [listGroup, setListGroup] = useState<PackGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
+  const [listGroup, setListGroup] = useState<JobGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
   const [navOpen, setNavOpen] = useState(false);
   const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
   const [lang, setLang] = useState<Lang>('zh');
-  const { packs, packError } = useManagerPacks();
+  const { jobs, jobError } = useManagerJobs();
   const [profile, setProfile] = useState<Profile>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState('');
@@ -141,32 +141,32 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
     else if (nextField.value.trim()) change({ ...profile!, fields: [...fields, nextField] });
   }
   if (route.page === 'tailor' || route.page === 'prep') {
-    const pack = packs?.find(item => item.id === route.packId);
+    const job = jobs?.find(item => item.id === route.jobId);
     const Page = route.page === 'prep' ? InterviewPrepPage : TailorPage;
-    return pack ? <Page key={pack.id} pack={pack} profile={profile} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', packId: pack.id })} />
-      : <main className="tailor-page"><button className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button><p role={packError ? 'alert' : 'status'}>{packError || (packs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></main>;
+    return job ? <Page key={job.id} job={job} profile={profile} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', jobId: job.id })} />
+      : <main className="tailor-page"><button className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button><p role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></main>;
   }
   const formKeys = FORM_GROUPS.flatMap(group => group.keys);
   const filled = formKeys.filter(key => profile.formInfo?.[key]?.trim()).length;
   const group = route.page === 'jobs' ? route.group : listGroup;
   const jobsPage = panel === 'jobs' || panel === 'job';
-  const counts = groupCounts(packs ?? []);
+  const counts = groupCounts(jobs ?? []);
   const gaps = resumeGaps(profile, profile.resumes[lang] ? lang : profile.resumes.zh ? 'zh' : 'en');
   const activeHash = jobsPage ? managerHash({ page: 'jobs', group }) : managerHash(route);
-  const navLink = (target: ManagerRoute, label: string, status: string | number, dot?: PackGroup) => {
+  const navLink = (target: ManagerRoute, label: string, status: string | number, dot?: JobGroup) => {
     const hash = managerHash(target);
     return <button type="button" key={hash} aria-label={label} aria-current={activeHash === hash ? 'page' : undefined} className={activeHash === hash ? 'on' : ''} onClick={() => navigate(target)}>
       <b>{dot && <span className="group-dot" data-group={dot} />}{label}</b><i>{status}</i>
     </button>;
   };
-  const currentLabel = jobsPage ? (group ? PACK_GROUP_LABELS[group] : '我的投递')
+  const currentLabel = jobsPage ? (group ? JOB_GROUP_LABELS[group] : '我的投递')
     : ({ resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
   return <main className="mg" data-panel={panel}>
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
       <nav id="manager-nav" aria-label="资料目录">
-        {navLink({ page: 'jobs' }, '我的投递', packs?.length ?? 0)}
-        {PACK_GROUPS.map(item => navLink({ page: 'jobs', group: item }, PACK_GROUP_LABELS[item], counts[item], item))}
+        {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
+        {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>
         {navLink({ page: 'resume' }, '简历', noResume ? '还没导入' : gaps ? `${gaps} 处空着` : '已导入')}
         {navLink({ page: 'form' }, '网申常用资料', `${filled} / ${formKeys.length}`)}
@@ -209,7 +209,7 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
         {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
         {panel === 'backup' && <BackupPanel onRestore={restore} />}
       </fieldset>
-      {jobsPage && <CompanyPacks key={group ?? 'all'} packs={packs} loadError={packError} group={group} selectedId={route.page === 'job' ? route.packId : undefined} navigate={navigate} />}
+      {jobsPage && <JobsPage key={group ?? 'all'} jobs={jobs} loadError={jobError} group={group} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
     </div>
   </main>;
 }

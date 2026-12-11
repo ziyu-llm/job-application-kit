@@ -1,11 +1,11 @@
-// 公司包（界面上叫「岗位」）：一个收进来的岗位一包，三个阶段的产物都挂在这里。见 docs/product.md 第 3、5 节。
+// 岗位（代码里叫 Job）：一个收进来的招聘岗位，三个阶段的产物都挂在这里。存储 key 和备份里仍叫 packs（ADR 0005）。见 docs/product.md 第 3、5 节。
 // 阶段 ② 的类型第 2 轮定稿（2026-11-21）；第 3 轮（2026-11-22）加了「我的投递」四组（progress.ts）和每条改动的决定。
 // 阶段 ③（面经、面试准备包）第 4 轮定稿（2026-11-23），类型和写法都在 interview.ts。
 import type { Lang } from './common';
 import type { CheckFinding } from './finding';
 import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
-import type { EndReason, PackGroup } from './progress';
+import type { EndReason, JobGroup } from './progress';
 import type { Source, SourcedSentence } from './source';
 
 // ---------- 阶段 ② 我要投（第 2 轮，2026-11-21 定稿） ----------
@@ -39,7 +39,7 @@ export const CHANGE_DECISION_LABELS: Record<ChangeDecision, string> = { accept: 
 
 /** 阶段 ②：改简历的改动清单。完整文本不存，用 decidedResumeText 现算 */
 export interface TailoringResult {
-  /** 这次用哪种语言的简历（默认 pack.lang，用户可以在「我要投」里换） */
+  /** 这次用哪种语言的简历（默认 job.lang，用户可以在「我要投」里换） */
   lang: Lang;
   /** 生成时那份简历的 importedAt。简历换过以后，界面提示「简历已更新，改动清单可能对不上」 */
   resumeImportedAt: string;
@@ -92,16 +92,16 @@ export type ResumeStep = 'todo' | 'done' | 'skipped';
 
 export interface ApplyProgress {
   resume: ResumeStep;
-  /** 第一次从公司包点「打开投递页」的时间 */
+  /** 第一次从岗位点「打开投递页」的时间 */
   applyOpenedAt?: string;
   /** 用户点「填完了」的时间。插件看不到用户有没有点提交，所以只认这个按钮，不自己判断 */
   formDoneAt?: string;
 }
 
 /** 岗位顶部的 5 步。interview = 面试准备（第 4 轮），生成了准备包算做完 */
-export type PackStep = 'match' | 'tailor' | 'go' | 'fill' | 'interview';
-export const PACK_STEPS: readonly PackStep[] = ['match', 'tailor', 'go', 'fill', 'interview'];
-export const PACK_STEP_LABELS: Record<PackStep, string> = {
+export type JobStep = 'match' | 'tailor' | 'go' | 'fill' | 'interview';
+export const JOB_STEPS: readonly JobStep[] = ['match', 'tailor', 'go', 'fill', 'interview'];
+export const JOB_STEP_LABELS: Record<JobStep, string> = {
   match: '匹配', tailor: '改简历', go: '去投递', fill: '填网申', interview: '面试',
 };
 
@@ -109,20 +109,20 @@ export const PACK_STEP_LABELS: Record<PackStep, string> = {
  * 点没点「我要投」：collected = 只收了；applying = 点了「我要投」（或在管理页点了「改简历」），后面几步才能点。
  * 'interviewing' 是第 3 轮之前的旧值，新代码不再写；在哪一组看 group（progress.ts 的 groupOf），不看 stage。
  */
-export type PackStage = 'collected' | 'applying' | 'interviewing';
+export type JobStage = 'collected' | 'applying' | 'interviewing';
 
-export interface CompanyPack {
+export interface Job {
   id: string;
   company: string;
   role: string;
   lang: Lang;
   jd: Source;
   interviewNotes: Source[];
-  stage: PackStage;
+  stage: JobStage;
   createdAt: string;
   /** 用户粘贴的投递链接（投递页和岗位页不是同一个网址时）。没有就用 jd.url，见 applyUrlOf */
   applyUrl?: string;
-  /** 「我要投」三步做到哪了。旧公司包没有，读的时候用 progressOf */
+  /** 「我要投」三步做到哪了。旧数据里的岗位没有，读的时候用 progressOf */
   progress?: ApplyProgress;
   /** 用 isMatchV2 区分新旧格式；旧格式界面只提示「重新收一次」。没导入简历时为空 */
   match?: MatchSummary | LegacyMatchSummaryV1;
@@ -134,7 +134,7 @@ export interface CompanyPack {
   /** 用户点了「确认放行」的 finding，格式 `${sentenceId}:${type}` */
   confirmedFindings: string[];
   /** 第 3 轮：「我的投递」里在哪一组。旧数据没有，一律用 groupOf 读，用 advanceGroup / setGroup 写 */
-  group?: PackGroup;
+  group?: JobGroup;
   /** group = 'ended' 时必有：没通过 / 拿到 offer / 不投了 */
   endReason?: EndReason;
   /** 最近一次换组（自动或手动）的时间 */
@@ -148,8 +148,8 @@ export function findingKey(f: Pick<CheckFinding, 'sentenceId' | 'type'>) {
 // ---------- 投递链接和进度 ----------
 
 /** 投递页网址：用户粘贴的 > 收岗位时的网址 > 没有 */
-export function applyUrlOf(pack: Pick<CompanyPack, 'applyUrl' | 'jd'>): string | null {
-  return pack.applyUrl ?? pack.jd.url ?? null;
+export function applyUrlOf(job: Pick<Job, 'applyUrl' | 'jd'>): string | null {
+  return job.applyUrl ?? job.jd.url ?? null;
 }
 
 /** 粘贴的投递链接能不能存：只收 http / https（防止 javascript: 之类的链接被点开） */
@@ -165,10 +165,10 @@ export function isHttpUrl(text: string): boolean {
 /**
  * 当前网页是不是这家公司的投递页：去掉 # 后面的部分，网址开头和投递链接一样，
  * 并且接下来是 / ? & 或结尾（免得把 id=12 认成 id=123）。
- * 侧边栏另外记住「从公司包点打开投递页打开的那个标签页」，那个标签页里怎么翻页都算（不靠这个函数）。
+ * 侧边栏另外记住「从岗位点打开投递页打开的那个标签页」，那个标签页里怎么翻页都算（不靠这个函数）。
  */
-export function isApplyPageUrl(pageUrl: string, pack: Pick<CompanyPack, 'applyUrl' | 'jd'>): boolean {
-  const target = applyUrlOf(pack);
+export function isApplyPageUrl(pageUrl: string, job: Pick<Job, 'applyUrl' | 'jd'>): boolean {
+  const target = applyUrlOf(job);
   if (!target) return false;
   const page = pageUrl.split('#')[0]!;
   const prefix = target.split('#')[0]!.replace(/\/+$/, '');
@@ -177,23 +177,23 @@ export function isApplyPageUrl(pageUrl: string, pack: Pick<CompanyPack, 'applyUr
   return next === '' || '/?&'.includes(next);
 }
 
-export function progressOf(pack: Pick<CompanyPack, 'progress'>): ApplyProgress {
-  return pack.progress ?? { resume: 'todo' };
+export function progressOf(job: Pick<Job, 'progress'>): ApplyProgress {
+  return job.progress ?? { resume: 'todo' };
 }
 
 /** 「投递中 N/3」的 N：改简历（做完或跳过）、打开过投递页、点过填完了 */
-export function applyStepsDone(pack: Pick<CompanyPack, 'progress'>): number {
-  const p = progressOf(pack);
+export function applyStepsDone(job: Pick<Job, 'progress'>): number {
+  const p = progressOf(job);
   return (p.resume !== 'todo' ? 1 : 0) + (p.applyOpenedAt ? 1 : 0) + (p.formDoneAt ? 1 : 0);
 }
 
 /**
- * 打开公司包时默认停在哪一步。没点「我要投」→ 匹配（后 4 步点不了）；之后停在第一件没做的事，都做完停在填网申。
+ * 打开岗位时默认停在哪一步。没点「我要投」→ 匹配（后 4 步点不了）；之后停在第一件没做的事，都做完停在填网申。
  * 当前网页是这家的投递页时，侧边栏直接切到 fill，不看这个函数。
  */
-export function currentPackStep(pack: Pick<CompanyPack, 'stage' | 'progress'>): PackStep {
-  if (pack.stage === 'collected') return 'match';
-  const p = progressOf(pack);
+export function currentJobStep(job: Pick<Job, 'stage' | 'progress'>): JobStep {
+  if (job.stage === 'collected') return 'match';
+  const p = progressOf(job);
   if (p.resume === 'todo') return 'tailor';
   if (!p.applyOpenedAt) return 'go';
   return 'fill';
@@ -201,19 +201,19 @@ export function currentPackStep(pack: Pick<CompanyPack, 'stage' | 'progress'>): 
 
 // ---------- 阶段 ②：拦截和拼接 ----------
 
-type FindingState = Pick<CompanyPack, 'findings' | 'confirmedFindings'>;
+type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
 
 /** 这些句子上还没被用户确认放行的问题。空数组 = 可以复制 / 填入 */
-export function unresolvedFindings(pack: FindingState, sentenceIds: readonly string[]): CheckFinding[] {
+export function unresolvedFindings(job: FindingState, sentenceIds: readonly string[]): CheckFinding[] {
   const ids = new Set(sentenceIds);
-  const confirmed = new Set(pack.confirmedFindings);
-  return pack.findings.filter((f) => ids.has(f.sentenceId) && !confirmed.has(findingKey(f)));
+  const confirmed = new Set(job.confirmedFindings);
+  return job.findings.filter((f) => ids.has(f.sentenceId) && !confirmed.has(findingKey(f)));
 }
 
 /** 这道开放题回答能不能复制 / 填入：用户改过 → 能；否则整段里任何一句有未确认的问题都不能 */
-export function openAnswerBlocked(pack: FindingState, answer: OpenAnswer): boolean {
+export function openAnswerBlocked(job: FindingState, answer: OpenAnswer): boolean {
   if (answer.userText !== undefined) return false;
-  return unresolvedFindings(pack, answer.sentences.map((s) => s.id)).length > 0;
+  return unresolvedFindings(job, answer.sentences.map((s) => s.id)).length > 0;
 }
 
 /** 一段句子拼成文字：中文直接连，英文用空格连 */
@@ -232,7 +232,7 @@ export function countChars(text: string): number {
 
 // ---------- 第 3 轮：每条改动的决定（2026-11-22 产品负责人定，docs/product.md 第 5 节） ----------
 
-type DecisionState = Pick<CompanyPack, 'tailoring' | 'progress'>;
+type DecisionState = Pick<Job, 'tailoring' | 'progress'>;
 type FullState = DecisionState & FindingState;
 
 /**
@@ -241,59 +241,59 @@ type FullState = DecisionState & FindingState;
  * - 旧清单（2026-11-22 前生成）：手改过的算「自己改」；点过「改完了」的岗位，其余整份算「采用」；
  *   生成了但没点「改完了」的算没决定。旧数据不改，读的时候按这条补（2026-11-22 产品负责人定）。
  */
-export function changeDecision(pack: DecisionState, change: TailoringChange): ChangeDecision | null {
-  if (pack.tailoring?.perChange) {
+export function changeDecision(job: DecisionState, change: TailoringChange): ChangeDecision | null {
+  if (job.tailoring?.perChange) {
     if (change.decision === 'edit' && change.userText === undefined) return null;
     return change.decision ?? null;
   }
   if (change.userText !== undefined) return 'edit';
-  return progressOf(pack).resume === 'done' ? 'accept' : null;
+  return progressOf(job).resume === 'done' ? 'accept' : null;
 }
 
 /** 改后句（不是删除建议）还有没确认放行的诚实检查问题 */
-export function afterBlocked(pack: FindingState, change: TailoringChange): boolean {
-  return change.after !== null && unresolvedFindings(pack, [change.after.id]).length > 0;
+export function afterBlocked(job: FindingState, change: TailoringChange): boolean {
+  return change.after !== null && unresolvedFindings(job, [change.after.id]).length > 0;
 }
 
 /**
  * 这条改动被拦下、还没处理：改后句有没确认的问题，并且决定不是「不采用」或「自己改」（没决定也算没处理）。
  * 有这样的改动时不能复制完整文本。处理办法：不采用、自己改，或者确认放行以后再采用。
  */
-export function changeNeedsAction(pack: FullState, change: TailoringChange): boolean {
-  const d = changeDecision(pack, change);
-  return afterBlocked(pack, change) && d !== 'reject' && d !== 'edit';
+export function changeNeedsAction(job: FullState, change: TailoringChange): boolean {
+  const d = changeDecision(job, change);
+  return afterBlocked(job, change) && d !== 'reject' && d !== 'edit';
 }
 
 /** 能不能点「采用」：改后句被拦下时，要先确认放行 */
-export function canAccept(pack: FindingState, change: TailoringChange): boolean {
-  return !afterBlocked(pack, change);
+export function canAccept(job: FindingState, change: TailoringChange): boolean {
+  return !afterBlocked(job, change);
 }
 
 /**
- * 改一条改动的决定，返回新的 pack（不改原对象）。decision = null 是撤回（「再点一次已选的可以反悔」）。
+ * 改一条改动的决定，返回新的 job（不改原对象）。decision = null 是撤回（「再点一次已选的可以反悔」）。
  * 'edit' 必须带 userText；其他决定不动已有的 userText。
  * 旧清单上第一次做决定时，先按 changeDecision 把每条的决定都写下来，再设 perChange，免得新旧规则混在一起。
  * 不检查 canAccept，界面自己先拦。
  */
-export function setChangeDecision<P extends DecisionState>(pack: P, changeId: string, decision: ChangeDecision | null, userText?: string): P {
-  const t = pack.tailoring;
-  if (!t) return pack;
+export function setChangeDecision<P extends DecisionState>(job: P, changeId: string, decision: ChangeDecision | null, userText?: string): P {
+  const t = job.tailoring;
+  if (!t) return job;
   if (decision === 'edit' && userText === undefined) throw new Error('「自己改」要带上改后的文字');
   const changes = t.changes.map((c) => {
     const base: TailoringChange = { ...c };
-    const now = changeDecision(pack, c);
+    const now = changeDecision(job, c);
     if (now) base.decision = now; else delete base.decision;
     if (c.id !== changeId) return base;
     if (decision) base.decision = decision; else delete base.decision;
     if (decision === 'edit') base.userText = userText;
     return base;
   });
-  return { ...pack, tailoring: { ...t, changes, perChange: true } };
+  return { ...job, tailoring: { ...t, changes, perChange: true } };
 }
 
 /** 这条改动最后放进完整文本的文字：采用 → 改后句（删除建议是空）；自己改 → userText；不采用 / 没决定 → 原句 */
-export function decidedChangeText(pack: DecisionState, change: TailoringChange): string {
-  const d = changeDecision(pack, change);
+export function decidedChangeText(job: DecisionState, change: TailoringChange): string {
+  const d = changeDecision(job, change);
   if (d === 'accept') return change.after?.text ?? '';
   if (d === 'edit') return change.userText ?? change.before;
   return change.before;
@@ -313,14 +313,14 @@ export function visibleChanges(tailoring: Pick<TailoringResult, 'changes'>, resu
  * 改好后的完整文本：只套用采用了的和自己改的，没决定和不采用的留原句。
  * 按顺序替换每条 before 第一次出现的位置；找不到的跳过。删掉后留下的空行合并。
  */
-export function decidedResumeText(resumeText: string, pack: DecisionState): string {
+export function decidedResumeText(resumeText: string, job: DecisionState): string {
   let text = resumeText;
-  for (const c of pack.tailoring?.changes ?? []) {
-    const d = changeDecision(pack, c);
+  for (const c of job.tailoring?.changes ?? []) {
+    const d = changeDecision(job, c);
     if (d !== 'accept' && d !== 'edit') continue;
     const at = text.indexOf(c.before);
     if (at < 0) continue;
-    const replacement = decidedChangeText(pack, c);
+    const replacement = decidedChangeText(job, c);
     let end = at + c.before.length;
     // 删掉的是整整一行：连这一行的换行一起删，不留空行
     if (!replacement && (at === 0 || text[at - 1] === '\n') && text[end] === '\n') end++;
@@ -330,52 +330,52 @@ export function decidedResumeText(resumeText: string, pack: DecisionState): stri
 }
 
 /** 右上角「几条采用、几条不采用、几条没决定」（自己改的算进采用）。传 resumeText 时只数找得到原句的 */
-export function decisionCounts(pack: DecisionState, resumeText?: string): { accepted: number; rejected: number; undecided: number } {
-  const t = pack.tailoring;
+export function decisionCounts(job: DecisionState, resumeText?: string): { accepted: number; rejected: number; undecided: number } {
+  const t = job.tailoring;
   const list = !t ? [] : resumeText === undefined ? t.changes : visibleChanges(t, resumeText);
   const out = { accepted: 0, rejected: 0, undecided: 0 };
   for (const c of list) {
-    const d = changeDecision(pack, c);
+    const d = changeDecision(job, c);
     if (d === 'reject') out.rejected++; else if (d) out.accepted++; else out.undecided++;
   }
   return out;
 }
 
 /** 能不能复制完整文本：没有被拦下还没处理的改动。传 resumeText 时只看找得到原句的 */
-export function canCopyDecidedText(pack: FullState, resumeText?: string): boolean {
-  const t = pack.tailoring;
+export function canCopyDecidedText(job: FullState, resumeText?: string): boolean {
+  const t = job.tailoring;
   if (!t) return false;
   const list = resumeText === undefined ? t.changes : visibleChanges(t, resumeText);
-  return !list.some((c) => changeNeedsAction(pack, c));
+  return !list.some((c) => changeNeedsAction(job, c));
 }
 
 // ---------- 第 3 轮：两边共用的写法（侧边栏和管理页都调这些，别各写一份） ----------
 
-/** 把这一 pack 里某些前缀的 findings 和确认记录去掉（重新生成时用） */
-export function withoutFindingPrefix<P extends FindingState>(pack: P, prefixes: readonly string[]): P {
+/** 把这一 job 里某些前缀的 findings 和确认记录去掉（重新生成时用） */
+export function withoutFindingPrefix<P extends FindingState>(job: P, prefixes: readonly string[]): P {
   return {
-    ...pack,
-    findings: pack.findings.filter((f) => !prefixes.some((p) => f.sentenceId.startsWith(p))),
-    confirmedFindings: pack.confirmedFindings.filter((key) => !prefixes.some((p) => key.startsWith(p))),
+    ...job,
+    findings: job.findings.filter((f) => !prefixes.some((p) => f.sentenceId.startsWith(p))),
+    confirmedFindings: job.confirmedFindings.filter((key) => !prefixes.some((p) => key.startsWith(p))),
   };
 }
 
 /**
- * 生成（或重新生成）改动清单以后存进 pack：换掉旧清单和它的 findings，新清单标 perChange（每条都还没决定）。
+ * 生成（或重新生成）改动清单以后存进 job：换掉旧清单和它的 findings，新清单标 perChange（每条都还没决定）。
  * 第 2 轮这段在 sidepanel/apply-model.ts，第 3 轮挪到这里给管理页的改简历页共用。
  */
-export function withTailoring<P extends CompanyPack>(pack: P, result: { tailoring: TailoringResult; findings: CheckFinding[] }): P {
-  const next = withoutFindingPrefix(pack, ['tailor:']);
+export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult; findings: CheckFinding[] }): P {
+  const next = withoutFindingPrefix(job, ['tailor:']);
   return { ...next, tailoring: { ...result.tailoring, perChange: true }, findings: [...next.findings, ...result.findings] };
 }
 
 /** 点了「我要投」（或在管理页点了「改简历」，2026-11-22 定）：解锁后面几步。已经点过的原样返回 */
-export function withApplyStarted<P extends Pick<CompanyPack, 'stage' | 'progress'>>(pack: P): P {
-  if (pack.stage !== 'collected') return pack;
-  return { ...pack, stage: 'applying', progress: progressOf(pack) };
+export function withApplyStarted<P extends Pick<Job, 'stage' | 'progress'>>(job: P): P {
+  if (job.stage !== 'collected') return job;
+  return { ...job, stage: 'applying', progress: progressOf(job) };
 }
 
 /** 改简历这一步：点了「改完了」（done）或「跳过，不改简历」（skipped） */
-export function withResumeStep<P extends Pick<CompanyPack, 'progress'>>(pack: P, resume: ResumeStep): P {
-  return { ...pack, progress: { ...progressOf(pack), resume } };
+export function withResumeStep<P extends Pick<Job, 'progress'>>(job: P, resume: ResumeStep): P {
+  return { ...job, progress: { ...progressOf(job), resume } };
 }

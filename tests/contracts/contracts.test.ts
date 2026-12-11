@@ -86,7 +86,7 @@ describe('匹配度 v2', () => {
     expect(validateSchema(matchOutputSchema, { ...out, langRequirement: { lang: 'en', quote: 'Please submit an English resume' } })).toEqual([]);
     expect(validateSchema(matchOutputSchema, { ...out, langRequirement: { lang: 'fr', quote: 'x' } })).not.toEqual([]);
   });
-  it('只在 JD 要求的语言和公司包不同时提醒', () => {
+  it('只在 JD 要求的语言和岗位不同时提醒', () => {
     const req = { lang: 'en' as const, quote: '请投递英文简历' };
     expect(langConflict('zh', { langRequirement: req })).toEqual(req);
     expect(langConflict('en', { langRequirement: req })).toBeNull();

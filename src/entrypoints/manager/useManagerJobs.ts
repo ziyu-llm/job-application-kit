@@ -1,0 +1,63 @@
+import { useEffect, useState } from 'react';
+import { restoreBackup, type Job, type StoredData } from '../../contracts';
+import { readJobs, readProfile, readSettings, watchJobs, writeJobs, writeProfile } from '../../storage';
+
+export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
+
+let pending: Promise<void> = Promise.resolve();
+
+function queueJobWrite<T>(work: () => Promise<T>) {
+  const write = pending.then(work);
+  pending = write.then(() => {}, () => {});
+  return write;
+}
+
+export const updateJobs: UpdateJobs = (ids, update) => queueJobWrite(async () => {
+  const before = await readJobs();
+  const after = before.flatMap(job => {
+    const next = ids.includes(job.id) ? update(job) : job;
+    return next ? [next] : [];
+  });
+  if (before.length !== after.length || before.some((job, index) => job !== after[index])) await writeJobs(after);
+});
+
+export async function readManagerData(): Promise<StoredData> {
+  const [profile, jobs, settings] = await Promise.all([readProfile(), readJobs(), readSettings()]);
+  return { profile, packs: jobs, settings };
+}
+
+export function restoreManagerBackup(backup: StoredData) {
+  return queueJobWrite(async () => {
+    const current = await readManagerData();
+    const restored = restoreBackup(current, backup);
+    await writeProfile(restored.profile);
+    try {
+      await writeJobs(restored.packs);
+    } catch (problem) {
+      try {
+        await writeProfile(current.profile);
+      } catch {
+        throw new Error('岗位导入失败，个人资料也未能恢复，请重新打开管理页核对。');
+      }
+      throw problem;
+    }
+    return restored.profile;
+  });
+}
+
+export function useManagerJobs() {
+  const [jobs, setJobs] = useState<Job[]>();
+  const [jobError, setJobError] = useState('');
+  useEffect(() => {
+    let active = true;
+    let changed = false;
+    const stop = watchJobs(next => {
+      changed = true;
+      if (active) { setJobs(next); setJobError(''); }
+    });
+    readJobs().then(next => { if (active && !changed) setJobs(next); })
+      .catch(() => { if (active && !changed) setJobError('投递记录读取失败，请重新打开管理页。'); });
+    return () => { active = false; stop(); };
+  }, []);
+  return { jobs, jobError };
+}

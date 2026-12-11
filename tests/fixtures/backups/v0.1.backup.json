@@ -1,0 +1,371 @@
+{
+  "app": "job-application-kit",
+  "version": 1,
+  "exportedAt": "2026-12-01T00:00:00.000Z",
+  "data": {
+    "profile": {
+      "resumes": {
+        "zh": {
+          "lang": "zh",
+          "text": "周小满\n临川理工大学 软件工程 本科 2026 届\n星河云计算 后端开发实习生 2025.06-2025.09\n- 给工单系统加了一套按优先级分发的队列，排队时间从 40 分钟降到 15 分钟\n技能：Python、Go、PostgreSQL",
+          "origin": "paste",
+          "warnings": [],
+          "importedAt": "2026-11-15T08:00:00.000Z"
+        }
+      },
+      "fields": [
+        {
+          "id": "f1",
+          "section": "basic",
+          "index": 0,
+          "key": "name",
+          "value": "周小满",
+          "quote": "周小满",
+          "lang": "shared"
+        }
+      ],
+      "thoughts": [],
+      "deepNotes": [],
+      "formInfo": {
+        "phone": "13800000000"
+      }
+    },
+    "packs": [
+      {
+        "id": "p-submitted",
+        "company": "松间智能",
+        "role": "大模型应用工程师",
+        "lang": "zh",
+        "stage": "applying",
+        "createdAt": "2026-11-16T09:00:00.000Z",
+        "jd": {
+          "id": "jd:p-submitted",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "岗位职责：搭建基于大模型的客服问答系统。任职要求：熟悉 Python，有队列或调度系统经验优先。",
+          "url": "https://example.com/jobs/101"
+        },
+        "applyUrl": "https://example.com/apply/101",
+        "interviewNotes": [],
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-11-17T10:00:00.000Z",
+          "formDoneAt": "2026-11-17T11:00:00.000Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:p-submitted",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 80
+            },
+            {
+              "dimension": "experience",
+              "score": 65
+            },
+            {
+              "dimension": "education",
+              "score": 70
+            },
+            {
+              "dimension": "industry",
+              "score": 50
+            }
+          ],
+          "overview": "技能对得上，经历偏后端。",
+          "strengths": [
+            "做过队列"
+          ],
+          "gaps": [
+            "没做过大模型应用"
+          ],
+          "advice": "可以投。",
+          "langRequirement": null,
+          "createdAt": "2026-11-16T09:01:00.000Z"
+        },
+        "tailoring": {
+          "lang": "zh",
+          "resumeImportedAt": "2026-11-15T08:00:00.000Z",
+          "createdAt": "2026-11-17T09:00:00.000Z",
+          "perChange": true,
+          "changes": [
+            {
+              "id": "c1",
+              "before": "给工单系统加了一套按优先级分发的队列",
+              "after": {
+                "id": "tailor:c1",
+                "text": "为工单系统设计按优先级分发的任务队列",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "给工单系统加了一套按优先级分发的队列"
+                  }
+                ],
+                "placeholder": null
+              },
+              "reason": "突出调度经验",
+              "decision": "accept"
+            },
+            {
+              "id": "c2",
+              "before": "技能：Python、Go、PostgreSQL",
+              "after": null,
+              "reason": "建议删掉",
+              "decision": "reject"
+            },
+            {
+              "id": "c3",
+              "before": "排队时间从 40 分钟降到 15 分钟",
+              "after": {
+                "id": "tailor:c3",
+                "text": "排队时间缩短到 15 分钟",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "排队时间从 40 分钟降到 15 分钟"
+                  }
+                ],
+                "placeholder": null
+              },
+              "reason": "更简洁",
+              "decision": "edit",
+              "userText": "平均排队时间由 40 分钟缩短至 15 分钟"
+            }
+          ]
+        },
+        "openAnswers": [
+          {
+            "id": "a1",
+            "lang": "zh",
+            "question": "为什么申请这个岗位？",
+            "limit": {
+              "max": 200,
+              "unit": "chars"
+            },
+            "sentences": [
+              {
+                "id": "answer:a1:1",
+                "text": "我做过工单队列，和客服系统的调度相通。",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "给工单系统加了一套按优先级分发的队列"
+                  }
+                ],
+                "placeholder": null
+              }
+            ],
+            "createdAt": "2026-11-17T09:30:00.000Z"
+          }
+        ],
+        "findings": [
+          {
+            "sentenceId": "tailor:c1",
+            "layer": 3,
+            "type": "meaning_changed",
+            "reason": "「设计」比原文的「加了」更强"
+          }
+        ],
+        "confirmedFindings": [
+          "tailor:c1:meaning_changed"
+        ],
+        "group": "submitted",
+        "groupChangedAt": "2026-11-17T11:00:00.000Z"
+      },
+      {
+        "id": "p-legacy",
+        "company": "青石数据",
+        "role": "数据开发实习生",
+        "lang": "zh",
+        "stage": "interviewing",
+        "createdAt": "2026-11-10T09:00:00.000Z",
+        "jd": {
+          "id": "jd:p-legacy",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "负责数据仓库建设，熟悉 SQL。"
+        },
+        "interviewNotes": [],
+        "progress": {
+          "resume": "done"
+        },
+        "tailoring": {
+          "lang": "zh",
+          "resumeImportedAt": "2026-11-15T08:00:00.000Z",
+          "createdAt": "2026-11-11T09:00:00.000Z",
+          "changes": [
+            {
+              "id": "c1",
+              "before": "技能：Python、Go、PostgreSQL",
+              "after": {
+                "id": "tailor:c1",
+                "text": "技能：PostgreSQL、Python、Go",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "技能：Python、Go、PostgreSQL"
+                  }
+                ],
+                "placeholder": null
+              },
+              "reason": "把 SQL 相关放前面"
+            },
+            {
+              "id": "c2",
+              "before": "星河云计算 后端开发实习生",
+              "after": {
+                "id": "tailor:c2",
+                "text": "星河云计算 后端开发实习生（数据方向）",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "星河云计算 后端开发实习生"
+                  }
+                ],
+                "placeholder": null
+              },
+              "reason": "贴近岗位",
+              "userText": "星河云计算 后端开发实习生"
+            }
+          ]
+        },
+        "findings": [],
+        "confirmedFindings": []
+      },
+      {
+        "id": "p-interview",
+        "company": "远山科技",
+        "role": "后端开发工程师",
+        "lang": "zh",
+        "stage": "applying",
+        "createdAt": "2026-11-12T09:00:00.000Z",
+        "jd": {
+          "id": "jd:p-interview",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "负责高并发服务开发，熟悉 Go 或 Java。"
+        },
+        "interviewNotes": [
+          {
+            "id": "interview:p-interview:n1",
+            "kind": "interview_note",
+            "lang": "zh",
+            "text": "一面问了队列怎么保证不丢消息，还问了为什么选 Go。"
+          }
+        ],
+        "progress": {
+          "resume": "skipped",
+          "applyOpenedAt": "2026-11-13T10:00:00.000Z",
+          "formDoneAt": "2026-11-13T11:00:00.000Z"
+        },
+        "interviewPack": {
+          "lang": "zh",
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "noteIds": [
+            "interview:p-interview:n1"
+          ],
+          "questions": [
+            {
+              "id": "q1",
+              "question": "你的队列怎么保证消息不丢？",
+              "basis": {
+                "kind": "interview_note",
+                "sourceId": "interview:p-interview:n1",
+                "quote": "队列怎么保证不丢消息"
+              },
+              "outline": [
+                "先说场景",
+                "再说做法"
+              ],
+              "answer": [
+                {
+                  "id": "prep:q1:1",
+                  "text": "我在实习时给工单系统做过按优先级分发的队列。",
+                  "kind": "fact",
+                  "citations": [
+                    {
+                      "sourceId": "resume:zh",
+                      "quote": "给工单系统加了一套按优先级分发的队列"
+                    }
+                  ],
+                  "placeholder": null
+                }
+              ]
+            },
+            {
+              "id": "q2",
+              "question": "你用过 Java 吗？",
+              "basis": {
+                "kind": "gap",
+                "sourceId": null,
+                "quote": "没有 Java 经验"
+              },
+              "outline": [
+                "承认没用过"
+              ],
+              "answer": [
+                {
+                  "id": "prep:q2:1",
+                  "text": "我没有在项目里用过 Java。",
+                  "kind": "gap",
+                  "citations": [],
+                  "placeholder": null
+                }
+              ]
+            }
+          ],
+          "drillDowns": [
+            {
+              "projectId": "exp-1",
+              "projectTitle": "工单队列",
+              "basis": {
+                "sourceId": "resume:zh",
+                "quote": "按优先级分发的队列"
+              },
+              "chain": [
+                "做了什么？",
+                "为什么按优先级？",
+                "流量翻倍还成立吗？"
+              ]
+            }
+          ]
+        },
+        "findings": [],
+        "confirmedFindings": [],
+        "group": "interviewing",
+        "groupChangedAt": "2026-11-19T09:00:00.000Z"
+      },
+      {
+        "id": "p-ended",
+        "company": "北岸网络",
+        "role": "算法工程师",
+        "lang": "en",
+        "stage": "applying",
+        "createdAt": "2026-11-05T09:00:00.000Z",
+        "jd": {
+          "id": "jd:p-ended",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Build ranking models."
+        },
+        "interviewNotes": [],
+        "findings": [],
+        "confirmedFindings": [],
+        "group": "ended",
+        "endReason": "offer",
+        "groupChangedAt": "2026-11-25T09:00:00.000Z"
+      }
+    ],
+    "settings": {
+      "apiKey": null
+    }
+  }
+}

@@ -1,7 +1,7 @@
-import { isExtensionMessage, sourceId, type CompanyPack, type EngineApi, type Lang, type Profile } from '../../contracts';
+import { isExtensionMessage, sourceId, type Job, type EngineApi, type Lang, type Profile } from '../../contracts';
 
 /** 不把页面标题猜成公司名；等 engine 从 JD 提取，或者由用户填写。 */
-export function packFromSelection(message: unknown, lang: Lang, id: string, createdAt: string): CompanyPack {
+export function jobFromSelection(message: unknown, lang: Lang, id: string, createdAt: string): Job {
   if (!isExtensionMessage(message) || message.type !== 'SELECTION_CAPTURED') throw new Error('网页返回的内容无法识别，请重试。');
   if (!message.text.trim()) throw new Error('先在网页上选中岗位描述');
   return {
@@ -10,7 +10,7 @@ export function packFromSelection(message: unknown, lang: Lang, id: string, crea
     interviewNotes: [], stage: 'collected', createdAt, findings: [], confirmedFindings: [],
   };
 }
-export async function matchPack(pack: CompanyPack, profile: Profile, engine: EngineApi): Promise<CompanyPack> {
-  const result = await engine.buildMatch({ jd: pack.jd, profile });
-  return { ...pack, company: pack.company.trim() ? pack.company : result.company, role: pack.role.trim() ? pack.role : result.role, match: result.summary, findings: result.findings };
+export async function matchJob(job: Job, profile: Profile, engine: EngineApi): Promise<Job> {
+  const result = await engine.buildMatch({ jd: job.jd, profile });
+  return { ...job, company: job.company.trim() ? job.company : result.company, role: job.role.trim() ? job.role : result.role, match: result.summary, findings: result.findings };
 }

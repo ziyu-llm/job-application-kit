@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { STORAGE_KEYS, type CompanyPack } from '../contracts';
+import { STORAGE_KEYS, type Job } from '../contracts';
 import { eng } from '../../tests/fixtures/personas/eng';
-import { emptyProfile, readProfile, writeProfile, readPacks, writePacks, watchPacks, readSettings, writeSettings } from './index';
+import { emptyProfile, readProfile, writeProfile, readJobs, writeJobs, watchJobs, readSettings, writeSettings } from './index';
 
 beforeEach(() => fakeBrowser.reset());
 describe('本地资料存储', () => {
   it('无数据时返回空默认值，每次读取得到独立对象', async () => {
     expect(await readProfile()).toEqual(emptyProfile());
-    expect(await readPacks()).toEqual([]);
+    expect(await readJobs()).toEqual([]);
     expect(await readSettings()).toEqual({ apiKey: null });
     const profile = await readProfile(); profile.thoughts.push(eng.thoughts[0]!);
     expect((await readProfile()).thoughts).toEqual([]);
   });
   it('使用约定的 local key 读写三类数据，重读不丢失', async () => {
-    const pack: CompanyPack = { id: 'fixture', company: '', role: '', lang: 'zh', jd: { id: 'jd:fixture', kind: 'jd', lang: 'zh', text: '' }, interviewNotes: [], stage: 'collected', createdAt: '2026-11-19T00:00:00Z', findings: [], confirmedFindings: [] };
-    await writeProfile(eng); await writePacks([pack]); await writeSettings({ apiKey: null });
+    const job: Job = { id: 'fixture', company: '', role: '', lang: 'zh', jd: { id: 'jd:fixture', kind: 'jd', lang: 'zh', text: '' }, interviewNotes: [], stage: 'collected', createdAt: '2026-11-19T00:00:00Z', findings: [], confirmedFindings: [] };
+    await writeProfile(eng); await writeJobs([job]); await writeSettings({ apiKey: null });
     expect(await readProfile()).toEqual(eng);
-    expect(await readPacks()).toEqual([pack]);
+    expect(await readJobs()).toEqual([job]);
     expect(await readSettings()).toEqual({ apiKey: null });
     const stored = await fakeBrowser.storage.local.get();
     expect(stored[STORAGE_KEYS.profile.replace('local:', '')]).toEqual(eng);
@@ -42,20 +42,20 @@ it('忽略旧 _uiFieldEdits，不转换成 userEdited；保存后清除旧键', 
   expect((await fakeBrowser.storage.local.get('profile')).profile).toEqual(eng);
 });
 
-it('公司包订阅接收写入和清空，忽略其他 key，取消后不再通知', async () => {
+it('岗位订阅接收写入和清空，忽略其他 key，取消后不再通知', async () => {
   const callback = vi.fn();
-  const unsubscribe = watchPacks(callback);
-  const pack: CompanyPack = { id: 'watched', company: '', role: '', lang: 'zh', jd: { id: 'jd:watched', kind: 'jd', lang: 'zh', text: '' }, stage: 'collected', createdAt: '', interviewNotes: [], findings: [], confirmedFindings: [] };
+  const unsubscribe = watchJobs(callback);
+  const job: Job = { id: 'watched', company: '', role: '', lang: 'zh', jd: { id: 'jd:watched', kind: 'jd', lang: 'zh', text: '' }, stage: 'collected', createdAt: '', interviewNotes: [], findings: [], confirmedFindings: [] };
   try {
     await writeProfile(eng);
     expect(callback).not.toHaveBeenCalled();
-    await writePacks([pack]);
-    expect(callback).toHaveBeenLastCalledWith([pack]);
+    await writeJobs([job]);
+    expect(callback).toHaveBeenLastCalledWith([job]);
     await fakeBrowser.storage.local.remove('packs');
     expect(callback).toHaveBeenLastCalledWith([]);
     const count = callback.mock.calls.length;
     unsubscribe();
-    await writePacks([pack]);
+    await writeJobs([job]);
     expect(callback).toHaveBeenCalledTimes(count);
   } finally { unsubscribe(); }
 });

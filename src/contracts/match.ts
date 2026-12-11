@@ -6,7 +6,7 @@ import { type JsonSchema, type Lang, type ValidationResult, result, validateSche
 
 // ---------- 维度和评分尺 ----------
 
-/** 固定 4 个维度，所有公司包都一样，方便横向比较。顺序就是界面上的顺序。 */
+/** 固定 4 个维度，所有岗位都一样，方便横向比较。顺序就是界面上的顺序。 */
 export const MATCH_DIMENSIONS = ['skills', 'experience', 'education', 'domain'] as const;
 export type MatchDimension = (typeof MATCH_DIMENSIONS)[number];
 
@@ -72,7 +72,7 @@ export interface MatchSummary {
   /**
    * 岗位描述里明确写出的「申请材料用什么语言」，例如「请投递英文简历」「Please apply with a Chinese resume」。
    * quote 是 JD 原文（engine 会核对，找不到就置 null）。只写了「英语流利」这类能力要求的不算。没有就是 null。
-   * 和 pack.lang 不一致时，界面提醒用户，并给「改用 X 简历」按钮；一致或为 null 时什么都不显示。
+   * 和 job.lang 不一致时，界面提醒用户，并给「改用 X 简历」按钮；一致或为 null 时什么都不显示。
    */
   langRequirement?: LangRequirement | null;
   createdAt: string; // ISO 时间
@@ -125,7 +125,7 @@ export const MATCH_VERDICT_LABELS: Record<MatchVerdict, Record<Lang, string>> = 
   poor: { zh: '不合适', en: 'Poor fit' },
 };
 
-/** 一个简历都没导入时 buildMatch 抛这个错误；ui 照样保存公司包（不带 match），并显示这句话 */
+/** 一个简历都没导入时 buildMatch 抛这个错误；ui 照样保存岗位（不带 match），并显示这句话 */
 export const NO_RESUME_MESSAGE = '还没有导入简历：请先在管理页导入简历，再看匹配度。';
 export class NoResumeError extends Error {
   constructor() {
@@ -195,10 +195,10 @@ export function validateDimensionScores(value: unknown): ValidationResult {
   return result(errors);
 }
 
-/** 需要提醒用户换简历语言吗：JD 明确要求的语言和公司包当前语言不一样 */
-export function langConflict(packLang: Lang, match: Pick<MatchSummary, 'langRequirement'>): LangRequirement | null {
+/** 需要提醒用户换简历语言吗：JD 明确要求的语言和岗位当前语言不一样 */
+export function langConflict(jobLang: Lang, match: Pick<MatchSummary, 'langRequirement'>): LangRequirement | null {
   const req = match.langRequirement;
-  return req && req.lang !== packLang ? req : null;
+  return req && req.lang !== jobLang ? req : null;
 }
 
 /** 按 MATCH_DIMENSIONS 的顺序排好 */

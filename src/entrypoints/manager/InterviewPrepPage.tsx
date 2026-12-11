@@ -3,14 +3,14 @@ import {
   addInterviewNote, ANSWER_KIND_LABELS, BASIS_LABELS, basisNote, findingKey, FORM_INFO_KEYS, FORM_INFO_LABELS,
   formInfoFieldId, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl, mockInterviewPrompt, notesChangedSince,
   noteTitle, PLACEHOLDER_PATTERN, questionFindings, removeInterviewNote, sourceId, withInterviewPack,
-  type CheckFinding, type Citation, type CompanyPack, type EngineApi, type EngineOptions, type InterviewQuestion, type Profile, type Source,
+  type CheckFinding, type Citation, type Job, type EngineApi, type EngineOptions, type InterviewQuestion, type Profile, type Source,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { fieldLabels } from './model';
-import { updatePacks } from './useManagerPacks';
+import { updateJobs } from './useManagerJobs';
 
 interface Props {
-  pack: CompanyPack;
+  job: Job;
   profile: Profile;
   engineFactory: (options: EngineOptions) => EngineApi;
   onBack: () => void;
@@ -99,18 +99,18 @@ function PrepQuestion({ question, index, note, findings, names, disabled, onConf
   </section>;
 }
 
-export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Props) {
+export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props) {
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'generate' | 'other' | null>(null);
   const inFlight = useRef(false);
-  const prep = pack.interviewPack;
-  const changes = notesChangedSince(pack);
-  const names = prepSourceNames(profile, pack.jd);
-  const mockPrompt = mockInterviewPrompt(pack, profile);
-  const outlinedQuestions = prep?.questions.map(question => ({ question, findings: questionFindings(pack, question) })) ?? [];
+  const prep = job.interviewPack;
+  const changes = notesChangedSince(job);
+  const names = prepSourceNames(profile, job.jd);
+  const mockPrompt = mockInterviewPrompt(job, profile);
+  const outlinedQuestions = prep?.questions.map(question => ({ question, findings: questionFindings(job, question) })) ?? [];
 
   async function run(work: () => Promise<void>, task: 'generate' | 'other' = 'other') {
     if (inFlight.current) return;
@@ -133,15 +133,15 @@ export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Prop
       const settings = await readSettings();
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
       const result = await engineFactory({ apiKey: settings.apiKey }).buildInterviewPack({
-        jd: pack.jd, notes: pack.interviewNotes, gaps: interviewGaps(pack), profile: await readProfile(), lang: interviewLang(pack),
+        jd: job.jd, notes: job.interviewNotes, gaps: interviewGaps(job), profile: await readProfile(), lang: interviewLang(job),
       });
-      await updatePacks([pack.id], current => withInterviewPack(current, result));
+      await updateJobs([job.id], current => withInterviewPack(current, result));
       setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题找不到依据，已丢掉` : '面试准备包已生成。');
     }, 'generate');
   }
 
   function confirmFinding(finding: CheckFinding) {
-    return run(() => updatePacks([pack.id], current => {
+    return run(() => updateJobs([job.id], current => {
       if (current.interviewPack?.createdAt !== prep?.createdAt) throw new Error('面试准备包已更新，请重新核对。');
       return { ...current, confirmedFindings: [...new Set([...current.confirmedFindings, findingKey(finding)])] };
     }));
@@ -150,7 +150,7 @@ export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Prop
   return <main className="tailor-page prep-page">
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
-      <div><p className="role-line"><strong>{pack.company || '公司名待填写'}</strong>　{pack.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
+      <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
       {mockPrompt && <button type="button" className="secondary" disabled={!!busy} onClick={() => run(async () => {
         await navigator.clipboard.writeText(mockPrompt);
         setNotice('模拟面试提示词已复制。');
@@ -160,13 +160,13 @@ export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Prop
     {error && <p className="note error prep-feedback" role="alert">{error}</p>}
     <div className="prep-layout" data-index={outlinedQuestions.length > 0}>
       <section className="paper prep-notes" aria-labelledby="prep-notes-title">
-        <header className="prep-section-head"><h2 id="prep-notes-title">面经</h2><p className="caption">已收 {pack.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p></header>
-        {pack.interviewNotes.length > 0 && <ul className="prep-note-list">{pack.interviewNotes.map(note => <li key={note.id}>
+        <header className="prep-section-head"><h2 id="prep-notes-title">面经</h2><p className="caption">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p></header>
+        {job.interviewNotes.length > 0 && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
           <strong>{noteTitle(note)}</strong>
           <div className="btns">
             {note.url && isHttpUrl(note.url) && <NoteLink note={note} label="打开原文" />}
             <button type="button" className="link" disabled={!!busy} aria-label={`删除面经：${noteTitle(note)}`} onClick={() => {
-              if (window.confirm('删除这篇面经？')) void run(() => updatePacks([pack.id], current => removeInterviewNote(current, note.id)));
+              if (window.confirm('删除这篇面经？')) void run(() => updateJobs([job.id], current => removeInterviewNote(current, note.id)));
             }}>删除</button>
           </div>
         </li>)}</ul>}
@@ -174,7 +174,7 @@ export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Prop
           event.preventDefault();
           void run(async () => {
             const noteId = crypto.randomUUID();
-            await updatePacks([pack.id], current => addInterviewNote(current, { text, url }, noteId));
+            await updateJobs([job.id], current => addInterviewNote(current, { text, url }, noteId));
             setText(''); setUrl('');
             setNotice('面经已收下。');
           });
@@ -206,7 +206,7 @@ export function InterviewPrepPage({ pack, profile, engineFactory, onBack }: Prop
         </p>}
         {prep && outlinedQuestions.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
         {outlinedQuestions.map(({ question, findings }, index) => <PrepQuestion key={question.id} question={question} index={index}
-          note={basisNote(pack, question.basis)} findings={findings} names={names} disabled={!!busy} onConfirm={confirmFinding} />)}
+          note={basisNote(job, question.basis)} findings={findings} names={names} disabled={!!busy} onConfirm={confirmFinding} />)}
         {prep && prep.drillDowns.length > 0 && <section className="prep-drills" aria-label="项目追问链">
           <h2>项目追问链</h2>
           {prep.drillDowns.map(drill => <div className="prep-drill" key={drill.projectId}>

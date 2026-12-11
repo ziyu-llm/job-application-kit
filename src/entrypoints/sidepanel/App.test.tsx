@@ -4,14 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { readApplyTabs, rememberApplyTab } from '../../storage/apply-tabs';
-import { packFromSelection } from './model';
+import { jobFromSelection } from './model';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { matchFixture } from './match.test-fixtures';
 import type { PanelConnection } from './connection';
-import { readPacks, writePacks, writeProfile, writeSettings } from '../../storage';
+import { readJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import { addInterviewNote, groupOf, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type CompanyPack, type InterviewPack } from '../../contracts';
+import { addInterviewNote, groupOf, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type Job, type InterviewPack } from '../../contracts';
 
 let root: Root; let host: HTMLDivElement;
 let selection: unknown; let language: unknown;
@@ -38,7 +38,7 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
 describe('侧边栏交互', () => {
-  it('首页不显示填写助手；打开包后候选使用我要投所选语言，没点框只显示示意', async () => {
+  it('首页不显示填写助手；打开岗位后候选使用我要投所选语言，没点框只显示示意', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map(f => ({ ...f, confirmed: true })) });
     await mount();
     const focus = vi.mocked(connection.subscribeFocused).mock.calls[0]![0];
@@ -68,21 +68,21 @@ describe('侧边栏交互', () => {
     await click('填入'); expect(host.querySelector('.foot')?.textContent).toContain('已填 2 个框');
     await click('返回列表'); expect(host.querySelector('[aria-label="填写助手"]')).toBeNull();
   });
-  it('公司包详情进入我要投后，生成结果和阶段随包保存，重开仍可查看', async () => {
+  it('岗位详情进入我要投后，生成结果和阶段随岗位保存，重开仍可查看', async () => {
     vi.mocked(engine.buildTailoring).mockResolvedValue({ tailoring: {
       lang: 'en', resumeImportedAt: eng.resumes.en!.importedAt, createdAt: '2026-11-21', changes: [
         { id: 'c1', before: eng.resumes.en!.text.slice(0, 10), after: null, reason: '删掉无关内容' },
       ],
     }, findings: [], dropped: 0 });
     await mount(); await click('收进来'); await click('我要投'); await click('生成改动清单');
-    const saved = (await readPacks())[0]!;
+    const saved = (await readJobs())[0]!;
     expect(saved.stage).toBe('applying'); expect(saved.tailoring?.changes).toHaveLength(1);
     expect(engine.buildTailoring).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en' }));
     expect(host.textContent).toContain('建议删掉');
     await click('返回列表'); await click('待投递'); await click('公司名待填写'); await click('改简历');
     expect(host.textContent).toContain('建议删掉'); await click('看改好的全文'); expect(host.textContent).toContain('改好后的完整文本');
     expect(host.querySelector('.foot button')?.textContent).toBe('改完了'); await click('改完了');
-    expect((await readPacks())[0]?.progress?.resume).toBe('done'); expect(host.querySelector('main')?.dataset.step).toBe('go');
+    expect((await readJobs())[0]?.progress?.resume).toBe('done'); expect(host.querySelector('main')?.dataset.step).toBe('go');
     expect(engine.buildTailoring).toHaveBeenCalledTimes(1);
   });
   it('没有语言按钮，收进来按识别语言保存并展示中文匹配度', async () => {
@@ -90,25 +90,25 @@ describe('侧边栏交互', () => {
     expect(host.querySelector('.language-bar')).toBeNull();
     await click('收进来');
     expect(engineFactory).toHaveBeenLastCalledWith({ apiKey: 'fixture-only' });
-    const [pack] = await readPacks();
-    expect(pack).toMatchObject({ lang: 'en', stage: 'collected', company: '', role: '', jd: { text: '熟悉 TypeScript', lang: 'en' } });
+    const [job] = await readJobs();
+    expect(job).toMatchObject({ lang: 'en', stage: 'collected', company: '', role: '', jd: { text: '熟悉 TypeScript', lang: 'en' } });
     expect(host.querySelector('.score-top')?.textContent).toContain('75');
     expect(host.querySelector('.score-top')?.textContent).toContain('合适');
     expect(host.querySelectorAll('[role=meter]')).toHaveLength(4);
     expect(host.querySelector('.flagged')).toBeNull();
   });
-  it('页面判 zh、选中英文 JD 时按选区建立英文包', async () => {
+  it('页面判 zh、选中英文 JD 时按选区建立英文岗位', async () => {
     language = { ...(language as object), lang: { lang: 'zh', confidence: 'high' } };
     selection = { ...(selection as object), text: 'Experience with TypeScript', lang: { lang: 'en', confidence: 'high' } };
     await mount(); expect(host.textContent).not.toContain('当前使用：');
     await click('收进来');
-    expect((await readPacks())[0]).toMatchObject({ lang: 'en', jd: { lang: 'en', text: 'Experience with TypeScript' }, match: { lang: 'zh' } });
+    expect((await readJobs())[0]).toMatchObject({ lang: 'en', jd: { lang: 'en', text: 'Experience with TypeScript' }, match: { lang: 'zh' } });
     expect(host.textContent).not.toContain('当前使用：');
     expect(engine.buildMatch).toHaveBeenCalledWith(expect.objectContaining({ jd: expect.objectContaining({ lang: 'en' }) }));
   });
-  it('重开侧边栏显示已保存公司包，能打开详情并返回列表，不重新调用模型', async () => {
+  it('重开侧边栏显示已保存岗位，能打开详情并返回列表，不重新调用模型', async () => {
     await mount(); await click('收进来');
-    const [saved] = await readPacks();
+    const [saved] = await readJobs();
     await act(async () => root.unmount()); root = createRoot(host);
     vi.mocked(engine.buildMatch).mockClear();
     await mount();
@@ -126,10 +126,10 @@ describe('侧边栏交互', () => {
     expect(host.querySelector('.home-pack')).not.toBeNull();
     expect(engine.buildMatch).not.toHaveBeenCalled();
   });
-  it('多个公司包按收进时间倒序，打开的是点击的包', async () => {
+  it('多个岗位按收进时间倒序，打开的是点击的那个', async () => {
     await mount(); await click('收进来');
-    const base = (await readPacks())[0]!;
-    await act(async () => { await writePacks([
+    const base = (await readJobs())[0]!;
+    await act(async () => { await writeJobs([
       { ...base, id: 'old', company: '较早公司', role: '较早岗位', createdAt: '2026-11-01T00:00:00Z' },
       { ...base, id: 'new', company: '最新公司', role: '最新岗位', createdAt: '2026-11-19T00:00:00Z' },
       { ...base, id: 'middle', company: '中间公司', role: '中间岗位', createdAt: '2026-11-10T00:00:00Z', match: undefined },
@@ -142,26 +142,26 @@ describe('侧边栏交互', () => {
     expect(host.querySelector('.head-title strong')?.textContent).toBe('最新公司');
     expect(host.querySelector('.head-title > span')?.textContent).toBe('最新岗位');
   });
-  it('空选区不建公司包、不调用模型；非法消息也不建包', async () => {
+  it('空选区不建岗位、不调用模型；非法消息也不建岗位', async () => {
     selection = { ...(selection as object), text: ' ' }; await mount(); await click('收进来');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('先在网页上选中岗位描述');
-    expect(await readPacks()).toEqual([]); expect(engine.buildMatch).not.toHaveBeenCalled();
+    expect(await readJobs()).toEqual([]); expect(engine.buildMatch).not.toHaveBeenCalled();
     selection = { type: 'SELECTION_CAPTURED', text: '缺少其他字段' }; await click('收进来');
-    expect(await readPacks()).toEqual([]);
+    expect(await readJobs()).toEqual([]);
   });
-  it('生成失败仍保存 JD，重试在同一个包中生成，不重复收录', async () => {
+  it('生成失败仍保存 JD，重试在同一个岗位里生成，不重复收录', async () => {
     vi.mocked(engine.buildMatch).mockRejectedValueOnce(new Error('模型暂不可用'));
     await mount(); await click('收进来');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('模型暂不可用');
-    const [draft] = await readPacks(); expect(draft?.match).toBeUndefined();
+    const [draft] = await readJobs(); expect(draft?.match).toBeUndefined();
     await click('生成匹配度');
-    const packs = await readPacks(); expect(packs).toHaveLength(1); expect(packs[0]?.id).toBe(draft?.id); expect(packs[0]?.match).toBeDefined();
+    const jobs = await readJobs(); expect(jobs).toHaveLength(1); expect(jobs[0]?.id).toBe(draft?.id); expect(jobs[0]?.match).toBeDefined();
   });
-  it('NoResumeError 时显示无简历错误；重开包恢复中性提示，重试失败再显示错误', async () => {
+  it('NoResumeError 时显示无简历错误；重开岗位恢复中性提示，重试失败再显示错误', async () => {
     vi.mocked(engine.buildMatch).mockRejectedValueOnce(new NoResumeError());
     await mount(); await click('收进来');
-    expect(await readPacks()).toHaveLength(1);
-    expect((await readPacks())[0]?.match).toBeUndefined();
+    expect(await readJobs()).toHaveLength(1);
+    expect((await readJobs())[0]?.match).toBeUndefined();
     expect(host.querySelector('[role=alert]')?.textContent).toBe(NO_RESUME_MESSAGE);
     await click('返回列表');
     await click('待投递');
@@ -173,68 +173,68 @@ describe('侧边栏交互', () => {
     await click('生成匹配度');
     expect(host.querySelector('[role=alert]')?.textContent).toBe(NO_RESUME_MESSAGE);
   });
-  it('旧格式公司包可直接生成匹配度并更新同一个包', async () => {
+  it('旧格式的岗位可直接生成匹配度并更新同一个岗位', async () => {
     await mount(); await click('收进来');
-    const saved = (await readPacks())[0]!;
-    await act(async () => { await writePacks([{ ...saved, match: { jdSourceId: saved.jd.id, lang: saved.lang, createdAt: saved.createdAt, items: [] } }]); });
+    const saved = (await readJobs())[0]!;
+    await act(async () => { await writeJobs([{ ...saved, match: { jdSourceId: saved.jd.id, lang: saved.lang, createdAt: saved.createdAt, items: [] } }]); });
     await act(async () => root.unmount()); root = createRoot(host); await mount(); await click('待投递');
     await click('公司名待填写');
     expect(host.textContent).toContain('这是旧版匹配结果，点「生成匹配度」更新。');
     await click('生成匹配度');
-    const packs = await readPacks();
-    expect(packs).toHaveLength(1); expect(packs[0]?.id).toBe(saved.id);
-    expect(packs[0]?.match?.version).toBe(2);
+    const jobs = await readJobs();
+    expect(jobs).toHaveLength(1); expect(jobs[0]?.id).toBe(saved.id);
+    expect(jobs[0]?.match?.version).toBe(2);
     expect(host.querySelector('.score-top strong')?.textContent).toBe('75');
     expect(host.textContent).not.toContain('这是旧版匹配结果');
   });
-  it('收重复岗位直接打开已有包，不新建、不调模型', async () => {
+  it('收重复岗位直接打开已有的那个，不新建、不调模型', async () => {
     await mount(); await click('收进来');
-    const saved = (await readPacks())[0]!;
+    const saved = (await readJobs())[0]!;
     await click('返回列表'); vi.mocked(engine.buildMatch).mockClear(); engineFactory.mockClear();
     language = { ...(language as object), url: 'https://example.com/other' };
     await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
     await click('收进来');
-    expect(await readPacks()).toHaveLength(1);
-    expect((await readPacks())[0]?.id).toBe(saved.id);
+    expect(await readJobs()).toHaveLength(1);
+    expect((await readJobs())[0]?.id).toBe(saved.id);
     expect(host.querySelector('[role=status]')?.textContent).toBe('这个岗位已经收过了');
     expect(host.querySelector('.pack-screen')).not.toBeNull();
     expect(engine.buildMatch).not.toHaveBeenCalled(); expect(engineFactory).not.toHaveBeenCalled();
   });
-  it('包详情直接删除，不弹确认，保留其他包并返回列表', async () => {
+  it('岗位详情直接删除，不弹确认，保留其他岗位并返回列表', async () => {
     await mount(); await click('收进来');
-    const saved = (await readPacks())[0]!;
-    await act(async () => { await writePacks([saved, { ...saved, id: 'other', company: '保留公司' }]); });
+    const saved = (await readJobs())[0]!;
+    await act(async () => { await writeJobs([saved, { ...saved, id: 'other', company: '保留公司' }]); });
     const confirm = vi.spyOn(window, 'confirm');
     await click('删除岗位');
-    expect((await readPacks()).map(p => p.id)).toEqual(['other']);
+    expect((await readJobs()).map(p => p.id)).toEqual(['other']);
     expect(host.querySelector('.pack-screen')).toBeNull();
     await click('待投递');
     expect(host.querySelector('.home-pack')?.textContent).toContain('保留公司');
     expect(confirm).not.toHaveBeenCalled();
   });
-  it('别处更新匹配度同步当前详情，别处删除当前包后回列表并提示', async () => {
+  it('别处更新匹配度同步当前详情，别处删除当前岗位后回列表并提示', async () => {
     await mount(); await click('收进来');
-    const saved = (await readPacks())[0]!;
+    const saved = (await readJobs())[0]!;
     const updated = { ...saved, company: '同步更新公司', match: matchFixture({ dimensions: matchFixture().dimensions.map(d => ({ ...d, score: 90 })) }) };
     const other = { ...saved, id: 'remaining', company: '剩余公司' };
-    await act(async () => { await writePacks([updated, other]); });
+    await act(async () => { await writeJobs([updated, other]); });
     expect(host.querySelector('.head-title strong')?.textContent).toBe('同步更新公司');
     expect(host.querySelector('.score-top strong')?.textContent).toBe('90');
-    await act(async () => { await writePacks([other]); });
+    await act(async () => { await writeJobs([other]); });
     expect(host.querySelector('.pack-screen')).toBeNull();
     expect(host.querySelector('[role=status]')?.textContent).toBe('这个岗位已在别处删除');
     await click('待投递');
     expect(host.querySelectorAll('.home-pack')).toHaveLength(1);
     expect(host.querySelector('.home-pack')?.textContent).toContain('剩余公司');
-    await act(async () => { await writePacks([]); });
+    await act(async () => { await writeJobs([]); });
     expect(host.querySelectorAll('.home-pack')).toHaveLength(0);
   });
   it('没填 key 时仍保存 JD，但不调用模型', async () => {
     await writeSettings({ apiKey: null }); await mount(); await click('收进来');
-    expect(await readPacks()).toHaveLength(1); expect(engine.buildMatch).not.toHaveBeenCalled();
+    expect(await readJobs()).toHaveLength(1); expect(engine.buildMatch).not.toHaveBeenCalled();
     expect(host.querySelector('[role=alert]')?.textContent).toContain('填写 API key');
   });
-  it('编辑公司和岗位名称，保存到原公司包', async () => {
+  it('编辑公司和岗位名称，保存到原岗位', async () => {
     await mount(); await click('收进来'); await click('修改名称');
     const inputs = host.querySelectorAll('input');
     await act(async () => {
@@ -244,8 +244,8 @@ describe('侧边栏交互', () => {
       }
     });
     await click('保存名称');
-    expect((await readPacks())[0]).toMatchObject({ company: '用户填写的公司', role: '用户填写的岗位' });
-    expect(await readPacks()).toHaveLength(1);
+    expect((await readJobs())[0]).toMatchObject({ company: '用户填写的公司', role: '用户填写的岗位' });
+    expect(await readJobs()).toHaveLength(1);
   });
   it.each([
     { lang: 'zh' as const, required: 'en' as const, label: '英文', quote: '请投递英文简历' },
@@ -258,7 +258,7 @@ describe('侧边栏交互', () => {
     expect(host.querySelector('.match-language-reminder')?.textContent).toContain(`岗位描述提到需要${label}简历：「${quote}」`);
     vi.mocked(engine.buildMatch).mockClear(); engineFactory.mockClear();
     await click(`改用${label}简历`);
-    const stored = (await readPacks())[0]!;
+    const stored = (await readJobs())[0]!;
     expect(stored.lang).toBe(required); expect(stored.jd.lang).toBe(required);
     expect(stored.match).toEqual(summary);
     expect(host.querySelector('.match-language-reminder')).toBeNull();
@@ -272,8 +272,8 @@ describe('侧边栏交互', () => {
   });
 });
 
-function savedPack(overrides: Partial<CompanyPack> = {}): CompanyPack {
-  return { ...packFromSelection({ type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'fixture-pack', '2026-11-21'), company: '青禾数据', role: 'AI 工程师', match: matchFixture(), ...overrides };
+function savedJob(overrides: Partial<Job> = {}): Job {
+  return { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'fixture-pack', '2026-11-21'), company: '青禾数据', role: 'AI 工程师', match: matchFixture(), ...overrides };
 }
 
 describe('侧边栏面试', () => {
@@ -285,8 +285,8 @@ describe('侧边栏面试', () => {
   const setSelection = (text: string, url = noteUrl) => {
     selection = { type: 'SELECTION_CAPTURED', text, url, pageTitle: '面经', lang: { lang: 'en', confidence: 'high' } };
   };
-  async function openBeforeApplying(pack = savedPack()) {
-    await writePacks([pack]); await mount(); await click('打开这个岗位');
+  async function openBeforeApplying(job = savedJob()) {
+    await writeJobs([job]); await mount(); await click('打开这个岗位');
     expect(railInterview()?.disabled).toBe(false);
     await click('面试');
     expect(host.querySelector('main')?.dataset.step).toBe('interview');
@@ -300,7 +300,7 @@ describe('侧边栏面试', () => {
     setSelection(`  ${noteText}\n`);
     await click('收成面经');
     expect(connection.request).toHaveBeenLastCalledWith({ type: 'GET_SELECTION' });
-    const [saved] = await readPacks();
+    const [saved] = await readJobs();
     expect(saved).toMatchObject({ group: 'interviewing', stage: 'collected', interviewNotes: [{ text: noteText, url: noteUrl, lang: 'en', kind: 'interview_note' }] });
     expect(saved?.interviewNotes[0]?.id).toMatch(/^interview:fixture-pack:/);
     expect(host.textContent).toContain('已收 1 篇');
@@ -319,36 +319,36 @@ describe('侧边栏面试', () => {
     await openBeforeApplying();
     setSelection('  '); await click('收成面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('先选中或粘贴面经文字');
-    expect((await readPacks())[0]?.interviewNotes).toHaveLength(0);
+    expect((await readJobs())[0]?.interviewNotes).toHaveLength(0);
     setSelection(noteText); await click('收成面经');
     setSelection(`\n${noteText}  `, 'https://notes.example.com/same');
     await click('收成面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经已经收过了');
     setSelection('长'.repeat(8001)); await click('收成面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经有 8001 字，超过了 8000 字。请只选和面试题有关的部分');
-    expect((await readPacks())[0]?.interviewNotes).toHaveLength(1);
+    expect((await readJobs())[0]?.interviewNotes).toHaveLength(1);
   });
 
   it('已结束的岗位可收面经和进准备页，保留结束原因；删除前确认', async () => {
-    const packId = '测试/岗位';
+    const jobId = '测试/岗位';
     const create = vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 81 }));
-    await openBeforeApplying(savedPack({ id: packId, group: 'ended', endReason: 'withdrawn' }));
+    await openBeforeApplying(savedJob({ id: jobId, group: 'ended', endReason: 'withdrawn' }));
     setSelection(noteText); await click('收成面经');
-    expect((await readPacks())[0]).toMatchObject({ group: 'ended', endReason: 'withdrawn' });
+    expect((await readJobs())[0]).toMatchObject({ group: 'ended', endReason: 'withdrawn' });
     expect(host.querySelector('.foot .big')?.textContent).toBe(prepLabel);
     await click(prepLabel);
     expect(create).toHaveBeenCalledWith({ url: browser.runtime.getURL('/manager.html') + '#prep/%E6%B5%8B%E8%AF%95%2F%E5%B2%97%E4%BD%8D' });
     vi.mocked(window.confirm).mockReturnValueOnce(false);
     await click('删除');
     expect(window.confirm).toHaveBeenCalledWith('删除「云帆智能后端岗一面」这篇面经？');
-    expect((await readPacks())[0]?.interviewNotes).toHaveLength(1);
+    expect((await readJobs())[0]?.interviewNotes).toHaveLength(1);
     await click('删除');
-    expect((await readPacks())[0]).toMatchObject({ group: 'ended', endReason: 'withdrawn', interviewNotes: [] });
+    expect((await readJobs())[0]).toMatchObject({ group: 'ended', endReason: 'withdrawn', interviewNotes: [] });
     expect(host.textContent).toContain('已收 0 篇');
   });
 
   it('准备包生成前、生成后、面经改动后显示不同状态；有包才给面试打勾', async () => {
-    const original = addInterviewNote(savedPack(), { text: noteText, url: noteUrl }, 'original');
+    const original = addInterviewNote(savedJob(), { text: noteText, url: noteUrl }, 'original');
     await openBeforeApplying(original);
     expect(prepCard()?.textContent).toContain('到管理页生成面试准备包');
     expect(prepCard()?.textContent).not.toContain('重新生成');
@@ -358,7 +358,7 @@ describe('侧边栏面试', () => {
       questions: [{ id: 'q1', question: '怎么验证接口测试？', basis: { kind: 'interview_note', sourceId: original.interviewNotes[0]!.id, quote: '接口测试' }, outline: [], answer: [] }],
       drillDowns: [],
     };
-    await act(async () => { await writePacks([{ ...original, interviewPack }]); });
+    await act(async () => { await writeJobs([{ ...original, interviewPack }]); });
     expect(prepCard()?.textContent).toContain('准备包：1 道题');
     expect(prepCard()?.textContent).not.toContain('怎么验证接口测试');
     expect(prepCard()?.textContent).not.toContain('重新生成');
@@ -368,7 +368,7 @@ describe('侧边栏面试', () => {
     const removeOriginal = host.querySelector<HTMLButtonElement>('button[aria-label="删除面经：云帆智能后端岗一面"]')!;
     await act(async () => removeOriginal.click());
     expect(prepCard()?.textContent).toContain('之后又加了 1 篇、删了 1 篇面经，重新生成才会用上');
-    expect((await readPacks())[0]?.interviewPack).toEqual(interviewPack);
+    expect((await readJobs())[0]?.interviewPack).toEqual(interviewPack);
   });
 });
 async function setInput(label: string, value: string) {
@@ -383,12 +383,12 @@ async function selectOption(label: string, value: string) {
 describe('方案 E 首页与投递进度', () => {
   it('首页四组数字、接着做最多三条；组内搜索、按分数排、按公司名搜和空组', async () => {
     const scored = (score: number) => matchFixture({ dimensions: matchFixture().dimensions.map(dimension => ({ ...dimension, score })) });
-    await writePacks([
-      savedPack({ id: 'a', company: '青禾数据', role: '数据工程', match: scored(70), createdAt: '2026-11-22', stage: 'applying' }),
-      savedPack({ id: 'b', company: '青禾数据', role: '数据分析', match: scored(80), createdAt: '2026-11-20', stage: 'applying' }),
-      savedPack({ id: 'c', company: '云帆智能', role: '后端开发', match: scored(90), createdAt: '2026-11-19', stage: 'applying' }),
-      savedPack({ id: 'd', group: 'submitted' }),
-      savedPack({ id: 'e', group: 'interviewing', stage: 'applying' }),
+    await writeJobs([
+      savedJob({ id: 'a', company: '青禾数据', role: '数据工程', match: scored(70), createdAt: '2026-11-22', stage: 'applying' }),
+      savedJob({ id: 'b', company: '青禾数据', role: '数据分析', match: scored(80), createdAt: '2026-11-20', stage: 'applying' }),
+      savedJob({ id: 'c', company: '云帆智能', role: '后端开发', match: scored(90), createdAt: '2026-11-19', stage: 'applying' }),
+      savedJob({ id: 'd', group: 'submitted' }),
+      savedJob({ id: 'e', group: 'interviewing', stage: 'applying' }),
     ]);
     await mount();
     expect([...host.querySelectorAll('.group-tiles b')].map(count => count.textContent)).toEqual(['3', '1', '1', '0']);
@@ -408,42 +408,42 @@ describe('方案 E 首页与投递进度', () => {
   });
 
   it('右上角手动换组不解锁步骤；已结束要选原因，另一边改进度后即时显示', async () => {
-    await writePacks([savedPack()]);
+    await writeJobs([savedJob()]);
     await mount(); await click('打开这个岗位');
     await selectOption('投递进度', 'submitted');
-    const [submitted] = await readPacks();
+    const [submitted] = await readJobs();
     expect(submitted).toMatchObject({ group: 'submitted', stage: 'collected' });
     expect([...host.querySelectorAll<HTMLButtonElement>('.rail button')].map(button => button.disabled)).toEqual([false, true, true, true, false]);
     await selectOption('投递进度', 'ended');
-    expect((await readPacks())[0]?.group).toBe('submitted');
+    expect((await readJobs())[0]?.group).toBe('submitted');
     expect(host.textContent).toContain('选一个原因');
     await selectOption('结束原因', 'offer');
-    expect((await readPacks())[0]).toMatchObject({ group: 'ended', endReason: 'offer' });
+    expect((await readJobs())[0]).toMatchObject({ group: 'ended', endReason: 'offer' });
     const groupLabel = () => host.querySelector<HTMLSelectElement>('select[aria-label="投递进度"]')?.selectedOptions[0]?.textContent;
     expect(groupLabel()).toBe('已结束 · 拿到 offer');
-    await act(async () => { await writePacks([{ ...submitted!, group: 'todo' }]); });
+    await act(async () => { await writeJobs([{ ...submitted!, group: 'todo' }]); });
     expect(groupLabel()).toBe('待投递');
   });
 
   it('另一页保存的改动决定即时显示；入口打开此岗位对应的管理页', async () => {
     const before = '负责提示词模板管理模块的 REST API 开发';
     const after = '开发提示词模板管理模块的 REST API';
-    const target = savedPack({ id: '岗位/测试', stage: 'applying', tailoring: {
+    const target = savedJob({ id: '岗位/测试', stage: 'applying', tailoring: {
       perChange: true, lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '2026-11-21',
       changes: [{ id: 'c1', before, after: { id: 'tailor:c1', text: after, citations: [{ sourceId: 'resume:zh', quote: before }], placeholder: null, kind: 'fact' }, reason: '简化表达' }],
     } });
-    await writePacks([target]);
+    await writeJobs([target]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/elsewhere' }]);
     const create = vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 43 }));
     await mount(); await click('待投递'); await click('青禾数据');
-    await act(async () => { await writePacks([setChangeDecision(target, 'c1', 'accept')]); });
+    await act(async () => { await writeJobs([setChangeDecision(target, 'c1', 'accept')]); });
     expect(host.querySelector('button[aria-pressed=true]')?.textContent).toBe('采用');
     await click('到管理页对照着改');
     expect(create).toHaveBeenCalledWith({ url: browser.runtime.getURL('/manager.html') + '#tailor/%E5%B2%97%E4%BD%8D%2F%E6%B5%8B%E8%AF%95' });
   });
   it.each(['new', 'collected', 'form'] as const)('首页顶块跟随当前网页：%s', async mode => {
-    const p = savedPack({ stage: mode === 'form' ? 'applying' : 'collected', applyUrl: 'https://apply.example.com/form' });
-    await writePacks(mode === 'new' ? [] : [p]);
+    const p = savedJob({ stage: mode === 'form' ? 'applying' : 'collected', applyUrl: 'https://apply.example.com/form' });
+    await writeJobs(mode === 'new' ? [] : [p]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: mode === 'form' ? 'https://apply.example.com/form/next' : 'https://example.com/job' }]);
     await mount();
     expect(host.querySelector('.now')?.textContent).toContain(mode === 'new' ? '这一页像是岗位描述' : mode === 'form' ? '青禾数据的网申表' : '这个岗位已经收过了');
@@ -453,7 +453,7 @@ describe('方案 E 首页与投递进度', () => {
     if (mode === 'form') { await click('继续填这家'); expect(host.querySelector('main')?.dataset.step).toBe('fill'); }
   });
   it('接着做保留进度小格，分组列表显示总分和当前步骤', async () => {
-    await writePacks([savedPack({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedPack({ id: 'old', company: '旧数据' })]);
+    await writeJobs([savedJob({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedJob({ id: 'old', company: '旧数据' })]);
     await mount();
     expect(host.querySelector('.next-up')?.textContent).toContain('网申填到一半');
     expect(host.querySelector('.next-up button')?.textContent).toBe('继续填网申');
@@ -466,54 +466,54 @@ describe('方案 E 首页与投递进度', () => {
     expect(host.querySelector('.job-list .pips')).toBeNull();
   });
   it('未点我要投时三个投递步骤锁住；经历低分可以先不投或确认继续', async () => {
-    await writePacks([savedPack({ match: matchFixture({ dimensions: matchFixture().dimensions.map(d => d.dimension === 'experience' ? { ...d, score: 42 } : d) }) })]);
+    await writeJobs([savedJob({ match: matchFixture({ dimensions: matchFixture().dimensions.map(d => d.dimension === 'experience' ? { ...d, score: 42 } : d) }) })]);
     await mount(); await click('打开这个岗位');
     const rail = () => [...host.querySelectorAll('.rail button')] as HTMLButtonElement[];
     expect(rail().map(b => b.disabled)).toEqual([false, true, true, true, false]);
     expect(host.querySelectorAll('.scale-track i')).toHaveLength(5); expect(host.querySelector('.bar.low b')?.textContent).toBe('42');
     await click('我要投'); expect(host.textContent).toContain('只有 42 分');
-    expect((await readPacks())[0]?.stage).toBe('collected');
+    expect((await readJobs())[0]?.stage).toBe('collected');
     await click('先不投'); expect(host.querySelector('main')?.dataset.step).toBe('match'); expect(host.querySelector('.foot button')?.textContent).toBe('我要投');
     await click('我要投'); await click('继续投');
-    expect((await readPacks())[0]?.stage).toBe('applying'); expect(host.querySelector('main')?.dataset.step).toBe('tailor');
+    expect((await readJobs())[0]?.stage).toBe('applying'); expect(host.querySelector('main')?.dataset.step).toBe('tailor');
     expect(rail().every(b => !b.disabled)).toBe(true);
   });
   it.each([{ action: '改完了', value: 'done' }, { action: '跳过，不改简历', value: 'skipped' }])('$action 保存简历进度并走到去投递', async ({ action, value }) => {
-    await writePacks([savedPack({ stage: 'applying', ...(value === 'done' ? { tailoring: { lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '', changes: [] } } : {}) })]);
+    await writeJobs([savedJob({ stage: 'applying', ...(value === 'done' ? { tailoring: { lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '', changes: [] } } : {}) })]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/elsewhere' }]);
     await mount(); await click('待投递'); await click('青禾数据'); expect(host.querySelector('main')?.dataset.step).toBe('tailor');
-    await click(action); expect((await readPacks())[0]?.progress?.resume).toBe(value); expect(host.querySelector('main')?.dataset.step).toBe('go');
+    await click(action); expect((await readJobs())[0]?.progress?.resume).toBe(value); expect(host.querySelector('main')?.dataset.step).toBe('go');
     expect(host.querySelector('.rail button.past')?.textContent).toContain('匹配');
   });
   it('粘贴链接校验：非法不保存，http/https 保存；打开写首次进度和 session 标签页', async () => {
     const first = '2026-11-20T00:00:00Z';
-    await writePacks([savedPack({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: first } })]);
+    await writeJobs([savedJob({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: first } })]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/elsewhere' }]);
     const create = vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 93 }));
     await mount(); await click('待投递'); await click('青禾数据'); await click('去投递'); await click('不是这个网址');
     await setInput('投递链接', 'javascript:alert(1)'); await click('保存链接');
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('http 或 https'); expect((await readPacks())[0]?.applyUrl).toBeUndefined(); expect(create).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('http 或 https'); expect((await readJobs())[0]?.applyUrl).toBeUndefined(); expect(create).not.toHaveBeenCalled();
     await setInput('投递链接', 'https://apply.example.com/form'); await click('保存链接');
-    expect(host.textContent).toContain('投递链接已保存'); expect((await readPacks())[0]?.applyUrl).toBe('https://apply.example.com/form');
+    expect(host.textContent).toContain('投递链接已保存'); expect((await readJobs())[0]?.applyUrl).toBe('https://apply.example.com/form');
     await click('重新打开投递页'); expect(create).toHaveBeenCalledWith({ url: 'https://apply.example.com/form', active: true });
-    expect(await readApplyTabs()).toEqual({ 'fixture-pack': 93 }); expect((await readPacks())[0]?.progress?.applyOpenedAt).toBe(first);
+    expect(await readApplyTabs()).toEqual({ 'fixture-pack': 93 }); expect((await readJobs())[0]?.progress?.applyOpenedAt).toBe(first);
     expect(host.querySelector('main')?.dataset.step).toBe('fill');
   });
   it('第一次打开投递页写进度，填完自动进已投递，拿到面试后进面试中', async () => {
-    await writePacks([savedPack({ stage: 'applying', progress: { resume: 'done' }, applyUrl: 'https://apply.example.com/form' })]);
+    await writeJobs([savedJob({ stage: 'applying', progress: { resume: 'done' }, applyUrl: 'https://apply.example.com/form' })]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/elsewhere' }]);
     vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 93 }));
     await mount(); await click('待投递'); await click('青禾数据'); expect(host.querySelector('main')?.dataset.step).toBe('go');
-    await click('打开投递页'); expect((await readPacks())[0]?.progress?.applyOpenedAt).toBeTruthy();
-    await click('填完了'); const [submitted] = await readPacks();
+    await click('打开投递页'); expect((await readJobs())[0]?.progress?.applyOpenedAt).toBeTruthy();
+    await click('填完了'); const [submitted] = await readJobs();
     expect(submitted?.progress?.formDoneAt).toBeTruthy(); expect(groupOf(submitted!)).toBe('submitted');
     expect(host.querySelector('.rail button.past[aria-current]')).toBeNull();
-    await click('拿到面试了'); expect(groupOf((await readPacks())[0]!)).toBe('interviewing');
+    await click('拿到面试了'); expect(groupOf((await readJobs())[0]!)).toBe('interviewing');
     await click('返回列表'); expect(host.querySelectorAll('.home-pack')).toHaveLength(0); await click('‹ 返回');
     expect(host.querySelector('.group-tiles [data-group=interviewing] b')?.textContent).toBe('1');
   });
   it.each(['tab', 'url'] as const)('重开侧边栏靠 %s 识别投递页，页面变化自动切到填网申', async mode => {
-    await writePacks([savedPack({ stage: 'applying', applyUrl: 'https://apply.example.com/form' })]);
+    await writeJobs([savedJob({ stage: 'applying', applyUrl: 'https://apply.example.com/form' })]);
     if (mode === 'tab') await rememberApplyTab('fixture-pack', 42);
     let url = mode === 'tab' ? 'https://third-party.example.net/step2' : 'https://apply.example.com/form/next';
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url }]);

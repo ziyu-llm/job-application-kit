@@ -3,14 +3,14 @@ import {
   canAccept, canCopyDecidedText, CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeNeedsAction, decidedChangeText, decidedResumeText,
   decisionCounts, fieldSegments, findingKey, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, profileToSources,
   setChangeDecision, tailoringStale, unresolvedFindings, visibleChanges, withApplyStarted, withResumeStep, withTailoring, withoutBullet,
-  type ChangeDecision, type ChangeLine, type ChangeSpot, type CompanyPack, type EngineApi, type EngineOptions, type Lang, type Profile, type SourceKind, type TailoringChange,
+  type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type EngineApi, type EngineOptions, type Lang, type Profile, type SourceKind, type TailoringChange,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { ResumeEntryContent, ResumeFieldContent, ResumeSections, resumeEntries } from './ResumePaper';
-import { updatePacks } from './useManagerPacks';
+import { updateJobs } from './useManagerJobs';
 
 interface Props {
-  pack: CompanyPack;
+  job: Job;
   profile: Profile;
   engineFactory: (options: EngineOptions) => EngineApi;
   onBack: () => void;
@@ -21,7 +21,7 @@ const SOURCE_NAMES: Record<SourceKind, string> = {
   deep_notes: '深度履历', jd: '岗位描述', interview_note: '面经',
 };
 
-export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
+export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   const [preferredLang, setPreferredLang] = useState<Lang>();
   const [activeId, setActiveId] = useState<string>();
   const [notice, setNotice] = useState('');
@@ -29,8 +29,8 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const marks = useRef(new Map<string, HTMLSpanElement>());
   const rail = useRef<HTMLElement>(null);
-  const tailoring = pack.tailoring;
-  const lang = preferredLang ?? tailoring?.lang ?? pack.lang;
+  const tailoring = job.tailoring;
+  const lang = preferredLang ?? tailoring?.lang ?? job.lang;
   const resumeLang = tailoring?.lang ?? lang;
   const resume = profile.resumes[resumeLang];
   const text = resume?.text ?? '';
@@ -38,11 +38,11 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
   const selected = list.find(change => change.id === activeId) ?? list[0];
   const position = selected ? list.indexOf(selected) : 0;
   const stale = tailoring && tailoringStale(tailoring, resume);
-  const counts = decisionCounts(pack, text);
-  const blocked = list.filter(change => changeNeedsAction(pack, change)).length;
-  const mayCopy = !!resume && canCopyDecidedText(pack, text);
-  const lowScore = isMatchV2(pack.match) ? lowExperienceScore(pack.match) : null;
-  const packId = pack.id;
+  const counts = decisionCounts(job, text);
+  const blocked = list.filter(change => changeNeedsAction(job, change)).length;
+  const mayCopy = !!resume && canCopyDecidedText(job, text);
+  const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
+  const jobId = job.id;
   const entries = resumeEntries(profile, resumeLang);
   const changeMap = mapChangesToFields(profile, resumeLang, list);
   const byField = new Map<string, ChangeSpot[]>();
@@ -52,11 +52,11 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
     byField.set(spot.fieldId, fieldSpots);
   }
   const changeIndex = new Map(list.map((change, index) => [change.id, index]));
-  const sourceNames = new Map([...profileToSources(profile), pack.jd, ...pack.interviewNotes].map(source => [source.id, SOURCE_NAMES[source.kind]]));
+  const sourceNames = new Map([...profileToSources(profile), job.jd, ...job.interviewNotes].map(source => [source.id, SOURCE_NAMES[source.kind]]));
 
   useEffect(() => {
-    void updatePacks([packId], withApplyStarted).catch(() => setError('没能保存投递进度，请重新打开改简历页。'));
-  }, [packId]);
+    void updateJobs([jobId], withApplyStarted).catch(() => setError('没能保存投递进度，请重新打开改简历页。'));
+  }, [jobId]);
 
   async function run(work: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -72,8 +72,8 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
     const index = changeIndex.get(id);
     const change = index === undefined ? undefined : list[index];
     if (!change || index === undefined) return original;
-    const decision = changeDecision(pack, change);
-    const blocked = changeNeedsAction(pack, change);
+    const decision = changeDecision(job, change);
+    const blocked = changeNeedsAction(job, change);
     return <span role="button" tabIndex={0} className="revision-mark" data-state={blocked ? 'blocked' : decision ?? 'pending'}
       aria-pressed={selected?.id === id} aria-label={`查看第 ${index + 1} 条改动`}
       ref={mark => { if (mark) marks.current.set(id, mark); else marks.current.delete(id); }}
@@ -87,7 +87,7 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
         if (window.matchMedia('(max-width: 1100px)').matches) rail.current?.scrollIntoView?.({ block: 'start' });
       }}>
       <span className="revision-number">{index + 1}</span>
-      {decision && !blocked ? <span className="revision-decided">{withoutBullet(decidedChangeText(pack, change)) || '已删掉'}</span>
+      {decision && !blocked ? <span className="revision-decided">{withoutBullet(decidedChangeText(job, change)) || '已删掉'}</span>
         : <><del>{original}</del>{change.after ? <ins>{withoutBullet(change.after.text)}</ins> : <span className="revision-cut">建议删掉</span>}</>}
     </span>;
   }
@@ -104,15 +104,15 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
       const [settings, latestProfile] = await Promise.all([readSettings(), readProfile()]);
       if (!latestProfile.resumes[targetLang]) throw new MissingResumeError(targetLang);
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
-      const result = await engineFactory({ apiKey: settings.apiKey }).buildTailoring({ jd: pack.jd, profile: latestProfile, lang: targetLang });
-      await updatePacks([packId], latest => withTailoring(latest, result));
+      const result = await engineFactory({ apiKey: settings.apiKey }).buildTailoring({ jd: job.jd, profile: latestProfile, lang: targetLang });
+      await updateJobs([jobId], latest => withTailoring(latest, result));
       setPreferredLang(undefined);
       setActiveId(undefined);
       if (result.dropped > 0) setNotice(`有 ${result.dropped} 条对不上原文，已丢掉。`);
     });
   }
-  function changeLatest(change: TailoringChange, update: (latest: CompanyPack, current: TailoringChange) => CompanyPack) {
-    return run(() => updatePacks([packId], latest => {
+  function changeLatest(change: TailoringChange, update: (latest: Job, current: TailoringChange) => Job) {
+    return run(() => updateJobs([jobId], latest => {
       const current = latest.tailoring?.changes.find(item => item.id === change.id && item.before === change.before);
       if (!current || latest.tailoring?.createdAt !== tailoring?.createdAt) throw new Error('改动清单已更新，请重新选择这条改动。');
       return update(latest, current);
@@ -127,14 +127,14 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
   }
   function finish(step: 'done' | 'skipped') {
     return run(async () => {
-      await updatePacks([packId], latest => withResumeStep(withApplyStarted(latest), step));
+      await updateJobs([jobId], latest => withResumeStep(withApplyStarted(latest), step));
       onBack();
     });
   }
   function copy() {
     return run(async () => {
       if (!mayCopy || !tailoring) return;
-      await navigator.clipboard.writeText(decidedResumeText(text, { ...pack, tailoring: { ...tailoring, changes: list } }));
+      await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
       setNotice('已复制改好的全文。');
     });
   }
@@ -145,7 +145,7 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
   return <main className="tailor-page">
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
-      <div><p className="role-line"><strong>{pack.company || '公司名待填写'}</strong>　{pack.role || '岗位名待填写'}</p><h1>改简历</h1>
+      <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>改简历</h1>
         <p className="mg-lead">{tailoring ? `有 ${list.length} 处改动可以看。每一条用不用，你来定。` : '还没有为这个岗位生成改动清单。下面是你导入的简历原样。'}</p></div>
       {tailoring && <div className="tailor-actions">
         <div className="tailor-counts" aria-label="改动决定统计">
@@ -184,7 +184,7 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
         {!tailoring ? <section className="paper revision-card"><h2>还没有改动清单</h2><p>按这个岗位挑出值得改的地方。原句照抄简历，改后句也要能在你的资料里找到出处。</p>
           {languagePicker}<div className="btns"><button type="button" disabled={busy} onClick={() => generate()}>{busy ? '正在生成…' : '生成改动清单'}</button>
           <button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button></div>
-        </section> : selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} pack={pack} change={selected} index={position} count={list.length} busy={busy}
+        </section> : selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} job={job} change={selected} index={position} count={list.length} busy={busy}
           location={changeLocationLabel(profile, resumeLang, changeMap, selected.id)}
           sourceNames={sourceNames}
           onPrevious={position > 0 ? () => select(list[position - 1]!, true) : undefined}
@@ -195,8 +195,8 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
           }))}
         /> : <section className="paper revision-card"><h2>{stale ? '没有对得上的改动' : '没有需要改的地方'}</h2></section>}
         {list.length > 0 && <ol className="revision-list" aria-label="全部改动">{list.map((change, index) => {
-          const decision = changeDecision(pack, change);
-          const blocked = changeNeedsAction(pack, change);
+          const decision = changeDecision(job, change);
+          const blocked = changeNeedsAction(job, change);
           return <li key={change.id}><button type="button" className="link" aria-current={selected?.id === change.id ? 'true' : undefined} onClick={() => select(change, true)}>
             <span className="revision-number" data-blocked={blocked}>{index + 1}</span><span>{withoutBullet(change.before)}</span>
             <small>{blocked ? '被拦下' : decision ? CHANGE_DECISION_LABELS[decision] : '没决定'}</small>
@@ -208,15 +208,15 @@ export function TailorPage({ pack, profile, engineFactory, onBack }: Props) {
   </main>;
 }
 
-function RevisionDecision({ pack, change, index, count, location, sourceNames, busy, onPrevious, onNext, onDecision, onAllow }: {
-  pack: CompanyPack; change: TailoringChange; index: number; count: number; location: string | null; busy: boolean;
+function RevisionDecision({ job, change, index, count, location, sourceNames, busy, onPrevious, onNext, onDecision, onAllow }: {
+  job: Job; change: TailoringChange; index: number; count: number; location: string | null; busy: boolean;
   sourceNames: ReadonlyMap<string, string>;
   onPrevious?: () => void; onNext?: () => void; onDecision: (decision: ChangeDecision, userText?: string) => Promise<void>; onAllow: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const decision = changeDecision(pack, change);
-  const findings = change.after ? unresolvedFindings(pack, [change.after.id]) : [];
-  const blocked = changeNeedsAction(pack, change);
+  const decision = changeDecision(job, change);
+  const findings = change.after ? unresolvedFindings(job, [change.after.id]) : [];
+  const blocked = changeNeedsAction(job, change);
   return <section className="paper revision-card">
     <header><h2>第 {index + 1} 条 <small>共 {count} 条</small></h2><div className="btns"><button className="sm secondary" aria-label="上一条改动" disabled={!onPrevious} onClick={onPrevious}>‹</button><button className="sm secondary" aria-label="下一条改动" disabled={!onNext} onClick={onNext}>›</button></div></header>
     {location && <p className="revision-location">{location}</p>}<p>{change.reason}</p>
@@ -231,7 +231,7 @@ function RevisionDecision({ pack, change, index, count, location, sourceNames, b
     </div>}
     {decision === 'edit' && <p className="caption">你改过，以你为准。</p>}
     <div className="btns">
-      <button type="button" className="secondary" aria-pressed={decision === 'accept'} disabled={busy || (decision !== 'accept' && !canAccept(pack, change))} onClick={() => onDecision('accept')}>采用</button>
+      <button type="button" className="secondary" aria-pressed={decision === 'accept'} disabled={busy || (decision !== 'accept' && !canAccept(job, change))} onClick={() => onDecision('accept')}>采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'reject'} disabled={busy} onClick={() => onDecision('reject')}>不采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'edit'} disabled={busy} onClick={() => decision === 'edit' ? onDecision('edit') : setDraft(change.userText ?? change.after?.text ?? change.before)}>自己改</button>
     </div>

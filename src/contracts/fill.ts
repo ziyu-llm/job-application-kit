@@ -2,7 +2,7 @@
 // 只靠框的标题猜「这个框要什么」，不去猜整张表；猜不出来就什么都不推荐，让用户自己在列表里找。
 // 推荐出来的内容也要用户点「填入」才写进去。
 import type { Lang } from './common';
-import { type CompanyPack, type OpenAnswer, afterBlocked, changeDecision, decidedChangeText, openAnswerBlocked, openAnswerText } from './company';
+import { type Job, type OpenAnswer, afterBlocked, changeDecision, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
 import type { FocusedField } from './messages';
 import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, type FieldSection, type FormInfoKey, type Profile, type ProfileField } from './profile';
 
@@ -229,7 +229,7 @@ export function fillTargetLabel(key: FillTargetKey): string {
   return `${SECTION_LABELS[section]} · ${KEY_LABELS[k] ?? k}`;
 }
 
-type Ctx = { profile: Profile; lang: Lang; pack?: Pick<CompanyPack, 'findings' | 'confirmedFindings' | 'openAnswers' | 'tailoring' | 'progress'> };
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'findings' | 'confirmedFindings' | 'openAnswers' | 'tailoring' | 'progress'> };
 
 /**
  * 填网申优先用改后句（2026-11-22 产品负责人定）：简历字段的内容里完整出现了这个岗位一条「采用」或「自己改」的原句，
@@ -242,13 +242,13 @@ type Ctx = { profile: Profile; lang: Lang; pack?: Pick<CompanyPack, 'findings' |
 export function withTailoredText(
   candidates: readonly FillCandidate[],
   profile: Pick<Profile, 'fields'>,
-  pack: (Pick<CompanyPack, 'tailoring' | 'progress'> & Partial<Pick<CompanyPack, 'findings' | 'confirmedFindings'>>) | undefined,
+  job: (Pick<Job, 'tailoring' | 'progress'> & Partial<Pick<Job, 'findings' | 'confirmedFindings'>>) | undefined,
 ): FillCandidate[] {
-  const t = pack?.tailoring;
-  if (!t || !pack) return [...candidates];
-  const findings = { findings: pack.findings ?? [], confirmedFindings: pack.confirmedFindings ?? [] };
+  const t = job?.tailoring;
+  if (!t || !job) return [...candidates];
+  const findings = { findings: job.findings ?? [], confirmedFindings: job.confirmedFindings ?? [] };
   const used = t.changes.filter((c) => {
-    const d = changeDecision(pack, c);
+    const d = changeDecision(job, c);
     return c.before.trim() && (d === 'edit' || (d === 'accept' && !afterBlocked(findings, c)));
   });
   if (!used.length) return [...candidates];
@@ -264,7 +264,7 @@ export function withTailoredText(
     for (const c of used) {
       const at = value.indexOf(c.before);
       if (at < 0) continue;
-      value = value.slice(0, at) + decidedChangeText(pack, c) + value.slice(at + c.before.length);
+      value = value.slice(0, at) + decidedChangeText(job, c) + value.slice(at + c.before.length);
       hit = true;
     }
     if (!hit) return cand;
@@ -353,15 +353,15 @@ function targetsFor(field: FocusedField): { targets: FillTargetKey[]; part: Date
  */
 export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
   const { targets, part } = targetsFor(field);
-  const out: FillCandidate[] = withTailoredText(targets.flatMap((t) => candidatesFor(t, ctx, part)), ctx.profile, ctx.pack);
-  if ((field.tag === 'textarea' || field.tag === 'contenteditable') && ctx.pack?.openAnswers) {
-    for (const a of ctx.pack.openAnswers as OpenAnswer[]) {
+  const out: FillCandidate[] = withTailoredText(targets.flatMap((t) => candidatesFor(t, ctx, part)), ctx.profile, ctx.job);
+  if ((field.tag === 'textarea' || field.tag === 'contenteditable') && ctx.job?.openAnswers) {
+    for (const a of ctx.job.openAnswers as OpenAnswer[]) {
       out.push({
         label: `开放题：${a.question}`,
         value: openAnswerText(a),
         from: 'answer',
         refId: a.id,
-        blocked: openAnswerBlocked(ctx.pack, a),
+        blocked: openAnswerBlocked(ctx.job, a),
       });
     }
   }

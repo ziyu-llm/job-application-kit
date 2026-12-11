@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CheckFinding,
-  type CompanyPack,
+  type Job,
   type InterviewPack,
   type MatchSummary,
   type SourcedSentence,
@@ -49,7 +49,7 @@ import { algo } from '../fixtures/personas/algo';
 
 const NOW = '2026-11-23T10:00:00.000Z';
 const JD_TEXT = '岗位职责\n1. 负责客服场景的意图识别模型训练和评测\n2. 熟悉 PyTorch，有大模型微调经验优先\n3. 有 Spark 大规模数据处理经验优先';
-const pack = (over: Partial<CompanyPack> = {}): CompanyPack => ({
+const job = (over: Partial<Job> = {}): Job => ({
   id: 'p1', company: '青禾智能', role: 'NLP 算法工程师', lang: 'zh',
   jd: { id: sourceId.jd('p1'), kind: 'jd', lang: 'zh', text: JD_TEXT, url: 'https://example.com/jobs/1' },
   interviewNotes: [], stage: 'applying', createdAt: '2026-11-01T00:00:00.000Z', findings: [], confirmedFindings: [],
@@ -60,7 +60,7 @@ const NOTE_B = 'Qinghe AI NLP engineer phone screen\n1. Walk me through your dat
 
 describe('收面经', () => {
   it('收一篇：存成 interview_note，id 按约定拼，自动进「面试中」', () => {
-    const before = pack();
+    const before = job();
     const after = addInterviewNote(before, { text: `\n${NOTE_A}  \n`, url: 'https://example.com/note/1' }, 'n1', NOW);
     expect(before.interviewNotes).toEqual([]);
     expect(after.interviewNotes).toEqual([
@@ -72,8 +72,8 @@ describe('收面经', () => {
   });
 
   it('语言：没给就按文字判断；给了就用给的', () => {
-    expect(addInterviewNote(pack(), { text: NOTE_B }, 'n1', NOW).interviewNotes[0]!.lang).toBe('en');
-    expect(addInterviewNote(pack(), { text: NOTE_B, lang: 'zh' }, 'n1', NOW).interviewNotes[0]!.lang).toBe('zh');
+    expect(addInterviewNote(job(), { text: NOTE_B }, 'n1', NOW).interviewNotes[0]!.lang).toBe('en');
+    expect(addInterviewNote(job(), { text: NOTE_B, lang: 'zh' }, 'n1', NOW).interviewNotes[0]!.lang).toBe('zh');
     expect(textLang('一面问了 SQL 和 Python，还有 A/B test 的样本量')).toBe('zh');
     expect(textLang('They asked about SQL (窗口函数)')).toBe('en');
     expect(textLang('12345')).toBe('en');
@@ -81,23 +81,23 @@ describe('收面经', () => {
 
   it('网址只收 http / https，其他的丢掉但面经照收', () => {
     for (const url of ['javascript:alert(1)', 'file:///etc/passwd', 'chrome://settings', '不是网址']) {
-      const note = addInterviewNote(pack(), { text: NOTE_A, url }, 'n1', NOW).interviewNotes[0]!;
+      const note = addInterviewNote(job(), { text: NOTE_A, url }, 'n1', NOW).interviewNotes[0]!;
       expect(note.url, url).toBeUndefined();
       expect(note.text).toBe(NOTE_A);
     }
   });
 
   it('空的、太长的、太多的、收过的：抛出给用户看的中文', () => {
-    expect(() => addInterviewNote(pack(), { text: '  \n ' }, 'n1')).toThrow('先选中或粘贴面经文字');
-    expect(() => addInterviewNote(pack(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS + 1) }, 'n1')).toThrow(`${INTERVIEW_NOTE_MAX_CHARS + 1} 字`);
-    expect(addInterviewNote(pack(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS) }, 'n1').interviewNotes).toHaveLength(1);
+    expect(() => addInterviewNote(job(), { text: '  \n ' }, 'n1')).toThrow('先选中或粘贴面经文字');
+    expect(() => addInterviewNote(job(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS + 1) }, 'n1')).toThrow(`${INTERVIEW_NOTE_MAX_CHARS + 1} 字`);
+    expect(addInterviewNote(job(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS) }, 'n1').interviewNotes).toHaveLength(1);
 
-    let full = pack();
+    let full = job();
     for (let i = 0; i < INTERVIEW_NOTES_MAX; i++) full = addInterviewNote(full, { text: `第 ${i} 篇：问了第 ${i} 类题` }, `n${i}`, NOW);
     expect(full.interviewNotes).toHaveLength(INTERVIEW_NOTES_MAX);
     expect(() => addInterviewNote(full, { text: '再来一篇' }, 'extra')).toThrow(`最多收 ${INTERVIEW_NOTES_MAX} 篇`);
 
-    const one = addInterviewNote(pack(), { text: NOTE_A }, 'n1', NOW);
+    const one = addInterviewNote(job(), { text: NOTE_A }, 'n1', NOW);
     // 不看空白和全半角；新的是旧的一部分、旧的是新的一部分，都算收过
     expect(() => addInterviewNote(one, { text: NOTE_A.replaceAll('\n', '  \n\n') }, 'n2')).toThrow('已经收过了');
     expect(() => addInterviewNote(one, { text: '2. 数据是怎么清洗的?去重阈值怎么定?' }, 'n2')).toThrow('已经收过了');
@@ -106,7 +106,7 @@ describe('收面经', () => {
   });
 
   it('已结束的岗位收面经：面经照收，不换组', () => {
-    const ended = pack({ group: 'ended', endReason: 'rejected', groupChangedAt: '2026-11-10T00:00:00.000Z' });
+    const ended = job({ group: 'ended', endReason: 'rejected', groupChangedAt: '2026-11-10T00:00:00.000Z' });
     const after = addInterviewNote(ended, { text: NOTE_A }, 'n1', NOW);
     expect(after.interviewNotes).toHaveLength(1);
     expect(after.group).toBe('ended');
@@ -114,7 +114,7 @@ describe('收面经', () => {
   });
 
   it('删一篇：按 Source.id 删，不换组', () => {
-    const two = addInterviewNote(addInterviewNote(pack(), { text: NOTE_A }, 'n1', NOW), { text: NOTE_B }, 'n2', NOW);
+    const two = addInterviewNote(addInterviewNote(job(), { text: NOTE_A }, 'n1', NOW), { text: NOTE_B }, 'n2', NOW);
     const after = removeInterviewNote(two, 'interview:p1:n1');
     expect(after.interviewNotes.map((note) => note.id)).toEqual(['interview:p1:n2']);
     expect(two.interviewNotes).toHaveLength(2);
@@ -130,9 +130,9 @@ describe('收面经', () => {
 
 describe('面试准备要用的资料', () => {
   it('用哪种语言：跟岗位走，「我要投」里换过语言就用换过的', () => {
-    expect(interviewLang(pack())).toBe('zh');
-    expect(interviewLang(pack({ lang: 'en' }))).toBe('en');
-    expect(interviewLang(pack({ tailoring: { lang: 'en', resumeImportedAt: NOW, changes: [], createdAt: NOW } }))).toBe('en');
+    expect(interviewLang(job())).toBe('zh');
+    expect(interviewLang(job({ lang: 'en' }))).toBe('en');
+    expect(interviewLang(job({ tailoring: { lang: 'en', resumeImportedAt: NOW, changes: [], createdAt: NOW } }))).toBe('en');
   });
 
   it('资料：这种语言的简历、字段、想法，加上深度履历（中文）；不带另一种语言的简历', () => {
@@ -189,9 +189,9 @@ describe('面试准备要用的资料', () => {
 
   it('差距：取匹配度 v2 的 gaps；没有匹配度或旧格式是空数组', () => {
     const match = { version: 2, gaps: ['没有 Spark 大规模数据处理经验', '  ', ' 没有线上服务经验 '] } as unknown as MatchSummary;
-    expect(interviewGaps(pack({ match }))).toEqual(['没有 Spark 大规模数据处理经验', '没有线上服务经验']);
-    expect(interviewGaps(pack())).toEqual([]);
-    expect(interviewGaps(pack({ match: { version: 1 } as never }))).toEqual([]);
+    expect(interviewGaps(job({ match }))).toEqual(['没有 Spark 大规模数据处理经验', '没有线上服务经验']);
+    expect(interviewGaps(job())).toEqual([]);
+    expect(interviewGaps(job({ match: { version: 1 } as never }))).toEqual([]);
   });
 });
 
@@ -248,7 +248,7 @@ const finding = (sentenceId: string, type: CheckFinding['type'] = 'number'): Che
 
 describe('准备包存进岗位、读出来', () => {
   it('存：换掉旧准备包和它的检查结果，别的检查结果不动，不换组', () => {
-    const old = pack({
+    const old = job({
       interviewPack: prep(),
       findings: [finding('prep:q1:2'), finding('tailor:c1'), finding('answer:a1:1')],
       confirmedFindings: ['prep:q1:2:number', 'tailor:c1:number'],
@@ -263,7 +263,7 @@ describe('准备包存进岗位、读出来', () => {
   });
 
   it('一道题里还没确认的问题', () => {
-    const p = pack({ interviewPack: prep(), findings: [finding('prep:q1:2'), finding('prep:q3:1', 'new_fact'), finding('tailor:c1')], confirmedFindings: [] });
+    const p = job({ interviewPack: prep(), findings: [finding('prep:q1:2'), finding('prep:q3:1', 'new_fact'), finding('tailor:c1')], confirmedFindings: [] });
     const [q1, q2, q3] = p.interviewPack!.questions;
     expect(questionFindings(p, q1!).map((f) => f.sentenceId)).toEqual(['prep:q1:2']);
     expect(questionFindings(p, q2!)).toEqual([]);
@@ -271,24 +271,24 @@ describe('准备包存进岗位、读出来', () => {
   });
 
   it('生成以后面经又加了、又删了', () => {
-    expect(notesChangedSince(pack())).toEqual({ added: 0, removed: 0 });
+    expect(notesChangedSince(job())).toEqual({ added: 0, removed: 0 });
     const note = (id: string) => ({ id, kind: 'interview_note' as const, lang: 'zh' as const, text: id });
-    expect(notesChangedSince(pack({ interviewPack: prep(), interviewNotes: [note('interview:p1:n1')] }))).toEqual({ added: 0, removed: 0 });
-    expect(notesChangedSince(pack({ interviewPack: prep(), interviewNotes: [note('interview:p1:n1'), note('interview:p1:n2')] }))).toEqual({ added: 1, removed: 0 });
-    expect(notesChangedSince(pack({ interviewPack: prep(), interviewNotes: [note('interview:p1:n2')] }))).toEqual({ added: 1, removed: 1 });
+    expect(notesChangedSince(job({ interviewPack: prep(), interviewNotes: [note('interview:p1:n1')] }))).toEqual({ added: 0, removed: 0 });
+    expect(notesChangedSince(job({ interviewPack: prep(), interviewNotes: [note('interview:p1:n1'), note('interview:p1:n2')] }))).toEqual({ added: 1, removed: 0 });
+    expect(notesChangedSince(job({ interviewPack: prep(), interviewNotes: [note('interview:p1:n2')] }))).toEqual({ added: 1, removed: 1 });
   });
 
   it('依据是哪篇面经', () => {
-    const p = addInterviewNote(pack(), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW);
+    const p = addInterviewNote(job(), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW);
     const [q1, q2] = prep().questions;
     expect(basisNote(p, q1!.basis)?.url).toBe('https://example.com/note/1');
     expect(basisNote(p, q2!.basis)).toBeUndefined();
-    expect(basisNote(pack(), q1!.basis)).toBeUndefined();
+    expect(basisNote(job(), q1!.basis)).toBeUndefined();
   });
 });
 
 describe('模拟面试提示词', () => {
-  const withNotes = addInterviewNote(pack({ interviewPack: prep() }), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW);
+  const withNotes = addInterviewNote(job({ interviewPack: prep() }), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW);
 
   it('带上岗位描述、面经、简历、题单和追问；不带参考回答', () => {
     const text = mockInterviewPrompt(withNotes, algo)!;
@@ -318,16 +318,16 @@ describe('模拟面试提示词', () => {
   });
 
   it('没有面经时不出现面经这一块；公司名、岗位名空着也能用', () => {
-    const text = mockInterviewPrompt(pack({ interviewPack: prep(), company: '', role: '' }), algo)!;
+    const text = mockInterviewPrompt(job({ interviewPack: prep(), company: '', role: '' }), algo)!;
     expect(text).not.toContain('===== 面经 =====');
     expect(text).toContain('你是这个岗位的面试官');
   });
 
   it('没生成准备包、没有简历：返回 null', () => {
-    expect(mockInterviewPrompt(pack(), algo)).toBeNull();
-    expect(mockInterviewPrompt(pack({ interviewPack: prep() }), { ...algo, resumes: {} })).toBeNull();
+    expect(mockInterviewPrompt(job(), algo)).toBeNull();
+    expect(mockInterviewPrompt(job({ interviewPack: prep() }), { ...algo, resumes: {} })).toBeNull();
     // 这种语言没有简历，用另一种
-    expect(mockInterviewPrompt(pack({ interviewPack: prep({ lang: 'en' }) }), { ...algo, resumes: { zh: algo.resumes.zh } })).toContain(algo.resumes.zh!.text);
+    expect(mockInterviewPrompt(job({ interviewPack: prep({ lang: 'en' }) }), { ...algo, resumes: { zh: algo.resumes.zh } })).toContain(algo.resumes.zh!.text);
   });
 });
 
@@ -338,9 +338,9 @@ describe('管理页网址：面试准备整页、备份页', () => {
     expect(parseManagerHash('#backup/x')).toBeNull();
   });
 
-  it('#prep/<packId>', () => {
-    expect(managerHash({ page: 'prep', packId: 'a b/c' })).toBe('#prep/a%20b%2Fc');
-    expect(parseManagerHash('#prep/a%20b%2Fc')).toEqual({ page: 'prep', packId: 'a b/c' });
+  it('#prep/<jobId>', () => {
+    expect(managerHash({ page: 'prep', jobId: 'a b/c' })).toBe('#prep/a%20b%2Fc');
+    expect(parseManagerHash('#prep/a%20b%2Fc')).toEqual({ page: 'prep', jobId: 'a b/c' });
     expect(parseManagerHash('#prep')).toBeNull();
     expect(parseManagerHash('#prep/x/y')).toBeNull();
   });
@@ -351,7 +351,7 @@ describe('导出 / 导入备份', () => {
   const fakeKey = (tag: string) => ['sk-ant-', tag.padEnd(24, 'x')].join('');
   const data = (): StoredData => ({
     profile: { ...algo, formInfo: { hukou: '上海市', gender: ' ' } },
-    packs: [addInterviewNote(pack({ applyUrl: 'https://example.com/apply/1', interviewPack: prep() }), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW)],
+    packs: [addInterviewNote(job({ applyUrl: 'https://example.com/apply/1', interviewPack: prep() }), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW)],
     settings: { apiKey: fakeKey('backup') },
   });
 
@@ -379,7 +379,7 @@ describe('导出 / 导入备份', () => {
   });
 
   it('导入：整份换掉资料和岗位，API key 留着现在的', () => {
-    const current: StoredData = { profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [pack({ id: 'old' })], settings: { apiKey: fakeKey('current') } };
+    const current: StoredData = { profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [job({ id: 'old' })], settings: { apiKey: fakeKey('current') } };
     const parsed = parseBackup(JSON.stringify(makeBackup(data(), NOW)));
     if (!parsed.ok) throw new Error(parsed.error);
     const next = restoreBackup(current, parsed.data);

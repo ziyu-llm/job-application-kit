@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, parseLimitText, findingKey, withTailoredText, type AnswerLimit, type CheckFinding, type FillCandidate, type FillTargetKey, type CompanyPack, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
+import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, parseLimitText, findingKey, withTailoredText, type AnswerLimit, type CheckFinding, type FillCandidate, type FillTargetKey, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { getEngine } from '../../storage/engine-client';
 import { withOpenAnswer, withoutOpenAnswer } from './apply-model';
@@ -8,11 +8,11 @@ import { AnswerCard } from './AnswerCard';
 import type { FocusedTarget, PanelConnection } from './connection';
 import './fill.css';
 
-export function allFillCandidates(profile: Profile, lang: Lang, pack?: CompanyPack): FillCandidate[] {
+export function allFillCandidates(profile: Profile, lang: Lang, job?: Job): FillCandidate[] {
   const candidates: FillCandidate[] = [
     ...profile.fields.filter(f => f.value.trim()).map(f => ({ label: `${fillTargetLabel(`${f.section}.${f.key}` as FillTargetKey)} · 第 ${f.index + 1} 条`, value: f.value, from: 'field' as const, refId: f.id, blocked: false, ...(f.lang !== lang && f.lang !== 'shared' ? { otherLang: f.lang } : {}) })),
     ...FORM_INFO_KEYS.flatMap(key => { const value = profile.formInfo?.[key]?.trim(); return value ? [{ label: FORM_INFO_LABELS[key].label, value, from: 'form' as const, refId: key, blocked: false }] : []; }),
-    ...(pack?.openAnswers ?? []).map(a => ({ label: `开放题：${a.question}`, value: openAnswerText(a), from: 'answer' as const, refId: a.id, blocked: openAnswerBlocked(pack!, a), ...(a.lang !== lang ? { otherLang: a.lang } : {}) })),
+    ...(job?.openAnswers ?? []).map(a => ({ label: `开放题：${a.question}`, value: openAnswerText(a), from: 'answer' as const, refId: a.id, blocked: openAnswerBlocked(job!, a), ...(a.lang !== lang ? { otherLang: a.lang } : {}) })),
   ];
   return candidates.sort((a, b) => Number(!!a.otherLang) - Number(!!b.otherLang));
 }
@@ -28,9 +28,9 @@ function candidateDetail(c: FillCandidate, profile: Profile | undefined, lang: L
   const period = [value('start'), value('end')].filter(Boolean).join(' – ');
   return [description, period].filter(Boolean).join('，');
 }
-export function FillAssistant({ target, connection, lang, pack, onSave, engineFactory = getEngine, onFilled, onBusyChange }: {
-  target: FocusedTarget | null; connection: PanelConnection; lang: Lang; pack?: CompanyPack;
-  onSave?: (update: (pack: CompanyPack) => CompanyPack) => Promise<void>; engineFactory?: (options: EngineOptions) => EngineApi;
+export function FillAssistant({ target, connection, lang, job, onSave, engineFactory = getEngine, onFilled, onBusyChange }: {
+  target: FocusedTarget | null; connection: PanelConnection; lang: Lang; job?: Job;
+  onSave?: (update: (job: Job) => Job) => Promise<void>; engineFactory?: (options: EngineOptions) => EngineApi;
   onFilled?: (target: FocusedTarget) => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const currentTarget = useRef(target); currentTarget.current = target;
@@ -51,12 +51,12 @@ export function FillAssistant({ target, connection, lang, pack, onSave, engineFa
     try { await work(); return true; } catch (e) { if (currentTarget.current === target) { setNotice(e instanceof Error ? e.message : '操作失败，请重试。'); setNoticeKind('warn'); } return false; } finally { setBusy(false); onBusyChange?.(false); }
   }
   async function generate(question: string, limit: AnswerLimit | null, manual = false) {
-    if (!pack || !onSave) return;
+    if (!job || !onSave) return;
     await run(async () => {
       const [p, settings] = await Promise.all([readProfile(), readSettings()]); setProfile(p);
       if (!p.resumes[lang]) throw new MissingResumeError(lang);
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
-      const result = await engineFactory({ apiKey: settings.apiKey }).buildOpenAnswer({ jd: pack.jd, profile: p, lang, question: question.trim(), limit });
+      const result = await engineFactory({ apiKey: settings.apiKey }).buildOpenAnswer({ jd: job.jd, profile: p, lang, question: question.trim(), limit });
       await onSave(current => withOpenAnswer(current, result));
       if (manual) { setAdding(false); setQuestionDraft(''); }
       if (currentTarget.current === target) { setNotice('回答已保存'); setNoticeKind('ok'); }
@@ -89,19 +89,19 @@ export function FillAssistant({ target, connection, lang, pack, onSave, engineFa
   if (!target) return <section className="paper fill-empty" aria-label="填写助手"><div className="wait-box" aria-hidden="true"><i /></div><p>在投递页上点中一个框，这里就会出现能填的内容</p></section>;
   const field = target.field; const title = field.label || field.placeholder || field.name || '未命名输入框';
   const multi = field.tag === 'textarea' || field.tag === 'contenteditable'; const question = field.label.trim() || field.placeholder.trim() || field.name.trim();
-  const matching = multi ? (pack?.openAnswers ?? []).filter(a => a.question.trim() === question && a.lang === lang) : [];
-  const suggestions = profile ? suggestFill(field, { profile, lang, pack }).filter(c => c.from !== 'answer' && c.value.trim()) : [];
-  const missingMessage = profile && !suggestions.length ? fillMissingMessage(field, { profile, lang, pack }) : null;
+  const matching = multi ? (job?.openAnswers ?? []).filter(a => a.question.trim() === question && a.lang === lang) : [];
+  const suggestions = profile ? suggestFill(field, { profile, lang, job }).filter(c => c.from !== 'answer' && c.value.trim()) : [];
+  const missingMessage = profile && !suggestions.length ? fillMissingMessage(field, { profile, lang, job }) : null;
   const searching = browse || (!suggestions.length && !multi);
-  const found = profile && searching ? withTailoredText(allFillCandidates(profile, lang, pack), profile, pack).filter(c => c.value.trim() && `${c.label} ${c.value} ${c.original ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
-  const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: pack ? openAnswerBlocked(pack, a) : true });
+  const found = profile && searching ? withTailoredText(allFillCandidates(profile, lang, job), profile, job).filter(c => c.value.trim() && `${c.label} ${c.value} ${c.original ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
+  const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: job ? openAnswerBlocked(job, a) : true });
   function row(c: FillCandidate) {
     const detail = candidateDetail(c, profile, lang);
     return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{c.derived && <p className="candidate-detail">从英文姓名拆出，请核对</p>}{c.blocked && <p className="error">这段回答还有没确认的问题</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}<button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button></div></article>;
   }
   function answerCard(a: OpenAnswer, fillable: boolean, showQuestion = true) {
-    if (!pack) return null;
-    return <AnswerCard key={a.id} answer={a} pack={pack} busy={busy} editable={!!onSave} showQuestion={showQuestion} fillable={fillable} failed={failed.includes(`answer:${a.id}`)} onFill={() => void fill(candidate(a))} onCopy={() => void copy(candidate(a))}
+    if (!job) return null;
+    return <AnswerCard key={a.id} answer={a} job={job} busy={busy} editable={!!onSave} showQuestion={showQuestion} fillable={fillable} failed={failed.includes(`answer:${a.id}`)} onFill={() => void fill(candidate(a))} onCopy={() => void copy(candidate(a))}
       onConfirm={(f: CheckFinding) => { if (onSave) void run(() => onSave(current => ({ ...current, confirmedFindings: [...new Set([...current.confirmedFindings, findingKey(f)])] }))); }}
       onEdit={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userText: text } : old) }))) : Promise.resolve(false)}
       onDelete={() => { if (onSave) void run(() => onSave(current => withoutOpenAnswer(current, a))); }} />;
@@ -112,11 +112,11 @@ export function FillAssistant({ target, connection, lang, pack, onSave, engineFa
     {!profile ? <p>正在读取资料…</p> : <>
       {option && !notice && <p className="cap">下拉框里有「{option}」这个选项，点「填入」会直接选中。</p>}
       {suggestions.map(row)}
-      {multi && <>{matching.map(a => answerCard(a, true, false))}{!matching.length && pack && onSave && <div className="answer-generation"><p>这是一道开放题。{limit ? `这个框限 ${limit.max} ${limit.unit === 'words' ? '词' : '字'}，生成时会遵守。` : '这个框没有限字数。'}</p><button disabled={busy || !question} onClick={() => void generate(question, limit)}>为这道题生成回答</button></div>}</>}
+      {multi && <>{matching.map(a => answerCard(a, true, false))}{!matching.length && job && onSave && <div className="answer-generation"><p>这是一道开放题。{limit ? `这个框限 ${limit.max} ${limit.unit === 'words' ? '词' : '字'}，生成时会遵守。` : '这个框没有限字数。'}</p><button disabled={busy || !question} onClick={() => void generate(question, limit)}>为这道题生成回答</button></div>}</>}
       {!suggestions.length && (missingMessage || !multi) && <p className="cap">{missingMessage ?? '没认出这个框要填什么。可以在全部资料里找。'}</p>}
       {searching ? <div className="fill-search"><h3>你的全部资料</h3><label>在全部资料里找<input type="search" placeholder="在全部资料里找，例如：邮箱、GPA" value={search} onChange={e => setSearch(e.target.value)} /></label><div>{found.map(row)}{!found.length && <p className="cap">没有匹配的资料。</p>}</div></div> : <button className="link browse-all" disabled={busy} onClick={() => setBrowse(true)}>不是这个？在全部资料里找</button>}
-      {pack && onSave && <div className="manual-questions">{adding ? <div className="add-question"><label>题目<textarea value={questionDraft} placeholder="把网申页上的题目粘贴到这里" onChange={e => setQuestionDraft(e.target.value)} /></label><div className="btns"><button disabled={busy || !questionDraft.trim()} onClick={() => void generate(questionDraft, parseLimitText(questionDraft), true)}>生成回答</button><button className="ghost" disabled={busy} onClick={() => setAdding(false)}>取消</button></div></div> : <button className="ghost" disabled={busy} onClick={() => setAdding(true)}>＋ 手动添加开放题</button>}
-        {!!pack.openAnswers?.length && <details className="saved-answers"><summary>已生成的回答 · {pack.openAnswers.length} 道</summary>{pack.openAnswers.map(a => answerCard(a, multi))}</details>}
+      {job && onSave && <div className="manual-questions">{adding ? <div className="add-question"><label>题目<textarea value={questionDraft} placeholder="把网申页上的题目粘贴到这里" onChange={e => setQuestionDraft(e.target.value)} /></label><div className="btns"><button disabled={busy || !questionDraft.trim()} onClick={() => void generate(questionDraft, parseLimitText(questionDraft), true)}>生成回答</button><button className="ghost" disabled={busy} onClick={() => setAdding(false)}>取消</button></div></div> : <button className="ghost" disabled={busy} onClick={() => setAdding(true)}>＋ 手动添加开放题</button>}
+        {!!job.openAnswers?.length && <details className="saved-answers"><summary>已生成的回答 · {job.openAnswers.length} 道</summary>{job.openAnswers.map(a => answerCard(a, multi))}</details>}
       </div>}
     </>}
   </section>;

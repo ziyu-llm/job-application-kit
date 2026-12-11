@@ -4,7 +4,7 @@ export * from './source';
 export * from './finding';
 export * from './profile';
 export * from './match';
-export * from './company';
+export * from './job';
 export * from './progress';
 export * from './messages';
 export * from './engine';

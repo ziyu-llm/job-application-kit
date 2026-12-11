@@ -1,5 +1,5 @@
 // 设置和存储位置。数据只存在本机（chrome.storage.local），key 不写进代码。
-import type { CompanyPack } from './company';
+import type { Job } from './job';
 import type { Profile } from './profile';
 
 export interface Settings {
@@ -10,13 +10,15 @@ export interface Settings {
 /** WXT storage 的 key，ui 负责读写，其他模块只读这个约定 */
 export const STORAGE_KEYS = {
   profile: 'local:profile',
+  // 存储 key 仍叫 packs（v0.1 的数据要照样能读，见 ADR 0005），代码里叫岗位 / Job
   packs: 'local:packs',
   settings: 'local:settings',
 } as const;
 
 export interface StoredData {
   profile: Profile;
-  packs: CompanyPack[];
+  /** 所有岗位。字段名沿用 v0.1 的 packs，备份文件里也是这个名字，不改（ADR 0005） */
+  packs: Job[];
   settings: Settings;
 }
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CheckFinding,
-  type CompanyPack,
+  type Job,
   type FocusedField,
   type OpenAnswer,
   type Profile,
@@ -31,7 +31,7 @@ const sentence = (id: string, text: string, kind: SourcedSentence['kind'] = 'fac
   id, text, kind, citations: [{ sourceId: 'resume:zh', quote: text }], placeholder: null,
 });
 const finding = (sentenceId: string): CheckFinding => ({ sentenceId, layer: 3, type: 'role_upgrade', reason: 'x' });
-type FindingState = Pick<CompanyPack, 'findings' | 'confirmedFindings'>;
+type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
 
 describe('网申常用资料', () => {
   const base: Profile = { resumes: {}, fields: [], thoughts: [], deepNotes: [] };
@@ -82,10 +82,10 @@ describe('改动清单', () => {
   });
 
   it('改后句有未确认的问题就拦下；确认放行、建议删除都不拦', () => {
-    const pack: FindingState = { findings: [finding('tailor:c1'), finding('tailor:c3')], confirmedFindings: [] };
-    expect(afterBlocked(pack, changes[0]!)).toBe(true);
-    expect(afterBlocked(pack, changes[1]!)).toBe(false);
-    const confirmed = { ...pack, confirmedFindings: [findingKey(finding('tailor:c1'))] };
+    const job: FindingState = { findings: [finding('tailor:c1'), finding('tailor:c3')], confirmedFindings: [] };
+    expect(afterBlocked(job, changes[0]!)).toBe(true);
+    expect(afterBlocked(job, changes[1]!)).toBe(false);
+    const confirmed = { ...job, confirmedFindings: [findingKey(finding('tailor:c1'))] };
     expect(afterBlocked(confirmed, changes[0]!)).toBe(false);
   });
 
@@ -110,9 +110,9 @@ describe('开放题', () => {
   });
 
   it('整段里任何一句有未确认的问题都不能用；用户改过就放行', () => {
-    const pack: FindingState = { findings: [finding('answer:a1:1')], confirmedFindings: [] };
-    expect(openAnswerBlocked(pack, answer)).toBe(true);
-    expect(openAnswerBlocked(pack, { ...answer, userText: '改过' })).toBe(false);
+    const job: FindingState = { findings: [finding('answer:a1:1')], confirmedFindings: [] };
+    expect(openAnswerBlocked(job, answer)).toBe(true);
+    expect(openAnswerBlocked(job, { ...answer, userText: '改过' })).toBe(false);
     expect(openAnswerBlocked({ findings: [finding('answer:zz:0')], confirmedFindings: [] }, answer)).toBe(false);
   });
 
@@ -176,10 +176,10 @@ describe('点框填', () => {
     expect(suggestFill(field('户口所在地'), { profile, lang: 'en' }).map((c) => c.value)).toEqual(['上海市']);
 
     const answer: OpenAnswer = { id: 'a1', question: '为什么申请', lang: 'zh', maxChars: null, createdAt: '', sentences: [sentence('answer:a1:0', '因为…')] };
-    const pack = { openAnswers: [answer], findings: [finding('answer:a1:0')], confirmedFindings: [] };
-    const out = suggestFill(field('请简述申请理由', { tag: 'textarea' }), { profile, lang: 'zh', pack });
+    const job = { openAnswers: [answer], findings: [finding('answer:a1:0')], confirmedFindings: [] };
+    const out = suggestFill(field('请简述申请理由', { tag: 'textarea' }), { profile, lang: 'zh', job });
     expect(out).toEqual([expect.objectContaining({ from: 'answer', refId: 'a1', blocked: true })]);
-    expect(suggestFill(field('请简述申请理由'), { profile, lang: 'zh', pack })).toEqual([]);
+    expect(suggestFill(field('请简述申请理由'), { profile, lang: 'zh', job })).toEqual([]);
   });
 
   it('下拉框：完全一样优先，其次唯一的包含关系，对不上返回 null', () => {

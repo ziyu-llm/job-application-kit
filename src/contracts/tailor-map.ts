@@ -3,7 +3,7 @@
 // 这个文件负责把每条改动对到具体字段上，并给出「教育经历，北岭大学，硕士」这样的位置说明。
 // 侧边栏和管理页都用这里的函数，两边说法一致。
 import type { Lang } from './common';
-import type { TailoringChange } from './company';
+import type { TailoringChange } from './job';
 import type { FieldSection, Profile, ProfileField } from './profile';
 
 export const FIELD_SECTION_LABELS: Record<FieldSection, string> = {

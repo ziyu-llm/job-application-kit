@@ -41,8 +41,8 @@ export const sourceId = {
   profileField: (fieldId: string) => `field:${fieldId}`,
   profileThought: (thoughtId: string) => `thought:${thoughtId}`,
   deepNote: (noteId: string, itemId: string) => `deep:${noteId}:${itemId}`,
-  jd: (packId: string) => `jd:${packId}`,
-  interviewNote: (packId: string, noteId: string) => `interview:${packId}:${noteId}`,
+  jd: (jobId: string) => `jd:${jobId}`,
+  interviewNote: (jobId: string, noteId: string) => `interview:${jobId}:${noteId}`,
 };
 
 export interface Citation {

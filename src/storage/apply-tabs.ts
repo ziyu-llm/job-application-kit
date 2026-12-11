@@ -6,8 +6,8 @@ export async function readApplyTabs(): Promise<Record<string, number>> {
   const value = stored[KEY];
   return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([, id]) => typeof id === 'number')) : {};
 }
-export async function rememberApplyTab(packId: string, tabId: number): Promise<void> {
-  await browser.storage.session.set({ [KEY]: { ...await readApplyTabs(), [packId]: tabId } });
+export async function rememberApplyTab(jobId: string, tabId: number): Promise<void> {
+  await browser.storage.session.set({ [KEY]: { ...await readApplyTabs(), [jobId]: tabId } });
 }
 export function watchApplyTabs(callback: (tabs: Record<string, number>) => void): () => void {
   let active = true;

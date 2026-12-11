@@ -4,20 +4,20 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { makeBackup, parseBackup, type CompanyPack, type EndReason, type PackGroup } from '../../src/contracts';
+import { makeBackup, parseBackup, type Job, type EndReason, type JobGroup } from '../../src/contracts';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
 import { algo } from '../../tests/fixtures/personas/algo';
 
 const out = resolve(process.env.SEED_OUT ?? 'private/shot/seed.backup.json');
 
-const plan: { group: PackGroup; endReason?: EndReason }[] = [
+const plan: { group: JobGroup; endReason?: EndReason }[] = [
   { group: 'todo' }, { group: 'todo' }, { group: 'submitted' }, { group: 'interviewing' }, { group: 'ended', endReason: 'rejected' },
 ];
 
 it('生成截图用的虚构数据', async () => {
   const jds = loadJds();
   expect(jds.length, 'tests/fixtures/jds 里没有岗位描述').toBeGreaterThan(0);
-  const packs: CompanyPack[] = jds.map((jd, i) => {
+  const jobs: Job[] = jds.map((jd, i) => {
     const { group, endReason } = plan[i % plan.length]!;
     const day = String(10 + i).padStart(2, '0');
     return {
@@ -36,11 +36,11 @@ it('生成截图用的虚构数据', async () => {
       groupChangedAt: `2026-11-${day}T10:00:00.000Z`,
     };
   });
-  const backup = makeBackup({ profile: algo, packs, settings: { apiKey: null } }, '2026-12-01T00:00:00.000Z');
+  const backup = makeBackup({ profile: algo, packs: jobs, settings: { apiKey: null } }, '2026-12-01T00:00:00.000Z');
   const parsed = parseBackup(JSON.stringify(backup));
   expect(parsed.ok ? '' : parsed.error).toBe('');
 
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, JSON.stringify(backup, null, 2));
-  console.log(`虚构数据：${out}（${packs.length} 个岗位）`);
+  console.log(`虚构数据：${out}（${jobs.length} 个岗位）`);
 });

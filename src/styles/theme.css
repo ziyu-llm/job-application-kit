@@ -27,7 +27,7 @@
   /* 唯一的强调色（墨绿）：按钮、小标签、数字 */
   --accent: #2c5a3b; --on-accent: #fff; --accent-text: #2c6a41; --accent-soft: #deead9; --count: #2c6a41;
 
-  /* 四组的颜色：--d-* 是小圆点，--s-* 是进度下拉框的底色。名字和 contracts/progress.ts 的 PackGroup 一致 */
+  /* 四组的颜色：--d-* 是小圆点，--s-* 是进度下拉框的底色。名字和 contracts/progress.ts 的 JobGroup 一致 */
   --d-todo: #d79a2b; --d-submitted: #4d82b8; --d-interviewing: #8a6cc4; --d-ended: #b7b3a3;
   --s-todo: #f5e6c0; --s-submitted: #d8e6f1; --s-interviewing: #e5dcf3; --s-ended: #e7e4d8;
 

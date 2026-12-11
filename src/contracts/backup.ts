@@ -3,7 +3,7 @@
 // 导入的文件当成不可信的数据：格式不对整份拒绝；岗位里的网址只留 http / https。
 // 归属：Claude。
 import type { Lang } from './common';
-import { isHttpUrl, type CompanyPack } from './company';
+import { isHttpUrl, type Job } from './job';
 import type { Profile } from './profile';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
@@ -31,7 +31,7 @@ export function backupFileName(now: Date = new Date()): string {
 }
 
 export interface BackupSummary {
-  packs: number;
+  jobs: number;
   resumes: Lang[];
   fields: number;
   thoughts: number;
@@ -42,9 +42,9 @@ export interface BackupSummary {
 
 /** 导入前给用户看的一句话用：这份数据里有多少东西 */
 export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): BackupSummary {
-  const { profile, packs } = data;
+  const { profile, packs: jobs } = data;
   return {
-    packs: packs.length,
+    jobs: jobs.length,
     resumes: (['zh', 'en'] as const).filter((lang) => !!profile.resumes[lang]),
     fields: profile.fields.length,
     thoughts: profile.thoughts.length,
@@ -56,7 +56,7 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): Back
 /** 例如「3 个岗位、中文和英文简历、42 个字段、2 条想法、1 段深度履历」。什么都没有时是「没有内容」 */
 export function summaryText(summary: BackupSummary): string {
   const parts = [
-    summary.packs ? `${summary.packs} 个岗位` : '',
+    summary.jobs ? `${summary.jobs} 个岗位` : '',
     summary.resumes.length ? `${summary.resumes.map((lang) => (lang === 'zh' ? '中文' : '英文')).join('和')}简历` : '',
     summary.fields ? `${summary.fields} 个字段` : '',
     summary.formInfo ? `${summary.formInfo} 项网申常用资料` : '',
@@ -107,7 +107,7 @@ function profileProblem(v: unknown): string | null {
   return null;
 }
 
-function packProblem(v: unknown): string | null {
+function jobProblem(v: unknown): string | null {
   if (!isObject(v)) return '不是一个岗位';
   if (!isText(v.id) || !v.id) return '缺少 id';
   if (!isText(v.company) || !isText(v.role) || !isLang(v.lang) || !isText(v.stage) || !isText(v.createdAt)) return '基本信息不完整';
@@ -125,14 +125,14 @@ function packProblem(v: unknown): string | null {
 const safeUrl = (url: unknown): string | undefined => (isText(url) && isHttpUrl(url) ? url : undefined);
 
 /** 网址只留 http / https：这些网址以后会被点开（打开投递页、面经原文） */
-function cleanPack(pack: CompanyPack): CompanyPack {
+function cleanJob(job: Job): Job {
   const cleanSource = (source: Source): Source => {
     const { url, ...rest } = source;
     const safe = safeUrl(url);
     return safe ? { ...rest, url: safe } : rest;
   };
-  const { applyUrl, ...rest } = pack;
-  const next: CompanyPack = { ...rest, jd: cleanSource(pack.jd), interviewNotes: pack.interviewNotes.map(cleanSource) };
+  const { applyUrl, ...rest } = job;
+  const next: Job = { ...rest, jd: cleanSource(job.jd), interviewNotes: job.interviewNotes.map(cleanSource) };
   const safeApply = safeUrl(applyUrl);
   if (safeApply) next.applyUrl = safeApply;
   return next;
@@ -158,16 +158,16 @@ export function parseBackup(text: string): ParsedBackup {
   if (profile) return { ok: false, error: `备份文件不完整：${profile}` };
   if (!Array.isArray(data.packs)) return { ok: false, error: '备份文件不完整：缺少岗位列表' };
   const ids = new Set<string>();
-  for (const [index, pack] of data.packs.entries()) {
-    const problem = packProblem(pack);
+  for (const [index, job] of data.packs.entries()) {
+    const problem = jobProblem(job);
     if (problem) return { ok: false, error: `备份文件不完整：第 ${index + 1} 个岗位${problem}` };
-    const id = (pack as CompanyPack).id;
+    const id = (job as Job).id;
     if (ids.has(id)) return { ok: false, error: `备份文件不完整：第 ${index + 1} 个岗位和前面的重复了` };
     ids.add(id);
   }
   const clean: StoredData = {
     profile: data.profile as Profile,
-    packs: (data.packs as CompanyPack[]).map(cleanPack),
+    packs: (data.packs as Job[]).map(cleanJob),
     settings: { apiKey: null },
   };
   return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean) };

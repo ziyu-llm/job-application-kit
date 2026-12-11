@@ -1,7 +1,7 @@
 // 开放题的字数限制从哪来（第 2 轮收尾，2026-11-21 产品负责人定）：用户不手填，跟着网申框走。
 // 网申框的 maxlength > 框的标题里写的（「200 字以内」「max 300 words」）> 框里的灰字 > 不限。
 // 手动添加的开放题：parseLimitText(题目)。
-import { type AnswerLimit, countChars } from './company';
+import { type AnswerLimit, countChars } from './job';
 import type { FocusedField } from './messages';
 
 const NUM = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
