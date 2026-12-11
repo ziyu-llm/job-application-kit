@@ -2,8 +2,11 @@
 // 第 1 轮只有第 ① ② 层；第 ③ 层第 2 轮接入后，这张表会再跑一次。
 // v0.2 起（ADR 0002，任务单 02）② 只怀疑、不直接拦，由 ③ 定。这张表不调模型，所以下面的「抓到 / 误报」数的是
 // 「① 拦下或 ② 怀疑」（也就是会被重点送给 ③ 的句子）；另外打印一行「不调模型时直接拦下的」，那只剩 ① 的结果。
+// 注意：下面「至少抓到 9 处」「误报不超过 3 处」两条及格线的意思因此变了。v0.1 时数的是「真正拦下」，
+// 现在数的是「① 拦下或 ② 怀疑」，不再代表用户最后看到多少拦截；真正拦下多少要算上 ③，见任务单 04 的真模型记分。
 import { describe, expect, it } from 'vitest';
-import { checkSentence } from '../../src/honesty';
+import type { CheckFinding } from '../../src/contracts';
+import { checkSentence, isBlocking } from '../../src/honesty';
 import { clean, fabricated } from '../fixtures/fabrications/cases';
 import * as reviewPage from '../fixtures/fabrications/review-page';
 import * as reviewUi from '../fixtures/fabrications/review-ui';
@@ -11,6 +14,9 @@ import { contextFor } from '../fixtures/load';
 
 const run = (cases: typeof fabricated) =>
   cases.map((c) => ({ c, findings: checkSentence(c.sentence, contextFor(c)) }));
+
+/** 不调模型也会直接拦下（只有第 ① 层是这样） */
+const blocks = (r: { findings: CheckFinding[] }) => r.findings.some(isBlocking);
 
 describe('检查器记分表（第 ① ② 层）', () => {
   const fab = run(fabricated);
@@ -42,16 +48,15 @@ describe('检查器记分表（第 ① ② 层）', () => {
     const caught = fab.filter((r) => r.findings.length).length;
     const fp = ok.filter((r) => r.findings.length).length;
     console.log(`抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}（① 拦下或 ② 怀疑）`);
-    const blocks = (r: (typeof fab)[number]) => r.findings.some((f) => f.layer === 1);
     console.log(`不调模型时直接拦下（只有 ①）：抓到 ${fab.filter(blocks).length}/${fab.length}，误报 ${ok.filter(blocks).length}/${ok.length}`);
   });
 
-  it('误报不超过 3 处', () => {
+  it('误报不超过 3 处（① 拦下或 ② 怀疑）', () => {
     const fp = ok.filter((r) => r.findings.length).map((r) => r.c.id);
     expect(fp.length, `误报：${fp.join(', ')}`).toBeLessThanOrEqual(3);
   });
 
-  it('至少抓到 9 处编造', () => {
+  it('至少抓到 9 处编造（① 拦下或 ② 怀疑）', () => {
     const missed = fab.filter((r) => !r.findings.length).map((r) => r.c.id);
     expect(fab.length - missed.length, `漏掉：${missed.join(', ')}`).toBeGreaterThanOrEqual(9);
   });
@@ -77,7 +82,6 @@ describe('已见过的独立题集（只作参考，不是成绩）', () => {
       const caught = fab.filter((r) => r.findings.length).length;
       const fp = ok.filter((r) => r.findings.length).length;
       console.log(`[参考·已见过] ${name}：抓到 ${caught}/${fab.length}，误报 ${fp}/${ok.length}（① 拦下或 ② 怀疑）`);
-      const blocks = (r: (typeof fab)[number]) => r.findings.some((f) => f.layer === 1);
       console.log(`[参考·已见过] ${name}：不调模型时直接拦下（只有 ①）：抓到 ${fab.filter(blocks).length}/${fab.length}，误报 ${ok.filter(blocks).length}/${ok.length}`);
     }
   });

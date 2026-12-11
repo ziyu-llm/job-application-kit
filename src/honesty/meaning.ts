@@ -42,6 +42,11 @@ export interface MeaningCheckItem {
   }[];
 }
 
+/** 这条问题直接拦下、不再交给 ③：v0.2 起只有第 ① 层（引用是不是逐字出自原文）是这样 */
+export function isBlocking(f: CheckFinding): boolean {
+  return f.layer === 1;
+}
+
 /**
  * 第 ③ 层能报的问题类型。missing_citation、cross_lang 是 v0.2 加的：
  * ② 怀疑「这句关于你的话没出处」「跨语言引用」时，③ 判成立要能用同一种类型报出来。fake_quote 只由 ① 报。
@@ -121,7 +126,7 @@ export function meaningCheckItems(
   ctx: CheckContext,
   earlier: readonly CheckFinding[],
 ): MeaningCheckItem[] {
-  const blocked = new Set(earlier.filter((f) => f.layer === 1).map((f) => f.sentenceId));
+  const blocked = new Set(earlier.filter(isBlocking).map((f) => f.sentenceId));
   const suspicions = new Map<string, Suspicion[]>();
   for (const f of earlier) {
     if (f.layer === 2) suspicions.set(f.sentenceId, [...(suspicions.get(f.sentenceId) ?? []), { type: f.type, reason: f.reason }]);
@@ -187,7 +192,7 @@ export async function checkGenerated(
   model: MeaningModel,
 ): Promise<CheckFinding[]> {
   const early = checkSentences([...sentences], ctx);
-  const blocked = early.filter((f) => f.layer === 1);
+  const blocked = early.filter(isBlocking);
   const items = meaningCheckItems(sentences, ctx, early);
   if (!items.length) return blocked;
   const output = await model({ system: MEANING_CHECK_SYSTEM, prompt: meaningCheckPrompt(items), schema: meaningCheckSchema });
