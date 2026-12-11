@@ -176,7 +176,7 @@ interface CompanyPack {
   - **未核实**：开发者模式加载的插件点「重新加载」会不会弹确认框；已有的 `<all_urls>` 网页脚本能不能让这两项不再单独提示。官方文档都没写，也没实测（要打包 .crx 才能看）。
   - **未核实**：用户如果在详情页把网站访问权限改成「点击时」或「在特定网站上」，雷达的请求可能会被拦。
 - 实测一次完整的「现在查一下」（这时还按 Workday 的「Management」员工类型删管理层，后来改成只看标题）：NVIDIA 3 次请求、Intel 3 次，间隔 5 秒左右，没有 429。NVIDIA 中国 232 个岗位（Regular Employee 124、Intern 81、New College Graduate 16、Management 9、Regular Employee (Fixed Term) 2），去掉实习和 Management 类型后 142 个，再过标题规则、14 天内剩 31 个；Intel 中国大陆地点 46 个（Regular 40、Student / Intern 5、Intel Contract Employee 1），14 天内剩 39 个。
-- **待产品负责人定**：NVIDIA 的「Management」员工类型（中国 9 个）要不要整类删。现在不按类型删，只按标题删；这 9 个里只有 1 个标题带 Director，其余是「Manager, …」「… Manager」。
+- **已定（2026-12-11 产品负责人）**：Workday 的「Management」员工类型整类删（NVIDIA 中国当时 9 个，只有 1 个标题带 Director，其余是「Manager, …」「… Manager」，光看标题删不掉）。请求里就不带这一类；标题规则照旧兜底。
 - 接口返回按发布时间从新到旧排（两家实测都是），所以翻到超过 14 天的那页就停，不用全翻完。
 
 **数据从哪来**（都不用登录）：

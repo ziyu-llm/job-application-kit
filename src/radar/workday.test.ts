@@ -66,11 +66,11 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
     expect(nvidia!.jobs[3]!.postedOn).toBe('2026-11-26');
   });
 
-  it('按员工类型筛：请求里不带实习、学生；Workday 的「Management」类型照样带上（管理层只看标题）；地区按中国大陆筛', async () => {
+  it('按员工类型筛：请求里不带实习、学生和 Workday 的「Management」类型（2026-12-11 产品负责人定整类删）；地区按中国大陆筛', async () => {
     const { deps, sent } = fakeWorkday(hosts);
     await checkRadar(WORKDAY_SITES, deps);
     const pages = sent.filter(one => Object.keys(one.body.appliedFacets).length);
-    expect(pages[0]!.body.appliedFacets).toEqual({ locationHierarchy1: ['loc-cn'], workerSubType: ['sub-regular', 'sub-ncg', 'sub-mgmt', 'sub-regular-fixed'] });
+    expect(pages[0]!.body.appliedFacets).toEqual({ locationHierarchy1: ['loc-cn'], workerSubType: ['sub-regular', 'sub-ncg', 'sub-regular-fixed'] });
     expect(pages.at(-1)!.body.appliedFacets).toEqual({ locations: ['i-sh', 'i-cd', 'i-vc'], workerSubType: ['i-regular', 'i-contract'] });
     expect(pages[0]!.body).toMatchObject({ limit: 20, offset: 0, searchText: '' });
   });

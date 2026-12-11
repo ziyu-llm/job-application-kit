@@ -76,9 +76,10 @@ export function postedDaysAgo(text: string): number | null {
 
 /**
  * 员工类型：实习 / 学生不要（NVIDIA 的实习岗也标 Full time，所以要看员工类型，不看全职兼职）。
- * Workday 另有「Management」这一类，这里不按它删，管理层只看标题（docs/tech.md 第 8 节；按类型删不删待产品负责人定）。
+ * Workday 的「Management」这一类整类不要（2026-12-11 产品负责人定）：是招聘方自己标的管理岗，比猜标题准；
+ * 只认这个类型名本身，产品经理这类不带人的岗位标的是普通员工，不受影响。标题规则照旧兜底。
  */
-const DROP_SUBTYPE = /intern|student/i;
+const DROP_SUBTYPE = /intern|student|^\s*management\s*$/i;
 
 async function checkSite(site: WorkdayConfig, deps: RadarDeps, send: Send, dropped: Dropped): Promise<RadarJob[]> {
   const post = async (url: string, body: unknown): Promise<JobsReply> => {
