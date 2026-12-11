@@ -133,7 +133,7 @@ describe('profileToSources', () => {
     expect(ids).toContain('field:shared.basic.0.email:en');
     expect(profileToSources(p).find((s) => s.id === 'deep:xingtu:i1')?.ownership).toBe('participated');
   });
-  it('三份虚构简历的字段都合法', () => {
+  it('每份虚构简历的字段都合法', () => {
     for (const p of Object.values(personas)) {
       for (const f of p.fields) expect(validateProfileField(f).errors).toEqual([]);
     }

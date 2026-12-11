@@ -8,8 +8,10 @@ import type { FabricationCase, PersonaId } from './fabrications/cases';
 import { algo } from './personas/algo';
 import { data } from './personas/data';
 import { eng } from './personas/eng';
+import { pivot } from './personas/pivot';
 
-export const personas: Record<PersonaId, Profile> = { algo, eng, data };
+/** pivot（数据科学转 AI）是演示数据用的人物，编造样例和盲测题不用它 */
+export const personas: Record<PersonaId | 'pivot', Profile> = { algo, eng, data, pivot };
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
