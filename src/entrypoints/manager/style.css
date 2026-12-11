@@ -409,18 +409,37 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
   .prep-note-actions button { justify-self: start; }
 }
 
-/* 新岗位（岗位雷达，任务单 07）：和「我的投递」一样的纸面清单 */
-.radar-tools { display: grid; justify-items: end; gap: 6px; }
-.radar-rows { margin-bottom: 52px; }
-.radar-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 76px; gap: 16px; align-items: baseline; padding: 15px 20px; }
-.radar-row + .radar-row { border-top: 1px solid var(--rule); }
+/* 新岗位（岗位雷达，任务单 07）：照原型 private/prototypes/radar 的左右分栏 */
+.radar .kicker { color: var(--muted); font-size: var(--t-xs); letter-spacing: .06em; }
+.radar-head { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 18px 32px; margin-bottom: 34px; }
+.radar-head h1 { font-size: 44px; }
+.radar-meta { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 13px; }
+.radar-meta b { color: var(--ink); font-weight: 550; }
+.radar-meta button { white-space: nowrap; }
+.radar-alert { margin-bottom: 24px; }
+.radar-empty { padding: 70px 40px; text-align: center; }
+.radar-empty h2 { font-size: 26px; }
+.radar-empty p { color: var(--ink2); margin-top: 10px; }
+.radar-split { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 28px; align-items: start; margin-bottom: 52px; }
+.radar-list { padding: 6px 0; }
+.radar-list ul { list-style: none; padding: 0; margin: 0; }
+.radar-group { padding: 14px 18px 6px; font: 400 12.5px/1.5 var(--sans); color: var(--muted); letter-spacing: .04em; }
+.radar-list section + section .radar-group { border-top: 1px solid var(--rule); margin-top: 4px; }
+.radar-list li + li { border-top: 1px solid var(--rule); }
+.radar-row { display: grid; gap: 2px; width: 100%; padding: 13px 18px; text-align: left; color: inherit; background: transparent; border: 0; border-left: 3px solid transparent; border-radius: 0; cursor: pointer; }
 .radar-row:hover { background: var(--hover); }
-.radar-title { color: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
-.radar-title:hover { text-decoration: underline; }
-.radar-company { color: var(--ink2); font-size: 14px; }
-.radar-row .caption { font-size: 13px; }
-.radar-days { font-family: var(--num); white-space: nowrap; text-align: right; }
-@media (max-width: 720px) {
-  .radar-tools { justify-items: start; }
-  .radar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.radar-row[aria-current=true] { background: var(--accent-soft); border-left-color: var(--accent); }
+.radar-row strong { font-size: 14.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.radar-meta-line { color: var(--muted); font-size: 12.5px; }
+.radar-meta-line i { font-style: normal; margin: 0 .5em; opacity: .5; }
+.radar-pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px 8px; border-top: 1px solid var(--rule); color: var(--muted); font: 12.5px var(--num); }
+.radar-detail { padding: 34px 40px 36px; position: sticky; top: 20px; }
+.radar-co { color: var(--muted); font-size: 13px; letter-spacing: .05em; }
+.radar-detail h2 { font-size: 27px; margin-top: 6px; line-height: 1.4; overflow-wrap: anywhere; }
+.radar-detail .radar-meta-line { margin-top: 8px; }
+.radar-detail-acts { display: flex; justify-content: flex-end; margin-top: 26px; }
+.radar-detail-acts a { color: var(--ink); }
+@media (max-width: 900px) {
+  .radar-split { grid-template-columns: minmax(0, 1fr); }
+  .radar-detail { position: static; }
 }

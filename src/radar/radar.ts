@@ -40,7 +40,48 @@ export function radarList(data: RadarData, today: string): RadarRow[] {
 /** 清单上「发布了几天」那一格 */
 export function postedText(daysAgo: number | null): string {
   if (daysAgo === null) return '发布时间不明';
-  return daysAgo === 0 ? '今天发布' : `${daysAgo} 天前`;
+  return daysAgo === 0 ? '今天发布' : `${daysAgo} 天前发布`;
+}
+
+/** 清单一页放几个 */
+export const RADAR_PAGE_SIZE = 20;
+
+export interface RadarSection {
+  key: 'today' | 'earlier';
+  /** 段落标题，例如「今天新出现」 */
+  label: string;
+  /** 这一段一共几个（不是这一页的个数） */
+  total: number;
+  /** 这一页里属于这一段的 */
+  rows: RadarRow[];
+}
+
+export interface RadarPageView {
+  sections: RadarSection[];
+  /** 从 1 数；超出范围时收回到最后一页 */
+  page: number;
+  pageCount: number;
+  total: number;
+}
+
+/**
+ * 清单分两段、分页：「今天新出现」= 今天这次检查第一次见到的岗位（见过的记录里第一次见到的日期是今天），
+ * 其余是「更早（14 天内发布的）」。每段里按发布时间从新到旧（radarList 的顺序）。
+ * 两段接在一起每 20 个一页，一页里只出现这一页有的段。
+ */
+export function radarPageView(data: RadarData, today: string, page: number, size: number = RADAR_PAGE_SIZE): RadarPageView {
+  const rows = radarList(data, today);
+  const fresh = rows.filter(row => data.seen[row.job.id] === today);
+  const earlier = rows.filter(row => data.seen[row.job.id] !== today);
+  const ordered = [...fresh, ...earlier];
+  const pageCount = Math.max(1, Math.ceil(ordered.length / size));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pageCount);
+  const slice = new Set(ordered.slice((current - 1) * size, current * size));
+  const sections: RadarSection[] = [
+    { key: 'today' as const, label: '今天新出现', total: fresh.length, rows: fresh.filter(row => slice.has(row)) },
+    { key: 'earlier' as const, label: `更早（${RADAR_WINDOW_DAYS} 天内发布的）`, total: earlier.length, rows: earlier.filter(row => slice.has(row)) },
+  ].filter(section => section.rows.length > 0);
+  return { sections, page: current, pageCount, total: ordered.length };
 }
 
 const CITIES: Record<string, string> = {

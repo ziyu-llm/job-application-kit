@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRadar, type RadarData, type RadarJob } from '../contracts';
-import { applyCheck, cityText, postedText, radarList } from './radar';
+import { applyCheck, cityText, postedText, radarList, radarPageView } from './radar';
 import type { SiteResult } from './workday';
 
 const job = (id: string, company: string, postedOn: string | null, title = id): RadarJob => ({
@@ -37,7 +37,7 @@ describe('清单', () => {
     const data: RadarData = { ...emptyRadar(), jobs: [job('x', 'Intel', null), job('b', 'NVIDIA', '2026-12-09')] };
     const rows = radarList(data, '2026-12-10');
     expect(rows.map(row => [row.job.id, row.daysAgo])).toEqual([['NVIDIA:b', 1], ['Intel:x', null]]);
-    expect(rows.map(row => postedText(row.daysAgo))).toEqual(['1 天前', '发布时间不明']);
+    expect(rows.map(row => postedText(row.daysAgo))).toEqual(['1 天前发布', '发布时间不明']);
     expect(postedText(0)).toBe('今天发布');
   });
 
@@ -49,5 +49,33 @@ describe('清单', () => {
     expect(cityText('2 Locations')).toBe('2 个城市');
     expect(cityText('PRC, Hainan Sheng')).toBe('海南');
     expect(cityText('PRC, Xiamen')).toBe('Xiamen');
+  });
+});
+
+describe('分两段、分页', () => {
+  // 25 个岗位：3 个今天第一次见到，22 个以前见过；发布日期 0..24 天前不全在 14 天内，所以用 2026-12-01..10 循环
+  const day = (n: number) => `2026-12-${String(10 - (n % 10)).padStart(2, '0')}`;
+  const jobs = Array.from({ length: 25 }, (_, i) => job(`j${String(i).padStart(2, '0')}`, i % 2 ? 'Intel' : 'NVIDIA', day(i)));
+  const seen = Object.fromEntries(jobs.map((j, i) => [j.id, i < 3 ? '2026-12-10' : '2026-12-08']));
+  const data: RadarData = { seen, jobs };
+
+  it('第 1 页：今天新出现在前，两段标题带各自的总数，一页 20 个', () => {
+    const view = radarPageView(data, '2026-12-10', 1);
+    expect(view).toMatchObject({ page: 1, pageCount: 2, total: 25 });
+    expect(view.sections.map(s => [s.label, s.total, s.rows.length])).toEqual([['今天新出现', 3, 3], ['更早（14 天内发布的）', 22, 17]]);
+    expect(view.sections[0]!.rows.map(r => r.job.id)).toEqual(['NVIDIA:j00', 'Intel:j01', 'NVIDIA:j02']);
+  });
+
+  it('第 2 页只剩「更早」那一段的后 5 个；每段里按发布时间从新到旧', () => {
+    const view = radarPageView(data, '2026-12-10', 2);
+    expect(view.sections.map(s => [s.key, s.total, s.rows.length])).toEqual([['earlier', 22, 5]]);
+    const all = [...radarPageView(data, '2026-12-10', 1).sections[1]!.rows, ...view.sections[0]!.rows].map(r => r.daysAgo!);
+    expect(all).toEqual([...all].sort((a, b) => a - b));
+  });
+
+  it('页码超出范围时收回到最后一页；没有岗位时 1 页、没有段', () => {
+    expect(radarPageView(data, '2026-12-10', 9).page).toBe(2);
+    expect(radarPageView(data, '2026-12-10', 0).page).toBe(1);
+    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0 });
   });
 });
