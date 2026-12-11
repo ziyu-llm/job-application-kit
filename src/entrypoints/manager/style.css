@@ -471,3 +471,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
   .radar-split { grid-template-columns: minmax(0, 1fr); }
   .radar-detail { position: static; }
 }
+
+/* 任务单 08：查的时候的说明、新岗位设置 */
+.radar-wait { margin: -22px 0 24px; color: var(--muted); }
+.radar-alert[role=status] { display: grid; gap: 4px; }
+.radar-alert b { font-weight: 600; }
+.radar-companies { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.radar-companies legend { color: var(--muted); font-size: 13px; margin-bottom: 10px; letter-spacing: .04em; }
+.radar-company { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--rule); font-size: 15px; cursor: pointer; }
+.radar-company:last-child { border-bottom: 1px solid var(--rule); }
+.radar-settings .caption { margin-top: 16px; }

@@ -142,6 +142,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
  *   #tailor/<jobId>  某个岗位的改简历整页（进去就算点了「我要投」，见 withApplyStarted）
  *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）
  *   #resume  #form  #thoughts  #deep  #key  #backup  我的资料和设置里的各页（#backup = 导出 / 导入备份，第 4 轮）
+ *   #radar  新岗位（岗位雷达）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
  * 侧边栏打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
  * 管理页已经开着时，hashchange 也要跟着切页。
  */
@@ -150,9 +151,9 @@ export type ManagerRoute =
   | { page: 'job'; jobId: string }
   | { page: 'tailor'; jobId: string }
   | { page: 'prep'; jobId: string }
-  | { page: 'radar' | 'resume' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
+  | { page: 'radar' | 'radar-settings' | 'resume' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
 
-const SIMPLE_PAGES = ['radar', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
+const SIMPLE_PAGES = ['radar', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
 
 export function managerHash(route: ManagerRoute): string {
   switch (route.page) {

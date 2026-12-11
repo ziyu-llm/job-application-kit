@@ -1,4 +1,5 @@
 // 岗位雷达存在本机的数据（v0.2 任务单 07）。见 docs/product.md 第 6 节、docs/tech.md 第 8 节。
+// 任务单 08 加了岗位描述全文、遇到 429 的公司、不查的公司（都是可选字段）。
 // 打分结果、「不感兴趣」由后面的任务单加在 RadarData 上（加成可选字段，旧数据照样能读，见 ADR 0005）。
 
 /** 雷达查到的一个岗位（已经过本地规则和 14 天） */
@@ -13,6 +14,8 @@ export interface RadarJob {
   postedOn: string | null;
   /** 原帖网址 */
   url: string;
+  /** 拉岗位描述全文的接口地址（任务单 08）。没有的（Apple 的描述在列表里就有）不另外拉 */
+  detailUrl?: string;
 }
 
 export type RadarCheckStatus = 'ok' | 'failed' | 'rate-limited' | 'skipped';
@@ -34,9 +37,18 @@ export interface RadarData {
   jobs: RadarJob[];
   /** 最近一次「查一下」 */
   lastCheck?: { at: string; companies: RadarCompanyCheck[] };
+  /** 岗位描述全文（纯文字）：岗位 id → 全文。同一个岗位不重复拉；岗位过了 14 天、不再列出时一起删（任务单 08） */
+  details?: Record<string, string>;
+  /** 遇到 429 的公司：公司 → 本机日期 YYYY-MM-DD。当天不再请求这家，第二天再说（任务单 08） */
+  blocked?: Record<string, string>;
+  /** 「新岗位设置」里取消勾选、不查的公司。没有这一项 = 都查（任务单 08） */
+  off?: string[];
 }
 
 export const emptyRadar = (): RadarData => ({ seen: {}, jobs: [] });
 
 /** 只显示 14 天内发布的 */
 export const RADAR_WINDOW_DAYS = 14;
+
+/** 雷达查哪几家（第一批），「新岗位设置」里按这个顺序列 */
+export const RADAR_COMPANIES = ['NVIDIA', 'Intel', 'Apple'] as const;
