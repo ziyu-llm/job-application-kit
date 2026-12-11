@@ -480,6 +480,24 @@ describe('方案 E 首页与投递进度', () => {
     expect(rows[1]?.querySelector('.pack-stage')?.textContent).toBe('还没开始');
     expect(host.querySelector('.job-list .pips')).toBeNull();
   });
+  it('从分组列表打开面试中的岗位停在面试；待投递的岗位照旧（任务单 15）', async () => {
+    await writeJobs([
+      savedJob({ id: 'iv', company: '云帆智能', group: 'interviewing', stage: 'applying' }),
+      savedJob({ id: 'td', company: '青禾数据', stage: 'applying' }),
+    ]);
+    language = { type: 'PAGE_LANG', url: 'https://example.com/blog', lang: { lang: 'zh', confidence: 'high' }, jobLike: false };
+    await mount();
+    await click('面试中'); await click('云帆智能');
+    expect(host.querySelector('main')?.dataset.step).toBe('interview');
+    await click('返回列表'); await click('‹ 返回'); await click('待投递'); await click('青禾数据');
+    expect(host.querySelector('main')?.dataset.step).toBe('tailor');
+  });
+  it('在面试中岗位的投递页上点「继续填这家」照旧停在填网申（任务单 15）', async () => {
+    await writeJobs([savedJob({ group: 'interviewing', stage: 'applying', applyUrl: 'https://apply.example.com/form' })]);
+    vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://apply.example.com/form/next' }]);
+    await mount(); await click('继续填这家');
+    expect(host.querySelector('main')?.dataset.step).toBe('fill');
+  });
   it('未点我要投时三个投递步骤锁住；经历低分可以先不投或确认继续', async () => {
     await writeJobs([savedJob({ match: matchFixture({ dimensions: matchFixture().dimensions.map(d => d.dimension === 'experience' ? { ...d, score: 42 } : d) }) })]);
     await mount(); await click('打开这个岗位');
