@@ -314,7 +314,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .prep-flags { display: flex; gap: 12px; font-size: var(--t-xs); }
 .prep-flags .red { color: var(--t-red); }
 .prep-flags .fill { color: var(--accent-text); }
-.prep-answer-toggle { font-size: var(--t-xs); color: var(--accent-text); }
+.prep-card button.link.prep-answer-toggle { font-size: var(--t-xs); color: var(--accent-text); }
 .prep-answer { display: grid; gap: 10px; cursor: auto; }
 .prep-answer > p { white-space: pre-wrap; line-height: 1.85; }
 .prep-placeholder { padding-inline: .16em; border-radius: 2px; background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
