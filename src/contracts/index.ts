@@ -15,3 +15,4 @@ export * from './limit';
 export * from './tailor-map';
 export * from './interview';
 export * from './backup';
+export * from './radar';

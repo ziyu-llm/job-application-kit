@@ -408,3 +408,19 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
   .prep-note-actions, .backup-preview dl { grid-template-columns: minmax(0, 1fr); }
   .prep-note-actions button { justify-self: start; }
 }
+
+/* 新岗位（岗位雷达，任务单 07）：和「我的投递」一样的纸面清单 */
+.radar-tools { display: grid; justify-items: end; gap: 6px; }
+.radar-rows { margin-bottom: 52px; }
+.radar-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px 110px 76px; gap: 16px; align-items: baseline; padding: 15px 20px; }
+.radar-row + .radar-row { border-top: 1px solid var(--rule); }
+.radar-row:hover { background: var(--hover); }
+.radar-title { color: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+.radar-title:hover { text-decoration: underline; }
+.radar-company { color: var(--ink2); font-size: 14px; }
+.radar-row .caption { font-size: 13px; }
+.radar-days { font-family: var(--num); white-space: nowrap; text-align: right; }
+@media (max-width: 720px) {
+  .radar-tools { justify-items: start; }
+  .radar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { restoreBackup, type Job, type StoredData } from '../../contracts';
-import { readJobs, readProfile, readSettings, watchJobs, writeJobs, writeProfile } from '../../storage';
+import { readJobs, readProfile, readRadar, readSettings, watchJobs, writeJobs, writeProfile, writeRadar } from '../../storage';
 
 export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
 
@@ -22,8 +22,8 @@ export const updateJobs: UpdateJobs = (ids, update) => queueJobWrite(async () =>
 });
 
 export async function readManagerData(): Promise<StoredData> {
-  const [profile, jobs, settings] = await Promise.all([readProfile(), readJobs(), readSettings()]);
-  return { profile, packs: jobs, settings };
+  const [profile, jobs, settings, radar] = await Promise.all([readProfile(), readJobs(), readSettings(), readRadar()]);
+  return { profile, packs: jobs, settings, radar };
 }
 
 export function restoreManagerBackup(backup: StoredData) {
@@ -41,6 +41,8 @@ export function restoreManagerBackup(backup: StoredData) {
       }
       throw problem;
     }
+    // 旧备份没有雷达数据：本机已有的不动
+    if (backup.radar) await writeRadar(restored.radar!);
     return restored.profile;
   });
 }

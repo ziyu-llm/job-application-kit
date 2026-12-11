@@ -1,6 +1,7 @@
 // 设置和存储位置。数据只存在本机（chrome.storage.local），key 不写进代码。
 import type { Job } from './job';
 import type { Profile } from './profile';
+import type { RadarData } from './radar';
 
 export interface Settings {
   /** 用户自己填的 Claude API key；没填是 null */
@@ -13,6 +14,8 @@ export const STORAGE_KEYS = {
   // 存储 key 仍叫 packs（v0.1 的数据要照样能读，见 ADR 0005），代码里叫岗位 / Job
   packs: 'local:packs',
   settings: 'local:settings',
+  /** 岗位雷达（v0.2 加） */
+  radar: 'local:radar',
 } as const;
 
 export interface StoredData {
@@ -20,6 +23,8 @@ export interface StoredData {
   /** 所有岗位。字段名沿用 v0.1 的 packs，备份文件里也是这个名字，不改（ADR 0005） */
   packs: Job[];
   settings: Settings;
+  /** 岗位雷达：见过的岗位、查到的岗位。v0.1 的备份里没有这一项（ADR 0005） */
+  radar?: RadarData;
 }
 
 /** 只做格式上的粗检查，真正能不能用要调一次接口 */

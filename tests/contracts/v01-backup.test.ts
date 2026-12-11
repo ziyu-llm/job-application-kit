@@ -63,7 +63,8 @@ describe('导入 v0.1 的备份', () => {
     const again = JSON.parse(JSON.stringify(makeBackup(await readManagerData(), '2026-12-02T00:00:00.000Z')));
     const v01 = JSON.parse(text);
     expect(Object.keys(again).sort()).toEqual(Object.keys(v01).sort());
-    expect(Object.keys(again.data).sort()).toEqual(['packs', 'profile', 'settings']);
+    // v0.2 起备份多一项 radar（岗位雷达，任务单 07），其余和 v0.1 一样
+    expect(Object.keys(again.data).sort()).toEqual(['packs', 'profile', 'radar', 'settings']);
     expect(again.data.packs).toEqual(v01.data.packs);
     expect(Object.keys(await fakeBrowser.storage.local.get()).sort()).toEqual(['packs', 'profile']);
   });

@@ -150,9 +150,9 @@ export type ManagerRoute =
   | { page: 'job'; jobId: string }
   | { page: 'tailor'; jobId: string }
   | { page: 'prep'; jobId: string }
-  | { page: 'resume' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
+  | { page: 'radar' | 'resume' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
 
-const SIMPLE_PAGES = ['resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
+const SIMPLE_PAGES = ['radar', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
 
 export function managerHash(route: ManagerRoute): string {
   switch (route.page) {

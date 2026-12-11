@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
-import { STORAGE_KEYS, type Profile, type Job, type Settings } from '../contracts';
+import { emptyRadar, STORAGE_KEYS, type Profile, type Job, type RadarData, type Settings } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -23,6 +23,12 @@ export async function readSettings(): Promise<Settings> {
 }
 export async function writeSettings(settings: Settings): Promise<void> {
   await storage.setItem(STORAGE_KEYS.settings, settings);
+}
+export async function readRadar(): Promise<RadarData> {
+  return (await storage.getItem<RadarData>(STORAGE_KEYS.radar)) ?? emptyRadar();
+}
+export async function writeRadar(radar: RadarData): Promise<void> {
+  await storage.setItem(STORAGE_KEYS.radar, radar);
 }
 
 /** 只订阅岗位的 local key；删除整个 key 时按空列表通知。 */
