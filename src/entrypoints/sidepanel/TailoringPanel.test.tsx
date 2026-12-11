@@ -38,7 +38,7 @@ beforeEach(async () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   job = { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p1', '2026-11-21'), stage: 'applying' };
-  engine = { buildInterviewPack: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildOpenAnswer: vi.fn(), buildTailoring: vi.fn<EngineApi['buildTailoring']>(async () => ({ tailoring: result(), findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }], dropped: 2 })) };
+  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildOpenAnswer: vi.fn(), buildTailoring: vi.fn<EngineApi['buildTailoring']>(async () => ({ tailoring: result(), findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }], dropped: 2 })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });

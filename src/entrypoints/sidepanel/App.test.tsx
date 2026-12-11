@@ -32,7 +32,7 @@ beforeEach(async () => {
   selection = { type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'en', confidence: 'high' } };
   language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
   connection = { request: vi.fn(async message => message.type === 'GET_PAGE_LANG' ? language : selection), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
-  engine = { buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }), findings: [] })) };
+  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }), findings: [] })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });

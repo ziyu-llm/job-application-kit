@@ -24,7 +24,7 @@ const engineFactory = vi.fn(() => engine);
 const engine: EngineApi = {
   buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(async () => ({ ...eng.resumes.zh!, origin: 'pdf' as const, fileName: 'fixture.pdf', warnings: ['PDF 的文字顺序可能乱，请逐个核对字段'] })),
   splitFields: vi.fn(async () => [eng.fields[0]!]),
-  buildMatch: vi.fn(async () => { throw new Error('不应调用'); }),
+  buildMatch: vi.fn(async () => { throw new Error('不应调用'); }), scoreRadarBatch: vi.fn(),
 };
 function button(text: string) {
   const result = [...host.querySelectorAll('button')].find(b => b.textContent === text);

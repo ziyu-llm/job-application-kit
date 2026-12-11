@@ -25,7 +25,7 @@ beforeEach(async () => {
   target = { tabId: 42, frameId: 7, field: { url: 'https://example.com/form', fieldToken: 'token', label: '自我评价', placeholder: '', name: 'self', tag: 'textarea', inputType: null, maxLength: null, options: null } };
   job = { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位描述', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p1', '2026-11-21'), stage: 'applying' };
   connection = { request: vi.fn(), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
-  engine = { buildInterviewPack: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn<EngineApi['buildOpenAnswer']>(async input => ({ answer: answer({ question: input.question, limit: input.limit }), findings: [] })) };
+  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn<EngineApi['buildOpenAnswer']>(async input => ({ answer: answer({ question: input.question, limit: input.limit }), findings: [] })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });

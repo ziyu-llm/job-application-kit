@@ -491,3 +491,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .radar-company { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--rule); font-size: 15px; cursor: pointer; }
 .radar-company:last-child { border-bottom: 1px solid var(--rule); }
 .radar-settings .caption { margin-top: 16px; }
+
+/* 新岗位打分（任务单 09）：每行的总分、右边的分数和摘要、第一次运行的确认弹窗 */
+.radar-row { grid-template-columns: 2.6em minmax(0, 1fr); column-gap: 10px; }
+.radar-row > strong, .radar-row > .radar-meta-line { grid-column: 2; }
+.radar-total { grid-row: 1 / span 2; align-self: center; font: 400 22px/1 var(--bignum); color: var(--ink); text-align: right; }
+.radar-hidden { padding: 12px 18px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 12.5px; }
+.radar-score-big { margin: 18px 0 14px; }
+.radar-reason { margin-top: 16px; color: var(--ink2); }
+.radar-summary { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.radar-summary h3 { font: 400 12.5px/1.5 var(--sans); color: var(--muted); letter-spacing: .04em; }
+.radar-summary p { margin-top: 6px; line-height: 1.75; }
+.radar-score { margin-bottom: 24px; display: grid; gap: 6px; }
+.radar-score p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.radar-dialog-back { position: fixed; inset: 0; background: rgba(30, 26, 20, .28); display: grid; place-items: center; z-index: 50; padding: 20px; }
+.radar-dialog { max-width: 520px; padding: 34px 38px 30px; display: grid; gap: 14px; }
+.radar-dialog h2 { font-size: 26px; }
+.radar-dialog .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }

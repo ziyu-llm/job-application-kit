@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { readRadar, writeRadar, writeSettings } from '../../storage';
-import { applyCheck, runRadar, localDay, daysBefore, type SiteResult } from '../../radar';
-import type { RadarData, RadarJob } from '../../contracts';
+import { applyCheck, runRadar, localDay, daysBefore, type ScoreBatch, type SiteResult } from '../../radar';
+import { costText, estimateScoreCost, MATCH_DIMENSIONS, RadarFormatError, type RadarData, type RadarJob, type RadarScore, type RadarScoreResult } from '../../contracts';
 import type { RadarCheck } from './RadarPage';
 
 let host: HTMLDivElement;
@@ -27,13 +27,20 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
-/** 假的「查一下」：把给定的各家结果并进数据、存一次（真的 runRadar 另有测试） */
+/** 判断通过的打分结果（任务单 09 起只显示通过的） */
+const passed = (score = 70): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: true, newGradOk: true, reason: '虚构理由', summary: '虚构摘要', scoredAt: 'x' });
+const allPassed = (jobs: RadarJob[]) => Object.fromEntries(jobs.map(j => [j.id, passed()]));
+/**
+ * 假的「查一下」：把给定的各家结果并进数据、存一次（真的 runRadar 另有测试）。
+ * 07、08 的这些测试看的是清单怎么列，所以查到的岗位当成已经判过、都通过（打分另有测试）。
+ */
 const fromResults = (results: SiteResult[]): RadarCheck => async (before, { save }) => {
-  const next = applyCheck(before, results, new Date().toISOString(), today);
+  const checked = applyCheck(before, results, new Date().toISOString(), today);
+  const next = { ...checked, scores: { ...checked.scores, ...allPassed(results.flatMap(r => r.jobs)) } };
   await save(next);
   return next;
 };
-const render = (radarCheck: Parameters<typeof App>[0]['radarCheck']) => act(async () => { root.render(<App engineFactory={engineFactory} radarCheck={radarCheck} />); });
+const render = (radarCheck: Parameters<typeof App>[0]['radarCheck'], radarScore?: ScoreBatch) => act(async () => { root.render(<App engineFactory={engineFactory} radarCheck={radarCheck} radarScore={radarScore} />); });
 const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent === text)!;
 /** 左边清单每一行：[岗位名, 第二行「公司 · 城市 · N 天前发布」] */
 const rows = () => [...host.querySelectorAll('.radar-row')].map(row => [row.querySelector('strong')!.textContent, row.querySelector('.radar-meta-line')!.textContent]);
@@ -78,7 +85,8 @@ describe('新岗位页', () => {
   });
 
   it('一家没拉到时明说是哪家、为什么，不悄悄显示成没有岗位', async () => {
-    await writeRadar({ seen: {}, jobs: [job('old', 'Intel', 'Compiler Engineer', 'PRC, Shanghai', 5)] });
+    const old = job('old', 'Intel', 'Compiler Engineer', 'PRC, Shanghai', 5);
+    await writeRadar({ seen: {}, jobs: [old], scores: allPassed([old]) });
     await render(fromResults([
       { company: 'NVIDIA', status: 'rate-limited', jobs: [], dropped: none, error: '招聘网站说请求太多（429），今天先不查这家了，明天再查' },
       { company: 'Intel', status: 'failed', jobs: [], dropped: none, error: '招聘网站返回的格式变了' },
@@ -143,7 +151,7 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
   const seen = Object.fromEntries(jobs.map((j, i) => [j.id, i < 3 ? today : daysBefore(today, 2)]));
 
   beforeEach(async () => {
-    await writeRadar({ seen, jobs, lastCheck: { at: new Date().toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 13 }, { company: 'Intel', status: 'ok', found: 12 }] } });
+    await writeRadar({ seen, jobs, scores: allPassed(jobs), lastCheck: { at: new Date().toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 13 }, { company: 'Intel', status: 'ok', found: 12 }] } });
     await render(vi.fn());
   });
 
@@ -179,6 +187,122 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
     expect(detail()?.querySelector('h2')?.textContent).toBe(rows()[0]![0]);
     await act(async () => button('上一页').click());
     expect(rows()).toHaveLength(20);
+  });
+});
+
+describe('新岗位打分（任务单 09，假的模型回复）', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `j${String(i).padStart(2, '0')}`);
+  /** 查到 n 个岗位、都拉到了全文（假的「查一下」） */
+  const checkWithDetails = (n: number): RadarCheck => async (before, { save }) => {
+    const jobs = ids(n).map((id, i) => job(id, 'NVIDIA', `Fixture Role ${id}`, 'China, Shanghai', i % 10));
+    const checked = applyCheck(before, [{ company: 'NVIDIA', status: 'ok', jobs, dropped: none }], new Date().toISOString(), today);
+    const next = { ...checked, details: { ...checked.details, ...Object.fromEntries(jobs.map(j => [j.id, `虚构岗位描述 ${j.id}`])) } };
+    await save(next);
+    return next;
+  };
+  const result = (score: number, pass = true): RadarScoreResult => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: pass, newGradOk: true, reason: `虚构理由 ${score}`, summary: `虚构摘要 ${score}` });
+  /** 编号尾数是单数的没通过；分数 = 50 + 编号 */
+  const scorer = () => vi.fn<ScoreBatch>(async jobs => Object.fromEntries(jobs.map(j => {
+    const n = Number(j.id.slice(-2));
+    return [j.id, result(50 + n, n % 2 === 0)];
+  })));
+  const dialog = () => host.querySelector('[role=dialog]');
+  const scoreNote = () => host.querySelector('.radar-score')?.textContent ?? '';
+
+  it('第一次运行：查完先弹窗写清几个岗位、几次调用、约多少钱；不点头不调模型', async () => {
+    const score = scorer();
+    await render(checkWithDetails(25), score);
+    await act(async () => button('现在查一下').click());
+    expect(dialog()?.textContent).toContain('25 个岗位');
+    expect(dialog()?.textContent).toContain('3 次模型调用');
+    expect(dialog()?.textContent).toContain(`${costText(estimateScoreCost([10, 10, 5]))}（估算）`);
+    expect(dialog()?.textContent).toContain('不算进每天 5 次');
+    expect(score).not.toHaveBeenCalled();
+    await act(async () => button('先不打').click());
+    expect(dialog()).toBeNull();
+    expect(score).not.toHaveBeenCalled();
+    expect((await readRadar()).firstScoreDone).toBeUndefined();
+    // 页面上留着入口，点了重新问
+    expect(scoreNote()).toContain('25 个岗位等打分');
+    await act(async () => button('给 25 个岗位打分').click());
+    expect(dialog()).not.toBeNull();
+    expect(score).not.toHaveBeenCalled();
+  });
+
+  it('点头以后才跑：这一次 3 次调用全发、不计入每天 5 次；打完只列通过的，按总分从高到低，每行有总分', async () => {
+    const score = scorer();
+    await render(checkWithDetails(25), score);
+    await act(async () => button('现在查一下').click());
+    await act(async () => button('好，开始打分').click());
+    expect(score).toHaveBeenCalledTimes(3);
+    const saved = await readRadar();
+    expect(saved.firstScoreDone).toBe(true);
+    expect(saved.scoreCalls).toBeUndefined();
+    expect(Object.keys(saved.scores!)).toHaveLength(25);
+    // 13 个双数通过，12 个单数没通过
+    expect(groups()).toEqual(['今天新出现 · 13 个']);
+    const scores = [...host.querySelectorAll('.radar-row .radar-total')].map(el => Number(el.textContent));
+    expect(scores).toEqual([74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50]);
+    expect(rows()[0]![0]).toBe('Fixture Role j24');
+    expect(host.querySelector('.radar-hidden')?.textContent).toBe('另有 12 个今天新出现的岗位没有显示（跟 AI 不沾边，或应届不能投）。');
+    expect(host.querySelector('nav [aria-label="新岗位"]')?.textContent).toBe('新岗位13');
+    // 右边：总分和结论档、4 个维度、一句理由、岗位描述摘要
+    expect(detail()?.querySelector('.radar-score-big')?.textContent).toContain('74');
+    expect(detail()?.textContent).toContain('合适');
+    expect(detail()?.querySelectorAll('[role=meter]')).toHaveLength(4);
+    expect(detail()?.textContent).toContain('虚构理由 74');
+    expect(detail()?.textContent).toContain('岗位描述（摘要，全文在原帖）');
+    expect(detail()?.textContent).toContain('虚构摘要 74');
+  });
+
+  it('第一次以后：查完自动打，一天最多 5 次，第 6 次不自动发；「继续打分」写清还要几次、约多少钱，点了才跑', async () => {
+    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
+    const score = scorer();
+    await render(checkWithDetails(72), score);
+    await act(async () => button('现在查一下').click());
+    expect(dialog()).toBeNull();
+    expect(score).toHaveBeenCalledTimes(5);
+    expect((await readRadar()).scoreCalls).toEqual({ day: today, count: 5 });
+    expect(scoreNote()).toContain('今天的 5 次打分用完了');
+    expect(scoreNote()).toContain('还有 22 个岗位没打分');
+    expect(scoreNote()).toContain(`还要 3 次调用，${costText(estimateScoreCost([10, 10, 2]))}（估算）`);
+    // 再查一次也不会自动发
+    await act(async () => button('现在查一下').click());
+    expect(score).toHaveBeenCalledTimes(5);
+    await act(async () => button('继续打分').click());
+    expect(score).toHaveBeenCalledTimes(8);
+    expect((await readRadar()).scoreCalls).toEqual({ day: today, count: 8 });
+    expect(scoreNote()).toBe('');
+  });
+
+  it('模型回复格式不对：那一批算没打分、说清楚，不当成没通过；「继续打分」重来那一批', async () => {
+    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
+    let n = 0;
+    const score = vi.fn<ScoreBatch>(async jobs => {
+      if (++n === 1) throw new RadarFormatError();
+      return Object.fromEntries(jobs.map(j => [j.id, result(80)]));
+    });
+    await render(checkWithDetails(15), score);
+    await act(async () => button('现在查一下').click());
+    expect(score).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('.radar-hidden')).toBeNull();
+    expect(rows()).toHaveLength(5);
+    expect(scoreNote()).toContain('有 1 次回复格式不对');
+    expect(scoreNote()).toContain('还要 1 次调用');
+    await act(async () => button('继续打分').click());
+    expect(score).toHaveBeenCalledTimes(3);
+    expect(rows()).toHaveLength(15);
+  });
+
+  it('全文还没拉到的岗位不送去打分，页面写清还有几个没打分', async () => {
+    const jobs = ids(3).map(id => ({ ...job(id, 'NVIDIA', `Fixture ${id}`, 'China, Shanghai', 1), detailUrl: `https://example.com/${id}/d` }));
+    await writeRadar({ seen: {}, jobs, details: { 'NVIDIA:j00': '虚构全文' }, firstScoreDone: true });
+    const score = scorer();
+    await render(vi.fn(), score);
+    await act(async () => button('继续打分').click());
+    expect(score).toHaveBeenCalledTimes(1);
+    expect(score.mock.calls[0]![0].map(j => j.id)).toEqual(['NVIDIA:j00']);
+    expect(scoreNote()).toContain('2 个岗位的描述还没拉到，拉到以后再打分');
   });
 });
 
