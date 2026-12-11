@@ -224,8 +224,15 @@ describe('规则和模型输出格式', () => {
     const typed = (type: unknown) => ({ ...questions, questions: [{ ...questions.questions[0]!, type }] });
     expect(validateSchema(interviewQuestionsOutputSchema, typed('通用题'))).not.toEqual([]);
     expect(validateSchema(interviewQuestionsOutputSchema, typed(undefined))).not.toEqual([]);
-    const answers = { answers: [{ questionId: 'q1', sentences: [{ text: '我搭了清洗流程。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }], placeholder: null }] }] };
+    // v0.2 任务单 14：每道题是几版回答，每版有用的经历（可以是 null）、思路和回答
+    const said = { text: '我搭了清洗流程。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }], placeholder: null };
+    const answers = { answers: [{ questionId: 'q1', versions: [
+      { experience: { text: '用实习里搭清洗流程那件事', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }] }, outline: [said], sentences: [said] },
+      { experience: null, outline: [], sentences: [said] },
+    ] }] };
     expect(validateSchema(interviewAnswersOutputSchema, answers)).toEqual([]);
+    expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1', sentences: [said] }] })).not.toEqual([]);
+    expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1', versions: [{ experience: { text: '缺出处字段' }, outline: [], sentences: [] }] }] })).not.toEqual([]);
     expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1' }] })).not.toEqual([]);
   });
 

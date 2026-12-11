@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react';
 import {
-  addInterviewNote, basisLine, DRILL_GROUP_LABEL, findingKey, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
+  addInterviewNote, answerVersions, basisLine, DRILL_GROUP_LABEL, findingKey, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
   mockInterviewPrompt, notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepFindingReason, prepGroups,
-  questionFindings, removeInterviewNote, withInterviewPack,
-  type CheckFinding, type DrillDown, type EngineApi, type EngineOptions, type InterviewQuestion, type Job, type Lang, type PrepCard,
-  type PrepDeckScope, type Profile,
+  questionFindings, removeInterviewNote, versionFindings, versionSentences, withInterviewPack,
+  type AnswerVersion, type CheckFinding, type DrillDown, type EngineApi, type EngineOptions, type InterviewQuestion, type Job, type Lang, type PrepCard,
+  type PrepDeckScope, type Profile, type SourcedSentence,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { updateJobs } from './useManagerJobs';
@@ -43,8 +43,27 @@ function Basis({ text }: { text: string }) {
   return <p className="prep-basis" title={text}>{text}</p>;
 }
 
-function Outline({ question }: { question: InterviewQuestion }) {
-  return question.outline.length > 0 ? <ol className="prep-outline">{question.outline.map((line, position) => <li key={position}>{line}</li>)}</ol> : null;
+/** 被拦下的原因和「确认没问题」 */
+function FindingRows({ findings, disabled, onConfirm }: { findings: CheckFinding[]; disabled: boolean; onConfirm: (finding: CheckFinding) => void }) {
+  return <>{findings.map(finding => <div className="prep-finding" key={findingKey(finding)}>
+    <span>{prepFindingReason(finding)}</span>
+    <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
+  </div>)}</>;
+}
+
+type SentenceProps = { findings: CheckFinding[]; disabled: boolean; onConfirm: (finding: CheckFinding) => void };
+
+/** 一句话：【填】高亮；被拦下的画红色波浪线 */
+function Said({ sentence, findings }: { sentence: SourcedSentence; findings: CheckFinding[] }) {
+  return <span className={findings.some(finding => finding.sentenceId === sentence.id) ? 'prep-blocked' : undefined}>{withPlaceholders(sentence.text)}</span>;
+}
+
+/** 回答思路：一条一行；被拦下的那条下面跟着原因和「确认没问题」（任务单 14 起思路里点名具体事的那条也查出处） */
+function Outline({ lines, findings, disabled, onConfirm }: { lines: SourcedSentence[] } & SentenceProps) {
+  return lines.length > 0 ? <ol className="prep-outline">{lines.map(line => <li key={line.id}>
+    <Said sentence={line} findings={findings} />
+    <FindingRows findings={findings.filter(finding => finding.sentenceId === line.id)} disabled={disabled} onConfirm={onConfirm} />
+  </li>)}</ol> : null;
 }
 
 /**
@@ -52,10 +71,8 @@ function Outline({ question }: { question: InterviewQuestion }) {
  * 被拦下的句子画红色波浪线；在它后面断开，原因和「确认没问题」紧跟着插在那句下面，后面的句子接着往下排
  * （2026-12-11 产品负责人定，照原型 ?v=c）。
  */
-function Answer({ question, lang, findings, disabled, onConfirm }: {
-  question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean; onConfirm: (finding: CheckFinding) => void;
-}) {
-  if (question.answer.length === 0) return <p className="caption">这道题没有生成参考回答</p>;
+function Answer({ sentences, lang, findings, disabled, onConfirm }: { sentences: SourcedSentence[]; lang: Lang } & SentenceProps) {
+  if (sentences.length === 0) return <p className="caption">这道题没有生成参考回答</p>;
   const gap = lang === 'en' ? ' ' : '';
   const blocks: JSX.Element[] = [];
   let run: JSX.Element[] = [];
@@ -63,29 +80,36 @@ function Answer({ question, lang, findings, disabled, onConfirm }: {
     if (run.length) blocks.push(<p className="prep-answer-run" key={`run:${key}`}>{run}</p>);
     run = [];
   };
-  for (const sentence of question.answer) {
+  for (const sentence of sentences) {
     const issues = findings.filter(finding => finding.sentenceId === sentence.id);
-    run.push(<span key={sentence.id}>{run.length > 0 && gap}<span className={issues.length ? 'prep-blocked' : undefined}>{withPlaceholders(sentence.text)}</span></span>);
+    run.push(<span key={sentence.id}>{run.length > 0 && gap}<Said sentence={sentence} findings={issues} /></span>);
     if (!issues.length) continue;
     flush(sentence.id);
-    for (const finding of issues) {
-      blocks.push(<div className="prep-finding" key={findingKey(finding)}>
-        <span>{prepFindingReason(finding)}</span>
-        <button type="button" className="secondary sm" disabled={disabled} onClick={() => onConfirm(finding)}>确认没问题</button>
-      </div>);
-    }
+    blocks.push(<FindingRows key={`f:${sentence.id}`} findings={issues} disabled={disabled} onConfirm={onConfirm} />);
   }
   flush('end');
   return <div className="prep-answer">{blocks}</div>;
 }
 
+/** 标记行：几版回答、待核对、要你补（所有版本加起来） */
 function Flags({ question, findings }: { question: InterviewQuestion; findings: CheckFinding[] }) {
-  const fills = question.answer.reduce((n, sentence) => n + (sentence.text.match(PLACEHOLDER_PATTERN)?.length ?? 0), 0);
-  if (!findings.length && !fills) return null;
+  const versions = answerVersions(question);
+  const fills = versions.flatMap(versionSentences).reduce((n, sentence) => n + (sentence.text.match(PLACEHOLDER_PATTERN)?.length ?? 0), 0);
+  if (versions.length < 2 && !findings.length && !fills) return null;
   return <p className="prep-flags">
+    {versions.length > 1 && <span className="ver">{versions.length} 版回答</span>}
     {findings.length > 0 && <span className="red">{findings.length} 处待核对</span>}
     {fills > 0 && <span className="fill">{fills} 处要你补</span>}
   </p>;
+}
+
+/** 版本切换上的短名：用的经历截短，完整的放 title 里 */
+const VERSION_LABEL_MAX = 16;
+function versionLabel(version: AnswerVersion, position: number) {
+  const text = version.experience ? oneLine(version.experience.text) : '';
+  const chars = Array.from(text);
+  const short = chars.length > VERSION_LABEL_MAX ? `${chars.slice(0, VERSION_LABEL_MAX).join('')}…` : text;
+  return { short: short ? `第 ${position + 1} 版 · ${short}` : `第 ${position + 1} 版`, full: text };
 }
 
 /**
@@ -118,16 +142,18 @@ function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }
 /** 抽认卡：正面是题目和一行依据，翻面是回答思路和参考回答；追问链一层一层露出来 */
 function Flashcards({ cards, scope, index, startFlipped, lang, findingsOf, disabled, onConfirm, onMove, onExit }: {
   cards: PrepCard[]; scope: PrepDeckScope; index: number; startFlipped: boolean; lang: Lang;
-  findingsOf: (question: InterviewQuestion) => CheckFinding[]; disabled: boolean;
+  findingsOf: (version: AnswerVersion) => CheckFinding[]; disabled: boolean;
   onConfirm: (finding: CheckFinding) => void; onMove: (index: number) => void; onExit: () => void;
 }) {
   const [flipped, setFlipped] = useState(startFlipped);
   const [layer, setLayer] = useState(1);
+  /** 回答面看的是第几版（从 0 数）。换到别的卡片回到第 1 版（任务单 14） */
+  const [version, setVersion] = useState(0);
   const card = cards[index];
   const turn = () => (card?.kind === 'drill' ? setLayer(current => Math.min(3, current + 1)) : setFlipped(current => !current));
   function move(to: number) {
     if (to < 0 || to >= cards.length) return;
-    setFlipped(false); setLayer(1); onMove(to);
+    setFlipped(false); setLayer(1); setVersion(0); onMove(to);
   }
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -166,11 +192,24 @@ function Flashcards({ cards, scope, index, startFlipped, lang, findingsOf, disab
       <p className="prep-fc-hint">先自己想一想，再<button type="button" className="link" onClick={turn}>点一下翻面</button>看思路和参考回答</p>
     </article>;
   } else {
+    const versions = answerVersions(card.question);
+    const shown = versions[Math.min(version, versions.length - 1)]!;
+    const findings = findingsOf(shown);
+    const sentenceProps = { findings, disabled, onConfirm };
     body = <article className="paper prep-fc prep-fc-back">
       <p className="prep-fc-q-small">{card.question.question}</p>
-      {card.question.outline.length > 0 && <section><h4>回答思路</h4><Outline question={card.question} /></section>}
+      {versions.length > 1 && <div className="prep-versions" role="tablist" aria-label="几版回答">{versions.map((entry, position) => {
+        const label = versionLabel(entry, position);
+        return <button type="button" role="tab" key={position} className="prep-version" aria-selected={entry === shown}
+          title={label.full || undefined} onClick={() => setVersion(position)}>{label.short}</button>;
+      })}</div>}
+      {shown.experience && <section className="prep-exp"><h4>这版用的经历</h4>
+        <p><Said sentence={shown.experience} findings={findings} /></p>
+        <FindingRows findings={findings.filter(finding => finding.sentenceId === shown.experience!.id)} disabled={disabled} onConfirm={onConfirm} />
+      </section>}
+      {shown.outline.length > 0 && <section><h4>回答思路</h4><Outline lines={shown.outline} {...sentenceProps} /></section>}
       <section><h4>参考回答</h4>
-        <Answer question={card.question} lang={lang} findings={findingsOf(card.question)} disabled={disabled} onConfirm={onConfirm} />
+        <Answer sentences={shown.answer} lang={lang} {...sentenceProps} />
       </section>
       <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>翻回题目</button></p>
     </article>;
@@ -205,6 +244,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
   const groups = prep ? prepGroups(prep) : [];
   const fullDeck = prep ? prepDeck(prep, 'all') : [];
   const findingsOf = (question: InterviewQuestion) => questionFindings(job, question);
+  const versionFindingsOf = (version: AnswerVersion) => versionFindings(job, version);
   const deck = prep && view.mode === 'flash' ? prepDeck(prep, view.scope) : [];
   const flash = view.mode === 'flash' && deck.length > 0 ? { scope: view.scope, index: Math.min(view.index, deck.length - 1) } : null;
   const showForm = adding || job.interviewNotes.length === 0;
@@ -309,7 +349,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成才会用上
     </p>}
     {prep && fullDeck.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
-    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} startFlipped={view.mode === 'flash' && !!view.flipped} lang={prep.lang} findingsOf={findingsOf}
+    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} startFlipped={view.mode === 'flash' && !!view.flipped} lang={prep.lang} findingsOf={versionFindingsOf}
       disabled={!!busy} onConfirm={confirmFinding} onMove={index => setView({ mode: 'flash', scope: flash.scope, index })} onExit={() => setView({ mode: 'wall' })} />}
     {prep && !flash && <>
       {groups.map(group => <section className="prep-group" key={group.key} aria-label={group.label}>

@@ -1,12 +1,12 @@
 import {
-  INTERVIEW_ANSWER_BATCH, INTERVIEW_ANSWER_RULES, INTERVIEW_HONESTY_RULES,
-  INTERVIEW_MAX_QUESTIONS, INTERVIEW_QUESTION_RULES,
+  answerExperienceSchema, answerVersionSchema, INTERVIEW_ANSWER_BATCH, INTERVIEW_ANSWER_RULES, INTERVIEW_HONESTY_RULES,
+  INTERVIEW_MAX_QUESTIONS, INTERVIEW_MAX_VERSIONS, INTERVIEW_QUESTION_RULES, MULTI_VERSION_TYPES,
   interviewAnswersOutputSchema, interviewProjects, interviewQuestionsOutputSchema,
-  interviewSentenceSchema, interviewSources, prepSentenceId, validateSchema,
-  type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
+  interviewSentenceSchema, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
+  type AnswerVersion, type CheckFinding, type Citation, type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
-import { checkGenerated, findQuoteSpan, type MeaningModel } from '../honesty';
+import { checkGenerated, findQuoteSpan, normalize, type MeaningModel } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
 
 const FORMAT_ERROR = 'Claude 返回的面试准备包格式不正确，请重试';
@@ -99,33 +99,92 @@ function parseDrillDowns(
   return drillDowns;
 }
 
+/** 一组句子里格式对、不是空的留下，按留下的顺序编 id */
+function parseSentences(values: unknown[], id: (index: number) => string): SourcedSentence[] {
+  const out: SourcedSentence[] = [];
+  for (const value of values) {
+    if (validateSchema(interviewSentenceSchema, value).length) continue;
+    const sentence = value as Omit<SourcedSentence, 'id'>;
+    if (!sentence.text.trim()) continue;
+    out.push({ ...sentence, id: id(out.length + 1) });
+  }
+  return out;
+}
+
+/**
+ * 一道题的几版回答（任务单 14）。只留：格式对的版本；技术基础、你的短板（和没有类型的旧题）只留第 1 版；
+ * 第 2 版起必须写了用的经历，而且和前面几版用的不是同一段（引用的原文一样就算同一段）；最多 INTERVIEW_MAX_VERSIONS 版。
+ * 既没有回答也没有思路的版本丢掉。用的经历一律当关于用户的话（kind = fact，不留空）。
+ */
+function parseVersions(questionId: string, type: InterviewQuestion['type'], values: unknown[]): AnswerVersion[] {
+  const max = type && MULTI_VERSION_TYPES.includes(type) ? INTERVIEW_MAX_VERSIONS : 1;
+  const itemEnvelope = envelope(answerVersionSchema);
+  const versions: AnswerVersion[] = [];
+  const usedExperiences = new Set<string>();
+  for (const value of values) {
+    if (versions.length >= max) break;
+    if (validateSchema(itemEnvelope, value).length) continue;
+    const raw = value as { experience: unknown; outline: unknown[]; sentences: unknown[] };
+    const n = versions.length + 1;
+    let experience: SourcedSentence | null = null;
+    if (raw.experience !== null && !validateSchema(answerExperienceSchema, raw.experience).length) {
+      const { text, citations } = raw.experience as { text: string; citations: Citation[] };
+      if (text.trim()) {
+        experience = { id: prepVersionSentenceId(questionId, n, 'e'), text: text.trim(), kind: 'fact', citations, placeholder: null };
+      }
+    }
+    if (n > 1 && !experience) continue;
+    if (experience) {
+      const key = experience.citations.length
+        ? experience.citations.map(({ sourceId, quote }) => `${sourceId}|${normalize(quote)}`).sort().join('\n')
+        : normalize(experience.text);
+      if (usedExperiences.has(key)) continue;
+      usedExperiences.add(key);
+    }
+    const outline = parseSentences(raw.outline, (i) => prepVersionSentenceId(questionId, n, `o${i}`));
+    const answer = parseSentences(raw.sentences, (i) => prepVersionSentenceId(questionId, n, `a${i}`));
+    if (!outline.length && !answer.length) continue;
+    versions.push({ experience, outline, answer });
+  }
+  return versions;
+}
+
 async function answerBatch(
   model: ModelCall, material: Material, questions: PromptQuestion[],
 ): Promise<InterviewQuestion[]> {
   const output = await structuredOutput(model, {
     system: `${INTERVIEW_HONESTY_RULES}\n\n${INTERVIEW_ANSWER_RULES}`,
-    // 写回答只带 { id, question, basis, outline }（engine.ts 的约定），题目类型只给界面分组用
-    prompt: JSON.stringify({ ...material, questions: questions.map(({ id, question, basis, outline }) => ({ id, question, basis, outline })) }),
+    // 写回答带 { id, question, type, basis, outline }（engine.ts 的约定）：type 决定这道题能不能给多版（任务单 14）
+    prompt: JSON.stringify({ ...material, questions: questions.map(({ id, question, type, basis, outline }) => ({ id, question, type, basis, outline })) }),
     schema: interviewAnswersOutputSchema,
   }, FORMAT_ERROR);
   if (validateSchema(envelope(interviewAnswersOutputSchema), output).length) throw new Error(FORMAT_ERROR);
-  const expected = new Set(questions.map(({ id }) => id));
-  const answers = new Map<string, SourcedSentence[]>();
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  const answers = new Map<string, AnswerVersion[]>();
   const itemEnvelope = envelope(ANSWER_ITEM_SCHEMA);
   for (const candidate of (output as { answers: unknown[] }).answers) {
     if (validateSchema(itemEnvelope, candidate).length) continue;
-    const { questionId, sentences } = candidate as { questionId: string; sentences: unknown[] };
-    if (!expected.has(questionId) || answers.has(questionId)) continue;
-    const answer: SourcedSentence[] = [];
-    for (const value of sentences) {
-      if (validateSchema(interviewSentenceSchema, value).length) continue;
-      const sentence = value as Omit<SourcedSentence, 'id'>;
-      if (!sentence.text.trim()) continue;
-      answer.push({ ...sentence, id: prepSentenceId(questionId, answer.length + 1) });
-    }
-    answers.set(questionId, answer);
+    const { questionId, versions } = candidate as { questionId: string; versions: unknown[] };
+    const question = byId.get(questionId);
+    if (!question || answers.has(questionId)) continue;
+    answers.set(questionId, parseVersions(questionId, question.type, versions));
   }
-  return questions.map((question) => ({ ...question, answer: answers.get(question.id) ?? [] }));
+  return questions.map((question) => {
+    const versions = answers.get(question.id) ?? [];
+    return versions.length ? { ...question, answer: [], versions } : { ...question, answer: [] };
+  });
+}
+
+/**
+ * 用的经历必须引用用户自己的资料（任务单 14）。一条都没有（没标出处、只引了岗位描述）的，直接按编造拦下，不送检查：
+ * 这一行说的就是「用你的哪段经历」，没出处就等于编了一段经历。引了但原文对不上的，交给诚实检查第 ① 层照常拦。
+ */
+function unsourcedExperiences(questions: InterviewQuestion[], sources: Source[]): CheckFinding[] {
+  const userIds = new Set(sources.filter((source) => USER_SOURCE_KINDS.includes(source.kind)).map(({ id }) => id));
+  return questions.flatMap((question) => (question.versions ?? []).flatMap(({ experience }) =>
+    experience && !experience.citations.some(({ sourceId }) => userIds.has(sourceId))
+      ? [{ sentenceId: experience.id, layer: 1 as const, type: 'missing_citation' as const, reason: '这版用的经历没有标出你资料里的出处' }]
+      : []));
 }
 
 export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildInterviewPack'> {
@@ -153,10 +212,16 @@ export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildI
         batches.push(answerBatch(model, material, drafted.slice(start, start + INTERVIEW_ANSWER_BATCH)));
       }
       const questions = (await Promise.all(batches)).flat();
-      const findings = questions.length
-        ? await checkGenerated(questions.flatMap(({ answer }) => answer),
-          { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, meaningModel)
-        : [];
+      const unsourced = unsourcedExperiences(questions, sources);
+      const blocked = new Set(unsourced.map(({ sentenceId }) => sentenceId));
+      // 所有题、所有版本的句子合在一起，第 ③ 层仍只调 1 次
+      const sentences = questions.flatMap((question) => [
+        ...question.answer, ...(question.versions ?? []).flatMap(versionSentences),
+      ]).filter(({ id }) => !blocked.has(id));
+      const findings = sentences.length
+        ? [...unsourced, ...await checkGenerated(sentences,
+          { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, meaningModel)]
+        : unsourced;
       return {
         interviewPack: { lang, questions, drillDowns, noteIds: notes.map(({ id }) => id), createdAt: new Date().toISOString() },
         findings, dropped,

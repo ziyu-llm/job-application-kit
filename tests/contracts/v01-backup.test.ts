@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { changeDecision, groupOf, makeBackup, parseBackup, prepDeck, prepGroups, progressOf, type Job } from '../../src/contracts';
+import { answerVersions, changeDecision, groupOf, makeBackup, parseBackup, prepDeck, prepGroups, progressOf, questionFindings, type Job } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readJobs, readProfile } from '../../src/storage';
 
@@ -63,6 +63,21 @@ describe('导入 v0.1 的备份', () => {
     const prep = byId(jobs, 'p-interview').interviewPack!;
     expect(prepGroups(prep).map(group => [group.label, group.questions.map(q => q.id)])).toEqual([['你的短板', ['q2']], ['其他', ['q1']]]);
     expect(prepDeck(prep, 'all').map(card => card.kind)).toEqual(['question', 'question', 'drill']);
+    expect(await readJobs()).toEqual(raw.data.packs);
+  });
+
+  it('旧准备包的参考回答读出来是一版：思路和回答就是存着的那份，没有「用的经历」；存着的数据不改（v0.2 任务单 14）', async () => {
+    const jobs = await importV01();
+    const job = byId(jobs, 'p-interview');
+    for (const question of job.interviewPack!.questions) {
+      const versions = answerVersions(question);
+      expect(versions).toHaveLength(1);
+      expect(versions[0]!.experience).toBeNull();
+      expect(versions[0]!.answer).toBe(question.answer);
+      expect(versions[0]!.outline.map(line => line.text)).toEqual(question.outline);
+      expect(questionFindings(job, question).map(f => f.sentenceId)).toEqual(
+        job.findings.filter(f => question.answer.some(s => s.id === f.sentenceId) && !job.confirmedFindings.includes(`${f.sentenceId}:${f.type}`)).map(f => f.sentenceId));
+    }
     expect(await readJobs()).toEqual(raw.data.packs);
   });
 

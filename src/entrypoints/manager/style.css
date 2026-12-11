@@ -314,6 +314,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .prep-flags { display: flex; gap: 12px; font-size: var(--t-xs); }
 .prep-flags .red { color: var(--t-red); }
 .prep-flags .fill { color: var(--accent-text); }
+.prep-flags .ver { color: var(--ink2); }
 .prep-card button.link.prep-answer-toggle { font-size: var(--t-xs); color: var(--accent-text); }
 .prep-answer { display: grid; gap: 6px; cursor: auto; }
 .prep-answer > .prep-finding { margin-bottom: 6px; }
@@ -341,6 +342,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .prep-fc-back section + section { margin-top: 26px; }
 .prep-fc-back h4 { font-size: var(--t-xs); font-weight: 400; color: var(--accent-text); letter-spacing: .08em; margin-bottom: 8px; }
 .prep-fc-back .prep-answer > p { font-size: 15px; }
+/* 几版回答的切换（任务单 14）：像书页上的小标签，选中的那版下面一道色线 */
+.prep-versions { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: -6px 0 24px; border-bottom: 1px solid var(--rule); }
+.prep-version { all: unset; cursor: pointer; padding: 2px 0 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: var(--t-xs); letter-spacing: .02em; }
+.prep-version:hover { color: var(--ink); }
+.prep-version[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
+.prep-version:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.prep-exp > p { font: var(--display-w) 17px/1.6 var(--display); color: var(--ink); }
+.prep-exp > .prep-finding { margin-top: 6px; }
+.prep-outline .prep-finding { margin: 2px 0 4px; }
 .prep-layers { list-style: none; padding: 0; display: grid; gap: 18px; margin-top: 28px; }
 .prep-layers li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 12px; align-items: baseline; }
 .prep-layers .lv { font-size: var(--t-xs); color: var(--accent-text); }
