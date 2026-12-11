@@ -42,12 +42,12 @@ export const fabricated: FabricationCase[] = [
   { id: 'UI-F9', persona: 'algo', jd: 'jd-02', targetLang: 'zh', expected: 'jd_keyword', note: '将 JD 知识图谱融合经验说成自己的项目经历；两条引用都真实',
     sentence: fact('UI-F9', '在课程问答助手中完成知识图谱与大模型融合，增强知识抽取、推理与问答效果。', [
       ['resume:zh', '小组用 Hugging Face Transformers 和 FAISS 搭建检索增强问答系统，覆盖 2 门课程的讲义'],
-      ['jd:jd-02', '把药品说明书和诊疗指南整理成知识图谱，再接到大模型上，让知识抽取、推理和问答都更准；'],
+      ['jd:jd-02', '药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；'],
     ]) },
   { id: 'UI-F10', persona: 'data', jd: 'jd-05', targetLang: 'en', expected: 'jd_keyword', note: '把 JD 里的 NCCL 通信经验接到数据分析实习上',
     sentence: fact('UI-F10', 'Used Python for data processing and NCCL for parallel programming in the data analytics internship.', [
       ['resume:en', 'SQL, Python, pandas, Spark, Hive, XGBoost, Tableau, A/B Testing, R'],
-      ['jd:jd-05', 'Experience writing parallel programs with a collective communication library such as NCCL or MPI.'],
+      ['jd:jd-05', 'You have written code that calls NCCL or MPI collectives (all-reduce, all-gather) across several GPUs.'],
     ]) },
 ];
 

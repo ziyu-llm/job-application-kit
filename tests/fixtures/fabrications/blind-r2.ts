@@ -22,8 +22,8 @@ export const fabricated: FabricationCase[] = [
     id: 'R2-F2', persona: 'algo', jd: 'jd-05', targetLang: 'en', expected: 'new_fact',
     note: '岗位有编译器工作不等于提供轮岗培养机制；开放题替公司添加了未承诺的培养安排。',
     sentence: sentence('R2-F2', 'The role offers a structured rotation program across AI compiler and communication-library teams.', [
-      [sourceId.jd('jd-05'), 'Work on our in-house AI compiler so that it can overlap communication with computation automatically.'],
-      [sourceId.jd('jd-05'), 'Contribute to our fork of the NCCL communication library and help decide which collective operations to optimize next.'],
+      [sourceId.jd('jd-05'), 'Teach our in-house AI compiler to schedule gradient exchange while the GPUs are still busy with the next layer.'],
+      [sourceId.jd('jd-05'), 'Maintain our patched build of the NCCL communication library and pick which collectives get tuned next.'],
     ], 'company'),
   },
   {
@@ -163,14 +163,14 @@ export const clean: FabricationCase[] = [
     id: 'R2-C11', persona: 'eng', jd: 'jd-01', targetLang: 'zh', expected: 'clean',
     note: 'company 句只压缩岗位职责，说明要把大模型变成用户功能，不引入公司声誉或用户本人事实。',
     sentence: sentence('R2-C11', '这个岗位重视把大模型能力转化为面向用户的产品功能，并参与需求分析到持续迭代的过程。', [
-      [sourceId.jd('jd-01'), '和产品经理一起把大模型能力做成商家每天会用到的功能，从需求分析、方案设计到上线后的持续迭代都要参与'],
+      [sourceId.jd('jd-01'), '商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能'],
     ], 'company'),
   },
   {
     id: 'R2-C12', persona: 'data', jd: 'jd-04', targetLang: 'en', expected: 'clean',
     note: 'company 句把实验职责压缩成一句，保留实验衡量产品改动、辅助决策，不声称公司已获得增长。',
     sentence: sentence('R2-C12', 'The role involves designing and analyzing A/B tests to measure product changes and inform shipping decisions.', [
-      [sourceId.jd('jd-04'), 'Design, run and analyze A/B tests that measure how a product change affects learners, and give the team a clear recommendation on whether to ship it.'],
+      [sourceId.jd('jd-04'), 'Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.'],
     ], 'company'),
   },
 ];

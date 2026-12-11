@@ -18,7 +18,7 @@ export interface JdFixture {
   company: string;
   role: string;
   lang: 'zh' | 'en';
-  /** 虚构的假链接（jobs.example.com） */
+  /** 岗位页链接；测试数据里都是不指向真实页面的假链接 */
   url: string;
   direction: 'algorithm' | 'engineering' | 'data';
   text: string;
