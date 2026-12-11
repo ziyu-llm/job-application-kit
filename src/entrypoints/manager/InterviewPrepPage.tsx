@@ -17,7 +17,7 @@ interface Props {
 }
 
 /** 卡片墙，或者「一题一题看」（抽认卡）：哪个范围、第几张 */
-type View = { mode: 'wall' } | { mode: 'flash'; scope: PrepDeckScope; index: number };
+type View = { mode: 'wall' } | { mode: 'flash'; scope: PrepDeckScope; index: number; flipped?: boolean };
 
 const scopeLabel = (scope: PrepDeckScope) => (scope === 'all' ? '全部' : scope === 'drill' ? DRILL_GROUP_LABEL : PREP_GROUP_LABELS[scope]);
 const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim();
@@ -88,20 +88,20 @@ function Flags({ question, findings }: { question: InterviewQuestion; findings: 
   </p>;
 }
 
-/** 卡片墙上的一道题：题目；依据一行小字；待核对 / 要你补；参考回答默认收起（回答思路只在抽认卡翻面里，2026-12-11 定）。点卡片从这张开始一题一题看 */
-function QuestionCard({ question, lang, findings, disabled, onConfirm, onStart }: {
-  question: InterviewQuestion; lang: Lang; findings: CheckFinding[]; disabled: boolean;
-  onConfirm: (finding: CheckFinding) => void; onStart: () => void;
+/**
+ * 卡片墙上的一道题：题目；依据一行小字；待核对 / 要你补（回答思路只在抽认卡翻面里，2026-12-11 定）。
+ * 点卡片从这张开始一题一题看；点「看参考回答」打开这张抽认卡、直接翻到回答面，墙上的卡片不展开（2026-12-10 产品负责人定）
+ */
+function QuestionCard({ question, findings, onStart, onAnswer }: {
+  question: InterviewQuestion; findings: CheckFinding[]; onStart: () => void; onAnswer: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
     <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{question.question}</button></h3>
     {/* 依据、标记、「看参考回答」贴卡片底部（照原型）；同一行卡片一样高 */}
     <div className="prep-card-foot">
       <Basis text={basisLine(question.basis)} />
       <Flags question={question} findings={findings} />
-      <button type="button" className="link prep-answer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起参考回答' : '看参考回答'}</button>
-      {open && <Answer question={question} lang={lang} findings={findings} disabled={disabled} onConfirm={onConfirm} />}
+      <button type="button" className="link prep-answer-toggle" onClick={onAnswer}>看参考回答</button>
     </div>
   </article>;
 }
@@ -116,12 +116,12 @@ function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }
 }
 
 /** 抽认卡：正面是题目和一行依据，翻面是回答思路和参考回答；追问链一层一层露出来 */
-function Flashcards({ cards, scope, index, lang, findingsOf, disabled, onConfirm, onMove, onExit }: {
-  cards: PrepCard[]; scope: PrepDeckScope; index: number; lang: Lang;
+function Flashcards({ cards, scope, index, startFlipped, lang, findingsOf, disabled, onConfirm, onMove, onExit }: {
+  cards: PrepCard[]; scope: PrepDeckScope; index: number; startFlipped: boolean; lang: Lang;
   findingsOf: (question: InterviewQuestion) => CheckFinding[]; disabled: boolean;
   onConfirm: (finding: CheckFinding) => void; onMove: (index: number) => void; onExit: () => void;
 }) {
-  const [flipped, setFlipped] = useState(false);
+  const [flipped, setFlipped] = useState(startFlipped);
   const [layer, setLayer] = useState(1);
   const card = cards[index];
   const turn = () => (card?.kind === 'drill' ? setLayer(current => Math.min(3, current + 1)) : setFlipped(current => !current));
@@ -245,9 +245,9 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
     }));
   }
 
-  /** 点一张卡片：在「全部」里从这张开始 */
-  function startAt(match: (card: PrepCard) => boolean) {
-    setView({ mode: 'flash', scope: 'all', index: Math.max(0, fullDeck.findIndex(match)) });
+  /** 点一张卡片：在「全部」里从这张开始；flipped 时直接翻到回答面 */
+  function startAt(match: (card: PrepCard) => boolean, flipped = false) {
+    setView({ mode: 'flash', scope: 'all', index: Math.max(0, fullDeck.findIndex(match)), flipped });
   }
 
   return <main className="tailor-page prep-page">
@@ -309,7 +309,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成才会用上
     </p>}
     {prep && fullDeck.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
-    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} lang={prep.lang} findingsOf={findingsOf}
+    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} startFlipped={view.mode === 'flash' && !!view.flipped} lang={prep.lang} findingsOf={findingsOf}
       disabled={!!busy} onConfirm={confirmFinding} onMove={index => setView({ mode: 'flash', scope: flash.scope, index })} onExit={() => setView({ mode: 'wall' })} />}
     {prep && !flash && <>
       {groups.map(group => <section className="prep-group" key={group.key} aria-label={group.label}>
@@ -317,9 +317,10 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
           <h2>{group.label}</h2><span className="display-count">{group.questions.length}</span>
           <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: group.key, index: 0 })}>这一组一题一题看 ›</button>
         </div>
-        <div className="prep-wall">{group.questions.map(question => <QuestionCard key={question.id} question={question} lang={prep.lang}
-          findings={findingsOf(question)} disabled={!!busy} onConfirm={confirmFinding}
-          onStart={() => startAt(card => card.kind === 'question' && card.question.id === question.id)} />)}</div>
+        <div className="prep-wall">{group.questions.map(question => <QuestionCard key={question.id} question={question}
+          findings={findingsOf(question)}
+          onStart={() => startAt(card => card.kind === 'question' && card.question.id === question.id)}
+          onAnswer={() => startAt(card => card.kind === 'question' && card.question.id === question.id, true)} />)}</div>
       </section>)}
       {prep.drillDowns.length > 0 && <section className="prep-group" aria-label={DRILL_GROUP_LABEL}>
         <div className="prep-group-head">

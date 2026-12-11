@@ -1219,40 +1219,52 @@ describe('面试准备页', () => {
     expect(card.querySelector('.prep-answer')).toBeNull();
     expect(groups[1]!.querySelector('.prep-basis')?.textContent).toBe('差距：暂缺流处理经历');
 
-    // 参考回答点开：一段话，不带标签和出处；【填：】高亮；被拦下的画波浪线，原因不提「通用知识」
+    // 2026-12-10 产品负责人定：点「看参考回答」打开这道题的抽认卡、直接翻到回答面，墙上的卡片不展开
+    // 参考回答：一段话，不带标签和出处；【填：】高亮；被拦下的画波浪线，原因不提「通用知识」
+    expect(card.querySelector('.prep-answer-toggle')?.textContent).toBe('看参考回答');
     await act(async () => card.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
-    expect(card.querySelector('.prep-answer-toggle')?.textContent).toBe('收起参考回答');
+    expect(host.querySelector('.prep-flash-count')?.textContent).toBe('全部 · 第 1 / 3 张');
+    expect(host.querySelector('.prep-fc-front')).toBeNull();
+    const back = host.querySelector<HTMLElement>('.prep-fc-back')!;
     // 还是一段连续的话：在被拦的句子后面断开，原因行插在中间，后面的句子接着往下排
-    expect([...card.querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(' ')).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
+    expect([...back.querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(' ')).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
     // 2026-12-11 产品负责人定：被拦下的原因和「确认没问题」紧跟在那句后面
-    expect([...card.querySelector('.prep-answer')!.children].map(el => el.className)).toEqual(['prep-answer-run', 'prep-finding', 'prep-answer-run', 'prep-finding', 'prep-answer-run']);
+    expect([...back.querySelector('.prep-answer')!.children].map(el => el.className)).toEqual(['prep-answer-run', 'prep-finding', 'prep-answer-run', 'prep-finding', 'prep-answer-run']);
     for (const [index, reason] of ['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处'].entries()) {
-      const finding = card.querySelectorAll('.prep-finding')[index]!;
+      const finding = back.querySelectorAll('.prep-finding')[index]!;
       const sentence = finding.previousElementSibling!.lastElementChild!;
       expect(sentence.querySelector('.prep-blocked')?.textContent).toBe(result.interviewPack.questions[0]!.answer[index]!.text);
       expect(finding.textContent).toBe(`${reason}确认没问题`);
     }
-    expect(card.textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
-    expect(card.querySelector('details, blockquote, .prep-kind')).toBeNull();
-    expect(card.querySelector('mark.prep-placeholder')?.textContent).toBe('【填：验证办法】');
-    expect([...card.querySelectorAll('.prep-blocked')].map(el => el.textContent)).toEqual(['I wrote Docker deployment scripts. 【填：验证办法】', 'A container packages the application and its dependencies.']);
-    expect([...card.querySelectorAll('.prep-finding > span')].map(el => el.textContent)).toEqual(['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处']);
+    expect(back.textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
+    expect(back.querySelector('details, blockquote, .prep-kind')).toBeNull();
+    expect(back.querySelector('mark.prep-placeholder')?.textContent).toBe('【填：验证办法】');
+    expect([...back.querySelectorAll('.prep-blocked')].map(el => el.textContent)).toEqual(['I wrote Docker deployment scripts. 【填：验证办法】', 'A container packages the application and its dependencies.']);
+    expect([...back.querySelectorAll('.prep-finding > span')].map(el => el.textContent)).toEqual(['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处']);
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('通用知识');
-    expect(groups[1]!.querySelector('.prep-flags')).toBeNull();
-    await act(async () => groups[1]!.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
-    expect(groups[1]!.textContent).toContain('这道题没有生成参考回答');
+    // 翻到下一张是正面
+    await click('下一题 ›');
+    expect(host.querySelector('.prep-fc-front')).not.toBeNull();
+    await click('‹ 回到卡片墙');
+    const wall = () => [...host.querySelectorAll<HTMLElement>('.prep-group')];
+    expect(wall()[1]!.querySelector('.prep-flags')).toBeNull();
+    await act(async () => wall()[1]!.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
+    expect(host.querySelector('.prep-fc-back')?.textContent).toContain('这道题没有生成参考回答');
+    await click('‹ 回到卡片墙');
 
     // 追问链在墙上三层全摊开
-    expect(groups[2]!.querySelector('h3')?.textContent).toBe(history.title);
-    expect([...groups[2]!.querySelectorAll('li')].map(el => el.textContent)).toEqual(result.interviewPack.drillDowns[0]!.chain);
+    expect(wall()[2]!.querySelector('h3')?.textContent).toBe(history.title);
+    expect([...wall()[2]!.querySelectorAll('li')].map(el => el.textContent)).toEqual(result.interviewPack.drillDowns[0]!.chain);
 
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     await click('复制模拟面试提示词');
     expect(write).toHaveBeenCalledWith(mockInterviewPrompt(saved, eng));
     expect(host.querySelector('[role=status]')?.textContent).toBe('模拟面试提示词已复制。');
+    await act(async () => wall()[0]!.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
     await click('确认没问题');
     expect((await readJobs())[0]?.confirmedFindings).toContain(findingKey(result.findings[0]!));
     expect([...host.querySelectorAll('.prep-blocked')].map(el => el.textContent)).toEqual(['A container packages the application and its dependencies.']);
+    await click('‹ 回到卡片墙');
     expect(host.querySelector('.prep-flags')?.textContent).toBe('1 处待核对1 处要你补');
 
     // 模拟侧边栏替换了收录的面经。依据照旧显示引句，生成时使用最新列表。
@@ -1354,10 +1366,12 @@ describe('面试准备页', () => {
       await act(async () => group('项目追问').querySelector<HTMLElement>('.prep-card')!.click());
       expect(count()).toBe('全部 · 第 4 / 4 张');
       await click('‹ 回到卡片墙');
-      // 点「看参考回答」不进抽认卡
+      // 点「看参考回答」：在「全部」里打开这张，直接是回答面
       await act(async () => group('项目深挖').querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
-      expect(host.querySelector('.prep-flash')).toBeNull();
-      expect(group('项目深挖').querySelector('.prep-answer > p')?.textContent).toBe('q2 的参考回答。');
+      expect(count()).toBe('全部 · 第 1 / 4 张');
+      expect(host.querySelector('.prep-fc-back .prep-answer > p')?.textContent).toBe('q2 的参考回答。');
+      await click('下一题 ›');
+      expect(front()).toBe('题目 q1');
     });
   });
 
