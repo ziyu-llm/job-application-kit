@@ -62,6 +62,29 @@ Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), St
 AWARDS
 Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026`;
 
+/** 经历描述取简历里那几行 bullet 原文（逐字），`lines(文本, 标题行)` 取标题下面连着的 「- 」行 */
+function lines(text: string, header: string): string {
+  const all = text.split('\n');
+  const start = all.findIndex((l) => l.startsWith(header));
+  if (start < 0) throw new Error(`简历里找不到：${header}`);
+  const out: string[] = [];
+  for (const l of all.slice(start + 1)) {
+    if (!l.startsWith('- ')) break;
+    out.push(l);
+  }
+  return out.join('\n');
+}
+const DESC = {
+  zhExp0: lines(resumeZh, 'Thornbury Insights（上海办公室）'),
+  zhExp1: lines(resumeZh, '沐川咨询'),
+  zhP0: lines(resumeZh, '政务问答机器人回答质量评测'),
+  zhP1: lines(resumeZh, '问卷开放题自动归类小工具'),
+  enExp0: lines(resumeEn, 'Thornbury Insights (Shanghai office)'),
+  enExp1: lines(resumeEn, 'Muchuan Consulting'),
+  enP0: lines(resumeEn, 'Answer Quality Evaluation'),
+  enP1: lines(resumeEn, 'Survey Answer Auto-Tagger'),
+};
+
 type Field = Profile['fields'][number];
 const f = (lang: Field['lang'], section: Field['section'], index: number, key: string, value: string, quote = value): Field => ({
   id: `${lang}.${section}.${index}.${key}`, section, index, key, value, lang, quote,
@@ -94,6 +117,21 @@ export const pivot: Profile = {
     f('zh', 'experience', 1, 'title', '研究助理（暑期）', '沐川咨询 研究助理（暑期） 2024.07 – 2024.09'),
     f('zh', 'project', 0, 'name', '政务问答机器人回答质量评测', '政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今'),
     f('zh', 'project', 1, 'name', '问卷开放题自动归类小工具', '问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05'),
+    f('zh', 'education', 0, 'courses', '统计学习、实验设计与因果推断、自然语言处理导论', '主修课程：统计学习、实验设计与因果推断、自然语言处理导论'),
+    f('zh', 'education', 1, 'start', '2021.09', '南汀财经大学 经济统计学 本科 2021.09 – 2025.06'),
+    f('zh', 'education', 1, 'end', '2025.06', '南汀财经大学 经济统计学 本科 2021.09 – 2025.06'),
+    f('zh', 'experience', 0, 'description', DESC.zhExp0),
+    f('zh', 'experience', 1, 'start', '2024.07', '沐川咨询 研究助理（暑期） 2024.07 – 2024.09'),
+    f('zh', 'experience', 1, 'end', '2024.09', '沐川咨询 研究助理（暑期） 2024.07 – 2024.09'),
+    f('zh', 'experience', 1, 'description', DESC.zhExp1),
+    f('zh', 'project', 0, 'role', '我负责抽样方案和人工评分一致性分析'),
+    f('zh', 'project', 0, 'start', '2026.09', '政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今'),
+    f('zh', 'project', 0, 'end', '至今', '政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今'),
+    f('zh', 'project', 0, 'description', DESC.zhP0),
+    f('zh', 'project', 1, 'role', '个人项目', '问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05'),
+    f('zh', 'project', 1, 'start', '2026.03', '问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05'),
+    f('zh', 'project', 1, 'end', '2026.05', '问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05'),
+    f('zh', 'project', 1, 'description', DESC.zhP1),
     f('zh', 'skill', 0, 'skills', 'Python、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验'),
     f('zh', 'award', 0, 'award', '2026 年澄溪大学数据科学学院优秀助教'),
 
@@ -108,6 +146,29 @@ export const pivot: Profile = {
     f('en', 'experience', 1, 'company', 'Muchuan Consulting', 'Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024'),
     f('en', 'project', 0, 'name', 'Answer Quality Evaluation for a Government Q&A Chatbot', 'Answer Quality Evaluation for a Government Q&A Chatbot (master\'s capstone, team of 4), Sep 2026 – Present'),
     f('en', 'project', 1, 'name', 'Survey Answer Auto-Tagger', 'Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026'),
+    f('en', 'education', 0, 'start', 'Sep 2025', 'Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027'),
+    f('en', 'education', 0, 'end', 'Jun 2027', 'Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027'),
+    f('en', 'education', 0, 'gpa', '3.85/4.0', 'GPA 3.85/4.0'),
+    f('en', 'education', 0, 'courses', 'Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP', 'Courses: Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP'),
+    f('en', 'education', 1, 'degree', 'B.Econ.', 'Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025'),
+    f('en', 'education', 1, 'major', 'Economic Statistics', 'Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025'),
+    f('en', 'education', 1, 'start', 'Sep 2021', 'Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025'),
+    f('en', 'education', 1, 'end', 'Jun 2025', 'Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025'),
+    f('en', 'experience', 0, 'start', 'Jun 2026', 'Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026'),
+    f('en', 'experience', 0, 'end', 'Sep 2026', 'Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026'),
+    f('en', 'experience', 0, 'description', DESC.enExp0),
+    f('en', 'experience', 1, 'title', 'Research Assistant (summer)', 'Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024'),
+    f('en', 'experience', 1, 'start', 'Jul 2024', 'Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024'),
+    f('en', 'experience', 1, 'end', 'Sep 2024', 'Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024'),
+    f('en', 'experience', 1, 'description', DESC.enExp1),
+    f('en', 'project', 0, 'role', 'I owned the sampling plan and the inter-rater agreement analysis'),
+    f('en', 'project', 0, 'start', 'Sep 2026', 'Answer Quality Evaluation for a Government Q&A Chatbot (master\'s capstone, team of 4), Sep 2026 – Present'),
+    f('en', 'project', 0, 'end', 'Present', 'Answer Quality Evaluation for a Government Q&A Chatbot (master\'s capstone, team of 4), Sep 2026 – Present'),
+    f('en', 'project', 0, 'description', DESC.enP0),
+    f('en', 'project', 1, 'role', 'personal project', 'Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026'),
+    f('en', 'project', 1, 'start', 'Mar 2026', 'Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026'),
+    f('en', 'project', 1, 'end', 'May 2026', 'Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026'),
+    f('en', 'project', 1, 'description', DESC.enP1),
     f('en', 'skill', 0, 'skills', 'Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing'),
     f('en', 'award', 0, 'award', 'Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026'),
   ],
