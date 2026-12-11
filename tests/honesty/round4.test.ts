@@ -126,7 +126,8 @@ describe('面试回答里的 general 句：讲思路不拦，说经历才拦', (
     ]) {
       const found = checkSentence(general(text), ctx('zh'));
       expect(found.map((f) => f.type), text).toEqual(['missing_citation']);
-      expect(found[0]!.reason).toContain('做过的事');
+      // v0.2 任务单 05：原因说人话，不再提「通用知识」
+      expect(found[0]!.reason).toBe('这句像在说你自己的经历，但没有出处');
     }
     for (const text of [
       'I built a similar pipeline before.',

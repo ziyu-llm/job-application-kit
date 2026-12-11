@@ -57,7 +57,7 @@ const RESUME_LINE = '负责搭建标注数据清洗流程，清洗并去重 1.2 
 // ---------- 假模型 ----------
 
 type Req = { system: string; prompt: string; schema: { properties?: Record<string, unknown> } };
-type RawQuestion = { question: string; basis: { kind: string; sourceId: string | null; quote: string }; outline: string[] };
+type RawQuestion = { question: string; type: string; basis: { kind: string; sourceId: string | null; quote: string }; outline: string[] };
 type RawSentence = { text: string; kind: string; citations: { sourceId: string; quote: string }[]; placeholder: string | null };
 type PromptQuestion = { id: string; question: string; basis: unknown; outline: string[] };
 
@@ -101,8 +101,8 @@ const run = (script: Parameters<typeof fakeModel>[0], input: Partial<{ notes: So
   return { ...fake, result };
 };
 
-const q = (question: string, kind: string, sid: string | null, quote: string, outline: string[] = ['先讲背景', '再讲做法']): RawQuestion =>
-  ({ question, basis: { kind, sourceId: sid, quote }, outline });
+const q = (question: string, kind: string, sid: string | null, quote: string, outline: string[] = ['先讲背景', '再讲做法'], type = kind === 'gap' ? 'gap' : 'basics'): RawQuestion =>
+  ({ question, type, basis: { kind, sourceId: sid, quote }, outline });
 const fact = (text: string, sid: string, quote: string): RawSentence => ({ text, kind: 'fact', citations: [{ sourceId: sid, quote }], placeholder: null });
 const general = (text: string): RawSentence => ({ text, kind: 'general', citations: [], placeholder: null });
 const jdQuestions = (n: number) => Array.from({ length: n }, (_, i) => q(`第 ${i + 1} 题：讲讲意图识别的评测`, 'jd', jd.id, JD_LINE_1));
@@ -127,17 +127,28 @@ describe('出题：依据逐条核对，对不上的整道丢掉', () => {
     q('   ', 'jd', jd.id, JD_LINE_1), // 题目是空的
     { question: '格式不对的一道', basis: { kind: 'jd', sourceId: jd.id, quote: JD_LINE_1 } }, // 缺 outline
     q('依据种类不认识', 'resume', 'resume:zh', RESUME_LINE),
+    // v0.2 起每道题要带类型（任务单 05）：类型不在四种里、或者没给类型，和别的格式错误一样整道丢掉
+    q('类型不认识', 'jd', jd.id, JD_LINE_1, undefined, '通用题'),
+    { question: '没给类型', basis: { kind: 'jd', sourceId: jd.id, quote: JD_LINE_1 }, outline: ['先讲背景'] },
   ];
 
-  it('只留有依据的 3 道，其余 9 道计入 dropped；依据换成原文那一段；id 是 q1、q2、q3', async () => {
+  it('只留有依据、带类型的 3 道，其余 11 道计入 dropped；依据换成原文那一段；id 是 q1、q2、q3；类型照模型给的存', async () => {
     const { result } = run({ questions });
     const { interviewPack, dropped } = await result;
-    expect(dropped).toBe(9);
-    expect(interviewPack.questions.map(({ id, question, basis, outline }) => ({ id, question, basis, outline }))).toEqual([
-      { id: 'q1', question: '你的数据是怎么清洗的？', basis: { kind: 'interview_note', sourceId: note1.id, quote: NOTE_LINE }, outline: ['先讲数据来源', '再讲去重'] },
-      { id: 'q2', question: '讲讲你做过的意图识别模型评测', basis: { kind: 'jd', sourceId: jd.id, quote: JD_LINE_1 }, outline: ['先讲背景', '再讲做法'] },
-      { id: 'q3', question: '你没有 Spark 经验，怎么看？', basis: { kind: 'gap', sourceId: null, quote: GAP }, outline: ['先讲背景', '再讲做法'] },
+    expect(dropped).toBe(11);
+    expect(interviewPack.questions.map(({ id, question, type, basis, outline }) => ({ id, question, type, basis, outline }))).toEqual([
+      { id: 'q1', question: '你的数据是怎么清洗的？', type: 'basics', basis: { kind: 'interview_note', sourceId: note1.id, quote: NOTE_LINE }, outline: ['先讲数据来源', '再讲去重'] },
+      { id: 'q2', question: '讲讲你做过的意图识别模型评测', type: 'basics', basis: { kind: 'jd', sourceId: jd.id, quote: JD_LINE_1 }, outline: ['先讲背景', '再讲做法'] },
+      { id: 'q3', question: '你没有 Spark 经验，怎么看？', type: 'gap', basis: { kind: 'gap', sourceId: null, quote: GAP }, outline: ['先讲背景', '再讲做法'] },
     ]);
+  });
+
+  it('四种类型都收；出题规则里写明四种类型', async () => {
+    const typed = ['project', 'basics', 'behavior', 'gap'].map((type, i) => q(`第 ${i + 1} 题`, 'jd', jd.id, JD_LINE_1, undefined, type));
+    const { interviewPack, dropped } = await run({ questions: typed }).result;
+    expect(dropped).toBe(0);
+    expect(interviewPack.questions.map((x) => x.type)).toEqual(['project', 'basics', 'behavior', 'gap']);
+    for (const label of ['项目深挖', '技术基础', '行为题', '你的短板']) expect(INTERVIEW_QUESTION_RULES).toContain(label);
   });
 
   it('准备包记下语言、生成时间和用到的面经', async () => {
@@ -153,7 +164,7 @@ describe('出题：依据逐条核对，对不上的整道丢掉', () => {
     const { interviewPack, dropped } = await result;
     expect(interviewPack.questions.map((x) => x.basis.kind)).toEqual(['jd']);
     expect(interviewPack.noteIds).toEqual([]);
-    expect(dropped).toBe(11);
+    expect(dropped).toBe(13);
     expect(of('questions')[0]!.prompt.notes).toEqual([]);
     expect(of('questions')[0]!.prompt.gaps).toEqual([]);
   });

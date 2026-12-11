@@ -13,6 +13,8 @@
 //   --height <像素> 窗口高度，默认 900
 //   --full          截整页（默认只截一屏）
 //   --no-build      不重新打包，直接用现有的 .output/chrome-mv3
+//   --click <按钮字>  截图前按顺序点一下（可以给多个）：文字完全相同的按钮；写成 css:<选择器> 就点第一个匹配的元素。
+//                  例如面试准备页的抽认卡翻面：--click '一题一题看 ›' --click '点一下翻面'
 //
 // 已知的坑（2026-11 踩过）：
 // - 品牌版 Chrome 不认 --load-extension，所以用 Playwright 缓存里的 Chrome for Testing。
@@ -32,7 +34,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 参数 ----------
 const args = process.argv.slice(2);
-const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, pages: [] };
+const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], pages: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--seed') opt.seed = resolve(args[++i]);
@@ -40,6 +42,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--height') opt.height = Number(args[++i]);
   else if (a === '--full') opt.full = true;
   else if (a === '--no-build') opt.build = false;
+  else if (a === '--click') opt.clicks.push(args[++i]);
   else if (a.startsWith('--')) fail(`不认识的选项：${a}`);
   else opt.pages.push(a);
 }
@@ -141,6 +144,14 @@ try {
     const text = await waitFor(tab, 'document.body ? document.body.innerText : ""', (t) => t.trim().length > 0 && !t.includes('正在读取'), 15000);
     if (text == null) console.warn(`警告：${spec} 15 秒内一直在「正在读取…」或者是空白，照样截了`);
     await sleep(600); // 等字体和动画
+    for (const target of opt.clicks) {
+      const find = target.startsWith('css:')
+        ? `document.querySelector(${JSON.stringify(target.slice(4))})`
+        : `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(target)})`;
+      const { result } = await tab.send('Runtime.evaluate', { expression: `(() => { const el = ${find}; if (!el) return false; el.click(); return true; })()`, returnByValue: true });
+      if (!result.value) throw new Error(`${spec} 上找不到要点的：${target}`);
+      await sleep(400);
+    }
     const metrics = opt.full ? await tab.send('Page.getLayoutMetrics') : null;
     const shot = await tab.send('Page.captureScreenshot', {
       format: 'png',

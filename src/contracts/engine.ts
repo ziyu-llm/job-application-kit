@@ -93,7 +93,8 @@ export interface EngineApi {
    *    - interview_note：sourceId 必须是 notes 里某一篇的 id，quote 在那一篇的 text 里定位；
    *    - gap：sourceId 必须是 null，quote 去掉首尾空白后等于 gaps 里的某一条；
    *    - jd / interview_note 定位到以后，basis.quote 换成原文里那一段（和 buildTailoring 处理 before 一样）。
-   *    题目是空的、单项格式不对的，也丢掉并计入 dropped。outline 里的空字符串去掉。
+   *    题目是空的、单项格式不对的（包括 type 不在 QUESTION_TYPES 里），也丢掉并计入 dropped。outline 里的空字符串去掉。
+   *    v0.2 起每道题带模型给的 type（项目深挖 / 技术基础 / 行为题 / 你的短板），原样存进 InterviewQuestion.type。
    *    合格的题按模型给的顺序只留前 INTERVIEW_MAX_QUESTIONS 道（多出来的不计入 dropped），id 依次为 q1、q2…。
    *    追问链逐条核对，不合格的丢掉（不计入 dropped）：projectId 必须在 projects 里，同一个项目只留第一条合格的；
    *    sourceId 必须是 sources 里的 id，quote 在那条资料里定位并换成原文那一段；chain 恰好 3 个非空字符串。

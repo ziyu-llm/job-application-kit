@@ -6,7 +6,7 @@ import type { ModelRequest, ModelResponse } from './model';
 
 const jd: Source = { id: 'jd:role', kind: 'jd', lang: 'zh', text: '负责评测意图分类模型。' };
 const input = { jd, notes: [], gaps: [], profile: algo, lang: 'zh' as const };
-const question = { question: '如何评测意图分类模型？', basis: { kind: 'jd', sourceId: jd.id, quote: jd.text }, outline: [] };
+const question = { question: '如何评测意图分类模型？', type: 'basics', basis: { kind: 'jd', sourceId: jd.id, quote: jd.text }, outline: [] };
 const reply = (value: unknown): ModelResponse => ({
   stop_reason: 'end_turn',
   content: [{ type: 'text', text: JSON.stringify(value) }],

@@ -89,11 +89,25 @@ export type QuestionBasis =
 
 export const BASIS_LABELS: Record<QuestionBasis['kind'], string> = { jd: '岗位描述', interview_note: '面经', gap: '差距' };
 
+/**
+ * 题目类型（v0.2 任务单 05）：出题时模型给每道题标一个，面试准备页按它分组。
+ * project = 项目深挖；basics = 技术基础；behavior = 行为题；gap = 你的短板。
+ */
+export const QUESTION_TYPES = ['project', 'basics', 'behavior', 'gap'] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  project: '项目深挖', basics: '技术基础', behavior: '行为题', gap: '你的短板',
+};
+
 export interface InterviewQuestion {
   /** q1、q2… */
   id: string;
   /** 用面试语言（job.lang）写 */
   question: string;
+  /**
+   * 题目类型。v0.2 起新生成的题都有；v0.1 生成的旧准备包没有这个字段，读的时候按 questionGroup 兼容，存着的数据不改（ADR 0005）
+   */
+  type?: QuestionType;
   basis: QuestionBasis;
   /** 回答思路：讲哪几个点、按什么顺序。给用户自己看，一律中文，不写具体的事实和数字 */
   outline: string[];
@@ -186,6 +200,11 @@ export const interviewQuestionsOutputSchema = {
         type: 'object',
         properties: {
           question: { type: 'string', description: '题目，用 lang 这种语言写' },
+          type: {
+            type: 'string',
+            enum: [...QUESTION_TYPES],
+            description: 'project = 项目深挖；basics = 技术基础；behavior = 行为题；gap = 你的短板',
+          },
           basis: {
             type: 'object',
             properties: {
@@ -201,7 +220,7 @@ export const interviewQuestionsOutputSchema = {
           },
           outline: { type: 'array', items: { type: 'string' }, description: '回答思路，2-5 条，中文，按讲的顺序' },
         },
-        required: ['question', 'basis', 'outline'],
+        required: ['question', 'type', 'basis', 'outline'],
         additionalProperties: false,
       },
     },
@@ -286,6 +305,11 @@ export const INTERVIEW_QUESTION_RULES = [
   '- interview_note：某篇面经里的一句。sourceId 填那篇面经的 id，quote 从那篇面经原文逐字复制。面经里明确问过的题，直接照着出。',
   '- gap：gaps 里的一条差距（用户相对这个岗位缺的东西）。sourceId 填 null，quote 从 gaps 里逐字复制那一条。这类题是「你没有某某经验，怎么看」这种难题。',
   '找不到依据的题不要出。notes 为空时不要出 interview_note 的题；gaps 为空时不要出 gap 的题。',
+  '每道题标一个类型（type），四种之一：',
+  '- project（项目深挖）：围绕用户简历里的某个项目或实习深问，做了什么、怎么做的、为什么这么做。',
+  '- basics（技术基础）：技术原理、概念、算法、手写代码、系统设计这类不依赖个人经历的题。',
+  '- behavior（行为题）：自我介绍、为什么投这个岗位、合作冲突、压力、职业规划这类题。',
+  '- gap（你的短板）：针对用户缺的东西发问，通常依据是 gaps 里的一条差距。',
   '题目里不要替用户编经历：可以问「讲讲你简历里的某个项目」，不要在题目里写用户资料里没有的事。',
   'outline 是回答思路：讲哪几个点、按什么顺序，2-5 条，一律用中文写。只写「讲什么」，不写具体的事实和数字（那些在下一步的参考回答里，由资料决定）。',
   'drillDowns：projects 里的每个项目最多一条。sourceId 和 quote 指向用户资料里这个项目的一句话（逐字复制），chain 是恰好 3 个问题：'
@@ -339,6 +363,64 @@ export function notesChangedSince(job: Pick<Job, 'interviewNotes' | 'interviewPa
 /** 依据是哪篇面经（界面显示标题和原文链接）。依据不是面经，或那篇已经删了，返回 undefined */
 export function basisNote(job: Pick<Job, 'interviewNotes'>, basis: QuestionBasis): Source | undefined {
   return basis.kind === 'interview_note' ? job.interviewNotes.find((note) => note.id === basis.sourceId) : undefined;
+}
+
+// ---------- 面试准备页：卡片墙和抽认卡（v0.2 任务单 05） ----------
+
+/** 卡片墙上的组：四种题目类型，加上「其他」（只放 v0.1 旧准备包里依据不是差距的题） */
+export type PrepGroupKey = QuestionType | 'other';
+export const PREP_GROUP_ORDER: readonly PrepGroupKey[] = [...QUESTION_TYPES, 'other'];
+export const PREP_GROUP_LABELS: Record<PrepGroupKey, string> = { ...QUESTION_TYPE_LABELS, other: '其他' };
+/** 追问链在卡片墙上单独一组 */
+export const DRILL_GROUP_LABEL = '项目追问';
+
+/**
+ * 这道题放进哪一组。有类型就用类型；v0.1 的旧题没有类型（或存着的类型不认识）：
+ * 依据是匹配度里的差距的进「你的短板」，其余进「其他」（2026-12-10 产品负责人定）。只是读的时候这样归，存着的数据不改（ADR 0005）
+ */
+export function questionGroup(question: Pick<InterviewQuestion, 'type' | 'basis'>): PrepGroupKey {
+  if (question.type && (QUESTION_TYPES as readonly string[]).includes(question.type)) return question.type;
+  return question.basis.kind === 'gap' ? 'gap' : 'other';
+}
+
+/** 卡片墙的分组：按 PREP_GROUP_ORDER 排，空组不出现；组内保持准备包里的顺序（出题时最可能被问到的排在前面） */
+export function prepGroups(pack: Pick<InterviewPack, 'questions'>): { key: PrepGroupKey; label: string; questions: InterviewQuestion[] }[] {
+  return PREP_GROUP_ORDER
+    .map((key) => ({ key, label: PREP_GROUP_LABELS[key], questions: pack.questions.filter((question) => questionGroup(question) === key) }))
+    .filter((group) => group.questions.length > 0);
+}
+
+/** 抽认卡一张：一道题，或者一条追问链 */
+export type PrepCard = { kind: 'question'; group: PrepGroupKey; question: InterviewQuestion } | { kind: 'drill'; drill: DrillDown };
+/** 「一题一题看」的范围：all = 全部（右上角）；某一组；drill = 项目追问那一组 */
+export type PrepDeckScope = 'all' | PrepGroupKey | 'drill';
+
+/** 抽认卡按什么顺序翻：和卡片墙上从上到下的顺序一样，各组的题在前，项目追问在最后 */
+export function prepDeck(pack: Pick<InterviewPack, 'questions' | 'drillDowns'>, scope: PrepDeckScope): PrepCard[] {
+  const questions: PrepCard[] = prepGroups(pack).filter((group) => scope === 'all' || scope === group.key)
+    .flatMap((group) => group.questions.map((question) => ({ kind: 'question' as const, group: group.key, question })));
+  const drills: PrepCard[] = scope === 'all' || scope === 'drill' ? pack.drillDowns.map((drill) => ({ kind: 'drill' as const, drill })) : [];
+  return [...questions, ...drills];
+}
+
+const BASIS_LINE_PREFIX: Record<QuestionBasis['kind'], string> = { interview_note: '出自面经', jd: '岗位描述写了', gap: '差距' };
+
+/** 依据缩成一行小字（红线要求每道题都注明依据）：写明是哪种依据，换行和多余空白收成一个空格 */
+export function basisLine(basis: QuestionBasis): string {
+  return `${BASIS_LINE_PREFIX[basis.kind]}：${basis.quote.replace(/\s+/gu, ' ').trim()}`;
+}
+
+/** 界面上已经不显示的句子标签。被拦下的原因里提到它们，用户看不懂 */
+const HIDDEN_LABEL_IN_REASON = /通用知识|承认差距|\bgeneral\b|kind\s*=|\bgap\b/iu;
+const PLAIN_REASON = '这句像在说你自己的经历，但没有出处';
+
+/**
+ * 被拦下的原因在面试准备页上怎么写：参考回答不再显示「通用知识」「承认差距」这些标签，原因里也不提它们，换成直白的说法。
+ * 只改显示，存着的检查结果不改（旧准备包里第 ② 层直接拦下的原因还是「这句被标成『通用知识』……」）。
+ */
+export function prepFindingReason(finding: Pick<CheckFinding, 'type' | 'reason'>): string {
+  if (!HIDDEN_LABEL_IN_REASON.test(finding.reason)) return finding.reason;
+  return finding.type === 'missing_citation' ? PLAIN_REASON : '这句和资料原文对不上，请核对';
 }
 
 // ---------- 模拟面试提示词 ----------

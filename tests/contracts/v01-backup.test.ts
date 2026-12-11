@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { changeDecision, groupOf, makeBackup, parseBackup, progressOf, type Job } from '../../src/contracts';
+import { changeDecision, groupOf, makeBackup, parseBackup, prepDeck, prepGroups, progressOf, type Job } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readJobs, readProfile } from '../../src/storage';
 
@@ -56,6 +56,14 @@ describe('导入 v0.1 的备份', () => {
     expect(prep.questions.map(q => q.basis.kind)).toEqual(['interview_note', 'gap']);
     expect(prep.drillDowns[0]!.chain).toHaveLength(3);
     expect(prep.noteIds).toEqual(byId(jobs, 'p-interview').interviewNotes.map(note => note.id));
+  });
+
+  it('旧准备包的题没有类型：依据是差距的进「你的短板」，其余进「其他」；存着的数据不改（v0.2 任务单 05）', async () => {
+    const jobs = await importV01();
+    const prep = byId(jobs, 'p-interview').interviewPack!;
+    expect(prepGroups(prep).map(group => [group.label, group.questions.map(q => q.id)])).toEqual([['你的短板', ['q2']], ['其他', ['q1']]]);
+    expect(prepDeck(prep, 'all').map(card => card.kind)).toEqual(['question', 'question', 'drill']);
+    expect(await readJobs()).toEqual(raw.data.packs);
   });
 
   it('导进来以后再导出，备份格式和 v0.1 一样：岗位还在 data.packs 里', async () => {

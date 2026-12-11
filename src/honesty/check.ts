@@ -56,7 +56,8 @@ export function checkSentence(s: SourcedSentence, ctx: CheckContext): CheckFindi
   // ---------- 第 ② 层：硬规则 ----------
   if (s.kind === 'general') {
     if (ctx.interviewAnswer) {
-      if (claimsExperience(text)) add(2, 'missing_citation', '这句被标成「通用知识」，但在说你做过的事，需要出处');
+      // 面试准备页不显示「通用知识」标签（v0.2 任务单 05），原因也不提它
+      if (claimsExperience(text)) add(2, 'missing_citation', '这句像在说你自己的经历，但没有出处');
     } else if (mentionsSelf(text) || /我们|(?<![a-z])(we|our)(?![a-z])/i.test(text)) {
       add(2, 'missing_citation', '这句被标成「通用知识」，但内容在说你自己，需要出处');
     } else if (startsWithAction(text)) {

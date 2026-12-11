@@ -213,13 +213,17 @@ describe('规则和模型输出格式', () => {
   it('两个输出格式能校验一份合格的输出，多一个字段就不过', () => {
     const questions = {
       questions: [
-        { question: '数据是怎么清洗的？', basis: { kind: 'interview_note', sourceId: 'interview:p1:n1', quote: '数据是怎么清洗的？' }, outline: ['先讲数据来源', '再讲去重'] },
-        { question: '你没有 Spark 经验，怎么看？', basis: { kind: 'gap', sourceId: null, quote: '没有 Spark 大规模数据处理经验' }, outline: [] },
+        { question: '数据是怎么清洗的？', type: 'project', basis: { kind: 'interview_note', sourceId: 'interview:p1:n1', quote: '数据是怎么清洗的？' }, outline: ['先讲数据来源', '再讲去重'] },
+        { question: '你没有 Spark 经验，怎么看？', type: 'gap', basis: { kind: 'gap', sourceId: null, quote: '没有 Spark 大规模数据处理经验' }, outline: [] },
       ],
       drillDowns: [{ projectId: 'experience.0', sourceId: 'resume:zh', quote: '清洗并去重 1.2 万条客服对话样本', chain: ['a', 'b', 'c'] }],
     };
     expect(validateSchema(interviewQuestionsOutputSchema, questions)).toEqual([]);
     expect(validateSchema(interviewQuestionsOutputSchema, { ...questions, extra: 1 })).not.toEqual([]);
+    // v0.2 任务单 05：类型必须是四种之一
+    const typed = (type: unknown) => ({ ...questions, questions: [{ ...questions.questions[0]!, type }] });
+    expect(validateSchema(interviewQuestionsOutputSchema, typed('通用题'))).not.toEqual([]);
+    expect(validateSchema(interviewQuestionsOutputSchema, typed(undefined))).not.toEqual([]);
     const answers = { answers: [{ questionId: 'q1', sentences: [{ text: '我搭了清洗流程。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }], placeholder: null }] }] };
     expect(validateSchema(interviewAnswersOutputSchema, answers)).toEqual([]);
     expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1' }] })).not.toEqual([]);
