@@ -1,0 +1,93 @@
+// 雷达数据（见过的岗位、查到的岗位）进备份文件（任务单 07，产品负责人 2026-12-10 定）。
+// v0.1 的旧备份没有这一块，照样能导入，导入时不动本机已有的雷达数据（ADR 0005）。
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { makeBackup, parseBackup, type RadarData } from '../../src/contracts';
+import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
+import { readRadar, writeRadar } from '../../src/storage';
+
+const v01 = readFileSync(resolve(__dirname, '../fixtures/backups/v0.1.backup.json'), 'utf8');
+
+const radar: RadarData = {
+  seen: { 'NVIDIA:JR9000001': '2026-12-08', 'Intel:JR9000002': '2026-12-10' },
+  jobs: [{ id: 'Intel:JR9000002', company: 'Intel', title: 'AI Software Engineer', location: 'PRC, Shanghai', postedOn: '2026-12-09', url: 'https://intel.wd1.myworkdayjobs.com/en-US/External/job/x' }],
+  lastCheck: { at: '2026-12-10T08:00:00.000Z', companies: [{ company: 'NVIDIA', status: 'rate-limited', found: 0, error: '请求太多' }, { company: 'Intel', status: 'ok', found: 1 }] },
+};
+
+beforeEach(() => fakeBrowser.reset());
+
+describe('雷达数据和备份', () => {
+  it('导出的备份里带着雷达数据，导回来一模一样', async () => {
+    await writeRadar(radar);
+    const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
+    expect(JSON.parse(text).data.radar).toEqual(radar);
+    await fakeBrowser.reset();
+    const parsed = parseBackup(text);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(radar);
+  });
+
+  it('v0.1 的旧备份没有雷达这一块：照样能导入，本机已有的雷达数据不动', async () => {
+    await writeRadar(radar);
+    const parsed = parseBackup(v01);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.data.radar).toBeUndefined();
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(radar);
+    expect((await readManagerData()).packs).toHaveLength(4);
+  });
+
+  it('本机从没查过时读出来是空的', async () => {
+    expect(await readRadar()).toEqual({ seen: {}, jobs: [] });
+  });
+
+  it('雷达这一块格式不对就整份拒绝；岗位网址不是 http / https 的那条去掉', async () => {
+    const base = JSON.parse(v01);
+    const bad = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { seen: [], jobs: [] } } }));
+    expect(bad).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    const sneaky = { ...radar, jobs: [...radar.jobs, { ...radar.jobs[0]!, id: 'Intel:x', url: 'javascript:alert(1)' }] };
+    const parsed = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: sneaky } }));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.data.radar!.jobs.map(job => job.id)).toEqual(['Intel:JR9000002']);
+  });
+});
+
+describe('雷达数据和备份：格式检查、导入失败', () => {
+  const base = JSON.parse(v01);
+  const withRadar = (r: unknown) => JSON.stringify({ ...base, data: { ...base.data, radar: r } });
+
+  it('上次检查的原因不是文字：整份拒绝', () => {
+    const bad = { ...radar, lastCheck: { at: radar.lastCheck!.at, companies: [{ company: 'NVIDIA', status: 'failed', found: 0, error: 42 }] } };
+    expect(parseBackup(withRadar(bad))).toEqual({ ok: false, error: '备份文件不完整：雷达上次检查的记录不完整' });
+  });
+
+  it('雷达里有重复的岗位 id：整份拒绝', () => {
+    const dup = { ...radar, jobs: [radar.jobs[0]!, { ...radar.jobs[0]!, title: '另一个' }] };
+    expect(parseBackup(withRadar(dup))).toEqual({ ok: false, error: '备份文件不完整：雷达里有重复的岗位' });
+  });
+
+  it('发布时间读不懂（null）的岗位照样能导入', () => {
+    const parsed = parseBackup(withRadar({ ...radar, jobs: [{ ...radar.jobs[0]!, postedOn: null }] }));
+    expect(parsed.ok && parsed.data.radar!.jobs[0]!.postedOn).toBeNull();
+  });
+
+  it('雷达数据写失败：个人资料和岗位退回导入前的样子，报错', async () => {
+    const before = await readManagerData();
+    const parsed = parseBackup(withRadar(radar));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
+    const spy = vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementation(async (items: Record<string, unknown>) => {
+      if ('radar' in items) throw new Error('写不进去');
+      return set(items);
+    });
+    await expect(restoreManagerBackup(parsed.data)).rejects.toThrow('写不进去');
+    spy.mockRestore();
+    const after = await readManagerData();
+    expect(after.profile).toEqual(before.profile);
+    expect(after.packs).toEqual(before.packs);
+    expect(after.radar).toEqual({ seen: {}, jobs: [] });
+  });
+});

@@ -70,8 +70,9 @@ if (backup?.app !== 'job-application-kit' || !backup.data) fail(`${opt.seed} 不
 const work = mkdtempSync(join(tmpdir(), 'jak-shot-'));
 const ext = join(work, 'ext');
 cpSync(built, ext, { recursive: true });
-const { profile, packs, settings } = backup.data;
-writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings }));
+const { profile, packs, settings, radar } = backup.data;
+// radar：岗位雷达的数据（v0.2 起备份里才有）
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings, ...(radar ? { radar } : {}) }));
 writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
 writeFileSync(join(ext, 'seed.js'), `
 fetch('seed.json').then((r) => r.json())

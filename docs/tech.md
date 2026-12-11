@@ -27,6 +27,7 @@ src/
   config/           ← 模型名、effort 等配置
   engine/           ← 调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
   storage/          ← 本地存储
+  radar/            ← 岗位雷达：请求招聘接口、本地规则、查完怎么存、清单怎么列（v0.2，见第 8 节）
   styles/theme.css  ← 侧边栏和管理页共用的样式
   entrypoints/
     sidepanel/      ← 侧边栏
@@ -163,7 +164,18 @@ interface CompanyPack {
 
 ## 8. 岗位雷达（v0.2）
 
-产品上怎么用见 `docs/product.md` 第 6 节。下面是 2026-12-10 用一次性脚本实测三家公开接口得到的情况（脚本和数据在本机 `private/prototypes/radar/`，不进仓库）。**插件里能不能直接请求这些接口还没试过，是雷达的第一张任务单**：不行的话雷达要换路，后面几张单子跟着改。
+产品上怎么用见 `docs/product.md` 第 6 节。下面是 2026-12-10 用一次性脚本实测三家公开接口得到的情况（脚本和数据在本机 `private/prototypes/radar/`，不进仓库）。
+
+**插件里能直接请求 NVIDIA、Intel（2026-12-10 实测，任务单 07）**：在真插件（Chrome for Testing 加载打包后的插件）的管理页里直接 `fetch` 两家的 Workday 接口，全部返回 200 和正常的 JSON，没有跨域报错，也不用登录或 cookie。做法：
+- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。没加这两项时跨域请求会不会被拦，没试（省请求次数）。
+- 用户看到的提示：
+  - 官方文档写了：在 `host_permissions` 和 `content_scripts.matches` 里加或改网址规则会触发权限提示；更新时加了会触发提示的权限，插件会先被停用，用户同意后才重新启用；要看提示，文档给的办法是打包成 .crx 拖进 `chrome://extensions`，或用 Extension Update Testing Tool【官方：developer.chrome.com/docs/extensions/develop/concepts/permission-warnings、/declare-permissions，2026-12-10 查询】。
+  - 实测：加了这两项以后，在 `chrome://extensions` 详情页看到的网站访问权限是「Allow on all sites」（插件本来就有一个对所有网站生效的网页脚本，`content_scripts` 的 `<all_urls>`），没有单独列出这两个网址。
+  - **未核实**：开发者模式加载的插件点「重新加载」会不会弹确认框；已有的 `<all_urls>` 网页脚本能不能让这两项不再单独提示。官方文档都没写，也没实测（要打包 .crx 才能看）。
+  - **未核实**：用户如果在详情页把网站访问权限改成「点击时」或「在特定网站上」，雷达的请求可能会被拦。
+- 实测一次完整的「现在查一下」（这时还按 Workday 的「Management」员工类型删管理层，后来改成只看标题）：NVIDIA 3 次请求、Intel 3 次，间隔 5 秒左右，没有 429。NVIDIA 中国 232 个岗位（Regular Employee 124、Intern 81、New College Graduate 16、Management 9、Regular Employee (Fixed Term) 2），去掉实习和 Management 类型后 142 个，再过标题规则、14 天内剩 31 个；Intel 中国大陆地点 46 个（Regular 40、Student / Intern 5、Intel Contract Employee 1），14 天内剩 39 个。
+- **待产品负责人定**：NVIDIA 的「Management」员工类型（中国 9 个）要不要整类删。现在不按类型删，只按标题删；这 9 个里只有 1 个标题带 Director，其余是「Manager, …」「… Manager」。
+- 接口返回按发布时间从新到旧排（两家实测都是），所以翻到超过 14 天的那页就停，不用全翻完。
 
 **数据从哪来**（都不用登录）：
 
@@ -174,7 +186,7 @@ interface CompanyPack {
 
 **限速**：Workday 连着请求 10 次左右就返回 429（没有 Retry-After），继续请求后 NVIDIA 直接拒绝连接一段时间（像是封了本机 IP）。雷达是在用户自己的电脑上跑的，被封的是用户的网络，用户自己打开官网也可能受影响。所以：每次请求之间隔几秒；遇到 429 当天就停，第二天再说，不重试、不换身份标识绕过。
 
-**本地规则**（只删三种，见产品说明）：实习看招聘网站标的岗位类型；中国大陆看地区或地点字段；管理层看标题（director、head of、vice president、总监等）。已知漏掉的：Apple 零售店的「CN-高级经理」「CN-经理」，要加「经理」，但不能误伤「产品经理」「项目经理」这类不带人的岗位，写代码时用实测数据调。
+**本地规则**（只删三种，见产品说明）：实习看招聘网站标的岗位类型（Workday 的「员工类型」：先发一次不带筛选的请求拿到各类型的 id，再只带名字里没有 intern / student 的类型去查），标题里有 intern / 实习的也删；中国大陆看地区或地点字段；管理层看标题（director、head of、vice president、总监等）。已知漏洞：Workday 列表里多地岗位只写「N Locations」，看不出具体在哪，请求时已按中国大陆筛过所以留下，「台湾 + 上海」这种也会留下，要分清得每个岗位多请求一次详情。发布时间读不懂的岗位不删，清单上写「发布时间不明」。已知漏掉的：Apple 零售店的「CN-高级经理」「CN-经理」，要加「经理」，但不能误伤「产品经理」「项目经理」这类不带人的岗位，写代码时用实测数据调。
 
 **什么时候查**：插件启动时（`runtime.onStartup`：装了这个插件的 Chrome 用户资料启动时触发）看今天查过没有，没查过就查；另外用 `chrome.alarms` 每天兜底一次。电脑睡着时 alarm 不会叫醒电脑，醒来以后补发错过的【官方：developer.chrome.com/docs/extensions/reference/api/runtime 和 /alarms，2026-12-10 查询】。Chrome 关着时插件不跑。
 
@@ -195,4 +207,4 @@ interface CompanyPack {
 - **端到端实测里模型可能根本不编造**，视频第 4 个瞬间不一定能拍到，那就如实拍。
 - **API 额度 2026-12-17 过期**：产品负责人换一个新的 Claude key 接着用（2026-12-08 定）。以后换模型只改 `src/config/model.ts`（模型名、effort）和 `src/engine/model.ts`（调用模型的那一层）。
 - **雷达拉得太猛会被封本机 IP**（见第 8 节）。三家改了招聘页或接口，雷达就拿不到数据，要有「这家今天没拉到」的提示，不能悄悄显示「没有新岗位」。
-- **插件能不能直接请求三家的接口没试过**（第 8 节）。
+- **插件里直接请求招聘接口**：NVIDIA、Intel 已在真插件里实测能请求（第 8 节，2026-12-10）；Apple 还没在插件里试过。

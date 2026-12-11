@@ -1,10 +1,11 @@
 // 导出 / 导入备份（第 4 轮，产品说明里一直欠着的）。数据只存在本机，换电脑、重装插件前靠它搬家。
-// 备份是一个 JSON 文件：全部资料和岗位，不含 API key。导入 = 整份换掉现在的资料和岗位，API key 留着现在的。
+// 备份是一个 JSON 文件：全部资料、岗位和岗位雷达的数据，不含 API key。导入 = 整份换掉现在的资料、岗位和雷达数据，API key 留着现在的（旧备份没有雷达数据时，雷达数据也留着现在的）。
 // 导入的文件当成不可信的数据：格式不对整份拒绝；岗位里的网址只留 http / https。
 // 归属：Claude。
 import type { Lang } from './common';
 import { isHttpUrl, type Job } from './job';
 import type { Profile } from './profile';
+import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
 
@@ -122,6 +123,24 @@ function jobProblem(v: unknown): string | null {
   return null;
 }
 
+const RADAR_STATUS = ['ok', 'failed', 'rate-limited', 'skipped'];
+
+function radarProblem(v: unknown): string | null {
+  if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '雷达数据不完整';
+  if (!Object.values(v.seen).every(isText)) return '雷达数据不完整';
+  if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '雷达里有岗位不完整';
+  if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '雷达里有重复的岗位';
+  const check = v.lastCheck;
+  if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
+    && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';
+  return null;
+}
+
+/** 雷达岗位的网址会被点开（看原帖），不是 http / https 的那条去掉 */
+function cleanRadar(radar: RadarData): RadarData {
+  return { ...radar, jobs: radar.jobs.filter((job: RadarJob) => isHttpUrl(job.url)) };
+}
+
 const safeUrl = (url: unknown): string | undefined => (isText(url) && isHttpUrl(url) ? url : undefined);
 
 /** 网址只留 http / https：这些网址以后会被点开（打开投递页、面经原文） */
@@ -165,15 +184,22 @@ export function parseBackup(text: string): ParsedBackup {
     if (ids.has(id)) return { ok: false, error: `备份文件不完整：第 ${index + 1} 个岗位和前面的重复了` };
     ids.add(id);
   }
+  if (data.radar !== undefined) {
+    const problem = radarProblem(data.radar);
+    if (problem) return { ok: false, error: `备份文件不完整：${problem}` };
+  }
   const clean: StoredData = {
     profile: data.profile as Profile,
     packs: (data.packs as Job[]).map(cleanJob),
     settings: { apiKey: null },
+    // v0.1 的备份没有雷达数据，就不带这一项
+    ...(data.radar !== undefined ? { radar: cleanRadar(data.radar as RadarData) } : {}),
   };
   return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean) };
 }
 
-/** 导入：资料和岗位整份换成备份里的，API key 留着现在的 */
+/** 导入：资料、岗位、雷达数据整份换成备份里的，API key 留着现在的；旧备份没有雷达数据时留着现在的 */
 export function restoreBackup(current: StoredData, backup: StoredData): StoredData {
-  return { profile: backup.profile, packs: backup.packs, settings: { ...current.settings } };
+  const radar = backup.radar ?? current.radar;
+  return { profile: backup.profile, packs: backup.packs, settings: { ...current.settings }, ...(radar ? { radar } : {}) };
 }

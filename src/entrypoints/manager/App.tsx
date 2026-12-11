@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type StoredData } from '../../contracts';
-import { readProfile, writeProfile, readSettings, writeSettings } from '../../storage';
+import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
+import { readProfile, writeProfile, readRadar, readSettings, writeSettings } from '../../storage';
+import { localDay, radarList } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
 import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
@@ -10,6 +11,7 @@ import { JobsPage } from './JobsPage';
 import { TailorPage } from './TailorPage';
 import { InterviewPrepPage } from './InterviewPrepPage';
 import { BackupPanel } from './BackupPanel';
+import { RadarPage, realRadarCheck, type RadarCheck } from './RadarPage';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
 import '../../styles/theme.css';
 import './style.css';
@@ -17,7 +19,7 @@ import './style.css';
 const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。';
 type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
 
-export function App({ engineFactory = getEngine }: { engineFactory?: (opts: EngineOptions) => EngineApi }) {
+export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
   const [listGroup, setListGroup] = useState<JobGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
   const [navOpen, setNavOpen] = useState(false);
@@ -25,6 +27,7 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
   const [lang, setLang] = useState<Lang>('zh');
   const { jobs, jobError } = useManagerJobs();
   const [profile, setProfile] = useState<Profile>();
+  const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState('');
   const [keyEditing, setKeyEditing] = useState(false);
@@ -36,6 +39,8 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
   const saveVersion = useRef(0);
   const appliedHash = useRef(window.location.hash);
   useEffect(() => { let active = true;
+    // 雷达数据单独读，不挡着个人资料和其他页面
+    readRadar().then(r => { if (active) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开管理页。'); });
     Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
       if (active) {
         setProfile(p); setSavedKey(s.apiKey);
@@ -113,6 +118,7 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
     setPending('settings'); setNotice(''); setError('');
     try {
       setProfile(await restoreManagerBackup(data));
+      setRadar(await readRadar());
       setDirty(false);
       setSplitErrors({});
     } finally {
@@ -160,11 +166,12 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
     </button>;
   };
   const currentLabel = jobsPage ? (group ? JOB_GROUP_LABELS[group] : '我的投递')
-    : ({ resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
+    : ({ radar: '新岗位', resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
   return <main className="mg" data-panel={panel}>
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
       <nav id="manager-nav" aria-label="资料目录">
+        {navLink({ page: 'radar' }, '新岗位', radar ? radarList(radar, localDay()).length : '')}
         {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
         {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>
@@ -209,6 +216,7 @@ export function App({ engineFactory = getEngine }: { engineFactory?: (opts: Engi
         {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
         {panel === 'backup' && <BackupPanel onRestore={restore} />}
       </fieldset>
+      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} />}
       {jobsPage && <JobsPage key={group ?? 'all'} jobs={jobs} loadError={jobError} group={group} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
     </div>
   </main>;
