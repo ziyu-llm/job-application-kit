@@ -1,4 +1,4 @@
-// 用户资料：简历原文、网申字段、想法、深度履历。见 docs/product.md 第 3 节。
+// 用户资料：简历原文、网申字段、开放题、深度履历。见 docs/product.md 第 3 节。
 import { type JsonSchema, type Lang, type ValidationResult, result, validateSchema } from './common';
 import { type Ownership, type Source, sourceId } from './source';
 
@@ -63,13 +63,35 @@ export function formInfoFieldId(key: string) {
   return `form.${key}`;
 }
 
-/** 用户自己写的想法，用于开放题 */
+/**
+ * 开放题的主题，顺序就是界面上的顺序（2026-12-11 起界面叫「开放题」，原来叫「我的想法」）。
+ * why_ai、career_direction 是旧数据里就有的 key，只改了显示的名字，所以旧内容不用转换。
+ */
+export const THOUGHT_TOPICS = {
+  self_evaluation: '自我评价',
+  why_ai: '求职动机',
+  career_direction: '职业规划',
+  strength: '个人优势',
+  other: '其他',
+} as const;
+export type ThoughtTopic = keyof typeof THOUGHT_TOPICS;
+
+/** 用户自己写的开放题答案：网申时可以直接填入，也是生成回答的素材 */
 export interface ProfileThought {
   id: string;
   lang: Lang;
-  topic: 'why_ai' | 'career_direction' | 'strength' | 'other';
+  topic: ThoughtTopic;
+  /** 题目。只有「其他」需要填；其余主题里有值的是旧数据留下的标题 */
   title: string;
   text: string;
+}
+
+/** 一条开放题显示的名字：「自我评价」「求职动机 · 为什么做 AI」；「其他」直接用题目 */
+export function thoughtLabel(thought: Pick<ProfileThought, 'topic' | 'title'>): string {
+  const title = thought.title.trim();
+  const topic = THOUGHT_TOPICS[thought.topic];
+  if (!title || title === topic) return topic;
+  return thought.topic === 'other' ? title : `${topic} · ${title}`;
 }
 
 /** 深度履历：一个项目或一段实习。只写中文 */

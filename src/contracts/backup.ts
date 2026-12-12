@@ -56,14 +56,14 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): Back
   };
 }
 
-/** 例如「3 个岗位、中文和英文简历、42 个字段、2 条想法、1 段深度履历」。什么都没有时是「没有内容」 */
+/** 例如「3 个岗位、中文和英文简历、42 个字段、2 条开放题、1 段深度履历」。什么都没有时是「没有内容」 */
 export function summaryText(summary: BackupSummary): string {
   const parts = [
     summary.jobs ? `${summary.jobs} 个岗位` : '',
     summary.resumes.length ? `${summary.resumes.map((lang) => (lang === 'zh' ? '中文' : '英文')).join('和')}简历` : '',
     summary.fields ? `${summary.fields} 个字段` : '',
     summary.formInfo ? `${summary.formInfo} 项网申常用资料` : '',
-    summary.thoughts ? `${summary.thoughts} 条想法` : '',
+    summary.thoughts ? `${summary.thoughts} 条开放题` : '',
     summary.deepNotes ? `${summary.deepNotes} 段深度履历` : '',
   ].filter(Boolean);
   return parts.length ? parts.join('、') : '没有内容';
@@ -103,7 +103,7 @@ function profileProblem(v: unknown): string | null {
   if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared'))) {
     return '有字段不完整';
   }
-  if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text))) return '有想法不完整';
+  if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text))) return '有开放题不完整';
   if (!(v.deepNotes as unknown[]).every((n) => isObject(n) && isText(n.id) && isText(n.title) && Array.isArray(n.techStack) && Array.isArray(n.items)
     && n.items.every((item) => isObject(item) && isText(item.id) && isText(item.text) && isText(item.ownership)))) return '有深度履历不完整';
   if (v.formInfo !== undefined && (!isObject(v.formInfo) || !Object.values(v.formInfo).every(isText))) return '网申常用资料不完整';

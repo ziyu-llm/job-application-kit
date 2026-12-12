@@ -236,3 +236,18 @@ it('推荐和全部资料都标出采用的改后句，撤回后恢复原句', a
   expect(host.querySelector('.candidate-value')?.textContent).toBe(before);
   expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(before);
 });
+
+it('点「自我评价」先列出自己写的答案，一键填入；超过框的字数有提示，没写过时说去哪补', async () => {
+  const text = eng.thoughts[0]!.text;
+  profile = { ...profile, thoughts: [...eng.thoughts, { id: 'self', lang: 'zh', topic: 'self_evaluation', title: '', text }] }; await writeProfile(profile);
+  target.field = { ...target.field, label: '自我评价', tag: 'textarea', inputType: null, maxLength: 20 };
+  const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-12-11');
+  await act(async () => root.render(<FillAssistant target={target} connection={connection} lang="zh" job={job} onSave={async () => {}} />));
+  const rows = host.querySelectorAll('.candidate-row'); expect(rows).toHaveLength(1);
+  expect(rows[0]!.textContent).toContain(`${text.replace(/\s/g, '').length} 字，网申框限 20 字`); expect(rows[0]!.textContent).toContain('超出');
+  expect(button('为这道题生成回答')).toBeTruthy();
+  await click('填入', rows[0]!); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'f-token', text);
+  await act(async () => { await writeProfile({ ...profile, thoughts: [] }); });
+  target = { ...target, field: { ...target.field } }; await mount();
+  expect(host.textContent).toContain('资料中没有「自我评价」，可在管理页「开放题」中补充。');
+});

@@ -5,7 +5,7 @@ import { type JsonSchema, type Lang, type ValidationResult, result, validateSche
 export type SourceKind =
   | 'resume' // 简历原文（中 / 英各一份）
   | 'profile_field' // 用户确认过的网申字段
-  | 'profile_thought' // 用户自己写的想法（为什么做 AI 等）
+  | 'profile_thought' // 用户自己写的开放题答案（自我评价、求职动机等）
   | 'deep_notes' // 深度履历的一条（只写中文）
   | 'jd' // 岗位描述
   | 'interview_note'; // 面经

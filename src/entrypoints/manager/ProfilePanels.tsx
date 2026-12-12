@@ -1,30 +1,33 @@
 import { useState } from 'react';
-import type { DeepNote, Profile, ProfileThought, Lang } from '../../contracts';
+import { THOUGHT_TOPICS, countByUnit, thoughtLabel, type DeepNote, type Profile, type ProfileThought, type ThoughtTopic, type Lang } from '../../contracts';
 import { parseTechStack } from './model';
 
-const TOPICS = { why_ai: '为什么做 AI', career_direction: '职业方向', strength: '我的优势', other: '其他' };
 const OWNERSHIPS = { mine: '我做的', participated: '我参与的', team: '团队做的' };
 const newId = () => crypto.randomUUID();
 interface Props { profile: Profile; onChange: (profile: Profile) => void }
 
 export function ThoughtsPanel({ profile, onChange }: Props) {
   const edit = (id: string, patch: Partial<ProfileThought>) => onChange({ ...profile, thoughts: profile.thoughts.map(thought => thought.id === id ? { ...thought, ...patch } : thought) });
-  return <section className="profile-section" aria-label="我的想法"><header className="page-head"><h1>我的想法</h1><p className="mg-lead">用自己的话记下动机和方向。生成开放题回答时，会拿它们当素材。</p></header><div className="profile-list">
-    {!profile.thoughts.length && <p className="empty">还没有想法。比如「为什么想做 AI」「想往哪个方向走」，想到什么写什么。</p>}
+  return <section className="profile-section" aria-label="开放题"><header className="page-head"><h1>开放题</h1><p className="mg-lead">提前写好常见题目的答案，网申时可直接填入，也会作为生成回答的素材。</p></header><div className="profile-list">
+    {!profile.thoughts.length && <p className="empty">暂无开放题。建议先写「自我评价」，校招网申中较常见。</p>}
     {profile.thoughts.map(thought => <ThoughtItem key={thought.id} thought={thought} onEdit={patch => edit(thought.id, patch)} onDelete={() => onChange({ ...profile, thoughts: profile.thoughts.filter(item => item.id !== thought.id) })} />)}
-    <button type="button" className="secondary" onClick={() => onChange({ ...profile, thoughts: [...profile.thoughts, { id: newId(), lang: 'zh', topic: 'why_ai', title: '', text: '' }] })}>＋ 添加想法</button>
+    <button type="button" className="secondary" onClick={() => onChange({ ...profile, thoughts: [...profile.thoughts, { id: newId(), lang: 'zh', topic: 'self_evaluation', title: '', text: '' }] })}>＋ 添加开放题</button>
   </div></section>;
 }
 
 function ThoughtItem({ thought, onEdit, onDelete }: { thought: ProfileThought; onEdit: (patch: Partial<ProfileThought>) => void; onDelete: () => void }) {
   const [open, setOpen] = useState(!thought.text);
-  return <details className="paper profile-item" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary><b>{thought.title || '新的想法'}</b><i>{thought.lang === 'zh' ? '中文' : '英文'}</i><span>{thought.text}</span></summary>
+  // 旧数据里别的主题也可能有标题：照样能看能改，清空时输入框不会突然消失
+  const [hadTitle] = useState(!!thought.title);
+  const showTitle = thought.topic === 'other' || hadTitle || !!thought.title;
+  const count = thought.lang === 'en' ? `${countByUnit(thought.text, 'words')} 词` : `${countByUnit(thought.text, 'chars')} 字`;
+  return <details className="paper profile-item" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary><b>{thoughtLabel(thought)}</b><i>{thought.lang === 'zh' ? '中文' : '英文'}</i><span>{thought.text}</span></summary>
     <div className="grid two">
+      <label className="cell"><span>主题</span><select aria-label="主题" value={thought.topic} onChange={event => onEdit({ topic: event.target.value as ThoughtTopic })}>{Object.entries(THOUGHT_TOPICS).map(([value, text]) => <option value={value} key={value}>{text}</option>)}</select></label>
       <label className="cell"><span>语言</span><select aria-label="语言" value={thought.lang} onChange={event => onEdit({ lang: event.target.value as Lang })}><option value="zh">中文</option><option value="en">英文</option></select></label>
-      <label className="cell"><span>主题</span><select aria-label="主题" value={thought.topic} onChange={event => onEdit({ topic: event.target.value as ProfileThought['topic'] })}>{Object.entries(TOPICS).map(([value, text]) => <option value={value} key={value}>{text}</option>)}</select></label>
-      <label className="cell wide"><span>想法标题</span><input aria-label="想法标题" value={thought.title} onChange={event => onEdit({ title: event.target.value })} /></label>
-      <label className="cell wide"><span>想法内容</span><textarea aria-label="想法内容" rows={3} value={thought.text} onChange={event => onEdit({ text: event.target.value })} /></label>
-    </div><button type="button" className="secondary sm" onClick={onDelete}>删除这条想法</button>
+      {showTitle && <label className="cell wide"><span>题目</span><input aria-label="题目" value={thought.title} onChange={event => onEdit({ title: event.target.value })} /></label>}
+      <label className="cell wide"><span>答案</span><textarea aria-label="答案" rows={6} value={thought.text} onChange={event => onEdit({ text: event.target.value })} /><small>{count}</small></label>
+    </div><button type="button" className="secondary sm" onClick={onDelete}>删除这道题</button>
   </details>;
 }
 

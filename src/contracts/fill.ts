@@ -4,7 +4,7 @@
 import type { Lang } from './common';
 import { type Job, type OpenAnswer, afterBlocked, changeDecision, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
 import type { FocusedField } from './messages';
-import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, type FieldSection, type FormInfoKey, type Profile, type ProfileField } from './profile';
+import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, THOUGHT_TOPICS, thoughtLabel, type FieldSection, type FormInfoKey, type Profile, type ProfileField, type ProfileThought, type ThoughtTopic } from './profile';
 
 /** 可以被推荐的资料：简历拆出来的字段（section.key），或网申常用资料（form.key） */
 export type FillTargetKey = `${FieldSection}.${string}` | `form.${FormInfoKey}`;
@@ -67,14 +67,22 @@ export const FILL_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.linkedin': ['linkedin', '领英'],
 };
 
+/** 开放题的关键词。「其他」没有固定说法，只靠题目对（matchThoughts） */
+const THOUGHT_HINTS: Record<Exclude<ThoughtTopic, 'other'>, readonly string[]> = {
+  self_evaluation: ['自我评价', '自我介绍', '自我描述', '个人评价', '个人简介', '介绍一下自己', '介绍你自己', 'self-evaluation', 'self evaluation', 'self-assessment', 'self assessment', 'self-introduction', 'self introduction', 'about yourself', 'introduce yourself', 'about me', 'personal statement'],
+  why_ai: ['求职动机', '应聘动机', '申请动机', '申请理由', '申请原因', '应聘理由', '应聘原因', '求职原因', '为什么申请', '为什么应聘', '为什么选择', '为什么投递', '为什么想', '为什么做', 'motivation', 'why do you want', 'why are you interested', 'why are you applying'],
+  career_direction: ['职业规划', '职业发展', '职业方向', '职业目标', '发展规划', '未来规划', 'career plan', 'career plans', 'career goal', 'career goals', 'career objective', 'career objectives', 'career aspirations'],
+  strength: ['优势', '核心竞争力', '个人特长', 'strength', 'strengths', 'why should we hire you'],
+};
+
 export interface FillCandidate {
   /** 列表里显示的名字，例如「学校 · 第 1 段」「户口所在地」「开放题：自我评价」 */
   label: string;
   /** 要填进去 / 复制的文字。datePart 不为空时，这里已经是拆出来的年或月 */
   value: string;
-  from: 'field' | 'form' | 'answer';
+  from: 'field' | 'form' | 'answer' | 'thought';
   /**
-   * field = ProfileField.id（「全部获奖」合并的那条是 `award.all`）；form = FormInfoKey；answer = OpenAnswer.id
+   * field = ProfileField.id（「全部获奖」合并的那条是 `award.all`）；form = FormInfoKey；answer = OpenAnswer.id；thought = ProfileThought.id
    */
   refId: string;
   /** 只有 answer 会是 true：还有没确认的诚实检查问题，不能填，界面显示原因 */
@@ -340,8 +348,45 @@ function targetsFor(field: FocusedField): { targets: FillTargetKey[]; part: Date
   return { targets: dates.length ? dates : ALL_DATE_TARGETS, part };
 }
 
+/** 框问的是哪个开放题主题。下拉框不算；带问号的题目照样认 */
+function thoughtTopicsFor(field: FocusedField): Exclude<ThoughtTopic, 'other'>[] {
+  if (field.tag === 'select') return [];
+  const text = haystack(field);
+  return (Object.entries(THOUGHT_HINTS) as [Exclude<ThoughtTopic, 'other'>, readonly string[]][])
+    .filter(([, words]) => words.some((w) => hitSpans(text, w).length))
+    .map(([topic]) => topic);
+}
+
+/** 用户写的题目和框的标题是同一道题：去掉标点空白后一样，或一方完整包含另一方（至少 4 个字，免得「其他」这类短词乱对） */
+function sameQuestion(title: string, label: string): boolean {
+  const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const [a, b] = [norm(title), norm(label)];
+  if (!a || !b) return false;
+  return a === b || (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a)));
+}
+
+/** 用户自己写的开放题：题目对得上的在前，主题对得上的在后。这次投递的语言没有时，拿另一种语言的顶上 */
+function matchThoughts(field: FocusedField, ctx: Ctx): FillCandidate[] {
+  if (field.tag === 'select') return [];
+  const topics: ThoughtTopic[] = thoughtTopicsFor(field);
+  const written = ctx.profile.thoughts.filter((t) => t.text.trim());
+  const exact = written.filter((t) => sameQuestion(t.title, field.label || field.placeholder));
+  const hits = [...exact, ...written.filter((t) => !exact.includes(t) && topics.includes(t.topic))];
+  const same = hits.filter((t) => t.lang === ctx.lang);
+  return (same.length ? same : hits).map((t) => thoughtCandidate(t, ctx.lang));
+}
+
+/** 一条开放题变成可以填的候选 */
+export function thoughtCandidate(thought: ProfileThought, lang: Lang): FillCandidate {
+  return {
+    label: thoughtLabel(thought), value: thought.text, from: 'thought', refId: thought.id, blocked: false,
+    ...(thought.lang !== lang ? { otherLang: thought.lang } : {}),
+  };
+}
+
 /**
  * 给被点中的框推荐可以填的内容：
+ * - 用户自己写的开放题排最前（matchThoughts）
  * - 按 FILL_HINTS 命中的资料。简历字段不再需要「确认」，全部可用（第 2 轮反馈，2026-11-21 产品负责人定）
  * - 语言和这次投递一致（或中英共用）的优先；某一项一条都没有，就拿另一种语言的顶上，标 otherLang
  * - 同一 key 有多段经历时每段一条；获奖不止一条时，最前面多一条「全部获奖」合在一起
@@ -353,7 +398,10 @@ function targetsFor(field: FocusedField): { targets: FillTargetKey[]; part: Date
  */
 export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
   const { targets, part } = targetsFor(field);
-  const out: FillCandidate[] = withTailoredText(targets.flatMap((t) => candidatesFor(t, ctx, part)), ctx.profile, ctx.job);
+  const out: FillCandidate[] = [
+    ...matchThoughts(field, ctx),
+    ...withTailoredText(targets.flatMap((t) => candidatesFor(t, ctx, part)), ctx.profile, ctx.job),
+  ];
   if ((field.tag === 'textarea' || field.tag === 'contenteditable') && ctx.job?.openAnswers) {
     for (const a of ctx.job.openAnswers as OpenAnswer[]) {
       out.push({
@@ -374,7 +422,11 @@ export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
  */
 export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null {
   const { targets, part } = targetsFor(field);
-  if (!targets.length) return null;
+  if (!targets.length) {
+    const topic = thoughtTopicsFor(field)[0];
+    if (!topic || matchThoughts(field, ctx).length) return null;
+    return `资料中没有「${THOUGHT_TOPICS[topic]}」，可在管理页「开放题」中补充。`;
+  }
   if (targets.some((t) => candidatesFor(t, ctx, part).length)) return null;
   const top = targets[0]!;
   const where = top.startsWith('form.') ? '网申常用资料' : '简历与字段';

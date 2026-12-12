@@ -24,7 +24,7 @@ function ManualEdit({ text, selected, onUndo, onSave }: { text: string; selected
 }
 function sourceLabel(id: string) {
   if (id === 'resume:zh') return '中文简历'; if (id === 'resume:en') return '英文简历';
-  if (id.startsWith('jd:')) return '岗位描述'; if (id.startsWith('thought:')) return '我的想法';
+  if (id.startsWith('jd:')) return '岗位描述'; if (id.startsWith('thought:')) return '开放题';
   return '个人资料';
 }
 export const TailoringPanel = forwardRef<TailoringHandle, Props>(function TailoringPanel({ job, onSave, engineFactory, lang, onLanguageChange, index, onIndexChange, onVisibleCount, onBusyChange }, ref) {

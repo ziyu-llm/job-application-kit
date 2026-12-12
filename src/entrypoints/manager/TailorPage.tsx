@@ -17,7 +17,7 @@ interface Props {
 }
 
 const SOURCE_NAMES: Record<SourceKind, string> = {
-  resume: '简历原文', profile_field: '个人资料', profile_thought: '我的想法',
+  resume: '简历原文', profile_field: '个人资料', profile_thought: '开放题',
   deep_notes: '深度履历', jd: '岗位描述', interview_note: '面经',
 };
 

@@ -385,7 +385,7 @@ describe('导出 / 导入备份', () => {
     expect(parsed.data.profile).toEqual(original.profile);
     expect(parsed.data.packs).toEqual(original.packs);
     expect(parsed.summary).toEqual(backupSummary(original));
-    expect(summaryText(parsed.summary)).toBe('1 个岗位、中文和英文简历、5 个字段、1 项网申常用资料、3 条想法、3 段深度履历');
+    expect(summaryText(parsed.summary)).toBe('1 个岗位、中文和英文简历、5 个字段、1 项网申常用资料、3 条开放题、3 段深度履历');
     expect(summaryText(backupSummary({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [] }))).toBe('没有内容');
   });
 

@@ -194,20 +194,21 @@ describe('管理页交互', () => {
     expect(stored.fields.some(f => f.lang === 'shared')).toBe(true);
     expect(host.querySelector('.resume-card')?.textContent).toContain('还没导入中文简历');
   });
-  it('想法和深度履历的增删改、语言、归属保存后保留', async () => {
-    await mount('我的想法'); await click('＋ 添加想法');
-    await input('语言', 'en'); await input('主题', 'strength');
-    await input('想法标题', eng.thoughts[1]!.title); await input('想法内容', eng.thoughts[1]!.text);
+  it('开放题和深度履历的增删改、语言、归属保存后保留', async () => {
+    await mount('开放题'); await click('＋ 添加开放题');
+    expect(host.querySelector('[aria-label="题目"]')).toBeNull();
+    await input('语言', 'en'); await input('主题', 'other');
+    await input('题目', eng.thoughts[1]!.title); await input('答案', eng.thoughts[1]!.text);
     await panel('深度履历'); await click('＋ 添加项目 / 实习');
     await input('项目或实习名称', eng.deepNotes[0]!.title);
     await input('技术栈（用逗号分隔）', ' Go, , Redis ， Docker , ');
     await click('＋ 添加一件事'); await input('这件事是谁做的', 'team');
     await input('事情经过', eng.deepNotes[0]!.items[0]!.text);
     const profile = await readProfile();
-    expect(profile.thoughts[0]).toMatchObject({ lang: 'en', topic: 'strength', text: eng.thoughts[1]!.text });
+    expect(profile.thoughts[0]).toMatchObject({ lang: 'en', topic: 'other', title: eng.thoughts[1]!.title, text: eng.thoughts[1]!.text });
     expect(profile.deepNotes[0]?.techStack).toEqual(['Go', 'Redis', 'Docker']);
     expect(profile.deepNotes[0]?.items[0]).toMatchObject({ ownership: 'team', text: eng.deepNotes[0]!.items[0]!.text });
-    await click('删除这件事'); await click('删除项目 / 实习'); await panel('我的想法'); await click('删除这条想法');
+    await click('删除这件事'); await click('删除项目 / 实习'); await panel('开放题'); await click('删除这道题');
     expect((await readProfile()).thoughts).toEqual([]); expect((await readProfile()).deepNotes).toEqual([]);
   });
   it('岗位列表按时间倒序，打开后只读查看 JD 和 v2 匹配度', async () => {
@@ -325,13 +326,13 @@ describe('管理页交互', () => {
     const nav = host.querySelector('nav')!;
     expect([...nav.querySelectorAll('button')].map(button => button.textContent)).toEqual([
       '新岗位0', '我的投递1', '待投递1', '已投递0', '面试中0', '已结束0',
-      expect.stringMatching(/^简历\d+ 处未填$/), '网申常用资料2 / 17', `我的想法${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
+      expect.stringMatching(/^简历\d+ 处未填$/), '网申常用资料2 / 17', `开放题${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
     ]);
     expect(host.querySelector('section[aria-label="简历与字段"]')).not.toBeNull();
-    expect(host.querySelector('section[aria-label="我的想法"]')).toBeNull();
-    await panel('我的想法');
+    expect(host.querySelector('section[aria-label="开放题"]')).toBeNull();
+    await panel('开放题');
     expect(host.querySelector('section[aria-label="简历与字段"]')).toBeNull();
-    expect(host.querySelector('section[aria-label="我的想法"]')).not.toBeNull();
+    expect(host.querySelector('section[aria-label="开放题"]')).not.toBeNull();
     expect(host.textContent).toContain('数据仅存本机，自动保存');
     await act(async () => writeJobs([]));
     expect(nav.querySelector('[aria-label="我的投递"]')?.textContent).toBe('我的投递0');
@@ -461,13 +462,13 @@ describe('管理页交互', () => {
     expect((await readProfile()).formInfo).not.toHaveProperty('birthDate');
   });
 
-  it('想法与深度履历用折叠摘要显示；展开后编辑不自动收起', async () => {
-    await writeProfile(eng); await mount('我的想法');
+  it('开放题与深度履历用折叠摘要显示；展开后编辑不自动收起', async () => {
+    await writeProfile(eng); await mount('开放题');
     const thought = host.querySelector<HTMLDetailsElement>('.profile-item')!;
     expect(thought.open).toBe(false);
     expect(thought.querySelector('summary')?.textContent).toContain(eng.thoughts[0]!.title);
     await act(async () => { thought.open = true; thought.dispatchEvent(new Event('toggle')); });
-    await input('想法内容', '我想做把模型变成可靠产品的那一层。');
+    await input('答案', '我想做把模型变成可靠产品的那一层。');
     expect(thought.open).toBe(true);
     await panel('深度履历');
     const deep = host.querySelector<HTMLDetailsElement>('.profile-item')!;

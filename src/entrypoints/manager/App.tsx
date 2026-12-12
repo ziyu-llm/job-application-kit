@@ -176,7 +176,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     </button>;
   };
   const currentLabel = jobsPage ? (group ? JOB_GROUP_LABELS[group] : '我的投递')
-    : ({ radar: '新岗位', 'radar-settings': '新岗位设置', resume: '简历', form: '网申常用资料', thoughts: '我的想法', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
+    : ({ radar: '新岗位', 'radar-settings': '新岗位设置', resume: '简历', form: '网申常用资料', thoughts: '开放题', deep: '深度履历', key: 'API key', tailor: '改简历', prep: '面试准备', backup: '备份' } as const)[panel];
   return <main className="mg" data-panel={panel}>
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
@@ -187,7 +187,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
         <p>我的资料</p>
         {navLink({ page: 'resume' }, '简历', noResume ? '还没导入' : gaps ? `${gaps} 处未填` : '已导入')}
         {navLink({ page: 'form' }, '网申常用资料', `${filled} / ${formKeys.length}`)}
-        {navLink({ page: 'thoughts' }, '我的想法', `${profile.thoughts.length} 条`)}
+        {navLink({ page: 'thoughts' }, '开放题', `${profile.thoughts.length} 条`)}
         {navLink({ page: 'deep' }, '深度履历', `${profile.deepNotes.length} 段`)}
         <p>设置</p>{navLink({ page: 'key' }, 'API key', savedKey ? '已保存' : '未填')}
         {navLink({ page: 'radar-settings' }, '新岗位设置', radar ? `查 ${checkedCompanies(radar).length} 家` : '')}
