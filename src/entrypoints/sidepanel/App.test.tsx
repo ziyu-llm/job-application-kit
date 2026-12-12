@@ -467,6 +467,33 @@ describe('方案 E 首页与投递进度', () => {
     expect(connection.request).toHaveBeenLastCalledWith({ type: 'GET_SELECTION' });
     expect(await readJobs()).toHaveLength(1);
   });
+  it('岗位描述加载得慢：先说不像，正文出来以后自己改过来；换页后重新数，读够 30 秒就停', async () => {
+    vi.useFakeTimers();
+    try {
+      const title = () => host.querySelector('.now h2')?.textContent;
+      const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      const asked = () => vi.mocked(connection.request).mock.calls.length;
+      language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: false };
+      await mount(); await wait(0);
+      expect(title()).toBe('这一页不像岗位描述');
+      language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
+      await wait(2_000);
+      expect(title()).toBe('这一页像是岗位描述');
+      await wait(60_000);
+      const stopped = asked(); await wait(60_000);
+      expect(asked()).toBe(stopped);
+      // 站内点到别的页：网址先变，旧内容还在，过一会儿才换掉
+      await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
+      expect(title()).toBe('这一页像是岗位描述');
+      language = { type: 'PAGE_LANG', url: 'https://example.com/jobs', lang: { lang: 'en', confidence: 'high' }, jobLike: false };
+      await wait(2_000);
+      expect(title()).toBe('这一页不像岗位描述');
+      // 关掉侧边栏就不再读
+      await act(async () => root.unmount()); const closed = asked(); await wait(60_000);
+      expect(asked()).toBe(closed);
+      root = createRoot(host);
+    } finally { vi.useRealTimers(); }
+  });
   it('接着做保留进度小格，分组列表显示总分和当前步骤', async () => {
     await writeJobs([savedJob({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedJob({ id: 'old', company: '旧数据' })]);
     await mount();

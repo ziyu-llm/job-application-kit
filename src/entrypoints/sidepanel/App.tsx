@@ -16,6 +16,8 @@ import '../../styles/theme.css';
 import './style.css';
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。';
+/** 换页后再读几次网页的时间点（毫秒，从换页算起）：很多招聘网站先打开空壳，过几秒才放岗位描述，只读一次会一直说「不像岗位描述」 */
+const REREAD_AT = [500, 1_000, 2_000, 3_000, 5_000, 8_000, 12_000, 20_000, 30_000];
 export function App({ connection = pageConnection, engineFactory = getEngine }: { connection?: PanelConnection; engineFactory?: (options: EngineOptions) => EngineApi }) {
   const [focused, setFocused] = useState<FocusedTarget | null>(null);
   const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; jobLike: boolean }>({ url: '', lang: 'zh', jobLike: false });
@@ -41,8 +43,8 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const currentJob = useRef(job); currentJob.current = job;
   const locallyDeleted = useRef(new Set<string>());
   useEffect(() => {
-    let active = true; let version = 0;
-    const load = () => {
+    let active = true; let version = 0; let timers: ReturnType<typeof setTimeout>[] = [];
+    const read = () => {
       const request = ++version;
       // URL 直接从标签页拿；没有 content script 的页面也能识别已记下的投递标签页。
       void Promise.all([browser.tabs.query({ active: true, currentWindow: true }), connection.request({ type: 'GET_PAGE_LANG' }).catch(() => null)]).then(([tabs, message]) => {
@@ -51,11 +53,13 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
         setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', jobLike: langMessage?.jobLike === true });
       }).catch(() => {});
     };
+    const stopReread = () => { timers.forEach(clearTimeout); timers = []; };
+    const load = () => { stopReread(); read(); timers = REREAD_AT.map(ms => setTimeout(read, ms)); };
     load(); const unpage = connection.subscribe(load); const unfocus = connection.subscribeFocused(setFocused);
     let tabsChanged = false;
     const untabs = watchApplyTabs(tabs => { tabsChanged = true; if (active) setApplyTabs(tabs); });
     void readApplyTabs().then(tabs => { if (active && !tabsChanged) setApplyTabs(tabs); }).catch(() => {});
-    return () => { active = false; unpage(); unfocus(); untabs(); };
+    return () => { active = false; stopReread(); unpage(); unfocus(); untabs(); };
   }, [connection]);
   useEffect(() => {
     let active = true; let changed = false;
