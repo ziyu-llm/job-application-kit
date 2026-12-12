@@ -88,6 +88,8 @@ interface CompanyPack {
 
 插件内部的消息（content script 和侧边栏之间）也定义在 `contracts/messages.ts` 里，例如 `SELECTION_CAPTURED`、`FIELD_FOCUSED`、`FILL_FIELD`、`PAGE_LANG`。
 
+**已经开着的网页也要读得到（2026-12-11）**：Chrome 只给「装好、更新、重新加载插件之后」打开的网页自动放读取脚本（content script），在那之前就开着的网页里没有，侧边栏问了没人答。所以侧边栏问不到时，用 `scripting.executeScript` 把同一份脚本补放进去再问一次（`sidepanel/connection.ts`），用户不用刷新网页。为此 manifest 加了 `scripting` 权限，`host_permissions` 改成 `<all_urls>`；脚本本来就对 `<all_urls>` 生效，能访问的网站没有变多。只在侧边栏开着、看到这个网页时补放，不会一装好就往所有标签页里放。
+
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处是否真实，由第一层检查来保证（这条决定见 ADR 0006）。
 
 ## 4. 诚实检查（`src/honesty/`）
@@ -176,7 +178,7 @@ interface CompanyPack {
 产品上怎么用见 `docs/product.md` 第 6 节。下面是 2026-12-10 用一次性脚本实测三家公开接口得到的情况（脚本和数据在本机 `private/prototypes/radar/`，不进仓库）。
 
 **插件里能直接请求 NVIDIA、Intel（2026-12-10 实测，任务单 07）**：在真插件（Chrome for Testing 加载打包后的插件）的管理页里直接 `fetch` 两家的 Workday 接口，全部返回 200 和正常的 JSON，没有跨域报错，也不用登录或 cookie。做法：
-- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。任务单 08 又加了 `https://jobs.apple.com/*`（Apple 招聘页），用户看到的提示同下。没加这两项时跨域请求会不会被拦，没试（省请求次数）。
+- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。任务单 08 又加了 `https://jobs.apple.com/*`（Apple 招聘页），用户看到的提示同下。没加这两项时跨域请求会不会被拦，没试（省请求次数）。2026-12-11 起这三项合并成 `<all_urls>`（原因见第 3 节末尾）。
 - 用户看到的提示：
   - 官方文档写了：在 `host_permissions` 和 `content_scripts.matches` 里加或改网址规则会触发权限提示；更新时加了会触发提示的权限，插件会先被停用，用户同意后才重新启用；要看提示，文档给的办法是打包成 .crx 拖进 `chrome://extensions`，或用 Extension Update Testing Tool【官方：developer.chrome.com/docs/extensions/develop/concepts/permission-warnings、/declare-permissions，2026-12-10 查询】。
   - 实测：加了这两项以后，在 `chrome://extensions` 详情页看到的网站访问权限是「Allow on all sites」（插件本来就有一个对所有网站生效的网页脚本，`content_scripts` 的 `<all_urls>`），没有单独列出这两个网址。
@@ -222,7 +224,7 @@ interface CompanyPack {
 - 判断通过（AI 相关、应届能投）的才显示；判过的（通过、没通过都算）存进 `RadarData.scores`，不再送去打分；岗位过了 14 天一起删。
 - 回复一个岗位一个岗位地验收（`parseRadarScores`，任务单 16）：漏了、出现两次、维度不全、缺字段、理由或摘要是空的，只有这个岗位算没打分，别的留下；整个回复用不了（拒绝、超长、不是 JSON）时每个岗位都算。不合格的自动再打一次（5 个一批），还不合格就留到下次。原因存进 `RadarData.scoreProblems`（程序写的固定说法，不含模型原话），后来打上了也留着，方便查问题。以前是有一个不对就整批 10 个作废，也不记原因：2026-12-11 真用时有一批连着作废两次，多花了约 0.3 美元，当时具体哪里不合格已经查不到。
 - 边拉边打（`createScorer`，任务单 16）：每存下一个全文就交给打分，攒够 10 个打一批，同时最多 2 批；拉完了剩下不够 10 个的也打掉。查询和打分各存各的：查询只改岗位和全文，打分只改分数，都走 `updateRadar` 排队，不互相盖掉。
-- 调用本身失败（网络、key、额度）：马上显示原因，不再开始新的，正在打的照常存下；岗位描述接着拉完。页面上留着「还有 N 个岗位没打分，约 X 美元」和〔继续打分〕。
+- 调用本身失败（网络、key、额度）：马上显示原因，不再开始新的，正在打的照常存下；岗位描述接着拉完。页面上留着「N 个岗位待评分」和〔继续评分〕。
 - 不弹窗、没有每天上限（2026-12-11 产品负责人定，任务单 16；09 的两个弹窗、每天 5 次都去掉了）。`scoreCalls`、`firstScoreDone` 不再用，旧数据和旧备份里有也照样能读。
 
 **收进来、不感兴趣**（任务单 10）：
@@ -231,7 +233,7 @@ interface CompanyPack {
 - 「不感兴趣」存在 `RadarData.dismissed`（岗位 id），进备份；岗位过了 14 天也不删这条，重新发布也不再出现。点过的不拉全文、不打分。
 - 雷达数据的写入都走 `updateRadar` 排队：查询、打分边跑边存，用户同时点「不感兴趣」或改设置时不会互相盖掉。
 
-**成本估算**（任务单 09，界面上写的钱都标「估算」）：一次调用的钱 = 0.03 美元（固定部分：提示词、评分尺、简历）+ 每个岗位 0.012 美元（岗位描述、输出、思考）。10 个一批估 0.15 美元，单个估 0.042 美元。代码在 `src/contracts/radar.ts` 的 `estimateScoreCost`。两个数是下面 11 次实测按 Opus 5.5 价格（输入 4 美元 / 百万 token、输出 20 美元 / 百万 token）拟合的：
+**成本估算**（任务单 09；2026-12-11 起界面上不写价钱，这里留着给开发时算钱用）：一次调用的钱 = 0.03 美元（固定部分：提示词、评分尺、简历）+ 每个岗位 0.012 美元（岗位描述、输出、思考）。10 个一批估 0.15 美元，单个估 0.042 美元。两个数是下面 11 次实测按 Opus 5.5 价格（输入 4 美元 / 百万 token、输出 20 美元 / 百万 token）拟合的：
 - 实测的输入里，固定部分约 5900 token（单个调用的输入 6554–7242 token，减去一个岗位描述）；每个岗位约 940 token 输入、约 390 token 输出（含思考）。
 - 简历和岗位描述更长的用户会更贵；`effort: high` 下思考 token 每次不一样（这次 0–1095）。
 - 产品说明里「约 100 个岗位、约 10 次调用、约 1.5 美元」和这个对得上。

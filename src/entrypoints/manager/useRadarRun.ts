@@ -17,7 +17,7 @@ export interface RadarRun {
   error: string;
   /** 查岗位，边拉边打分 */
   check: () => void;
-  /** 「继续打分」：把还没打的打完，不查岗位 */
+  /** 「继续评分」：把还没打的打完，不查岗位 */
   score: () => void;
 }
 
@@ -32,7 +32,7 @@ export function useRadarRun(opts: { check: RadarCheck; score: ScoreBatch; onSave
     if (busy.current) return;
     busy.current = true;
     const fail = (problem: unknown) => setError(problem instanceof Error ? problem.message : '出错了，请重试。');
-    setRunning(true); setError(''); setScoring(null); setFetching(fetchFirst ? '正在查…' : null);
+    setRunning(true); setError(''); setScoring(null); setFetching(fetchFirst ? '查询中…' : null);
     const today = localDay();
     const scorer = createScorer({
       today, now: () => new Date().toISOString(), scoreBatch: opts.score,
@@ -64,7 +64,7 @@ export function useRadarRun(opts: { check: RadarCheck; score: ScoreBatch; onSave
   }
 
   const progress = !running ? null
-    : fetching ? scoring?.total ? `${fetching.replace(/…$/, '')} · 打完分 ${scoring.done} 个…` : fetching
-    : scoring ? `正在打分，已打完 ${scoring.done} / ${scoring.total} 个岗位…` : '正在打分…';
+    : fetching ? scoring?.total ? `${fetching.replace(/…$/, '')} · 已评分 ${scoring.done} 个…` : fetching
+    : scoring ? `正在评分 ${scoring.done} / ${scoring.total}…` : '正在评分…';
   return { progress, error, check: () => void run(true), score: () => void run(false) };
 }

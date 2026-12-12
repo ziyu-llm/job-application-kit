@@ -1,12 +1,12 @@
 // 「新岗位」页：岗位雷达的清单。照原型的左右分栏：左边分「今天新出现」「更早」两段、20 个一页，右边是选中的岗位。
 // 任务单 07 只做骨架：不打分、右边只有公司、岗位名、城市、发布了几天和原帖链接（分数、摘要、收进来、不感兴趣在 09 / 10）。
 // 任务单 08：加 Apple、拉岗位描述全文（进度写在上方）、某家没拉到明说「XX 今天没拉到」、只查「新岗位设置」里勾着的公司。
-// 任务单 09：打分。只列判断通过的、按总分从高到低。查询全靠用户点按钮。界面上只说岗位数和钱，不说调用次数。
-// 任务单 10：按类别筛、收进来、不感兴趣、「明天起不再显示」、顶上一句今天有没有新的。
-// 任务单 16：边拉边打分，不弹窗问；按钮旁边写大约多少钱。查询和打分的过程在 useRadarRun。
+// 任务单 09：打分。只列判断通过的、按总分从高到低。查询全靠用户点按钮。界面上不说钱，也不说调用次数。
+// 任务单 10：按类别筛、收进来、不感兴趣、「今天后不再显示」、顶上一句今天有没有新的。
+// 任务单 16：边拉边打分，不弹窗问。查询和打分的过程在 useRadarRun。
 import { useRef, useState } from 'react';
-import { MATCH_DIMENSION_LABELS, MATCH_VERDICT_LABELS, matchVerdict, RADAR_CATEGORY_LABELS, RADAR_COMPANIES, RADAR_WINDOW_DAYS, radarTotal, usdText, type Job, type RadarData } from '../../contracts';
-import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, radarPageView, runRadar, scoreCost, scoreTodo, todayStatus, withDismissed, type RadarFilter } from '../../radar';
+import { MATCH_DIMENSION_LABELS, MATCH_VERDICT_LABELS, matchVerdict, RADAR_CATEGORY_LABELS, RADAR_COMPANIES, RADAR_WINDOW_DAYS, radarTotal, type Job, type RadarData } from '../../contracts';
+import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, radarPageView, runRadar, scoreTodo, todayStatus, withDismissed, type RadarFilter } from '../../radar';
 import { updateRadar } from '../../storage';
 import type { RadarCollect } from './useRadarCollect';
 import type { RadarCheck, RadarRun } from './useRadarRun';
@@ -72,8 +72,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
   const companies = checkedCompanies(radar);
   const companiesText = companies.join('、');
   const pending = scoreTodo(radar, today);
-  const problems = pending.flatMap(job => radar.scoreProblems?.[job.id] ?? []);
-  const waitingDetail = missing.reduce((n, [, count]) => n + count, 0);
+  const problems = pending.filter(job => radar.scoreProblems?.[job.id]).length;
 
   const show = (next: RadarFilter) => { setFilter(next); setPage(1); setSelectedId(null); };
   async function dismiss(jobId: string) {
@@ -85,72 +84,68 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
       onSaved(await updateRadar(current => withDismissed(current, jobId)));
       setSelectedId(next?.job.id ?? null);
     } catch {
-      setSaveError('没存上，请重试。');
+      setSaveError('保存失败，请重试。');
     }
   }
-  const checkedText = radar.lastCheck ? `上次查 ${checkedAt(radar.lastCheck.at)}` : '';
-  const headline = status.kind === 'never' ? '还没查过'
-    : status.kind === 'new' ? <>今天 <b>{status.count}</b> 个新的 · {checkedText}</>
+  const checkedText = radar.lastCheck ? `更新于 ${checkedAt(radar.lastCheck.at)}` : '';
+  const headline = status.kind === 'never' ? ''
+    : status.kind === 'new' ? <>今天新增 <b>{status.count}</b> 个 · {checkedText}</>
     : status.kind === 'unknown' ? checkedText
-    : `${({ 'not-today': '今天还没查', pending: '新岗位还没打完分', 'nothing-to-see': '今天没有要看的新岗位', none: '今天没有新的' } as const)[status.kind]} · ${checkedText}`;
+    : `${({ 'not-today': '今天尚未查询', pending: '评分未完成', 'nothing-to-see': '今天没有符合条件的新岗位', none: '今天没有新岗位' } as const)[status.kind]} · ${checkedText}`;
   // 翻页按钮在清单底下，翻完回到清单顶上
   const goTo = (next: number) => { setPage(next); setSelectedId(null); listRef.current?.scrollIntoView?.({ block: 'start' }); };
 
   return <section aria-label="新岗位" className="radar">
     <header className="radar-head"><div>
-      <p className="kicker">{companiesText || '没有勾选公司'} · 只看中国大陆 {RADAR_WINDOW_DAYS} 天内发布的 · 已去掉实习、管理层</p>
+      <p className="kicker">{companiesText || '未选择公司'} · 中国大陆 · 近 {RADAR_WINDOW_DAYS} 天发布</p>
       <h1>新岗位</h1>
     </div>
     <div className="radar-meta">
       <span role="status">{progress ?? headline}</span>
-      <button type="button" className="secondary sm" disabled={progress !== null || companies.length === 0} onClick={run.check}>{progress !== null ? '正在查…' : '查询近 14 天发布的岗位'}</button>
+      <button type="button" className="secondary sm" disabled={progress !== null || companies.length === 0} onClick={run.check}>{progress !== null ? '查询中…' : '查询近 14 天发布的岗位'}</button>
     </div></header>
-    <p className="caption radar-wait">{progress
-      ? '每次请求之间隔几秒，免得招聘网站嫌请求太多。打完分的会先列出来。这个页面先别关。'
-      : `查完自动打分，100 个岗位大约 ${usdText(scoreCost(100))} 美元，从你的 API key 里扣。`}</p>
+    {progress && <p className="caption radar-wait">查询期间请勿关闭此页面。</p>}
     {(run.error || saveError || failed.length > 0) && <div role="alert" className="note error radar-alert">
       {run.error && <p>{run.error}</p>}
       {saveError && <p>{saveError}</p>}
-      {failed.map(c => <p key={c.company}><b>{c.company} {when}没拉到</b>：{c.error ?? '原因不明'}。{radar.jobs.some(job => job.company === c.company) ? '下面列的是它上次查到的。' : ''}</p>)}
+      {failed.map(c => <p key={c.company}><b>{c.company} {when}查询失败</b>：{c.error ?? '原因不明'}。{radar.jobs.some(job => job.company === c.company) ? '当前显示上次的查询结果。' : ''}</p>)}
     </div>}
     {!progress && missing.length > 0 && <p className="note radar-alert" role="status">{missing.map(([company, n]) => <span key={company}>
-      {company} 还有 {n} 个岗位的描述没拉到，{radar.blocked?.[company] === today ? '今天请求太多，明天接着拉' : '下次查的时候接着拉'}。
+      {company} 有 {n} 个岗位的描述未获取，{radar.blocked?.[company] === today ? '请明天再查询' : '下次查询时继续'}。
     </span>)}</p>}
-    {!progress && (pending.length > 0 || waitingDetail > 0) && <div className="note radar-score" role="status">
-      {problems.length > 0 && <p>有 {problems.length} 个岗位没打上分（{[...new Set(problems)].join('、')}），不算没通过，下次查的时候再打。</p>}
-      {pending.length > 0 && <p>还有 {pending.length} 个岗位没打分，约 {usdText(scoreCost(pending.length))} 美元。
-        <button type="button" className="sm" onClick={run.score}>继续打分</button></p>}
-      {waitingDetail > 0 && <p className="caption">{waitingDetail} 个岗位的描述还没拉到，拉到以后再打分。</p>}
+    {!progress && pending.length > 0 && <div className="note radar-score" role="status">
+      <p>{pending.length} 个岗位待评分{problems > 0 && `，其中 ${problems} 个上次评分失败`}。
+        <button type="button" className="sm" onClick={run.score}>继续评分</button></p>
     </div>}
     {view.counts.all === 0 && !progress && <section className="paper radar-empty">{companies.length === 0
-      ? <><h2>没有勾选要查的公司</h2><p>到「新岗位设置」里勾上想查的公司。</p>{onSettings && <p><button type="button" className="secondary sm" onClick={onSettings}>去新岗位设置</button></p>}</>
+      ? <><h2>未选择公司</h2><p>请在「新岗位设置」中选择要查询的公司。</p>{onSettings && <p><button type="button" className="secondary sm" onClick={onSettings}>前往设置</button></p>}</>
       : failed.length > 0
-      ? <><h2>{failed.map(c => c.company).join('、')} {when}没拉到</h2><p>不是没有新岗位，是没查到：原因写在上面。{failed.some(c => c.status === 'rate-limited') ? '被限速的那家今天先不查，明天再点「查询近 14 天发布的岗位」。' : '过一会儿再点「查询近 14 天发布的岗位」试试。'}</p></>
+      ? <><h2>{failed.map(c => c.company).join('、')} {when}查询失败</h2><p>{failed.some(c => c.status === 'rate-limited') ? '请明天再查询。' : '请稍后重试。'}</p></>
       : view.unscored > 0
-      ? <><h2>还没打完分</h2><p>打完分、判断通过的岗位才会列在这里。</p></>
+      ? <><h2>评分未完成</h2><p>评分完成后，符合条件的岗位会显示在这里。</p></>
       : view.dismissed > 0
-      ? <><h2>都看过了</h2><p>通过的 {view.dismissed} 个岗位你都点了「不感兴趣」。过几天再来查一下。</p></>
+      ? <><h2>没有待查看的岗位</h2><p>{view.dismissed} 个符合条件的岗位已标为「不感兴趣」。</p></>
       : view.hiddenToday > 0 || radar.jobs.length > 0 && Object.keys(radar.scores ?? {}).length > 0
-      ? <><h2>没有通过的岗位</h2><p>判过的岗位都跟 AI 不沾边，或应届不能投。{view.hiddenToday > 0 ? `今天新出现的 ${view.hiddenToday} 个没有显示。` : ''}</p></>
+      ? <><h2>没有符合条件的岗位</h2><p>已筛除与 AI 无关或不面向应届生的岗位。</p></>
       : radar.lastCheck
-      ? <><h2>{RADAR_WINDOW_DAYS} 天内没有新发布的岗位</h2><p>过几天再来查一下。</p></>
-      : <><h2>还没查过</h2><p>点「查询近 14 天发布的岗位」，插件会去 {companiesText} 的招聘网站看一遍中国大陆的岗位，再一个个拉岗位描述。每次请求之间隔几秒，第一次大约要 8 分钟。</p></>}</section>}
+      ? <><h2>{RADAR_WINDOW_DAYS} 天内没有新发布的岗位</h2></>
+      : <><h2>尚未查询</h2><p>首次查询约需 8 分钟。</p></>}</section>}
     {view.counts.all > 0 && <div className="radar-filter" role="group" aria-label="按类别看">{FILTERS.map(([key, label]) =>
       <button type="button" key={key} aria-pressed={filter === key} onClick={() => show(key)}>{label}<span>{view.counts[key]}</span></button>)}</div>}
     {view.counts.all > 0 && <div className="radar-split">
       <div className="paper radar-list" ref={listRef}>
-        {view.total === 0 && <p className="radar-none">这一类现在没有岗位。</p>}
+        {view.total === 0 && <p className="radar-none">该类别暂无岗位。</p>}
         {view.sections.map(section => <section key={section.key} aria-label={section.label}>
           <h2 className="radar-group">{section.label} · {section.total} 个</h2>
           <ul>{section.rows.map(({ job, daysAgo, score: total }) => <li key={job.id}>
             <button type="button" className="radar-row" aria-current={job.id === selected?.job.id ? 'true' : undefined} onClick={() => setSelectedId(job.id)}>
               <b className="radar-total" aria-label="总分">{total}</b>
               <strong>{job.title}</strong>
-              <span className="radar-meta-line">{job.company}<i>·</i>{cityText(job.location)}<i>·</i>{postedText(daysAgo)}{expiresTomorrow(daysAgo) && <>{'\u2003'}<em className="radar-expire">明天起不再显示</em></>}{collectedFrom(job, jobs ?? []) && <>{'\u2003'}<em className="radar-taken">已收进来</em></>}</span>
+              <span className="radar-meta-line">{job.company}<i>·</i>{cityText(job.location)}<i>·</i>{postedText(daysAgo)}{expiresTomorrow(daysAgo) && <>{'\u2003'}<em className="radar-expire">今天后不再显示</em></>}{collectedFrom(job, jobs ?? []) && <>{'\u2003'}<em className="radar-taken">已收进来</em></>}</span>
             </button>
           </li>)}</ul>
         </section>)}
-        {view.hiddenToday > 0 && <p className="radar-hidden">另有 {view.hiddenToday} 个今天新出现的岗位没有显示（跟 AI 不沾边，或应届不能投）。</p>}
+        {view.hiddenToday > 0 && <p className="radar-hidden">今天已筛除 {view.hiddenToday} 个与 AI 无关或不面向应届生的岗位。</p>}
         {view.pageCount > 1 && <nav className="radar-pager" aria-label="翻页">
           <button type="button" className="secondary sm" disabled={view.page <= 1} onClick={() => goTo(view.page - 1)}>上一页</button>
           <span>第 {view.page} / {view.pageCount} 页</span>
@@ -160,26 +155,24 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
       {selected && <article className="paper radar-detail" aria-label="选中的岗位">
         <p className="radar-co">{selected.job.company}</p>
         <h2>{selected.job.title}</h2>
-        <p className="radar-meta-line" title={selected.job.location}>{cityText(selected.job.location)}<i>·</i>{postedText(selected.daysAgo)}{expiresTomorrow(selected.daysAgo) && <>{'\u2003'}<em className="radar-expire">明天起不再显示</em></>}{chosen && <><i>·</i><span className="radar-category">{RADAR_CATEGORY_LABELS[chosen.category]}</span></>}</p>
+        <p className="radar-meta-line" title={selected.job.location}>{cityText(selected.job.location)}<i>·</i>{postedText(selected.daysAgo)}{expiresTomorrow(selected.daysAgo) && <>{'\u2003'}<em className="radar-expire">今天后不再显示</em></>}{chosen && <><i>·</i><span className="radar-category">{RADAR_CATEGORY_LABELS[chosen.category]}</span></>}</p>
         {chosen && <>
           <p className="match-score radar-score-big"><strong>{radarTotal(chosen)}</strong><span>/100 · {MATCH_VERDICT_LABELS[matchVerdict(radarTotal(chosen))].zh}</span></p>
           <div className="match-bars">{chosen.dimensions.map(d => <div className="match-bar" key={d.dimension}>
             <span>{MATCH_DIMENSION_LABELS[d.dimension].zh}</span><div role="meter" aria-label={MATCH_DIMENSION_LABELS[d.dimension].zh} aria-valuenow={d.score} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${d.score}%` }} /></div><b>{d.score}</b>
           </div>)}</div>
           <p className="radar-reason">{chosen.reason}</p>
-          <section className="radar-summary"><h3>岗位描述（摘要，全文在原帖）</h3><p>{chosen.summary}</p></section>
+          <section className="radar-summary"><h3>岗位摘要</h3><p>{chosen.summary}</p></section>
         </>}
         <div className="radar-detail-acts">
           {collected
-            ? <button type="button" className="secondary" onClick={() => onOpenJob(collected.id)}>已收进来，去看看</button>
+            ? <button type="button" className="secondary" onClick={() => onOpenJob(collected.id)}>已收进来，查看</button>
             : <><button type="button" disabled={!jobs || working} onClick={() => void collect.collect(selected.job, radar.details?.[selected.job.id])}>收进来</button>
               <button type="button" className="secondary" disabled={working} onClick={() => void dismiss(selected.job.id)}>不感兴趣</button></>}
-          <a className="link" href={selected.job.url} target="_blank" rel="noreferrer">看原帖 ↗</a></div>
-        {collectError && (collectError.saved ? collected && !collected.match : !collected) && <p role="alert" className="error radar-collect-note">{collectError.saved ? '岗位收进来了，但匹配度没生成成功：' : ''}{collectError.text}</p>}
-        <p className="caption radar-collect-note" role="status">{working ? '已收进「待投递」，正在生成完整的匹配度…'
-          : !collected ? '收进来以后进「待投递」，自动生成完整的匹配度（总评、优势、差距、建议）。'
-          : collected.match ? '已经在「我的投递」里，完整的匹配度也生成了。'
-          : '已经在「我的投递」里，还没有匹配度。在侧边栏打开这个岗位，点「生成匹配度」。'}</p>
+          <a className="link" href={selected.job.url} target="_blank" rel="noreferrer">查看原帖 ↗</a></div>
+        {collectError && (collectError.saved ? collected && !collected.match : !collected) && <p role="alert" className="error radar-collect-note">{collectError.saved ? '岗位已收进来，匹配度生成失败：' : ''}{collectError.text}</p>}
+        {(working || collected && !collected.match) && <p className="caption radar-collect-note" role="status">{working ? '正在生成匹配度…'
+          : '匹配度尚未生成，可在侧边栏中生成。'}</p>}
       </article>}
     </div>}
   </section>;

@@ -6,9 +6,11 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'Job Application',
-    permissions: ['sidePanel', 'storage'],
-    // 岗位雷达：从管理页直接请求 NVIDIA、Intel 的公开招聘接口（Workday）和 Apple 招聘页，见 docs/tech.md 第 8 节
-    host_permissions: ['https://nvidia.wd5.myworkdayjobs.com/*', 'https://intel.wd1.myworkdayjobs.com/*', 'https://jobs.apple.com/*'],
+    // scripting：装好或更新插件时已经开着的网页里没有读取脚本，侧边栏用它补放，见 docs/tech.md 第 3 节
+    permissions: ['sidePanel', 'storage', 'scripting'],
+    // 补放脚本要有网页的访问权（网页脚本本来就对所有网站生效，权限提示不变）；
+    // 岗位雷达从管理页直接请求 NVIDIA、Intel、Apple 的招聘网站也靠它，见 docs/tech.md 第 8 节
+    host_permissions: ['<all_urls>'],
     // 工具栏图标：background 里设置了「点图标打开侧边栏」，需要 action 才有可点的图标
     action: { default_title: '打开 Job Application 侧边栏' },
   },

@@ -1,6 +1,6 @@
 // 岗位雷达打分（任务单 09、16）：哪些岗位要打分、大约多少钱、怎么边拉边打。
 // 调模型的那一步从外面传进来（scoreBatch），这里不碰网络和界面。见 docs/product.md 第 6 节「花多少钱」、docs/tech.md 第 8 节「打分」。
-import { estimateScoreCost, RADAR_BATCH_SIZE, type RadarBatchResult, type RadarData, type RadarJob, type RadarScore, type RadarScoreInput } from '../contracts';
+import { RADAR_BATCH_SIZE, type RadarBatchResult, type RadarData, type RadarJob, type RadarScore, type RadarScoreInput } from '../contracts';
 import { radarList } from './radar';
 
 /** 一批岗位打一次分（真的是 engine.scoreRadarBatch）。不合格的岗位写在 problems 里；调用本身失败才抛错 */
@@ -23,9 +23,6 @@ export function batchesOf<T>(items: readonly T[], size = RADAR_BATCH_SIZE): T[][
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
-
-/** 打这么多个岗位大约多少钱（美元，估算） */
-export const scoreCost = (jobs: number): number => estimateScoreCost(batchesOf(Array.from({ length: jobs })).map(b => b.length));
 
 /** 一批打完要存的：合格的分数、不合格的原因 */
 export interface ScoredBatch { scores: Record<string, RadarScore>; problems: Record<string, string> }

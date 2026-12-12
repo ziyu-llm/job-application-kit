@@ -96,7 +96,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const engine = () => engineFactory({ apiKey: savedKey ?? '' });
   // 岗位雷达打分（任务单 09）：用本机现在的简历和网申字段
   const scoreWithEngine: ScoreBatch = async jobs => {
-    if (!savedKey) throw new Error('请先在「API key」里填写 Claude API key，再给新岗位打分。');
+    if (!savedKey) throw new Error('请先在「API key」里填写 Claude API key，再进行评分。');
     return engine().scoreRadarBatch({ jobs, profile: await readProfile() });
   };
   const radarRun = useRadarRun({ check: radarCheck, score: radarScore ?? scoreWithEngine, onSaved: setRadar });

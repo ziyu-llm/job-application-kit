@@ -78,7 +78,7 @@ export const APPLE_SITE: RadarSite = {
   list: async (send, deps, dropped) => {
     const jobs: RadarJob[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
-      deps.onProgress?.(`正在查 Apple，第 ${page} 页…`);
+      deps.onProgress?.(`正在查询 Apple，第 ${page} 页…`);
       const search = parseAppleSearch(await (await send(`${APPLE_SEARCH}&page=${page}`)).text());
       let reachedOld = false;
       for (const r of search.searchResults) {

@@ -33,19 +33,19 @@ export function useRadarCollect(engineFactory: (opts: EngineOptions) => EngineAp
 
   async function collect(radarJob: RadarJob, text: string | undefined) {
     const fail = (text: string, saved = false) => setErrors(current => ({ ...current, [radarJob.id]: { saved, text } }));
-    if (!text?.trim()) { fail('这个岗位的描述还没拉到，先点「查询近 14 天发布的岗位」。'); return; }
+    if (!text?.trim()) { fail('岗位描述尚未获取，请先点击「查询近 14 天发布的岗位」。'); return; }
     const job = jobFromRadar(radarJob, text, crypto.randomUUID(), new Date().toISOString());
     try {
       if (!await addJob(job, existing => !!collectedFrom(radarJob, existing))) return;
     } catch {
-      fail('没收进来，请重试。');
+      fail('保存失败，请重试。');
       return;
     }
     setWorking(current => [...current, radarJob.id]);
     setErrors(({ [radarJob.id]: _old, ...rest }) => rest);
     try {
       const [profile, settings] = await Promise.all([readProfile(), readSettings()]);
-      if (!settings.apiKey) throw new Error('还没有填 API key。');
+      if (!settings.apiKey) throw new Error('请先填写 API key。');
       const { match } = await matchJob(job, profile, engineFactory({ apiKey: settings.apiKey }));
       // 只补匹配度：生成的几十秒里，用户可能已经在别处改了这个岗位
       await updateJobs([job.id], latest => ({ ...latest, match }));

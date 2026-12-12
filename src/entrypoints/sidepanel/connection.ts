@@ -10,13 +10,35 @@ export interface PanelConnection {
   /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
   subscribe(onPageChange: () => void): () => void;
 }
+const injecting = new Map<number, Promise<unknown>>();
+/**
+ * 把读网页的脚本放进已经开着的网页。Chrome 只给「装好或重新加载插件之后」打开的网页自动放脚本，
+ * 在那之前就开着的网页里没有，不补的话用户得一个个刷新。
+ * 同一个标签页同时只放一次；已经有脚本的网页再放一次也没事（WXT 会让旧的那份停下）。
+ */
+function injectPageScript(tabId: number): Promise<unknown> {
+  const pending = injecting.get(tabId) ?? browser.scripting.executeScript({
+    target: { tabId, allFrames: true }, files: ['/content-scripts/content.js'], injectImmediately: true,
+  }).finally(() => injecting.delete(tabId));
+  injecting.set(tabId, pending);
+  return pending;
+}
 export const pageConnection: PanelConnection = {
   async request(message) {
     const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
     if (tab?.id == null) throw new Error('找不到当前标签页，请打开招聘网页后重试。');
     let response: unknown;
-    try { response = await browser.tabs.sendMessage(tab.id, message, { frameId: 0 }); }
-    catch { throw new Error('无法连接当前网页，请刷新招聘页后重试。浏览器内部页面不能使用此功能。'); }
+    const tabId = tab.id;
+    const ask = () => browser.tabs.sendMessage(tabId, message, { frameId: 0 });
+    try { response = await ask(); }
+    catch (problem) {
+      try {
+        // 还在加载的网页，Chrome 稍后会自己放脚本；侧边栏过一会儿会再问
+        if (tab.status === 'loading' && message.type === 'GET_PAGE_LANG') throw problem;
+        await injectPageScript(tabId);
+        response = await ask();
+      } catch { throw new Error('无法读取当前网页。Chrome 自带页面和应用商店不支持读取，其他网页请刷新后重试。'); }
+    }
     if (!isExtensionMessage(response)) throw new Error('网页返回的消息格式不正确，请刷新后重试。');
     return response;
   },

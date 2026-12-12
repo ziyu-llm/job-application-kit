@@ -25,7 +25,7 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
         return { ...current, off: RADAR_COMPANIES.filter(c => nextOff.has(c)) };
       }));
     } catch {
-      setError('没存上，请重试。');
+      setError('保存失败，请重试。');
     } finally {
       setSaving(false);
     }
@@ -34,16 +34,16 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
   const count = RADAR_COMPANIES.filter(c => !off.has(c)).length;
   return <section aria-label="新岗位设置" className="radar-settings">
     <header className="page-head"><h1>新岗位设置</h1>
-      <p className="mg-lead">在「新岗位」页点「查询近 14 天发布的岗位」时，去哪几家公司的官网查中国大陆的岗位。取消勾选的那家不再请求，它以前查到的岗位也先不显示；重新勾上就回来。</p>
+      <p className="mg-lead">选择要查询的公司。仅包含中国大陆的正式岗位，不含实习和管理岗。</p>
     </header>
     <div className="paper settings-paper">
-      <fieldset className="radar-companies" disabled={saving}><legend>查哪几家</legend>
+      <fieldset className="radar-companies" disabled={saving}><legend>公司</legend>
         {RADAR_COMPANIES.map(company => <label key={company} className="radar-company">
           <input type="checkbox" checked={!off.has(company)} onChange={event => void toggle(company, event.target.checked)} />
           <span>{company}</span>
         </label>)}
       </fieldset>
-      <p className="caption">{count === 0 ? '一家都没勾，「查询近 14 天发布的岗位」不会去查。' : `现在查 ${count} 家。改了马上生效，不用另外保存。`}以后会再加别的公司。</p>
+      <p className="caption">{count === 0 ? '请至少选择一家公司。' : `已选择 ${count} 家，修改自动保存。`}</p>
       {error && <p role="alert" className="error note">{error}</p>}
     </div>
   </section>;

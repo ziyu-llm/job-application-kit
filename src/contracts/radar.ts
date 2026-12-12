@@ -119,24 +119,6 @@ export const radarPassed = (score: Pick<RadarScore, 'aiRelated' | 'newGradOk'>):
 /** 总分：和匹配度同一套算法（overallScore） */
 export const radarTotal = (score: Pick<RadarScore, 'dimensions'>): number => overallScore(score);
 
-/**
- * 成本估算（docs/tech.md 第 8 节「成本估算」）：一次调用 = 固定部分（提示词、评分尺、简历）+ 每个岗位一份（岗位描述、输出、思考）。
- * 两个数来自 2026-12-11 实测（任务单 09 批量和单个对比的 11 次调用，按 Opus 5.5 输入 4 美元 / 百万 token、输出 20 美元 / 百万 token 算）：
- * 10 个一批实际 0.143 美元（估 0.15），单个平均 0.039 美元（估 0.042）。简历长、岗位描述长的人会更贵，只是估算。
- */
-export const RADAR_CALL_BASE_USD = 0.03;
-export const RADAR_JOB_USD = 0.012;
-
-/** 估算一组调用要多少钱（美元）：每个数是一次调用里有几个岗位 */
-export function estimateScoreCost(batchSizes: readonly number[]): number {
-  return batchSizes.reduce((sum, n) => sum + RADAR_CALL_BASE_USD + n * RADAR_JOB_USD, 0);
-}
-
-/** 界面上写的钱数（美元，两位小数）：「0.45」。不到 1 分写 0.01 */
-export function usdText(usd: number): string {
-  return usd < 0.01 && usd > 0 ? '0.01' : usd.toFixed(2);
-}
-
 const radarJobSchema = {
   type: 'object',
   properties: {

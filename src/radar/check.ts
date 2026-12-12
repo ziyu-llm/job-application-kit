@@ -58,8 +58,8 @@ export interface RadarSite {
   detail?: (send: Send, job: RadarJob) => Promise<string>;
 }
 
-export const RATE_LIMITED_TEXT = '招聘网站说请求太多（429），今天先不查这家了，明天再查';
-export const BLOCKED_TODAY_TEXT = '今天已经遇到过请求太多（429），明天再查这家';
+export const RATE_LIMITED_TEXT = '招聘网站限制了访问频率，请明天再查询';
+export const BLOCKED_TODAY_TEXT = '招聘网站限制了访问频率，请明天再查询';
 
 /**
  * 查每家的列表，结果按 sites 的顺序。同一队的一家家查，两次请求之间隔 REQUEST_GAP_MS；不同的队同时查。
@@ -125,7 +125,7 @@ export async function fetchDetails(
   const finished = (site: RadarSite, n: number) => { done += n; waiting.set(site.queue, waiting.get(site.queue)! - n); };
   const progress = () => {
     const left = Math.ceil((Math.max(0, ...waiting.values()) * SECONDS_PER_DETAIL) / 60);
-    deps.onProgress?.(`正在拉岗位描述，已拉 ${done} / ${total} 个${left > 0 ? `，还要约 ${left} 分钟` : ''}…`);
+    deps.onProgress?.(`正在获取岗位描述 ${done} / ${total}${left > 0 ? `，约剩 ${left} 分钟` : ''}…`);
   };
   await eachQueue(sites, async site => {
     const mine = jobs.filter(job => job.company === site.company);

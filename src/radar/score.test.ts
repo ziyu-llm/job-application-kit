@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MATCH_DIMENSIONS, matchVerdict, overallScore, radarTotal, type RadarBatchResult, type RadarData, type RadarJob, type RadarScoreInput, type RadarScoreResult } from '../contracts';
 import { radarPageView, pruneRadar } from './radar';
-import { batchesOf, createScorer, scoreCost, scoreTodo, withScores, type ScoreBatch } from './score';
+import { batchesOf, createScorer, scoreTodo, withScores, type ScoreBatch } from './score';
 
 const today = '2026-12-11';
 const job = (n: number, company = 'NVIDIA'): RadarJob => ({
@@ -226,11 +226,8 @@ describe('调用本身失败（网络、key）', () => {
   });
 });
 
-describe('大约多少钱', () => {
-  it('100 个岗位约 1.5 美元，没有岗位是 0', () => {
-    expect(scoreCost(100)).toBeCloseTo(1.5);
-    expect(scoreCost(25)).toBeCloseTo(0.39);
-    expect(scoreCost(0)).toBe(0);
+describe('分批', () => {
+  it('最后不满一批的单独一批', () => {
     expect(batchesOf([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 });

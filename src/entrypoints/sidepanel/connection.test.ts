@@ -20,7 +20,26 @@ describe('网页消息适配层', () => {
     await expect(pageConnection.request({ type: 'GET_SELECTION' })).rejects.toThrow('找不到当前标签页');
     query.mockImplementation(async () => [{ id: 42 }]);
     vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async () => { throw new Error('No receiver'); });
-    await expect(pageConnection.request({ type: 'GET_SELECTION' })).rejects.toThrow('请刷新招聘页');
+    const inject = vi.fn(async () => { throw new Error('Cannot access a chrome:// URL'); });
+    vi.spyOn(browser, 'scripting', 'get').mockReturnValue({ executeScript: inject } as never);
+    await expect(pageConnection.request({ type: 'GET_SELECTION' })).rejects.toThrow('无法读取当前网页');
+    expect(inject).toHaveBeenCalledOnce();
+  });
+  it('插件装好或重新加载之前就开着的网页：自己补放读取脚本，不用刷新网页', async () => {
+    const response = { type: 'PAGE_LANG', url: 'https://example.com/', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
+    let injected = false;
+    const inject = vi.fn(async () => { injected = true; return []; });
+    vi.spyOn(browser, 'scripting', 'get').mockReturnValue({ executeScript: inject } as never);
+    const query = vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, status: 'loading' }]);
+    vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async () => { if (!injected) throw new Error('No receiver'); return response; });
+    // 还在加载的网页等 Chrome 自己放
+    await expect(pageConnection.request({ type: 'GET_PAGE_LANG' })).rejects.toThrow();
+    expect(inject).not.toHaveBeenCalled();
+    query.mockImplementation(async () => [{ id: 42, status: 'complete' }]);
+    // 同时问两次只放一次
+    expect(await Promise.all([pageConnection.request({ type: 'GET_PAGE_LANG' }), pageConnection.request({ type: 'GET_PAGE_LANG' })])).toEqual([response, response]);
+    expect(inject).toHaveBeenCalledOnce();
+    expect(inject).toHaveBeenCalledWith({ target: { tabId: 42, allFrames: true }, files: ['/content-scripts/content.js'], injectImmediately: true });
   });
   it('订阅与卸载三个浏览器监听器', () => {
     const onActivated = vi.spyOn(browser.tabs.onActivated, 'addListener');

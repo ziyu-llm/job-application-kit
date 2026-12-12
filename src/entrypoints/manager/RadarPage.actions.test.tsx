@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 「新岗位」页（任务单 10）：筛选、收进来、不感兴趣、明天起不再显示、顶部说明。模型回复都是假的，岗位是虚构的。
+// 「新岗位」页（任务单 10）：筛选、收进来、不感兴趣、今天后不再显示、顶部说明。模型回复都是假的，岗位是虚构的。
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,24 +77,24 @@ describe('筛选按钮', () => {
     await render();
     await click('其他0');
     expect(titles()).toEqual([]);
-    expect(host.querySelector('.radar-list')?.textContent).toContain('这一类现在没有岗位');
+    expect(host.querySelector('.radar-list')?.textContent).toContain('该类别暂无岗位');
     await click('全部3');
     expect(titles()).toHaveLength(3);
   });
 });
 
 describe('快满 14 天', () => {
-  it('第 14 天的标「明天起不再显示」，别的不标', async () => {
+  it('第 14 天的标「今天后不再显示」，别的不标', async () => {
     await render();
-    const marked = [...host.querySelectorAll('.radar-row')].filter(r => r.textContent?.includes('明天起不再显示')).map(r => r.querySelector('strong')?.textContent);
+    const marked = [...host.querySelectorAll('.radar-row')].filter(r => r.textContent?.includes('今天后不再显示')).map(r => r.querySelector('strong')?.textContent);
     expect(marked).toEqual(['Fixture tech-old']);
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('.radar-row')].find(r => r.textContent?.includes('tech-old'))!.click());
-    expect(detail().textContent).toContain('明天起不再显示');
+    expect(detail().textContent).toContain('今天后不再显示');
   });
 });
 
 describe('收进来', () => {
-  it('进「待投递」，公司、岗位名、全文、网址都带上，自动生成完整匹配度；岗位留在列表里，按钮换成「已收进来，去看看」', async () => {
+  it('进「待投递」，公司、岗位名、全文、网址都带上，自动生成完整匹配度；岗位留在列表里，按钮换成「已收进来，查看」', async () => {
     await render();
     await click('收进来');
     const saved = await readJobs();
@@ -110,7 +110,7 @@ describe('收进来', () => {
     expect(host.querySelector('.radar-row')?.textContent).toContain('已收进来');
     expect(button('收进来')).toBeUndefined();
     expect(button('不感兴趣')).toBeUndefined();
-    await click('已收进来，去看看');
+    await click('已收进来，查看');
     expect(window.location.hash).toContain(saved[0]!.id);
     expect(host.querySelector('[aria-label="岗位详情"] h2')?.textContent).toBe('NVIDIA');
   });
@@ -123,7 +123,7 @@ describe('收进来', () => {
     await act(async () => { collect.click(); collect.click(); });
     expect(await readJobs()).toHaveLength(1);
     expect(engine.buildMatch).toHaveBeenCalledTimes(1);
-    expect(detail().textContent).toContain('正在生成完整的匹配度');
+    expect(detail().textContent).toContain('正在生成匹配度');
     await act(async () => host.querySelector<HTMLButtonElement>('nav [aria-label="我的投递"]')!.click());
     await act(async () => finish());
     expect(isMatchV2((await readJobs())[0]!.match)).toBe(true);
@@ -137,8 +137,8 @@ describe('收进来', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]!.match).toBeUndefined();
     expect(detail().querySelector('[role=alert]')?.textContent).toContain('网络断了');
-    expect(detail().textContent).toContain('在侧边栏打开这个岗位，点「生成匹配度」');
-    expect(button('已收进来，去看看')).toBeTruthy();
+    expect(detail().textContent).toContain('匹配度尚未生成，可在侧边栏中生成');
+    expect(button('已收进来，查看')).toBeTruthy();
     // 在「我的投递」里删掉这个岗位以后，又能收，旧的报错不留着
     await act(async () => writeJobs([]));
     expect(button('收进来')).toBeTruthy();
@@ -168,7 +168,7 @@ describe('收进来', () => {
     await writeJobs([{ ...existing!, id: 'by-hand' }]);
     root = createRoot(host);
     await render();
-    expect(button('已收进来，去看看')).toBeTruthy();
+    expect(button('已收进来，查看')).toBeTruthy();
     expect(engine.buildMatch).toHaveBeenCalledTimes(1);
   });
 });
@@ -206,43 +206,43 @@ describe('不感兴趣', () => {
     expect(titles()).not.toContain('Fixture tech-new');
   });
 
-  it('全都点了不感兴趣：说清楚，不说成「没有通过的岗位」', async () => {
+  it('全都点了不感兴趣：说清楚，不说成「没有符合条件的岗位」', async () => {
     await writeRadar({ ...data(), dismissed: data().jobs.map(j => j.id) });
     await render();
-    expect(host.querySelector('.radar-empty h2')?.textContent).toBe('都看过了');
-    expect(host.textContent).not.toContain('没有通过的岗位');
+    expect(host.querySelector('.radar-empty h2')?.textContent).toBe('没有待查看的岗位');
+    expect(host.textContent).not.toContain('没有符合条件的岗位');
   });
 });
 
 describe('顶部说明', () => {
   it('有新的：今天 N 个新的 · 上次查几点', async () => {
     await render();
-    expect(headline()).toMatch(/^今天 2 个新的 · 上次查 今天 \d\d:\d\d$/);
+    expect(headline()).toMatch(/^今天新增 2 个 · 更新于 今天 \d\d:\d\d$/);
   });
   it('今天没有新的', async () => {
     await writeRadar({ ...data(), seen: {} });
     await render();
-    expect(headline()).toMatch(/^今天没有新的 · 上次查 今天/);
+    expect(headline()).toMatch(/^今天没有新岗位 · 更新于 今天/);
   });
   it('还没查过', async () => {
     await writeRadar({ seen: {}, jobs: [] });
     await render();
-    expect(headline()).toBe('还没查过');
+    expect(headline()).toBe('');
   });
   it('还有岗位没打分：顶部说还没打完，下面写几个、多少钱', async () => {
     const { scores: _scores, ...unscored } = data();
     await writeRadar(unscored);
     await render();
-    expect(headline()).toMatch(/^新岗位还没打完分 · 上次查 今天/);
-    expect(host.querySelector('.radar-score')?.textContent).toContain('还有 4 个岗位没打分');
+    expect(headline()).toMatch(/^评分未完成 · 更新于 今天/);
+    expect(host.querySelector('.radar-score')?.textContent).toContain('4 个岗位待评分');
   });
   it('正在打分：写打到第几个', async () => {
     const { scores: _scores, ...unscored } = data();
     await writeRadar(unscored);
     let finish!: () => void;
     await render(undefined, () => new Promise(ok => { finish = () => ok({ scores: data().scores!, problems: {} }); }));
-    await click('继续打分');
-    expect(headline()).toBe('正在打分，已打完 0 / 4 个岗位…');
+    await click('继续评分');
+    expect(headline()).toBe('正在评分 0 / 4…');
     await act(async () => finish());
     expect(titles()).toHaveLength(4);
   });

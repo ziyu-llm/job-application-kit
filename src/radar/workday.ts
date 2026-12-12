@@ -91,19 +91,19 @@ async function checkSite(site: WorkdayConfig, deps: RadarDeps, send: Send, dropp
   };
   const url = `https://${site.host}/wday/cxs/${site.tenant}/${site.site}/jobs`;
   // 第 1 次：不带筛选，只为拿到「中国大陆」和「员工类型」的筛选 id
-  deps.onProgress?.(`正在查 ${site.company}…`);
+  deps.onProgress?.(`正在查询 ${site.company}…`);
   const first = await post(url, { appliedFacets: {}, limit: 1, offset: 0, searchText: '' });
   const facets = first.facets ?? [];
   const region = site.region(facets);
   const subTypes = findFacet(facets, 'workerSubType')?.filter(v => !DROP_SUBTYPE.test(v.descriptor)).map(v => v.id);
-  if (!region) throw new Error('招聘网站上找不到中国大陆这一项，可能改版了');
-  if (!subTypes?.length) throw new Error('招聘网站上找不到员工类型这一项，可能改版了');
+  if (!region) throw new Error('无法识别招聘网站的地区筛选，网站可能已改版');
+  if (!subTypes?.length) throw new Error('无法识别招聘网站的岗位类型筛选，网站可能已改版');
   const appliedFacets = { ...region, workerSubType: subTypes };
 
   const jobs: RadarJob[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const offset = page * PAGE_SIZE;
-    deps.onProgress?.(`正在查 ${site.company}，第 ${page + 1} 页…`);
+    deps.onProgress?.(`正在查询 ${site.company}，第 ${page + 1} 页…`);
     const reply = await post(url, { appliedFacets, limit: PAGE_SIZE, offset, searchText: '' });
     let reachedOld = false;
     for (const p of reply.jobPostings) {

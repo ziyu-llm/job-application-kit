@@ -20,21 +20,28 @@ const errorText = (e: unknown) => e instanceof Error ? e.message : '操作失败
 /** 换页后再读几次网页的时间点（毫秒，从换页算起）：很多招聘网站先打开空壳，过几秒才放岗位描述，只读一次会一直说「不像岗位描述」 */
 const REREAD_AT = [500, 1_000, 2_000, 3_000, 5_000, 8_000, 12_000, 20_000, 30_000];
 /**
- * 这一页读出来是什么：job 像岗位描述；other 读到了、不像；
- * unread 没读到（还在加载、插件重新加载后没刷新过的网页、浏览器自己的页面）；
+ * 这一页读出来是什么：job 像岗位描述；other 读到了、不像；loading 还在加载；
+ * unread 读不了（Chrome 自带页面、应用商店）；
  * stale 网页里跑的是旧版插件（换了文件但没在 chrome://extensions 重新加载），它不会回答像不像。
- * 后两种不能说成「不像岗位描述」。
+ * 后三种不能说成「不像岗位描述」。
  */
-type PageKind = 'job' | 'other' | 'unread' | 'stale';
+type PageKind = 'job' | 'other' | 'loading' | 'unread' | 'stale';
 const PAGE_HINTS: Record<PageKind, { title: string; text: string }> = {
   job: { title: '这一页像是岗位描述', text: '选中岗位描述的文字，收进来，看看值不值得投。' },
   other: { title: '这一页不像岗位描述', text: '如果它其实是岗位描述，选中文字也可以照样收进来。' },
-  unread: { title: '还没读到这一页', text: '网页可能还在加载，等几秒。一直这样的话，刷新一下网页。浏览器自己的页面读不了。' },
-  stale: { title: '插件要重新加载', text: '插件更新过，但 Chrome 里跑的还是旧的。打开 chrome://extensions，点这个插件的刷新按钮，再刷新这个网页。' },
+  loading: { title: '正在读取网页…', text: '网页加载完成后自动识别。' },
+  unread: { title: '无法读取这个网页', text: 'Chrome 自带页面和应用商店不支持读取，其他网页请刷新后重试。' },
+  stale: { title: '插件需要重新加载', text: '打开 chrome://extensions，点击本插件的刷新按钮。' },
 };
+function pageKind(answer: { jobLike?: boolean } | null, loading: boolean): PageKind {
+  if (answer?.jobLike) return 'job';
+  if (loading) return 'loading';
+  if (!answer) return 'unread';
+  return answer.jobLike === undefined ? 'stale' : 'other';
+}
 export function App({ connection = pageConnection, engineFactory = getEngine }: { connection?: PanelConnection; engineFactory?: (options: EngineOptions) => EngineApi }) {
   const [focused, setFocused] = useState<FocusedTarget | null>(null);
-  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; kind: PageKind }>({ url: '', lang: 'zh', kind: 'unread' });
+  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; kind: PageKind }>({ url: '', lang: 'zh', kind: 'loading' });
   const [applyTabs, setApplyTabs] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
@@ -65,7 +72,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       void Promise.all([browser.tabs.query({ active: true, currentWindow: true }), connection.request({ type: 'GET_PAGE_LANG' }).catch(() => null)]).then(([tabs, message]) => {
         if (!active || request !== version) return;
         const langMessage = isExtensionMessage(message) && message.type === 'PAGE_LANG' ? message : null;
-        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', kind: !langMessage ? 'unread' : langMessage.jobLike === undefined ? 'stale' : langMessage.jobLike ? 'job' : 'other' });
+        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', kind: pageKind(langMessage, tabs[0]?.status === 'loading') });
       }).catch(() => {});
     };
     const stopReread = () => { timers.forEach(clearTimeout); timers = []; };

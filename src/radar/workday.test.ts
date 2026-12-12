@@ -91,7 +91,7 @@ describe('查两家 Workday（用存下来的样例，不真请求）', () => {
     const [nvidia, intel] = await checkRadar(WORKDAY_SITES, deps);
     expect(sent.map(one => new URL(one.url).host.split('.')[0])).toEqual(['nvidia', 'nvidia', 'intel', 'intel']);
     expect(nvidia).toMatchObject({ status: 'rate-limited', jobs: [] });
-    expect(nvidia!.error).toContain('429');
+    expect(nvidia!.error).toContain('限制了访问频率');
     expect(intel).toMatchObject({ status: 'ok' });
   });
 

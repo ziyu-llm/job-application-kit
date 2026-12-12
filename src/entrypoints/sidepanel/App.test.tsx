@@ -472,14 +472,16 @@ describe('方案 E 首页与投递进度', () => {
     const now = () => host.querySelector('.now')?.textContent;
     language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' } };
     await mount();
-    expect(now()).toContain('插件要重新加载');
+    expect(now()).toContain('插件需要重新加载');
     expect(now()).toContain('chrome://extensions');
     expect(now()).not.toContain('不像岗位描述');
     vi.mocked(connection.request).mockRejectedValue(new Error('无法连接当前网页'));
     await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
-    expect(now()).toContain('还没读到这一页');
-    expect(now()).toContain('刷新一下网页');
+    expect(now()).toContain('无法读取这个网页');
     expect(now()).not.toContain('不像岗位描述');
+    vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/job', status: 'loading' }]);
+    await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
+    expect(now()).toContain('正在读取网页…');
   });
   it('岗位描述加载得慢：先说不像，正文出来以后自己改过来；换页后重新数，读够 30 秒就停', async () => {
     vi.useFakeTimers();
