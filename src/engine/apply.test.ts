@@ -320,6 +320,6 @@ describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边�
   it('第③层返回格式不对也不能返回生成结果', async () => {
     const { engine, model } = fakeEngine(generation);
     model.mockImplementation(async (request) => response(request.schema === meaningCheckSchema ? { problems: 'bad' } : generation));
-    await expect(engine[method](answerInput)).rejects.toThrow('诚实检查（第 ③ 层）返回的格式不正确');
+    await expect(engine[method](answerInput)).rejects.toThrow('诚实检查没有完成');
   });
 });

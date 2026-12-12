@@ -81,7 +81,7 @@ describe('侧边栏交互', () => {
     expect(engine.buildTailoring).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en' }));
     expect(host.textContent).toContain('建议删掉');
     await click('返回列表'); await click('待投递'); await click('公司名待填写'); await click('改简历');
-    expect(host.textContent).toContain('建议删掉'); await click('看改好的全文'); expect(host.textContent).toContain('修改后的完整文本');
+    expect(host.textContent).toContain('建议删掉'); await click('看改后全文'); expect(host.textContent).toContain('改后全文');
     expect(host.querySelector('.foot button')?.textContent).toBe('改完了'); await click('改完了');
     expect((await readJobs())[0]?.progress?.resume).toBe('done'); expect(host.querySelector('main')?.dataset.step).toBe('go');
     expect(engine.buildTailoring).toHaveBeenCalledTimes(1);
@@ -299,7 +299,7 @@ describe('侧边栏面试', () => {
     expect(host.querySelector('.foot .big')?.textContent).toBe('拿到面试了');
     expect(railInterview()?.textContent).toBe('面试');
     setSelection(`  ${noteText}\n`);
-    await click('收成面经');
+    await click('收进面经');
     expect(connection.request).toHaveBeenLastCalledWith({ type: 'GET_SELECTION' });
     const [saved] = await readJobs();
     expect(saved).toMatchObject({ group: 'interviewing', stage: 'collected', interviewNotes: [{ text: noteText, url: noteUrl, lang: 'en', kind: 'interview_note' }] });
@@ -318,14 +318,14 @@ describe('侧边栏面试', () => {
 
   it('空选区、重复面经和过长文字直接显示共用规则的错误，不多存面经', async () => {
     await openBeforeApplying();
-    setSelection('  '); await click('收成面经');
+    setSelection('  '); await click('收进面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('先选中或粘贴面经文字');
     expect((await readJobs())[0]?.interviewNotes).toHaveLength(0);
-    setSelection(noteText); await click('收成面经');
+    setSelection(noteText); await click('收进面经');
     setSelection(`\n${noteText}  `, 'https://notes.example.com/same');
-    await click('收成面经');
+    await click('收进面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经已经收过了');
-    setSelection('长'.repeat(8001)); await click('收成面经');
+    setSelection('长'.repeat(8001)); await click('收进面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经有 8001 字，超过了 8000 字。请只选和面试题有关的部分');
     expect((await readJobs())[0]?.interviewNotes).toHaveLength(1);
   });
@@ -334,7 +334,7 @@ describe('侧边栏面试', () => {
     const jobId = '测试/岗位';
     const create = vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 81 }));
     await openBeforeApplying(savedJob({ id: jobId, group: 'ended', endReason: 'withdrawn' }));
-    setSelection(noteText); await click('收成面经');
+    setSelection(noteText); await click('收进面经');
     expect((await readJobs())[0]).toMatchObject({ group: 'ended', endReason: 'withdrawn' });
     expect(host.querySelector('.foot .big')?.textContent).toBe(prepLabel);
     await click(prepLabel);
@@ -364,7 +364,7 @@ describe('侧边栏面试', () => {
     expect(prepCard()?.textContent).not.toContain('怎么验证接口测试');
     expect(prepCard()?.textContent).not.toContain('重新生成');
     expect(railInterview()?.querySelector('.step-check')?.textContent).toBe('✓');
-    setSelection('青禾数据二面\n问了 SQL 查询优化。'); await click('收成面经');
+    setSelection('青禾数据二面\n问了 SQL 查询优化。'); await click('收进面经');
     expect(prepCard()?.textContent).toContain('之后又加了 1 篇面经，重新生成后生效');
     const removeOriginal = host.querySelector<HTMLButtonElement>('button[aria-label="删除面经：云帆智能后端岗一面"]')!;
     await act(async () => removeOriginal.click());
@@ -550,7 +550,7 @@ describe('方案 E 首页与投递进度', () => {
     await click('我要投'); expect(host.textContent).toContain('为 42 分');
     expect((await readJobs())[0]?.stage).toBe('collected');
     await click('先不投'); expect(host.querySelector('main')?.dataset.step).toBe('match'); expect(host.querySelector('.foot button')?.textContent).toBe('我要投');
-    await click('我要投'); await click('继续投');
+    await click('我要投'); await click('继续投递');
     expect((await readJobs())[0]?.stage).toBe('applying'); expect(host.querySelector('main')?.dataset.step).toBe('tailor');
     expect(rail().every(b => !b.disabled)).toBe(true);
   });

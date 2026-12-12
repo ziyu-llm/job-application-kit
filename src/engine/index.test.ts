@@ -89,7 +89,7 @@ describe('splitFields', () => {
 
   it('格式错误的输出返回可读错误', async () => {
     const { engine } = engineWith({ fields: null });
-    await expect(engine.splitFields(algo.resumes.zh!)).rejects.toThrow('字段格式不正确');
+    await expect(engine.splitFields(algo.resumes.zh!)).rejects.toThrow('简历内容格式不正确');
   });
 });
 

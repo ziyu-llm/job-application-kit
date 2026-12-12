@@ -64,7 +64,7 @@ export function summaryText(summary: BackupSummary): string {
   const parts = [
     summary.jobs ? `${summary.jobs} 个岗位` : '',
     summary.resumes.length ? `${summary.resumes.map((lang) => (lang === 'zh' ? '中文' : '英文')).join('和')}简历` : '',
-    summary.fields ? `${summary.fields} 个字段` : '',
+    summary.fields ? `${summary.fields} 项简历内容` : '',
     summary.formInfo ? `${summary.formInfo} 项网申常用资料` : '',
     summary.thoughts ? `${summary.thoughts} 条开放题` : '',
     summary.deepNotes ? `${summary.deepNotes} 段深度履历` : '',
@@ -106,7 +106,7 @@ function profileProblem(v: unknown): string | null {
   }
   const fields = v.fields as unknown[];
   if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared'))) {
-    return '有字段不完整';
+    return '有简历内容不完整';
   }
   if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text) && isText(t.title) && isText(t.topic) && Object.hasOwn(THOUGHT_TOPICS, t.topic))) return '有开放题不完整';
   if (!(v.deepNotes as unknown[]).every((n) => isObject(n) && isText(n.id) && isText(n.title) && Array.isArray(n.techStack) && Array.isArray(n.items)

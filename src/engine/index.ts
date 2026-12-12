@@ -56,7 +56,7 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
         schema: fieldExtractionSchema,
       });
       if (!output || typeof output !== 'object' || !('fields' in output) || !Array.isArray(output.fields)) {
-        throw new Error('Claude 返回的字段格式不正确，请重试');
+        throw new Error('Claude 返回的简历内容格式不正确，请重试');
       }
       const fields: ProfileField[] = [];
       const ids = new Set<string>();

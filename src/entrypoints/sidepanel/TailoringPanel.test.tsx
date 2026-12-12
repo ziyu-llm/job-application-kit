@@ -51,33 +51,33 @@ it('从底部生成，只看一条，按小格跳转，末尾完整文本，出�
   expect(button('上一条').disabled).toBe(true); await click('第 2 条改动');
   expect(host.querySelector('.pager h2')?.textContent).toBe('改动 2 / 3'); expect(host.textContent).not.toContain('突出相关经历'); expect(host.querySelector('mark')?.textContent).toBe('【填：数据来源】'); expect(host.textContent).toContain('通用知识');
   await click('下一条'); expect(host.querySelector('del')?.textContent).toBe(result().changes[2]?.before); expect(host.textContent).toContain('建议删掉');
-  await click('完整文本'); expect(host.querySelector('.change')).toBeNull(); expect(host.querySelector('[data-testid=tailored-text]')).not.toBeNull();
+  await click('改后全文'); expect(host.querySelector('.change')).toBeNull(); expect(host.querySelector('[data-testid=tailored-text]')).not.toBeNull();
 });
 it('红色小格与拦截文案，逐项确认前不能复制；确认后复制并清除红色', async () => {
   job.tailoring = result(); job.findings = [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }, { sentenceId: 'tailor:c1', layer: 2, type: 'role_upgrade', reason: '主导无依据' }];
   await mount(); expect(button('第 1 条改动').classList.contains('red')).toBe(true); expect(host.querySelector('.change.blocked')).not.toBeNull();
   expect(host.textContent).toContain('有 1 句被拦下，请点击红色编号处理'); expect(host.textContent).toContain('未通过诚实检查。角色说过头了');
   expect(button('采用').disabled).toBe(true);
-  expect(button('复制改后句').disabled).toBe(true); await click('复制改后句'); expect(copy).not.toHaveBeenCalled();
-  await click('确认没问题'); expect(button('复制改后句').disabled).toBe(true); await click('确认没问题');
-  expect(button('复制改后句').disabled).toBe(false); expect(button('第 1 条改动').classList.contains('red')).toBe(false); expect(host.textContent).toContain('已确认没问题');
+  expect(button('复制这一句').disabled).toBe(true); await click('复制这一句'); expect(copy).not.toHaveBeenCalled();
+  await click('确认没问题'); expect(button('复制这一句').disabled).toBe(true); await click('确认没问题');
+  expect(button('复制这一句').disabled).toBe(false); expect(button('第 1 条改动').classList.contains('red')).toBe(false); expect(host.textContent).toContain('已确认没问题');
   expect(button('采用').disabled).toBe(false);
-  await click('复制改后句'); expect(copy).toHaveBeenLastCalledWith('参与项目开发');
+  await click('复制这一句'); expect(copy).toHaveBeenLastCalledWith('参与项目开发');
 });
 it('手改直接放行，完整文本同步替换且可复制，最后按钮写完成进度', async () => {
   job.tailoring = result(); job.findings = [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }];
-  await mount(); await click('完整文本'); expect(button('复制完整文本').disabled).toBe(true);
+  await mount(); await click('改后全文'); expect(button('复制改后全文').disabled).toBe(true);
   expect(host.textContent).not.toContain('点上面红色的那一格去处理');
-  expect(host.querySelector('.full')?.textContent).toContain('有 1 句被拦下，处理后可复制全文。');
+  expect(host.querySelector('.full')?.textContent).toContain('有 1 句被拦下，处理后可复制改后全文。');
   await click('第 1 条改动'); await click('自己改'); await input('自己改的文字', '我写的真实经历'); await click('保存自己改的文字');
-  expect(host.textContent).toContain('已手动修改'); expect(button('复制改后句').disabled).toBe(false); expect((await readJobs())[0]?.tailoring?.changes[0]?.userText).toBe('我写的真实经历');
-  await click('完整文本'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toContain('我写的真实经历');
-  expect(button('复制完整文本').disabled).toBe(false); await click('复制完整文本'); expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('我写的真实经历'));
+  expect(host.textContent).toContain('已手动修改'); expect(button('复制这一句').disabled).toBe(false); expect((await readJobs())[0]?.tailoring?.changes[0]?.userText).toBe('我写的真实经历');
+  await click('改后全文'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toContain('我写的真实经历');
+  expect(button('复制改后全文').disabled).toBe(false); await click('复制改后全文'); expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('我写的真实经历'));
   await click('第 1 条改动'); await click('自己改');
   const [undone] = await readJobs();
   expect(undone!.tailoring!.changes[0]!.userText).toBe('我写的真实经历');
   expect(changeDecision(undone!, undone!.tailoring!.changes[0]!)).toBeNull();
-  await click('完整文本'); expect(button('复制完整文本').disabled).toBe(true);
+  await click('改后全文'); expect(button('复制改后全文').disabled).toBe(true);
   expect(host.querySelector('footer button')?.textContent).toBe('改完了'); await click('改完了'); expect((await readJobs())[0]?.progress?.resume).toBe('done');
 });
 it('重新生成替换旧 findings 和旧放行，只在选择语言后点按钮才调模型', async () => {
@@ -120,7 +120,7 @@ it('改动卡片定位字段和未拆成字段的原文行，并去除列表符�
   expect(host.querySelector('.before')?.textContent).toBe(quote);
   expect(host.querySelector('.after')?.textContent).toBe('参与 Go、MySQL、Redis 后端开发');
   expect(button('第 1 条改动').title).toBe(quote);
-  await click('复制改后句');
+  await click('复制这一句');
   expect(copy).toHaveBeenLastCalledWith(after);
   await click('第 2 条改动');
   expect(host.querySelector('.change-location')?.textContent).toBe('实习经历，云帆智能 之后的一行');
@@ -146,15 +146,15 @@ it('改动卡片说明原文里的分段标题所在位置', async () => {
 
 it('采用与不采用可以撤回；全文只套用已采用的决定', async () => {
   job.tailoring = { ...result(), perChange: true }; await mount();
-  await click('完整文本'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
+  await click('改后全文'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
   await click('第 1 条改动'); await click('采用'); expect(button('采用').getAttribute('aria-pressed')).toBe('true');
   await click('第 2 条改动'); await click('不采用'); expect(button('不采用').getAttribute('aria-pressed')).toBe('true');
-  await click('完整文本');
+  await click('改后全文');
   expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text.replace(before, '参与项目开发'));
   expect(host.textContent).toContain('采用 1 条，不采用 1 条，1 条未决定');
   await click('第 1 条改动'); await click('采用');
   await click('第 2 条改动'); await click('不采用');
-  await click('完整文本'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
+  await click('改后全文'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
 });
 
 it('简历换过时只显示仍找得到的改动，消失的拦截不阻止复制', async () => {
@@ -165,5 +165,5 @@ it('简历换过时只显示仍找得到的改动，消失的拦截不阻止复�
   expect(host.querySelectorAll('.dots button')).toHaveLength(3);
   expect(host.querySelector('.change')?.textContent).toContain('补充说明');
   expect(host.querySelector('.change')?.textContent).not.toContain('角色说过头了');
-  await click('完整文本'); expect(button('复制完整文本').disabled).toBe(false);
+  await click('改后全文'); expect(button('复制改后全文').disabled).toBe(false);
 });

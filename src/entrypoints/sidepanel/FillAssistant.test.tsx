@@ -180,7 +180,7 @@ it('Apple 英文框逐个有正确候选，拆姓名有提示、中文回退有�
 
 it('缺资料显示所缺字段和管理页位置，未知框才说没认出；自动全部资料有标题', async () => {
   profile.fields = []; profile.formInfo = {}; await writeProfile(profile);
-  for (const [label, where, what] of [['Job Title', '简历与字段', '实习经历 · 职位'], ['First Name', '网申常用资料', '英文名（First name）']]) {
+  for (const [label, where, what] of [['Job Title', '简历', '实习经历 · 职位'], ['First Name', '网申常用资料', '英文名（First name）']]) {
     target = { ...target, field: { ...target.field, label: label! } }; await mount(undefined, 'en');
     expect(host.textContent).toContain(`资料中没有「${what}」`);
     expect(host.textContent).toContain(`管理页「${where}」`); expect(host.textContent).not.toContain('没认出');
@@ -244,7 +244,7 @@ it('点「自我评价」先列出自己写的答案，一键填入；超过框�
   const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-12-11');
   await act(async () => root.render(<FillAssistant target={target} connection={connection} lang="zh" job={job} onSave={async () => {}} />));
   const rows = host.querySelectorAll('.candidate-row'); expect(rows).toHaveLength(1);
-  expect(rows[0]!.textContent).toContain(`${text.replace(/\s/g, '').length} 字，网申框限 20 字`); expect(rows[0]!.textContent).toContain('超出');
+  expect(rows[0]!.textContent).toContain(`${text.replace(/\s/g, '').length} 字，网申限 20 字`); expect(rows[0]!.textContent).toContain('超出');
   expect(button('为这道题生成回答')).toBeTruthy();
   await click('填入', rows[0]!); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'f-token', text);
   await act(async () => { await writeProfile({ ...profile, thoughts: [] }); });

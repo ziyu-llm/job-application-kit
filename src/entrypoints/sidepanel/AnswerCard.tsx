@@ -17,7 +17,7 @@ export function AnswerCard({ answer, job, busy, failed = false, editable = true,
       const own = findings.filter(f => f.sentenceId === sentence.id);
       return <div key={sentence.id}><span className={own.length ? 'blocked-sentence' : ''}>{i > 0 && answer.lang === 'en' ? ' ' : ''}{sentence.text}</span>{own.map(f => <div className="note bad" key={findingKey(f)}><p><b>未通过诚实检查。</b>{f.reason}</p><button disabled={busy || !editable} onClick={() => onConfirm(f)}>确认没问题</button></div>)}</div>;
     })}</div> : <p className="answer-text">{text}</p>}
-    <p className="cap answer-count">{count} {unit}{limit ? `，网申框限 ${limit.max} ${unit}` : ''}{answer.compressedFrom !== undefined ? `。原来 ${answer.compressedFrom} ${unit}，已自动压缩` : ''}{answer.userText !== undefined ? '。已手动修改' : ''}</p>
+    <p className="cap answer-count">{count} {unit}{limit ? `，网申限 ${limit.max} ${unit}` : ''}{answer.compressedFrom !== undefined ? `。原来 ${answer.compressedFrom} ${unit}，已自动压缩` : ''}{answer.userText !== undefined ? '。已手动修改' : ''}</p>
     {over > 0 && <p className="note warn">超出 {over} {unit}，建议手动修改</p>}
     <div className="btns">{fillable && !failed && <button disabled={busy || blocked} onClick={() => { if (!blocked) onFill(); }}>填入</button>}<button className="ghost" disabled={busy || blocked} onClick={() => { if (!blocked) onCopy(); }}>复制</button>
       {draft === undefined && <button className="ghost" disabled={busy || !editable} onClick={() => setDraft(text)}>修改</button>}<button className="ghost" disabled={busy || !editable} onClick={onDelete}>删除</button></div>

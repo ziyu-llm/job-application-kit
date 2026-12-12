@@ -49,7 +49,7 @@ export interface ProfileField {
   /**
    * 用户在管理页上改过 value 才为 true（界面标「已手动修改」）。
    * 改过的 value 可以不在简历原文里：出处就是用户本人；quote 保留拆字段时的原文片段。
-   * 重新识别字段时不带这个标记。
+   * 重新识别简历时不带这个标记。
    */
   userEdited?: boolean;
 }

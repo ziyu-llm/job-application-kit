@@ -14,7 +14,7 @@
 //   --full          截整页（默认只截一屏）
 //   --no-build      不重新打包，直接用现有的 .output/chrome-mv3
 //   --click <按钮字>  截图前按顺序点一下（可以给多个）：文字完全相同的按钮；写成 css:<选择器> 就点第一个匹配的元素。
-//                  例如面试准备页的抽认卡翻面：--click '一题一题看 ›' --click '点一下翻面'
+//                  例如面试准备页的抽认卡翻面：--click '进入练习模式 ›' --click '点击翻面'
 //
 // 已知的坑（2026-11 踩过）：
 // - 品牌版 Chrome 不认 --load-extension，所以用 Playwright 缓存里的 Chrome for Testing。

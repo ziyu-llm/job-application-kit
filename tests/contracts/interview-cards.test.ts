@@ -51,12 +51,12 @@ describe('题目类型', () => {
 });
 
 describe('抽认卡的顺序', () => {
-  it('「一题一题看」：先按组的顺序排题，最后是项目追问', () => {
+  it('「进入练习模式」：先按组的顺序排题，最后是项目追问', () => {
     const p = pack([question('q1', { type: 'basics' }), question('q2', { type: 'project' })]);
     expect(prepDeck(p, 'all').map(card => (card.kind === 'question' ? card.question.id : card.drill.projectId))).toEqual(['q2', 'q1', 'project.0']);
   });
 
-  it('「这一组一题一题看」：只有这一组；项目追问组只有追问链', () => {
+  it('「进入练习模式」：只有这一组；项目追问组只有追问链', () => {
     const p = pack([question('q1', { type: 'basics' }), question('q2', { type: 'project' }), question('q3', { type: 'basics' })]);
     expect(prepDeck(p, 'basics').map(card => card.kind === 'question' && card.question.id)).toEqual(['q1', 'q3']);
     expect(prepDeck(p, 'drill').map(card => card.kind)).toEqual(['drill']);

@@ -231,7 +231,7 @@ describe('新清单：每条自己定', () => {
 describe('被拦下的句子要先处理', () => {
   const blocked = () => withTailoring(job(), { tailoring: tailoring(), findings: [finding('tailor:c1')] });
 
-  it('没决定也算没处理：不能复制完整文本；也不能直接采用', () => {
+  it('没决定也算没处理：不能复制改后全文；也不能直接采用', () => {
     const p = blocked();
     const c1 = p.tailoring!.changes[0]!;
     expect(changeNeedsAction(p, c1)).toBe(true);
@@ -331,10 +331,10 @@ describe('jobStatusText（列表上的进度那句话，两边共用）', () => 
     expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', applyOpenedAt: '2026-11-21T10:00:00' } }, now)).toBe('网申填到一半');
   });
   it('已投递写投了几天（按日历天）', () => {
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-22T08:00:00' } }, now)).toBe('今天投的，等消息');
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-20T23:00:00' } }, now)).toBe('投了 2 天，等消息');
-    expect(jobStatusText({ ...base, group: 'submitted' }, now)).toBe('等消息');
-    expect(jobStatusText({ ...base, group: 'submitted', groupChangedAt: '2026-11-21T09:00:00' }, now)).toBe('投了 1 天，等消息');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-22T08:00:00' } }, now)).toBe('今天已投，等待回复');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-20T23:00:00' } }, now)).toBe('已投第 3 天，等待回复');
+    expect(jobStatusText({ ...base, group: 'submitted' }, now)).toBe('等待回复');
+    expect(jobStatusText({ ...base, group: 'submitted', groupChangedAt: '2026-11-21T09:00:00' }, now)).toBe('已投第 2 天，等待回复');
   });
   it('面试中写面经篇数，已结束写原因', () => {
     expect(jobStatusText({ ...base, group: 'interviewing' }, now)).toBe('还没收面经');

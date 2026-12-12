@@ -170,13 +170,13 @@ class UnknownSentence extends Error {}
 /** 模型输出 → CheckFinding（layer 3）。格式不对、句子编号认不出来都抛错：检查没做完，不能当成「没问题」。settled = 第 ① 层已经拦下、没送的句子，说到它们不用管 */
 export function meaningFindings(output: unknown, items: readonly MeaningCheckItem[], settled: ReadonlySet<string> = new Set()): CheckFinding[] {
   const errors = validateSchema(meaningCheckSchema, output);
-  if (errors.length) throw new Error('诚实检查（第 ③ 层）返回的格式不正确，请重试');
+  if (errors.length) throw new Error('诚实检查没有完成，请重试');
   const known = new Set(items.map((i) => i.sentenceId));
   const seen = new Set<string>();
   const out: CheckFinding[] = [];
   for (const p of (output as { problems: { sentenceId: string; type: CheckFinding['type']; reason: string }[] }).problems) {
     if (settled.has(p.sentenceId)) continue;
-    if (!known.has(p.sentenceId)) throw new UnknownSentence('诚实检查（第 ③ 层）指出了问题，但没说清是哪一句，请重试');
+    if (!known.has(p.sentenceId)) throw new UnknownSentence('诚实检查没有完成，请重试');
     if (seen.has(p.sentenceId)) continue;
     seen.add(p.sentenceId);
     out.push({ sentenceId: p.sentenceId, layer: 3, type: p.type, reason: p.reason.trim() || '意思和引用的原文对不上' });

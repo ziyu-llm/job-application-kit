@@ -128,12 +128,12 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       const latest = await readProfile();
       const original = latest.resumes[resume.lang];
       if (original?.importedAt !== resume.importedAt || original.text !== resume.text) {
-        throw new Error('简历原文已更新，请刷新页面后重新识别字段。');
+        throw new Error('简历原文已更新，请刷新页面后重新识别简历。');
       }
       const next = replaceFields(latest, resume, fields);
       if (await change(next)) {
         const count = next.fields.filter(field => field.lang === resume.lang || field.lang === 'shared').length;
-        setNotice(`已拆成 ${count} 个字段，请逐项核对。`);
+        setNotice(`已识别 ${count} 项内容，请逐项核对。`);
       }
     } catch (problem) {
       setSplitErrors(errors => ({ ...errors, [resume.lang]: errorText(problem) }));
@@ -154,7 +154,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     }
   }
   const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
-    : pending === 'splitting-resume' ? '正在识别字段…' : null;
+    : pending === 'splitting-resume' ? '正在识别简历…' : null;
   if (!profile) return <main><h1>个人资料</h1><p role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p></main>;
   const noResume = !profile.resumes.zh && !profile.resumes.en;
   const route: ManagerRoute = hashRoute ?? { page: defaultPage };
@@ -216,7 +216,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       <div aria-live="polite">{notice && <p role="status" className="mg-toast"><span>{notice}</span><button className="link" onClick={() => setNotice('')}>知道了</button></p>}{error && <p role="alert" className="error note">{error}</p>}</div>
       {(!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始使用前，请完成两项设置</h3><ol>
         <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>用于识别简历、生成匹配度和回答。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
-        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别字段。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
+        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别内容。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
       </ol></section>}
       <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
         {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}

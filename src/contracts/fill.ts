@@ -429,7 +429,7 @@ export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null
   }
   if (targets.some((t) => candidatesFor(t, ctx, part).length)) return null;
   const top = targets[0]!;
-  const where = top.startsWith('form.') ? '网申常用资料' : '简历与字段';
+  const where = top.startsWith('form.') ? '网申常用资料' : '简历';
   const what = part ? (part === 'year' ? '年份' : '月份') : fillTargetLabel(top);
   return `资料中没有「${what}」，可在管理页「${where}」中补充。`;
 }

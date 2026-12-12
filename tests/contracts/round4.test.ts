@@ -385,7 +385,7 @@ describe('导出 / 导入备份', () => {
     expect(parsed.data.profile).toEqual(original.profile);
     expect(parsed.data.packs).toEqual(original.packs);
     expect(parsed.summary).toEqual(backupSummary(original));
-    expect(summaryText(parsed.summary)).toBe('1 个岗位、中文和英文简历、5 个字段、1 项网申常用资料、3 条开放题、3 段深度履历');
+    expect(summaryText(parsed.summary)).toBe('1 个岗位、中文和英文简历、5 项简历内容、1 项网申常用资料、3 条开放题、3 段深度履历');
     expect(summaryText(backupSummary({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [] }))).toBe('没有内容');
   });
 
@@ -438,7 +438,7 @@ describe('导出 / 导入备份', () => {
     expect(edit((f) => { f.data.profile.fields = {}; })).toContain('fields');
     expect(edit((f) => { f.data.profile.resumes.zh = { text: 123 }; })).toContain('中文简历不完整');
     expect(edit((f) => { f.data.profile.resumes.fr = f.data.profile.resumes.zh; })).toContain('fr');
-    expect(edit((f) => { f.data.profile.fields[0].value = 1; })).toContain('字段不完整');
+    expect(edit((f) => { f.data.profile.fields[0].value = 1; })).toContain('简历内容不完整');
     expect(edit((f) => { f.data.profile.deepNotes[0].items = 'x'; })).toContain('深度履历不完整');
     expect(edit((f) => { f.data.packs = {}; })).toContain('缺少岗位列表');
     expect(edit((f) => { delete f.data.packs[0].jd.text; })).toContain('第 1 个岗位');

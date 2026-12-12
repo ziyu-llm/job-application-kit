@@ -16,7 +16,7 @@ interface Props {
   onBack: () => void;
 }
 
-/** 卡片墙，或者「一题一题看」（抽认卡）：哪个范围、第几张 */
+/** 卡片墙，或者「进入练习模式」（抽认卡）：哪个范围、第几张 */
 type View = { mode: 'wall' } | { mode: 'flash'; scope: PrepDeckScope; index: number; flipped?: boolean };
 
 const scopeLabel = (scope: PrepDeckScope) => (scope === 'all' ? '全部' : scope === 'drill' ? DRILL_GROUP_LABEL : PREP_GROUP_LABELS[scope]);
@@ -114,13 +114,13 @@ function versionLabel(version: AnswerVersion, position: number) {
 
 /**
  * 卡片墙上的一道题：题目；依据一行小字；待核对 / 要你补（回答思路只在抽认卡翻面里，2026-12-11 定）。
- * 点卡片从这张开始一题一题看；点「看参考回答」打开这张抽认卡、直接翻到回答面，墙上的卡片不展开（2026-12-10 产品负责人定）
+ * 点卡片从这张开始练习；点「看参考回答」打开这张抽认卡、直接翻到回答面，墙上的卡片不展开（2026-12-10 产品负责人定）
  */
 function QuestionCard({ question, findings, onStart, onAnswer }: {
   question: InterviewQuestion; findings: CheckFinding[]; onStart: () => void; onAnswer: () => void;
 }) {
   return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
-    <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{question.question}</button></h3>
+    <h3><button type="button" className="prep-card-q" title="从这张开始练习" onClick={onStart}>{question.question}</button></h3>
     {/* 依据、标记、「看参考回答」贴卡片底部（照原型）；同一行卡片一样高 */}
     <div className="prep-card-foot">
       <Basis text={basisLine(question.basis)} />
@@ -133,7 +133,7 @@ function QuestionCard({ question, findings, onStart, onAnswer }: {
 /** 卡片墙上的追问链：三层全摊开 */
 function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }) {
   return <article className="paper prep-card prep-drill" onClick={event => { if (!fromControl(event)) onStart(); }}>
-    <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{drill.projectTitle}</button></h3>
+    <h3><button type="button" className="prep-card-q" title="从这张开始练习" onClick={onStart}>{drill.projectTitle}</button></h3>
     <Basis text={`依据：${oneLine(drill.basis.quote)}`} />
     <ol className="prep-outline">{drill.chain.map((step, position) => <li key={position}>{step}</li>)}</ol>
   </article>;
@@ -214,9 +214,9 @@ function Flashcards({ cards, scope, index, startFlipped, lang, findingsOf, disab
       <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>翻回题目</button></p>
     </article>;
   }
-  return <section className="prep-flash" aria-label="一题一题看">
+  return <section className="prep-flash" aria-label="练习模式">
     <div className="prep-flash-bar">
-      <button type="button" className="link" onClick={onExit}>‹ 回到卡片墙</button>
+      <button type="button" className="link" onClick={onExit}>‹ 返回全部题目</button>
       <span className="caption prep-flash-count">{scopeLabel(scope)} · 第 {index + 1} / {cards.length} 张</span>
     </div>
     {body}
@@ -299,7 +299,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
           await navigator.clipboard.writeText(mockPrompt);
           setNotice('模拟面试提示词已复制。');
         })}>复制模拟面试提示词</button>}
-        {!flash && fullDeck.length > 0 && <button type="button" onClick={() => setView({ mode: 'flash', scope: 'all', index: 0 })}>一题一题看 ›</button>}
+        {!flash && fullDeck.length > 0 && <button type="button" onClick={() => setView({ mode: 'flash', scope: 'all', index: 0 })}>进入练习模式 ›</button>}
       </div>
     </header>
     {notice && <p className="note prep-feedback" role="status">{notice}</p>}
@@ -355,7 +355,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       {groups.map(group => <section className="prep-group" key={group.key} aria-label={group.label}>
         <div className="prep-group-head">
           <h2>{group.label}</h2><span className="display-count">{group.questions.length}</span>
-          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: group.key, index: 0 })}>这一组一题一题看 ›</button>
+          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: group.key, index: 0 })}>进入练习模式 ›</button>
         </div>
         <div className="prep-wall">{group.questions.map(question => <QuestionCard key={question.id} question={question}
           findings={findingsOf(question)}
@@ -365,7 +365,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       {prep.drillDowns.length > 0 && <section className="prep-group" aria-label={DRILL_GROUP_LABEL}>
         <div className="prep-group-head">
           <h2>{DRILL_GROUP_LABEL}</h2><span className="display-count">{prep.drillDowns.length}</span>
-          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: 'drill', index: 0 })}>这一组一题一题看 ›</button>
+          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: 'drill', index: 0 })}>进入练习模式 ›</button>
         </div>
         <div className="prep-wall">{prep.drillDowns.map(drill => <DrillCard key={drill.projectId} drill={drill}
           onStart={() => startAt(card => card.kind === 'drill' && card.drill.projectId === drill.projectId)} />)}</div>

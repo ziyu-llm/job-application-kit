@@ -55,9 +55,9 @@ it('同题直接显示已有回答，不显示出处或类别标签；无操作�
 });
 it.each([
   { limit: null, expected: '12 字', compressedFrom: undefined, words: false },
-  { limit: { max: 200, unit: 'chars' as const }, expected: '12 字，网申框限 200 字', compressedFrom: undefined, words: false },
+  { limit: { max: 200, unit: 'chars' as const }, expected: '12 字，网申限 200 字', compressedFrom: undefined, words: false },
   { limit: { max: 200, unit: 'chars' as const }, expected: '原来 221 字，已自动压缩', compressedFrom: 221, words: false },
-  { limit: { max: 2, unit: 'words' as const }, expected: '4 词，网申框限 2 词', compressedFrom: 7, words: true },
+  { limit: { max: 2, unit: 'words' as const }, expected: '4 词，网申限 2 词', compressedFrom: 7, words: true },
 ])('字数行：$expected', async ({ limit, expected, compressedFrom, words }) => {
   const value = words ? eng.resumes.en!.text.split(/\s+/).slice(0, 4).join(' ') : text;
   job.openAnswers = [answer({ limit, compressedFrom, sentences: [{ ...answer().sentences[0]!, text: value }] })]; await mount();

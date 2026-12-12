@@ -257,7 +257,7 @@ export function afterBlocked(job: FindingState, change: TailoringChange): boolea
 
 /**
  * 这条改动被拦下、还没处理：改后句有没确认的问题，并且决定不是「不采用」或「自己改」（未决定也算没处理）。
- * 有这样的改动时不能复制完整文本。处理办法：不采用、自己改，或者确认没问题以后再采用。
+ * 有这样的改动时不能复制改后全文。处理办法：不采用、自己改，或者确认没问题以后再采用。
  */
 export function changeNeedsAction(job: FullState, change: TailoringChange): boolean {
   const d = changeDecision(job, change);
@@ -310,7 +310,7 @@ export function visibleChanges(tailoring: Pick<TailoringResult, 'changes'>, resu
 }
 
 /**
- * 修改后的完整文本：只套用采用了的和自己改的，未决定和不采用的留原句。
+ * 改后全文：只套用采用了的和自己改的，未决定和不采用的留原句。
  * 按顺序替换每条 before 第一次出现的位置；找不到的跳过。删掉后留下的空行合并。
  */
 export function decidedResumeText(resumeText: string, job: DecisionState): string {
@@ -341,7 +341,7 @@ export function decisionCounts(job: DecisionState, resumeText?: string): { accep
   return out;
 }
 
-/** 能不能复制完整文本：没有被拦下还没处理的改动。传 resumeText 时只看找得到原句的 */
+/** 能不能复制改后全文：没有被拦下还没处理的改动。传 resumeText 时只看找得到原句的 */
 export function canCopyDecidedText(job: FullState, resumeText?: string): boolean {
   const t = job.tailoring;
   if (!t) return false;

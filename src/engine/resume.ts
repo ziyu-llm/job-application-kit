@@ -9,7 +9,7 @@ import { reflowPdfPage } from './pdf-reflow';
 // Vite emits this worker as an extension asset; no CDN or remote script is used.
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-const PDF_WARNING = 'PDF 的文字顺序可能乱，请逐个核对字段';
+const PDF_WARNING = 'PDF 的文字顺序可能乱，请逐项核对';
 const SCANNED_ERROR = '这个文件里几乎没有文字，可能是扫描件，请上传 Word 或直接粘贴文字';
 const DOCX_STYLE_NOTICE = /^(?:Unrecognised (?:paragraph|run) style:|An unrecognised element was ignored:)/iu;
 

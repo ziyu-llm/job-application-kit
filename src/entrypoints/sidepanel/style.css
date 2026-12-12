@@ -79,7 +79,7 @@ body { margin: 0; }
 .sidebar .pack-role-line { display: flex; align-items: baseline; gap: 6px; font-size: var(--t-xs); color: var(--ink2); }
 .sidebar .pack-role { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .same-company { position: relative; z-index: 1; flex: none; white-space: nowrap; font-size: var(--t-xs); }
-.sidebar .pack-stage { max-width: 100px; font-size: var(--t-xs); color: var(--muted); text-align: right; }
+.sidebar .pack-stage { word-break: keep-all; max-width: 100px; font-size: var(--t-xs); color: var(--muted); text-align: right; }
 .sidebar .pips { display: inline-flex; gap: 3px; vertical-align: middle; }
 .sidebar .pips i { width: 11px; height: 4px; border-radius: 3px; background: var(--rule); }
 .sidebar .pips i.on { background: var(--accent); }

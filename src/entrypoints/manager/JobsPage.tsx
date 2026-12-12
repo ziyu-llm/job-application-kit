@@ -183,11 +183,11 @@ function JobDetail({ job, onClose, onTailor, onPrep }: { job: Job; onClose: () =
     {error && <p role="alert" className="error">{error}</p>}
     <div className="detail-actions">
       <button type="button" onClick={() => lowScore !== null && job.stage === 'collected' ? setGate(true) : onTailor()}>改简历</button>
-      {gate && lowScore !== null && <div className="note"><p>{lowExperienceMessage(lowScore)}</p><div className="btns"><button onClick={onTailor}>继续投</button><button className="secondary" onClick={() => setGate(false)}>先不投</button></div></div>}
+      {gate && lowScore !== null && <div className="note"><p>{lowExperienceMessage(lowScore)}</p><div className="btns"><button onClick={onTailor}>继续投递</button><button className="secondary" onClick={() => setGate(false)}>先不投</button></div></div>}
       <button type="button" className="secondary job-prep-open" onClick={onPrep}>准备面试</button>
       <button className="secondary" disabled={busy || !!urlProblem} onClick={() => run(async () => { if (url && isHttpUrl(url)) await browser.tabs.create({ url: url.trim() }); })}>打开投递页</button>
       {urlProblem && <p className="caption">{urlProblem}</p>}
-      <details className="job-match"><summary>匹配度和岗位原文</summary>
+      <details className="job-match"><summary>匹配度和岗位描述</summary>
         {conflict && <div className="match-language-reminder note"><p>岗位描述提到需要{conflict.lang === 'zh' ? '中文' : '英文'}简历：「{conflict.quote}」</p><button className="secondary sm" disabled={busy} onClick={() => run(() => updateJobs([job.id], latest => ({ ...latest, lang: conflict.lang, jd: { ...latest.jd, lang: conflict.lang } })))}>改用{conflict.lang === 'zh' ? '中文' : '英文'}简历</button></div>}
         {match ? <div className="company-match">
           <div className="match-bars">{match.dimensions.map(dimension => <div className="match-bar" key={dimension.dimension}>
@@ -197,7 +197,7 @@ function JobDetail({ job, onClose, onTailor, onPrep }: { job: Job; onClose: () =
           {([['优势', match.strengths], ['差距', match.gaps]] as const).map(([label, list]) => list.length > 0 && <section key={label}><h3>{label}</h3><ul>{list.map((item, index) => <li key={index}>{item}</li>)}</ul></section>)}
           <p>{match.advice}</p>
         </div> : <p>{job.match ? '匹配度版本较旧，请在侧边栏重新生成。' : '匹配度尚未生成。'}</p>}
-        <details><summary>岗位原文</summary><pre>{job.jd.text}</pre></details>
+        <details><summary>岗位描述</summary><pre>{job.jd.text}</pre></details>
       </details>
       <button className="link" disabled={busy} onClick={() => run(async () => { await updateJobs([job.id], () => null); onClose(); })}>删除这个岗位</button>
     </div>

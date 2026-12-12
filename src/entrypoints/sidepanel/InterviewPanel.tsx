@@ -10,7 +10,7 @@ export function InterviewPanel({ job, disabled, onCollect, onRemove }: {
     <section className="paper step-paper" aria-label="面经">
       <h2>面经</h2>
       <p>在网页上选中面经文字，再点击下方按钮。</p>
-      <button disabled={disabled} onClick={onCollect}>收成面经</button>
+      <button disabled={disabled} onClick={onCollect}>收进面经</button>
       <p className="cap">已收 {interviewNotes.length} 篇</p>
       {interviewNotes.length > 0 && <ul className="interview-notes">{interviewNotes.map(note => {
         const title = noteTitle(note);

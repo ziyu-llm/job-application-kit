@@ -137,7 +137,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     return run(async () => {
       if (!mayCopy || !tailoring) return;
       await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
-      setNotice('已复制修改后的全文。');
+      setNotice('已复制改后全文。');
     });
   }
 
@@ -154,9 +154,9 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           <span><b>{counts.accepted}</b> 采用</span><span><b>{counts.rejected}</b> 不采用</span><span><b>{counts.undecided}</b> 未决定</span>
         </div>
         <div className="btns"><button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button>
-          <button type="button" className="secondary" disabled={busy || !mayCopy} onClick={copy}>复制修改后的全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
+          <button type="button" className="secondary" disabled={busy || !mayCopy} onClick={copy}>复制改后全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
         </div>
-        {blocked > 0 && <p className="caption">有 {blocked} 句被拦下，处理后可复制全文。</p>}
+        {blocked > 0 && <p className="caption">有 {blocked} 句被拦下，处理后可复制改后全文。</p>}
       </div>}
     </header>
     {lowScore !== null && !tailoring && <p className="paper note">{lowExperienceMessage(lowScore)}</p>}
@@ -179,7 +179,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
               place.kind === 'after' && place.section === entry.section && (place.index === entry.index || entry.section === 'award'),
             ))}
           </>} />
-          {!entries.length && <div><p>尚未识别简历字段，请到「简历」页重新识别。</p><details><summary>查看简历原文</summary><pre>{text}</pre></details></div>}
+          {!entries.length && <div><p>尚未识别简历，请到「简历」页重新识别。</p><details><summary>查看简历原文</summary><pre>{text}</pre></details></div>}
         </> : <p>{new MissingResumeError(resumeLang).message}</p>}
       </article>
       <aside className="revision-rail" aria-label="改动详情" ref={rail}>
@@ -195,7 +195,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           onAllow={() => changeLatest(selected, (latest, current) => ({
             ...latest, confirmedFindings: [...new Set([...latest.confirmedFindings, ...unresolvedFindings(latest, current.after ? [current.after.id] : []).map(findingKey)])],
           }))}
-        /> : <section className="paper revision-card"><h2>{stale ? '没有对得上的改动' : '没有需要改的地方'}</h2></section>}
+        /> : <section className="paper revision-card"><h2>{stale ? '当前简历里找不到这些原句，请重新生成清单' : '没有需要改的地方'}</h2></section>}
         {list.length > 0 && <ol className="revision-list" aria-label="全部改动">{list.map((change, index) => {
           const decision = changeDecision(job, change);
           const blocked = changeNeedsAction(job, change);

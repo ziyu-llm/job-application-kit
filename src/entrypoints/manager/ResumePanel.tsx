@@ -39,9 +39,9 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
     {(['zh', 'en'] as const).map(item => <button type="button" role="tab" key={item} aria-selected={lang === item} className={lang === item ? 'on' : ''} onClick={() => { onLang(item); setSelected(undefined); setPaste(''); setPasteError(''); }}>{item === 'zh' ? '中文版' : '英文版'}</button>)}
   </div>;
 
-  return <section aria-label="简历与字段" className="resume-panel">
+  return <section aria-label="简历" className="resume-panel">
     <header className="page-head"><h1>简历</h1><p className="mg-lead">点击任意内容即可编辑。</p></header>
-    {!hasApiKey && <p className="note">请先填写 API key，用于识别简历字段。</p>}
+    {!hasApiKey && <p className="note">请先填写 API key，用于识别简历。</p>}
     <span className="sr-only" role="status">{progress}</span>
     <input className="file-input" aria-label={`上传${language} Word / PDF`} ref={picker} type="file" accept=".docx,.pdf" onChange={event => {
       const file = event.target.files?.[0];
@@ -50,14 +50,14 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
     }} />
     {!resume ? <div className="paper drop resume-card">
       {tabs}
-      <h3>还没导入{language}简历</h3><p>支持 Word、PDF 或粘贴文字。导入后自动识别字段，请核对。</p>
+      <h3>还没导入{language}简历</h3><p>支持 Word、PDF 或粘贴文字。导入后自动识别内容，请核对。</p>
       <button type="button" onClick={() => picker.current?.click()}>{progress ?? '选择简历文件'}</button>
       <details className="paste"><summary>粘贴简历文字</summary><label className="cell"><span>粘贴{language}原文</span><textarea aria-label={`粘贴${language}原文`} value={paste} onChange={event => setPaste(event.target.value)} /></label>
         <button type="button" className="secondary sm" onClick={() => {
           if (!paste.trim()) { setPasteError('请先粘贴简历文字。'); return; }
           onPaste(paste);
           setPaste(''); setPasteError('');
-        }}>{progress === '正在识别字段…' ? progress : '使用这份原文'}</button>{pasteError && <p role="alert" className="error">{pasteError}</p>}
+        }}>{progress === '正在识别简历…' ? progress : '使用这份原文'}</button>{pasteError && <p role="alert" className="error">{pasteError}</p>}
       </details>
     </div> : <div className="paper-layout">
       <aside className="paper-rail resume-rail" aria-label="简历段落和导入管理">
@@ -75,8 +75,8 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
         <details className="resume-card resume-record" key={resume.importedAt}>
           <summary>导入记录</summary>
           <div className="import-meta"><b>{resume.fileName ?? '粘贴文字'}</b><span className="caption">导入于 <time dateTime={resume.importedAt}>{new Date(resume.importedAt).toLocaleString('zh-CN', { hour12: false })}</time></span>
-            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>{progress ?? '重新识别字段'}</button><button type="button" className="link" onClick={() => {
-              if (window.confirm(`删除${language}简历将同时删除对应的${language}字段，是否继续？`)) { setSelected(undefined); onChange(deleteResume(profile, lang)); }
+            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>{progress ?? '重新识别简历'}</button><button type="button" className="link" onClick={() => {
+              if (window.confirm(`删除${language}简历将同时删除对应的${language}内容，是否继续？`)) { setSelected(undefined); onChange(deleteResume(profile, lang)); }
             }}>删除</button></div>
             {resume.warnings.map((warning, index) => <p className="warning" key={index}>{warning}</p>)}
             <details><summary>核对简历原文</summary><pre>{resume.text}</pre></details>
@@ -86,9 +86,9 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
       <article className="paper resume-sheet" aria-label="简历纸">
         {(!entries.length || splitError) && <div className="note">
           {progress ? <p>{progress}</p> : <>
-            <p>{splitError ? '简历原文已保留，字段识别失败。' : '还没有字段。'}</p>
+            <p>{splitError ? '简历原文已保留，但识别失败。' : '还没有识别出内容。'}</p>
             {splitError && <p role="alert" className="error">{splitError}</p>}
-            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>重新识别字段</button></div>
+            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>重新识别简历</button></div>
           </>}
         </div>}
         {!entries.length && <div className="revision-text">{resume.text}</div>}
@@ -115,7 +115,7 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
   const labelFor = (field: ProfileField) => isAward ? `奖项 ${fields.indexOf(field) + 1}` : fieldName(field.section, field.key);
   const sharedLabels = fields.filter(field => field.lang === 'shared').map(labelFor);
 
-  return <div className="detail resume-editor" aria-label="当前段落字段">
+  return <div className="detail resume-editor" aria-label="当前段落内容">
     <h3>{entry.title}</h3><div className="grid two">{rows.flatMap(row => row.map(field => {
       const problems = field.userEdited || !field.value ? [] : fieldProblems(profile, field);
       const control = {
@@ -134,7 +134,7 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
     <div className="quote" aria-live="polite">{focused ? focused.quote
       ? <><span>「{labelFor(focused)}」来自简历原文：</span><blockquote>{focused.quote}</blockquote></>
       : '由你手动填写。'
-      : '选中任意字段，可查看它在简历原文中的出处。'}</div>
+      : '选中任意内容，可查看它在简历原文中的出处。'}</div>
     <button type="button" className="sm" onClick={onDone}>好了</button>
   </div>;
 }

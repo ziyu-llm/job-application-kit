@@ -23,7 +23,7 @@ export function fieldProblems(profile: Profile, field: ProfileField): string[] {
   const resumes = field.lang === 'shared' ? Object.values(profile.resumes) : [profile.resumes[field.lang]];
   const existing = resumes.filter((r): r is ResumeDoc => !!r);
   if (existing.some(r => checkProfileField(field, r.text).length === 0)) return [];
-  return ['字段或出处在简历原文中找不到，请核对。'];
+  return ['内容或出处在简历原文中找不到，请核对。'];
 }
 export const maskApiKey = (key: string) => `${key.slice(0, 7)}****`;
 

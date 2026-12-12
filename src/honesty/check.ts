@@ -45,7 +45,7 @@ export function checkSentence(s: SourcedSentence, ctx: CheckContext): CheckFindi
   for (const c of s.citations) {
     const source = byId.get(c.sourceId);
     if (!source) {
-      add(1, 'fake_quote', `引用的资料「${c.sourceId}」不存在`);
+      add(1, 'fake_quote', '这句标的出处不存在');
     } else if (!containsQuote(source.text, c.quote)) {
       add(1, 'fake_quote', `引用「${c.quote.slice(0, 30)}」在原文里找不到`);
     } else {

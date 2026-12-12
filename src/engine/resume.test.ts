@@ -54,7 +54,7 @@ describe('extractResumeText：真实虚构简历文件，不调用模型', () =>
           if (origin === 'docx') expect(result.text).not.toMatch(/\n\s*\n/u);
           expect(new Date(result.importedAt).toISOString()).toBe(result.importedAt);
           expect(bytes.byteLength).toBeGreaterThan(0);
-          expect(result.warnings).toEqual(origin === 'pdf' ? ['PDF 的文字顺序可能乱，请逐个核对字段'] : []);
+          expect(result.warnings).toEqual(origin === 'pdf' ? ['PDF 的文字顺序可能乱，请逐项核对'] : []);
         });
       }
     }

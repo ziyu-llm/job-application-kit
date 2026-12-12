@@ -96,7 +96,7 @@ describe('第 ③ 层：模型输出 → findings', () => {
   });
 
   it('格式不对就抛错，不能当成「没问题」', () => {
-    expect(() => meaningFindings({ problems: [{ sentenceId: 'ok', type: 'fake_quote', reason: '' }] }, items)).toThrow('第 ③ 层');
+    expect(() => meaningFindings({ problems: [{ sentenceId: 'ok', type: 'fake_quote', reason: '' }] }, items)).toThrow('诚实检查没有完成');
     expect(() => meaningFindings(null, items)).toThrow();
   });
 });
@@ -128,7 +128,7 @@ describe('checkGenerated：三层一起跑', () => {
     const model = vi.fn().mockResolvedValueOnce(wrong).mockResolvedValueOnce(right);
     expect((await checkGenerated([sentence], ctx, model)).map((f) => f.sentenceId)).toEqual(['a']);
     const stubborn = vi.fn().mockResolvedValue(wrong);
-    await expect(checkGenerated([sentence], ctx, stubborn)).rejects.toThrow('没说清是哪一句');
+    await expect(checkGenerated([sentence], ctx, stubborn)).rejects.toThrow('诚实检查没有完成');
     expect(stubborn).toHaveBeenCalledTimes(2);
   });
 

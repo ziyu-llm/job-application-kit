@@ -99,7 +99,7 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
   const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: job ? openAnswerBlocked(job, a) : true });
   function row(c: FillCandidate) {
     const own = c.from === 'thought'; const unit = limit?.unit ?? (own && (c.otherLang ?? lang) === 'en' ? 'words' : 'chars'); const unitText = unit === 'words' ? '词' : '字';
-    const detail = own ? `${countByUnit(c.value, unit)} ${unitText}${limit ? `，网申框限 ${limit.max} ${unitText}` : ''}` : candidateDetail(c, profile, lang);
+    const detail = own ? `${countByUnit(c.value, unit)} ${unitText}${limit ? `，网申限 ${limit.max} ${unitText}` : ''}` : candidateDetail(c, profile, lang);
     const over = own ? limitOverBy(c.value, limit) : 0;
     return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{over > 0 && <p className="note warn">超出 {over} {unitText}，建议精简后再填入</p>}{c.derived && <p className="candidate-detail">由英文姓名拆分，请核对</p>}{c.blocked && <p className="error">回答中有待确认的问题</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}<button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button></div></article>;
   }

@@ -485,7 +485,7 @@ export function prepGroups(pack: Pick<InterviewPack, 'questions'>): { key: PrepG
 
 /** 抽认卡一张：一道题，或者一条追问链 */
 export type PrepCard = { kind: 'question'; group: PrepGroupKey; question: InterviewQuestion } | { kind: 'drill'; drill: DrillDown };
-/** 「一题一题看」的范围：all = 全部（右上角）；某一组；drill = 项目追问那一组 */
+/** 「进入练习模式」的范围：all = 全部（右上角）；某一组；drill = 项目追问那一组 */
 export type PrepDeckScope = 'all' | PrepGroupKey | 'drill';
 
 /** 抽认卡按什么顺序翻：和卡片墙上从上到下的顺序一样，各组的题在前，项目追问在最后 */

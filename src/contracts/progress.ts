@@ -191,7 +191,7 @@ export const JOB_NEXT_ACTION: Record<JobStep, string> = {
 /**
  * 列表行、「待办事项」卡片上的进度那句话。原型的说法：
  * 待投递 → 按停在哪一步（还没开始 / 该改简历了 / 简历改好了 / 网申填到一半）；
- * 已投递 → 「投了 N 天，等消息」，当天投的写「今天投的，等消息」，没有日期写「等消息」；
+ * 已投递 → 「已投第 N 天，等待回复」（当天算第 1 天），当天投的写「今天已投，等待回复」，没有日期写「等待回复」；
  * 面试中 → 「已收 N 篇面经」，一篇没有写「还没收面经」；已结束 → 结束原因。
  */
 export function jobStatusText(
@@ -203,12 +203,12 @@ export function jobStatusText(
   if (group === 'interviewing') return job.interviewNotes.length ? `已收 ${job.interviewNotes.length} 篇面经` : '还没收面经';
   if (group === 'submitted') {
     const since = progressOf(job).formDoneAt ?? job.groupChangedAt;
-    if (!since) return '等消息';
-    // 按本机日历算天数（不是满 24 小时）：昨晚 11 点投的，今天早上算「投了 1 天」
+    if (!since) return '等待回复';
+    // 按本机日历算天数（不是满 24 小时）：昨晚 11 点投的，今天早上算「已投第 2 天」
     const day = (iso: string) => { const d = new Date(iso); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
     const days = day(now) - day(since);
-    if (!Number.isFinite(days)) return '等消息';
-    return days <= 0 ? '今天投的，等消息' : `投了 ${days} 天，等消息`;
+    if (!Number.isFinite(days)) return '等待回复';
+    return days <= 0 ? '今天已投，等待回复' : `已投第 ${days + 1} 天，等待回复`;
   }
   return JOB_STEP_STATUS[currentJobStep(job)];
 }
