@@ -104,9 +104,9 @@ export const withDismissed = (data: RadarData, jobId: string): RadarData =>
 
 const isPassed = (data: RadarData) => (row: RadarRow) => !!data.scores?.[row.job.id] && radarPassed(data.scores[row.job.id]!);
 
-/** 侧边栏首页「今天有 N 个新岗位」的 N：今天新出现、判断通过、还没收进来、也没点「不感兴趣」的 */
-export function newJobCount(data: RadarData, jobs: readonly Job[], today: string): number {
-  return radarList(data, today).filter(isPassed(data)).filter(row => data.seen[row.job.id] === today && !collectedFrom(row.job, jobs)).length;
+/** 侧边栏首页「今天有 N 个新岗位」的 N：今天新出现、判断通过、没点「不感兴趣」的。收进来的也算，和「新岗位」页「今天新出现 · N 个」是同一个数 */
+export function newJobCount(data: RadarData, today: string): number {
+  return radarList(data, today).filter(isPassed(data)).filter(row => data.seen[row.job.id] === today).length;
 }
 
 /**

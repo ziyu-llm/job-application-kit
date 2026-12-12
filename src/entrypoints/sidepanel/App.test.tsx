@@ -453,8 +453,8 @@ describe('方案 E 首页与投递进度', () => {
     expect(host.querySelector('.manager-link')?.getAttribute('href')).toBe('/manager.html#resume');
     if (mode === 'form') { await click('继续填这家'); expect(host.querySelector('main')?.dataset.step).toBe('fill'); }
   });
-  it.each([false, undefined])('没收过的页面不像岗位描述（jobLike=%s）：中性提示，收进来照样能点（任务单 06）', async jobLike => {
-    language = { type: 'PAGE_LANG', url: 'https://example.com/blog', lang: { lang: 'zh', confidence: 'high' }, jobLike };
+  it('没收过的页面不像岗位描述：中性提示，收进来照样能点（任务单 06）', async () => {
+    language = { type: 'PAGE_LANG', url: 'https://example.com/blog', lang: { lang: 'zh', confidence: 'high' }, jobLike: false };
     await writeJobs([]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/blog' }]);
     await mount();
@@ -467,6 +467,19 @@ describe('方案 E 首页与投递进度', () => {
     await click('收进来');
     expect(connection.request).toHaveBeenLastCalledWith({ type: 'GET_SELECTION' });
     expect(await readJobs()).toHaveLength(1);
+  });
+  it('网页里跑的是旧版插件、或者根本没读到：说清怎么办，不说成「不像岗位描述」', async () => {
+    const now = () => host.querySelector('.now')?.textContent;
+    language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' } };
+    await mount();
+    expect(now()).toContain('插件要重新加载');
+    expect(now()).toContain('chrome://extensions');
+    expect(now()).not.toContain('不像岗位描述');
+    vi.mocked(connection.request).mockRejectedValue(new Error('无法连接当前网页'));
+    await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
+    expect(now()).toContain('还没读到这一页');
+    expect(now()).toContain('刷新一下网页');
+    expect(now()).not.toContain('不像岗位描述');
   });
   it('岗位描述加载得慢：先说不像，正文出来以后自己改过来；换页后重新数，读够 30 秒就停', async () => {
     vi.useFakeTimers();
@@ -612,11 +625,11 @@ describe('首页「今天有 N 个新岗位」（任务单 10）', () => {
     await act(async () => writeRadar({ ...radar(), dismissed: ['NVIDIA:a', 'NVIDIA:b'] }));
     expect(hint()).toBeNull();
   });
-  it('打开侧边栏之前就有的也显示；收进来的不算', async () => {
+  it('打开侧边栏之前就有的也显示；收进来的也算，和「新岗位」页同一个数', async () => {
     await writeRadar(radar());
     const job = jobFromSelection({ ...(selection as object), url: 'https://example.com/radar/a' }, 'en', 'x', new Date().toISOString());
     await writeJobs([job]);
     await mount();
-    expect(hint()?.textContent).toBe('今天有 1 个新岗位›');
+    expect(hint()?.textContent).toBe('今天有 2 个新岗位›');
   });
 });

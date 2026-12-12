@@ -122,7 +122,7 @@ describe('不感兴趣', () => {
     const again = applyCheck(data, [ok('NVIDIA', [job('t1', 'NVIDIA', '2026-12-09'), job('t2', 'NVIDIA', '2026-12-05')])], '2026-12-10T12:00:00.000Z', TODAY);
     expect(again.dismissed).toEqual(['NVIDIA:t1']);
     expect(idsOf(again)).not.toContain('NVIDIA:t1');
-    expect(newJobCount(again, [], TODAY)).toBe(1);
+    expect(newJobCount(again, TODAY)).toBe(1);
   });
 
   it('岗位下架、过了 14 天从本机删掉以后，「不感兴趣」的记录还在，再出现也不显示', () => {
@@ -149,12 +149,12 @@ describe('收没收过、侧边栏上的个数', () => {
     expect(collectedFrom(radarJob, [collected('https://example.com/t10')])).toBeUndefined();
   });
 
-  it('只数今天新出现、通过的；收进来的、不感兴趣的、没通过的不数；昨天的不数；从没查过是 0', () => {
-    expect(newJobCount(mixed(), [], TODAY)).toBe(2);
-    expect(newJobCount(mixed(), [collected('https://example.com/t1')], TODAY)).toBe(1);
-    expect(newJobCount({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, [], TODAY)).toBe(0);
-    expect(newJobCount(mixed(), [], '2026-12-11')).toBe(0);
-    expect(newJobCount(emptyRadar(), [], TODAY)).toBe(0);
+  it('只数今天新出现、通过的，和「新岗位」页「今天新出现」是同一个数；不感兴趣的、没通过的不数；昨天的不数；从没查过是 0', () => {
+    expect(newJobCount(mixed(), TODAY)).toBe(2);
+    expect(radarPageView(mixed(), TODAY, 1).sections.find(s => s.key === 'today')?.total).toBe(2);
+    expect(newJobCount({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, TODAY)).toBe(0);
+    expect(newJobCount(mixed(), '2026-12-11')).toBe(0);
+    expect(newJobCount(emptyRadar(), TODAY)).toBe(0);
   });
 });
 

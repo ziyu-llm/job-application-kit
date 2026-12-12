@@ -19,9 +19,22 @@ import './style.css';
 const errorText = (e: unknown) => e instanceof Error ? e.message : '操作失败，请重试。';
 /** 换页后再读几次网页的时间点（毫秒，从换页算起）：很多招聘网站先打开空壳，过几秒才放岗位描述，只读一次会一直说「不像岗位描述」 */
 const REREAD_AT = [500, 1_000, 2_000, 3_000, 5_000, 8_000, 12_000, 20_000, 30_000];
+/**
+ * 这一页读出来是什么：job 像岗位描述；other 读到了、不像；
+ * unread 没读到（还在加载、插件重新加载后没刷新过的网页、浏览器自己的页面）；
+ * stale 网页里跑的是旧版插件（换了文件但没在 chrome://extensions 重新加载），它不会回答像不像。
+ * 后两种不能说成「不像岗位描述」。
+ */
+type PageKind = 'job' | 'other' | 'unread' | 'stale';
+const PAGE_HINTS: Record<PageKind, { title: string; text: string }> = {
+  job: { title: '这一页像是岗位描述', text: '选中岗位描述的文字，收进来，看看值不值得投。' },
+  other: { title: '这一页不像岗位描述', text: '如果它其实是岗位描述，选中文字也可以照样收进来。' },
+  unread: { title: '还没读到这一页', text: '网页可能还在加载，等几秒。一直这样的话，刷新一下网页。浏览器自己的页面读不了。' },
+  stale: { title: '插件要重新加载', text: '插件更新过，但 Chrome 里跑的还是旧的。打开 chrome://extensions，点这个插件的刷新按钮，再刷新这个网页。' },
+};
 export function App({ connection = pageConnection, engineFactory = getEngine }: { connection?: PanelConnection; engineFactory?: (options: EngineOptions) => EngineApi }) {
   const [focused, setFocused] = useState<FocusedTarget | null>(null);
-  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; jobLike: boolean }>({ url: '', lang: 'zh', jobLike: false });
+  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; kind: PageKind }>({ url: '', lang: 'zh', kind: 'unread' });
   const [applyTabs, setApplyTabs] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
@@ -52,7 +65,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       void Promise.all([browser.tabs.query({ active: true, currentWindow: true }), connection.request({ type: 'GET_PAGE_LANG' }).catch(() => null)]).then(([tabs, message]) => {
         if (!active || request !== version) return;
         const langMessage = isExtensionMessage(message) && message.type === 'PAGE_LANG' ? message : null;
-        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', jobLike: langMessage?.jobLike === true });
+        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', kind: !langMessage ? 'unread' : langMessage.jobLike === undefined ? 'stale' : langMessage.jobLike ? 'job' : 'other' });
       }).catch(() => {});
     };
     const stopReread = () => { timers.forEach(clearTimeout); timers = []; };
@@ -177,12 +190,11 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const status = <div className="status" aria-live="polite">{locked && <p role="status">正在处理…</p>}{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{notice}</p>}</div>;
   const formJob = jobs?.find(p => onForm(p));
   const here = formJob ?? jobs?.find(p => !!p.jd.url && p.jd.url.split('#')[0] === page.url.split('#')[0]);
-  const newJobs = radar && jobs ? newJobCount(radar, jobs, localDay()) : 0;
+  const newJobs = radar ? newJobCount(radar, localDay()) : 0;
   const manager = <a className="manager-link" href={`/manager.html${managerHash({ page: 'resume' })}`} target="_blank" rel="noreferrer"><span><strong>个人资料与 API key</strong><small>简历、网申常用资料、想法、深度履历</small></span><span aria-hidden="true">↗</span></a>;
   if (!job && group) return <main className="sidebar"><div className="sb-scroll group-screen">{status}<JobsGroup jobs={jobs ?? []} group={group} query={query} sort={sort} disabled={locked} onQuery={setQuery} onSort={setSort} onBack={() => { setListGroup(undefined); setQuery(''); setSort('recent'); }} onOpen={openJob} /></div></main>;
   if (!job) return <main className="sidebar" data-step="match"><div className="sb-scroll home">
-    <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => { openJob(here); if (formJob) setStep('fill'); }}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : (page.jobLike ? <><h2>这一页像是岗位描述</h2><p>选中岗位描述的文字，收进来，看看值不值得投。</p><button className="big" disabled={locked} onClick={collect}>收进来</button></>
-      : <><h2>这一页不像岗位描述</h2><p>如果它其实是岗位描述，选中文字也可以照样收进来。</p><button className="big ghost" disabled={locked} onClick={collect}>收进来</button></>)}{status}</section>
+    <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => { openJob(here); if (formJob) setStep('fill'); }}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : <><h2>{PAGE_HINTS[page.kind].title}</h2><p>{PAGE_HINTS[page.kind].text}</p><button className={page.kind === 'job' ? 'big' : 'big ghost'} disabled={locked} onClick={collect}>收进来</button></>}{status}</section>
     {newJobs > 0 && <a className="radar-hint" href={`/manager.html${managerHash({ page: 'radar' })}`} target="_blank" rel="noreferrer"><span>今天有 <b>{newJobs}</b> 个新岗位</span><span aria-hidden="true">›</span></a>}
     {!jobs && <p className="cap">正在读取岗位…</p>}
     <JobsHome jobs={jobs ?? []} disabled={locked || !jobs} onGroup={setListGroup} onOpen={openJob} />
