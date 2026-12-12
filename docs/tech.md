@@ -90,6 +90,8 @@ interface CompanyPack {
 
 **已经开着的网页也要读得到（2026-12-11）**：Chrome 只给「装好、更新、重新加载插件之后」打开的网页自动放读取脚本（content script），在那之前就开着的网页里没有，侧边栏问了没人答。所以侧边栏问不到时，用 `scripting.executeScript` 把同一份脚本补放进去再问一次（`sidepanel/connection.ts`），用户不用刷新网页。为此 manifest 加了 `scripting` 权限，`host_permissions` 改成 `<all_urls>`；脚本本来就对 `<all_urls>` 生效，能访问的网站没有变多。只在侧边栏开着、看到这个网页时补放，不会一装好就往所有标签页里放。
 
+**旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
+
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处是否真实，由第一层检查来保证（这条决定见 ADR 0006）。
 
 ## 4. 诚实检查（`src/honesty/`）
