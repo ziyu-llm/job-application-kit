@@ -150,23 +150,23 @@ const radarScoreOk = (s: unknown): boolean => isObject(s) && validateDimensionSc
   && typeof s.aiRelated === 'boolean' && typeof s.newGradOk === 'boolean' && (RADAR_CATEGORIES as readonly unknown[]).includes(s.category) && isText(s.reason) && isText(s.summary) && isText(s.scoredAt);
 
 function radarProblem(v: unknown): string | null {
-  if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '雷达数据不完整';
-  if (!Object.values(v.seen).every(isText)) return '雷达数据不完整';
-  if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '雷达里有岗位不完整';
-  if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '雷达里有重复的岗位';
-  if (!v.jobs.every(j => (j as { detailUrl?: unknown }).detailUrl === undefined || isText((j as { detailUrl?: unknown }).detailUrl))) return '雷达里有岗位不完整';
+  if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '新岗位数据不完整';
+  if (!Object.values(v.seen).every(isText)) return '新岗位数据不完整';
+  if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '有新岗位不完整';
+  if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '有重复的新岗位';
+  if (!v.jobs.every(j => (j as { detailUrl?: unknown }).detailUrl === undefined || isText((j as { detailUrl?: unknown }).detailUrl))) return '有新岗位不完整';
   // 任务单 08 加的三项都是可选的：岗位全文、遇到 429 的公司、不查的公司
-  if (v.details !== undefined && !(isObject(v.details) && Object.values(v.details).every(isText))) return '雷达里的岗位描述不完整';
-  if (v.blocked !== undefined && !(isObject(v.blocked) && Object.values(v.blocked).every(isText))) return '雷达数据不完整';
+  if (v.details !== undefined && !(isObject(v.details) && Object.values(v.details).every(isText))) return '新岗位的描述不完整';
+  if (v.blocked !== undefined && !(isObject(v.blocked) && Object.values(v.blocked).every(isText))) return '新岗位数据不完整';
   if (v.off !== undefined && !(Array.isArray(v.off) && v.off.every(isText))) return '新岗位设置不完整';
   // 任务单 09 加的打分结果、任务单 16 加的不合格原因也是可选的（09 的 scoreCalls、firstScoreDone 不再用，旧备份里有也不管）
-  if (v.scores !== undefined && !(isObject(v.scores) && Object.values(v.scores).every(radarScoreOk))) return '雷达里的打分结果不完整';
-  if (v.scoreProblems !== undefined && !(isObject(v.scoreProblems) && Object.values(v.scoreProblems).every(isText))) return '雷达数据不完整';
+  if (v.scores !== undefined && !(isObject(v.scores) && Object.values(v.scores).every(radarScoreOk))) return '新岗位的评分结果不完整';
+  if (v.scoreProblems !== undefined && !(isObject(v.scoreProblems) && Object.values(v.scoreProblems).every(isText))) return '新岗位数据不完整';
   // 任务单 10 加的「不感兴趣」也是可选的
-  if (v.dismissed !== undefined && !(Array.isArray(v.dismissed) && v.dismissed.every(isText))) return '雷达数据不完整';
+  if (v.dismissed !== undefined && !(Array.isArray(v.dismissed) && v.dismissed.every(isText))) return '新岗位数据不完整';
   const check = v.lastCheck;
   if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
-    && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';
+    && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '新岗位上次查询的记录不完整';
   return null;
 }
 

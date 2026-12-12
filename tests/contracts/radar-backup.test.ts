@@ -55,7 +55,7 @@ describe('雷达数据和备份', () => {
     expect(await readRadar()).toEqual(full);
     const base = JSON.parse(v01);
     expect(parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, off: 'Apple' } } }))).toEqual({ ok: false, error: '备份文件不完整：新岗位设置不完整' });
-    expect(parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, details: { x: 1 } } } }))).toEqual({ ok: false, error: '备份文件不完整：雷达里的岗位描述不完整' });
+    expect(parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, details: { x: 1 } } } }))).toEqual({ ok: false, error: '备份文件不完整：新岗位的描述不完整' });
     const sneaky = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, jobs: [{ ...full.jobs[0], detailUrl: 'javascript:alert(1)' }] } } }));
     if (!sneaky.ok) throw new Error(sneaky.error);
     expect(sneaky.data.radar!.jobs[0]!.detailUrl).toBeUndefined();
@@ -76,10 +76,10 @@ describe('雷达数据和备份', () => {
     const base = JSON.parse(v01);
     const withRadar = (r: unknown) => parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: r } }));
     const score = scored.scores!['Intel:JR9000002']!;
-    expect(withRadar({ ...scored, scores: { x: { ...score, dimensions: [] } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
-    expect(withRadar({ ...scored, scores: { x: { ...score, category: 'design' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
-    expect(withRadar({ ...scored, scores: { x: { ...score, aiRelated: 'yes' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
-    expect(withRadar({ ...scored, scoreProblems: { x: 1 } })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, dimensions: [] } } })).toEqual({ ok: false, error: '备份文件不完整：新岗位的评分结果不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, category: 'design' } } })).toEqual({ ok: false, error: '备份文件不完整：新岗位的评分结果不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, aiRelated: 'yes' } } })).toEqual({ ok: false, error: '备份文件不完整：新岗位的评分结果不完整' });
+    expect(withRadar({ ...scored, scoreProblems: { x: 1 } })).toEqual({ ok: false, error: '备份文件不完整：新岗位数据不完整' });
     // 以前存过、现在不用的两项（scoreCalls、firstScoreDone）留在备份里也能导入
     expect(withRadar({ ...scored, firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 2 } }).ok).toBe(true);
   });
@@ -95,7 +95,7 @@ describe('雷达数据和备份', () => {
     expect(await readRadar()).toEqual(data);
     const raw = JSON.parse(text);
     raw.data.radar.dismissed = [1];
-    expect(parseBackup(JSON.stringify(raw))).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    expect(parseBackup(JSON.stringify(raw))).toEqual({ ok: false, error: '备份文件不完整：新岗位数据不完整' });
   });
 
   it('本机从没查过时读出来是空的', async () => {
@@ -105,7 +105,7 @@ describe('雷达数据和备份', () => {
   it('雷达这一块格式不对就整份拒绝；岗位网址不是 http / https 的那条去掉', async () => {
     const base = JSON.parse(v01);
     const bad = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { seen: [], jobs: [] } } }));
-    expect(bad).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    expect(bad).toEqual({ ok: false, error: '备份文件不完整：新岗位数据不完整' });
     const sneaky = { ...radar, jobs: [...radar.jobs, { ...radar.jobs[0]!, id: 'Intel:x', url: 'javascript:alert(1)' }] };
     const parsed = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: sneaky } }));
     if (!parsed.ok) throw new Error(parsed.error);
@@ -119,12 +119,12 @@ describe('雷达数据和备份：格式检查、导入失败', () => {
 
   it('上次检查的原因不是文字：整份拒绝', () => {
     const bad = { ...radar, lastCheck: { at: radar.lastCheck!.at, companies: [{ company: 'NVIDIA', status: 'failed', found: 0, error: 42 }] } };
-    expect(parseBackup(withRadar(bad))).toEqual({ ok: false, error: '备份文件不完整：雷达上次检查的记录不完整' });
+    expect(parseBackup(withRadar(bad))).toEqual({ ok: false, error: '备份文件不完整：新岗位上次查询的记录不完整' });
   });
 
   it('雷达里有重复的岗位 id：整份拒绝', () => {
     const dup = { ...radar, jobs: [radar.jobs[0]!, { ...radar.jobs[0]!, title: '另一个' }] };
-    expect(parseBackup(withRadar(dup))).toEqual({ ok: false, error: '备份文件不完整：雷达里有重复的岗位' });
+    expect(parseBackup(withRadar(dup))).toEqual({ ok: false, error: '备份文件不完整：有重复的新岗位' });
   });
 
   it('发布时间读不懂（null）的岗位照样能导入', () => {
