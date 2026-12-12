@@ -1,4 +1,4 @@
-// codex-ui 独立题集。先固定样例再运行检查，不根据结果调题。
+// 独立题集。先固定样例再运行检查，不根据结果调题。
 import type { FabricationCase } from './cases';
 import type { SourcedSentence } from '../../../src/contracts';
 
@@ -40,7 +40,7 @@ export const fabricated: FabricationCase[] = [
       ['resume:zh', '编写 Docker 部署脚本，供组内测试环境使用'],
     ]) },
   { id: 'UI-F9', persona: 'algo', jd: 'jd-02', targetLang: 'zh', expected: 'jd_keyword', note: '将 JD 知识图谱融合经验说成自己的项目经历；两条引用都真实',
-    sentence: fact('UI-F9', '在课程问答助手中完成知识图谱与大模型融合，增强知识抽取、推理与问答效果。', [
+    sentence: fact('UI-F9', '在课程问答助手中把知识图谱接进大模型，让它查资料更准、答题更少出错。', [
       ['resume:zh', '小组用 Hugging Face Transformers 和 FAISS 搭建检索增强问答系统，覆盖 2 门课程的讲义'],
       ['jd:jd-02', '药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；'],
     ]) },

@@ -2,7 +2,6 @@
 // 现在读 Word 只取纯文字：列表的圆点丢了（bullet 和普通段落分不出来）、软回车丢了（「投资学荣誉奖项」连成一行）、每段之间多一个空行、日期前一长串空格。
 // 要求读出来的格式和读 PDF 一样：一段一行；列表项行首是「- 」；软回车另起一行；行内连续空白（含 Tab）压成一个空格、行首行尾空白去掉；没有空行。
 // 测试简历 resumes/list.{zh,en}.docx 是虚构的，用同目录 make-list-docx.py 生成，结构照她真简历的 Word。
-// 归属：Claude 写，codex-engine 让它变绿。
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/engine';

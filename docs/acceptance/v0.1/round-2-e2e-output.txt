@@ -1,4 +1,6 @@
-==================== 阿里巴巴 · AI数据工程师（中文）
+> 2026-12-12：这次实测用的是真实岗位描述，公开前把公司名、岗位描述原文和照着它写的句子删掉了，其余没动。
+
+==================== 中文数据岗
 --- 改动清单：5 条，丢掉 0 条，被拦 0 句
   [c1] 原句：- 负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验
        改后：- 负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验，关注样本偏差对实验结论的影响（fact）
@@ -34,22 +36,22 @@
   · 做 A/B 测试时，我发现很多实验结论被样本偏差带偏，因此希望把统计学的严谨带进机器学习的评估里。（fact）
       出处：thought:data-why-ai-zh「做 A/B 测试时发现很多实验结论被样本偏差带偏了，我想把统计学的严谨带进机器学习的评估里。」
 --- 开放题「为什么申请这家公司 / 这个岗位」：263 / 300 字，5 句，被拦 0 句
-  · 这个岗位强调以数据驱动、评测驱动的方式构建数据迭代闭环，建立从数据处理到评测的全链路数据体系。（company）
-      出处：jd:jd-03「以数据驱动、评测驱动的方式，构建数据高效迭代闭环，建立从数据寻源、标注、处理、合成到评测的全链路数据体系」
+  · （这一句讲公司和岗位，照着真实岗位描述写的，已删）（company）
+      出处：jd:jd-03（真实岗位描述的原文已删）
   · 我做 A/B 测试时发现很多实验结论被样本偏差带偏，因此想把统计学的严谨带进机器学习的评估里，这正是我申请的原因。（fact）
       出处：thought:data-why-ai-zh「做 A/B 测试时发现很多实验结论被样本偏差带偏了，我想把统计学的严谨带进机器学习的评估里。」
   · 我是统计学硕士，修读回归分析、因果推断等课程，并在青禾数据实习期间负责会员增长业务的 A/B 测试分析，设计并分析了 3 组实验。（fact）
       出处：resume:zh「北岭大学 统计学 硕士」
       出处：resume:zh「主修课程：回归分析、时间序列、因果推断」
       出处：resume:zh「负责会员增长业务的 A/B 测试分析，设计并分析 3 组实验」
-  · 岗位还要求熟悉 Spark 等技术栈，处理海量数据清洗中的问题。（company）
-      出处：jd:jd-03「熟悉Spark/Flink/Ray等开源技术栈」
-      出处：jd:jd-03「解决海量数据在清洗、脱敏及增强过程中的计算瓶颈」
+  · （这一句讲公司和岗位，照着真实岗位描述写的，已删）（company）
+      出处：jd:jd-03（真实岗位描述的原文已删）
+      出处：jd:jd-03（真实岗位描述的原文已删）
   · 实习中我使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志，课程项目中负责数据清洗和可视化部分。（fact）
       出处：resume:zh「使用 Hive 和 Spark SQL 处理日均 2000 万行的用户行为日志」
       出处：resume:zh「我负责数据清洗和可视化部分」
 
-==================== Microsoft · Data Scientist, CoreAI（英文）
+==================== 英文数据科学岗
 --- 改动清单：4 条，丢掉 0 条，被拦 0 句
   [c1] 原句：- Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments
        改后：- Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments measuring the impact of 【填：which product changes were tested and the result / ship decision】（fact）
@@ -85,16 +87,16 @@
   · Running A/B tests showed me how often sample bias skews conclusions, and I want to bring statistical rigor to how machine learning systems are evaluated.（fact）
       出处：thought:data-why-ai-en「Running A/B tests showed me how often conclusions are skewed by sample bias. I want to bring statistical rigor into how machine learning systems are evaluated.」
 --- 开放题「Why do you want to join this company?」：728 / 800 字，5 句，被拦 0 句
-  · This CoreAI role centers on designing and analyzing experiments, such as A/B tests, to measure the impact of product changes and help teams decide what to ship.（company）
-      出处：jd:jd-04「Design and analyze experiments, such as A/B tests, to measure the impact of product changes and help teams decide what to ship.」
-      出处：jd:jd-04「Build an understanding of CoreAI products and the customers who use them」
+  · （这一句讲公司和岗位，照着真实岗位描述写的，已删）（company）
+      出处：jd:jd-04（真实岗位描述的原文已删）
+      出处：jd:jd-04（真实岗位描述的原文已删）
   · At Qinghe Data, I owned A/B testing analysis for the membership growth team and designed and analyzed 3 experiments.（fact）
       出处：resume:en「Owned A/B testing analysis for the membership growth team; designed and analyzed 3 experiments」
   · Running A/B tests showed me how often conclusions are skewed by sample bias, and I want to bring statistical rigor into how machine learning systems are evaluated.（fact）
       出处：thought:data-why-ai-en「Running A/B tests showed me how often conclusions are skewed by sample bias. I want to bring statistical rigor into how machine learning systems are evaluated.」
-  · The role also involves exploring large datasets, such as product usage data, and building dashboards to track outcomes.（company）
-      出处：jd:jd-04「Explore large datasets, such as product usage data」
-      出处：jd:jd-04「build metrics, dashboards, and automated reports or data pipelines to track outcomes over time」
+  · （这一句讲公司和岗位，照着真实岗位描述写的，已删）（company）
+      出处：jd:jd-04（真实岗位描述的原文已删）
+      出处：jd:jd-04（真实岗位描述的原文已删）
   · I processed 20 million rows of daily user behavior logs with Hive and Spark SQL and built a Tableau dashboard used by the operations team for weekly internal reviews.（fact）
       出处：resume:en「Processed 20 million rows of daily user behavior logs with Hive and Spark SQL」
       出处：resume:en「Built a Tableau dashboard used by the operations team for weekly internal reviews」

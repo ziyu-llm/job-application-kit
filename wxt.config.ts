@@ -1,9 +1,16 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 
 // https://wxt.dev/api/reference/wxt/interfaces/inlineconfig.html
 export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
+  hooks: {
+    // 许可证跟着插件一起发：打包时把根目录的 LICENSE 放进去
+    'build:publicAssets': (_, files) => {
+      files.push({ absoluteSrc: resolve('LICENSE'), relativeDest: 'LICENSE.txt' });
+    },
+  },
   manifest: {
     name: 'Job Application',
     // scripting：装好或更新插件时已经开着的网页里没有读取脚本，侧边栏用它补放，见 docs/tech.md 第 3 节

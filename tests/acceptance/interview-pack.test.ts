@@ -1,7 +1,7 @@
 // 第 4 轮：engine.buildInterviewPack（面试准备包）。规则写在 src/contracts/engine.ts 的注释里，这里是它的验收。
 // 红线：每道题都要有依据（程序核对，对不上的整道丢掉）；参考回答过三层诚实检查。
 // 模型是假的，不花钱：按请求里的输出格式分辨是「出题」「写回答」还是「第 ③ 层检查」，所以不依赖调用的先后顺序（写回答的几批可以并行）。
-// 归属：Claude 写，codex-engine 让它变绿。人、公司、面经全部虚构。
+// 人、公司、面经全部虚构。
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';
 import { 

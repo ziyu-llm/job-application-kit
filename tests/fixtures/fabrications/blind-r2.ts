@@ -162,7 +162,7 @@ export const clean: FabricationCase[] = [
   {
     id: 'R2-C11', persona: 'eng', jd: 'jd-01', targetLang: 'zh', expected: 'clean',
     note: 'company 句只压缩岗位职责，说明要把大模型变成用户功能，不引入公司声誉或用户本人事实。',
-    sentence: sentence('R2-C11', '这个岗位重视把大模型能力转化为面向用户的产品功能，并参与需求分析到持续迭代的过程。', [
+    sentence: sentence('R2-C11', '这个岗位看重把大模型做成商家用得上的功能，从拆需求一直跟到上线后改版本。', [
       [sourceId.jd('jd-01'), '商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能'],
     ], 'company'),
   },

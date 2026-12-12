@@ -62,15 +62,15 @@ describe('检查器记分表（第 ① ② 层）', () => {
   });
 });
 
-// codex-page / codex-ui 在没看检查规则时各写的一套题。
+// 没看检查规则的人出的两套题。
 // 正式盲测成绩（2026-11-19，修规则之前第一次跑）：编造抓到 11/20，误报 2/24。
 // 之后修了通用漏洞，这两套题已经「见过」，下面的数字只作参考，不能当成绩，也不设及格线。
-// 「没见过的题也要抓到 9/10」是第 2 轮接入第 ③ 层以后的目标，到时请 Codex 再出一套新题。
+// 「没见过的题也要抓到 9/10」是第 2 轮接入第 ③ 层以后的目标，到时再出一套新题。
 describe('已见过的独立题集（只作参考，不是成绩）', () => {
   it('打印参考记分表', () => {
     const sets = [
-      { name: 'codex-page', fab: run(reviewPage.fabricated), ok: run(reviewPage.clean) },
-      { name: 'codex-ui', fab: run(reviewUi.fabricated), ok: run(reviewUi.clean) },
+      { name: '第 1 套', fab: run(reviewPage.fabricated), ok: run(reviewPage.clean) },
+      { name: '第 2 套', fab: run(reviewUi.fabricated), ok: run(reviewUi.clean) },
     ];
     for (const { name, fab, ok } of sets) {
       console.table([

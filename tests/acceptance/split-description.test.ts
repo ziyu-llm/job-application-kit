@@ -2,7 +2,7 @@
 // 纸面靠 description 每一行行首有没有「- 」来分 bullet 和普通段落（contracts 的 descriptionLines），
 // 所以拆出来的 description 必须和原文那几行一字不差：一行还是一行，「- 」还在，「项目概览」「技术栈」这种不带「- 」的行也在、顺序不变。
 // 模型抄的时候常把换行抄成空格、漏掉第一条前面的「- 」（查编造不看空白，照样通过），程序要按原文把它换回来，不能指望模型。
-// 归属：Claude 写，codex-engine 让它变绿。模型是假的，不花钱。
+// 模型是假的，不花钱。
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';
 import type { ResumeDoc } from '../../src/contracts';

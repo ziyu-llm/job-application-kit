@@ -5,7 +5,6 @@
 //   - 中文版的圆点是小一号的「•」；英文版的圆点用符号字体，读出来是 U+009F 这种不认识的字符，现在原样留在了行首。
 // 下面每一块字的位置（x、右端、基线 y、字号、hasEOL）都照真 PDF 的数字填，文字是虚构的林晓。
 // 真 PDF 里：折行的那一行最后一块 hasEOL=true；一段的最后一行 hasEOL=false，下一段开头先来一块空字符串、hasEOL=true。
-// 归属：Claude 写，codex-engine 让它变绿。
 import { describe, expect, it } from 'vitest';
 import { reflowPdfPage } from '../../src/engine/pdf-reflow';
 

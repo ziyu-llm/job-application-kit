@@ -1,4 +1,4 @@
-// 插件内部消息：content script（codex-page）⇄ 侧边栏（codex-ui）。
+// 插件内部消息：content script（网页里的脚本）⇄ 侧边栏。
 // 用 browser.runtime.sendMessage / browser.tabs.sendMessage 传递，消息体必须是下面的类型之一。
 //
 // 第 2 轮：content script 注入所有 frame（all_frames，网申表常在 iframe 里）。

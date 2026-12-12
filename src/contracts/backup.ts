@@ -1,7 +1,6 @@
 // 导出 / 导入备份（第 4 轮，产品说明里一直欠着的）。数据只存在本机，换电脑、重装插件前靠它搬家。
 // 备份是一个 JSON 文件：全部资料、岗位和岗位雷达的数据，不含 API key。导入 = 整份换掉现在的资料、岗位和雷达数据，API key 留着现在的（旧备份没有雷达数据时，雷达数据也留着现在的）。
 // 导入的文件当成不可信的数据：格式不对整份拒绝；岗位里的网址只留 http / https。
-// 归属：Claude。
 import type { Lang } from './common';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
