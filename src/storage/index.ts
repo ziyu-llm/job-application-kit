@@ -62,6 +62,16 @@ export function updateRadar(update: (current: RadarData) => RadarData): Promise<
   });
 }
 /**
+ * 导入备份：资料、岗位、雷达一次写进去，要么全换要么都不动。分几次写的话，写到一半关掉页面会剩下两份备份各一半。
+ * 没有雷达数据（v0.1 的备份）就不碰本机的。调用的人要先拿到 withJobsLock
+ */
+export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData): Promise<void> {
+  return withLock('radar', () => storage.setItems([
+    { key: STORAGE_KEYS.profile, value: profile }, { key: STORAGE_KEYS.packs, value: jobs },
+    ...(radar ? [{ key: STORAGE_KEYS.radar, value: radar }] : []),
+  ]));
+}
+/**
  * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：
  * 两个管理页不会同时查（重复花钱），查到一半也不会把刚导入的数据盖掉。
  */

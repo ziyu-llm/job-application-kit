@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { restoreBackup, type Job, type StoredData } from '../../contracts';
-import { readJobs, readProfile, readRadar, readSettings, tryRadarRun, updateRadar, watchJobs, withJobsLock, writeJobs, writeProfile } from '../../storage';
+import { readJobs, readProfile, readRadar, readSettings, tryRadarRun, watchJobs, withJobsLock, writeRestored } from '../../storage';
 
 export async function readManagerData(): Promise<StoredData> {
   const [profile, jobs, settings, radar] = await Promise.all([readProfile(), readJobs(), readSettings(), readRadar()]);
@@ -17,25 +17,8 @@ export async function restoreManagerBackup(backup: StoredData) {
 
 function restore(backup: StoredData) {
   return withJobsLock(async () => {
-    const current = await readManagerData();
-    const restored = restoreBackup(current, backup);
-    await writeProfile(restored.profile);
-    let jobsWritten = false;
-    try {
-      await writeJobs(restored.packs);
-      jobsWritten = true;
-      // 旧备份没有雷达数据：本机已有的不动
-      const { radar } = backup;
-      if (radar) await updateRadar(() => radar);
-    } catch (problem) {
-      try {
-        await writeProfile(current.profile);
-        if (jobsWritten) await writeJobs(current.packs);
-      } catch {
-        throw new Error('导入失败，原来的资料也未能恢复，请重新打开管理页核对。');
-      }
-      throw problem;
-    }
+    const restored = restoreBackup(await readManagerData(), backup);
+    await writeRestored(restored.profile, restored.packs, backup.radar);
     return restored.profile;
   });
 }

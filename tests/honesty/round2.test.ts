@@ -85,12 +85,11 @@ describe('第 ③ 层：挑句子、附原文', () => {
 describe('第 ③ 层：模型输出 → findings', () => {
   const items = meaningCheckItems([s('ok', '负责数据清洗', [['resume:zh', '我负责数据清洗']])], ctx, []);
 
-  it('转成 layer 3；不认识的句子丢掉；同一句只留第一条', () => {
+  it('转成 layer 3；同一句只留第一条', () => {
     const out = meaningFindings({
       problems: [
         { sentenceId: 'ok', type: 'role_upgrade', reason: '原文是团队 5 人中负责一部分' },
         { sentenceId: 'ok', type: 'new_fact', reason: '重复' },
-        { sentenceId: 'nope', type: 'number', reason: '不在这批里' },
       ],
     }, items);
     expect(out).toEqual([{ sentenceId: 'ok', layer: 3, type: 'role_upgrade', reason: '原文是团队 5 人中负责一部分' }]);
@@ -120,6 +119,17 @@ describe('checkGenerated：三层一起跑', () => {
     const model = vi.fn();
     await checkGenerated([s('g', '数据清洗很重要', [], 'general')], ctx, model);
     expect(model).not.toHaveBeenCalled();
+  });
+
+  it('③ 指出了问题但写错句子编号：再问一次；还不对就抛错，不当成没问题', async () => {
+    const wrong = { problems: [{ sentenceId: 'a:2', type: 'role_upgrade', reason: '原文是参与' }] };
+    const right = { problems: [{ sentenceId: 'a', type: 'role_upgrade', reason: '原文是参与' }] };
+    const sentence = s('a', '主导推荐模型训练', [['resume:zh', '参与推荐模型训练']]);
+    const model = vi.fn().mockResolvedValueOnce(wrong).mockResolvedValueOnce(right);
+    expect((await checkGenerated([sentence], ctx, model)).map((f) => f.sentenceId)).toEqual(['a']);
+    const stubborn = vi.fn().mockResolvedValue(wrong);
+    await expect(checkGenerated([sentence], ctx, stubborn)).rejects.toThrow('没说清是哪一句');
+    expect(stubborn).toHaveBeenCalledTimes(2);
   });
 
   it('模型调用失败就抛错', async () => {

@@ -69,6 +69,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
   const lastDay = radar.lastCheck ? new Date(radar.lastCheck.at) : null;
   const when = !lastDay || !Number.isFinite(lastDay.getTime()) || localDay(lastDay) === today ? '今天' : `${monthDay(lastDay)}`;
   const missing = Object.entries(missingDetails(radar, today));
+  const partial = radar.lastCheck?.companies.filter(c => c.status === 'ok' && c.error && !radar.off?.includes(c.company)) ?? [];
   const companies = checkedCompanies(radar);
   const companiesText = companies.join('、');
   const pending = scoreTodo(radar, today);
@@ -110,6 +111,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
       {saveError && <p>{saveError}</p>}
       {failed.map(c => <p key={c.company}><b>{c.company} {when}查询失败</b>：{c.error ?? '原因不明'}。{radar.jobs.some(job => job.company === c.company) ? '当前显示上次的查询结果。' : ''}</p>)}
     </div>}
+    {!progress && partial.map(c => <p key={c.company} className="note radar-alert" role="status">{c.company} {c.error}。</p>)}
     {!progress && missing.length > 0 && <p className="note radar-alert" role="status">{missing.map(([company, n]) => <span key={company}>
       {company} 有 {n} 个岗位的描述未获取，{radar.blocked?.[company] === today ? '请明天再查询' : '下次查询时继续'}。
     </span>)}</p>}
@@ -126,7 +128,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
       : view.dismissed > 0
       ? <><h2>没有待查看的岗位</h2><p>{view.dismissed} 个符合条件的岗位已标为「不感兴趣」。</p></>
       : view.hiddenToday > 0 || radar.jobs.length > 0 && Object.keys(radar.scores ?? {}).length > 0
-      ? <><h2>没有符合条件的岗位</h2><p>已筛除与 AI 无关或不面向应届生的岗位。</p></>
+      ? <><h2>没有符合条件的岗位</h2><p>{view.hiddenToday > 0 ? `今天已筛除 ${view.hiddenToday} 个与 AI 无关或不面向应届生的岗位。` : '已筛除与 AI 无关或不面向应届生的岗位。'}</p></>
       : radar.lastCheck
       ? <><h2>{RADAR_WINDOW_DAYS} 天内没有新发布的岗位</h2></>
       : <><h2>尚未查询</h2><p>首次查询约需 8 分钟。</p></>}</section>}

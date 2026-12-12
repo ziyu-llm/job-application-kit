@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRadar, type RadarData } from '../contracts';
+import { emptyRadar, makeBackup, parseBackup, type RadarData } from '../contracts';
 import { htmlToText, type RadarDeps } from './check';
 import { detailTodo, missingDetails, pruneRadar, radarList } from './radar';
 import { runRadar } from './run';
+import { scoreTodo } from './score';
 import { intelLike, nvidiaLike } from '../../tests/fixtures/radar/workday';
 import { APPLE_TOTAL, appleDetailHtml, applePages, appleSearchHtml } from '../../tests/fixtures/radar/apple';
 
@@ -143,6 +144,70 @@ describe('拉岗位描述全文', () => {
     expect(data.blocked).toEqual({ Intel: '2026-12-10' });
     expect(sent.filter(url => url.includes('nvidia') && url.includes('/job/'))).toHaveLength(4);
     expect(data.lastCheck!.companies.map(c => [c.company, c.status])).toEqual([['NVIDIA', 'ok'], ['Intel', 'rate-limited'], ['Apple', 'ok']]);
+  });
+
+  it('列表遇到 429 马上存，不等别家查完：中途关掉页面，当天也不会再请求它', async () => {
+    const { deps } = fakeSites('2026-12-10', url => (url.includes('apple') ? 429 : 200));
+    const { save, saves } = saver();
+    await runRadar({ ...emptyRadar(), jobs: [] }, deps, save, { now });
+    expect(saves[0]!.lastCheck).toBeUndefined();
+    expect(saves[0]!.blocked).toEqual({ Apple: '2026-12-10' });
+  });
+
+  it('翻页时两页有同一个岗位：只留一条，导出的备份能导回来', async () => {
+    const { deps } = fakeSites();
+    const overlap: RadarDeps = { ...deps, fetch: async (input, init) => {
+      const url = String(input);
+      if (!url.includes('nvidia') || !url.endsWith('/jobs')) return deps.fetch(input, init);
+      const body = JSON.parse(String(init?.body));
+      // 第 2 页开头多出第 1 页的最后一条
+      const reply = await (await deps.fetch(input, init)).json();
+      return Response.json(body.offset === 20 ? { ...reply, jobPostings: [nvidiaLike.pages[0]![0], ...reply.jobPostings] } : reply);
+    } };
+    const data = await runRadar(emptyRadar(), overlap, saver().save, { now });
+    expect(new Set(data.jobs.map(job => job.id)).size).toBe(data.jobs.length);
+    const backup = JSON.stringify(makeBackup({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [], settings: { apiKey: null }, radar: data }));
+    expect(parseBackup(backup).ok).toBe(true);
+    // 以前已经存下重复的，存的时候去掉
+    expect(pruneRadar({ ...data, jobs: [...data.jobs, ...data.jobs] }, '2026-12-10').jobs).toHaveLength(data.jobs.length);
+  });
+
+  it('全文去掉标签后没有字：算没拉到，不打分，下次再拉；已经存成空的也一样', async () => {
+    const { deps } = fakeSites();
+    const blank: RadarDeps = { ...deps, fetch: async (input, init) => (String(input).includes('/job/') ? Response.json({ jobPostingInfo: { jobDescription: '<p><br></p>' } }) : deps.fetch(input, init)) };
+    const data = await runRadar(emptyRadar(), blank, saver().save, { now });
+    expect(detailTodo(data, '2026-12-10')).toHaveLength(6);
+    const id = detailTodo(data, '2026-12-10')[0]!.id;
+    const stored = { ...data, details: { ...data.details, [id]: ' ' } };
+    expect(detailTodo(stored, '2026-12-10').map(job => job.id)).toContain(id);
+    expect(scoreTodo(stored, '2026-12-10').map(job => job.id)).not.toContain(id);
+  });
+
+  it('全文地址不是这家招聘网站的（改过的备份）：不请求', async () => {
+    const { deps, sent } = fakeSites('2026-12-10', url => (url.endsWith('/jobs') || url.includes('search') ? 503 : 200));
+    const job = (company: string, detailUrl: string) => ({ id: `${company}:x`, company, title: 'Fixture', location: 'PRC, Shanghai', postedOn: '2026-12-09', url: 'https://example.com/x', detailUrl });
+    for (const bad of [job('Intel', 'https://evil.example.com/a'), job('Intel', 'https://intel.wd1.myworkdayjobs.com@evil.example.com/wday/cxs/intel/External/'), job('Intel', 'https://intel.wd1.myworkdayjobs.com/wday/cxs/intel/External/../../../../x'), job('Apple', 'http://jobs.apple.com/zh-cn/details/1')]) {
+      await runRadar({ ...emptyRadar(), jobs: [bad] }, deps, saver().save, { now });
+    }
+    expect(sent.filter(url => !url.endsWith('/jobs') && !url.includes('/search'))).toEqual([]);
+  });
+
+  it('翻到页数上限还没翻完 14 天：说明只查到一部分，上次查到、这次没翻到的岗位和分数都留着', async () => {
+    const posting = (n: number) => ({ title: `Fixture ${n}`, externalPath: `/job/x/f_${n}`, locationsText: 'China, Shanghai', postedOn: 'Posted Today', bulletFields: [`JR${n}`] });
+    const { deps } = fakeSites();
+    const many: RadarDeps = { ...deps, fetch: async (input, init) => {
+      const url = String(input);
+      if (!url.includes('nvidia') || !url.endsWith('/jobs')) return deps.fetch(input, init);
+      const body = JSON.parse(String(init?.body));
+      if (!Object.keys(body.appliedFacets).length) return deps.fetch(input, init);
+      return Response.json({ total: 500, jobPostings: Array.from({ length: 20 }, (_, i) => posting(body.offset + i)), facets: [] });
+    } };
+    const old = { id: 'NVIDIA:old', company: 'NVIDIA', title: 'Old', location: 'China, Shanghai', postedOn: '2026-12-01', url: 'https://example.com/old' };
+    const data = await runRadar({ ...emptyRadar(), jobs: [old], details: { 'NVIDIA:old': '全文' } }, many, saver().save, { now });
+    expect(data.jobs.filter(job => job.company === 'NVIDIA')).toHaveLength(121);
+    expect(data.details!['NVIDIA:old']).toBe('全文');
+    expect(data.lastCheck!.companies[0]).toMatchObject({ company: 'NVIDIA', status: 'ok', error: expect.stringContaining('最新的一部分') });
+    expect(data.lastCheck!.companies[1]!.error).toBeUndefined();
   });
 
   it('单个岗位的全文出错（例如刚下线）：跳过它，接着拉下一个，下次再试', async () => {

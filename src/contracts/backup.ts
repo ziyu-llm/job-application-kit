@@ -6,7 +6,7 @@ import type { Lang } from './common';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
 import { RADAR_CATEGORIES } from './radar';
-import type { Profile } from './profile';
+import { THOUGHT_TOPICS, type Profile } from './profile';
 import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
@@ -41,10 +41,12 @@ export interface BackupSummary {
   deepNotes: number;
   /** 网申常用资料填了几项 */
   formInfo: number;
+  /** 「新岗位」里的数据；没有这一项 = 这份数据里没有（v0.1 的备份） */
+  radar?: { jobs: number; dismissed: number };
 }
 
 /** 导入前给用户看的一句话用：这份数据里有多少东西 */
-export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): BackupSummary {
+export function backupSummary(data: Pick<StoredData, 'profile' | 'packs' | 'radar'>): BackupSummary {
   const { profile, packs: jobs } = data;
   return {
     jobs: jobs.length,
@@ -53,6 +55,7 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs'>): Back
     thoughts: profile.thoughts.length,
     deepNotes: profile.deepNotes.length,
     formInfo: Object.values(profile.formInfo ?? {}).filter((value) => typeof value === 'string' && value.trim()).length,
+    ...(data.radar ? { radar: { jobs: data.radar.jobs.length, dismissed: data.radar.dismissed?.length ?? 0 } } : {}),
   };
 }
 
@@ -65,6 +68,8 @@ export function summaryText(summary: BackupSummary): string {
     summary.formInfo ? `${summary.formInfo} 项网申常用资料` : '',
     summary.thoughts ? `${summary.thoughts} 条开放题` : '',
     summary.deepNotes ? `${summary.deepNotes} 段深度履历` : '',
+    summary.radar?.jobs ? `${summary.radar.jobs} 个新岗位` : '',
+    summary.radar?.dismissed ? `${summary.radar.dismissed} 个不感兴趣的岗位` : '',
   ].filter(Boolean);
   return parts.length ? parts.join('、') : '没有内容';
 }
@@ -103,11 +108,23 @@ function profileProblem(v: unknown): string | null {
   if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared'))) {
     return '有字段不完整';
   }
-  if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text))) return '有开放题不完整';
+  if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text) && isText(t.title) && isText(t.topic) && Object.hasOwn(THOUGHT_TOPICS, t.topic))) return '有开放题不完整';
   if (!(v.deepNotes as unknown[]).every((n) => isObject(n) && isText(n.id) && isText(n.title) && Array.isArray(n.techStack) && Array.isArray(n.items)
     && n.items.every((item) => isObject(item) && isText(item.id) && isText(item.text) && isText(item.ownership)))) return '有深度履历不完整';
   if (v.formInfo !== undefined && (!isObject(v.formInfo) || !Object.values(v.formInfo).every(isText))) return '网申常用资料不完整';
   return null;
+}
+
+const sentenceOk = (s: unknown): boolean => isObject(s) && isText(s.id) && isText(s.text) && isText(s.kind) && Array.isArray(s.citations)
+  && s.citations.every((c) => isObject(c) && isText(c.sourceId) && isText(c.quote));
+const sentencesOk = (v: unknown): boolean => Array.isArray(v) && v.every(sentenceOk);
+
+/** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
+function packOk(v: unknown): boolean {
+  return isObject(v) && Array.isArray(v.drillDowns) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
+    isObject(q) && isText(q.id) && isText(q.question) && isObject(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
+    && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
+      isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)))));
 }
 
 function jobProblem(v: unknown): string | null {
@@ -122,6 +139,7 @@ function jobProblem(v: unknown): string | null {
     if (problem) return `有一篇面经${problem}`;
   }
   if (!Array.isArray(v.findings) || !Array.isArray(v.confirmedFindings)) return '检查结果不完整';
+  if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的面试准备包不完整';
   return null;
 }
 

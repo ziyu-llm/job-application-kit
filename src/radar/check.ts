@@ -26,6 +26,8 @@ export interface SiteResult {
   jobs: RadarJob[];
   dropped: Dropped;
   error?: string;
+  /** 翻到页数上限还没翻完 14 天：jobs 只是最新的一部分 */
+  partial?: boolean;
 }
 
 /** 招聘网站说请求太多 */
@@ -47,29 +49,46 @@ export function makeSend(deps: Pick<RadarDeps, 'fetch' | 'wait'>): Send {
   };
 }
 
+/** partial：翻到页数上限还没翻完 14 天 */
+export interface SiteList { jobs: RadarJob[]; partial?: boolean }
+
+/** 拉全文只请求这家招聘网站自己的地址。地址存在本机，也可能来自导入的备份，发请求前都要核对 */
+export function detailUrlOf(job: RadarJob, prefix: string): string {
+  if (!job.detailUrl) throw new Error('没有全文地址');
+  const url = new URL(job.detailUrl).href;
+  if (!url.startsWith(prefix)) throw new Error('全文地址不是这家招聘网站的');
+  return url;
+}
+
 /** 一家公司的招聘网站 */
 export interface RadarSite {
   company: string;
   /** 排哪一队。同一队的公司共用请求间隔、一家家来；不同的队同时进行（任务单 16）。NVIDIA 和 Intel 用同一家招聘系统，排一队 */
   queue: string;
   /** 查列表：返回过了本地规则、14 天内发布的岗位；删掉的个数记进 dropped */
-  list: (send: Send, deps: RadarDeps, dropped: Dropped) => Promise<{ jobs: RadarJob[] }>;
+  list: (send: Send, deps: RadarDeps, dropped: Dropped) => Promise<SiteList>;
   /** 拉一个岗位的描述全文（纯文字），地址是 job.detailUrl */
   detail?: (send: Send, job: RadarJob) => Promise<string>;
 }
 
 export const RATE_LIMITED_TEXT = '招聘网站限制了访问频率，请明天再查询';
+export const PARTIAL_TEXT = '近 14 天发布的岗位较多，本次只查到最新的一部分';
 export const BLOCKED_TODAY_TEXT = '招聘网站限制了访问频率，请明天再查询';
 
 /**
  * 查每家的列表，结果按 sites 的顺序。同一队的一家家查，两次请求之间隔 REQUEST_GAP_MS；不同的队同时查。
  * 遇到 429：这一家立刻停，不重试；别的公司照常查（各家是不同的网站）。
  * blocked 里记着今天遇到过 429 的公司，这次一个请求也不发。
+ * 刚遇到 429 就叫 onRateLimited（调用方马上存）：别家还要查好几分钟，等都查完再存的话，中途关掉页面就忘了。
  */
-export async function checkRadar(sites: readonly RadarSite[], deps: RadarDeps, opts: { sends?: Sends; blocked?: Record<string, string> } = {}): Promise<SiteResult[]> {
+export async function checkRadar(sites: readonly RadarSite[], deps: RadarDeps, opts: { sends?: Sends; blocked?: Record<string, string>; onRateLimited?: (company: string) => Promise<void> | void } = {}): Promise<SiteResult[]> {
   const sends = opts.sends ?? makeSends(deps);
   const results = new Map<string, SiteResult>();
-  await eachQueue(sites, async site => { results.set(site.company, await checkOne(site, sends(site.queue), deps, opts.blocked)); });
+  await eachQueue(sites, async site => {
+    const result = await checkOne(site, sends(site.queue), deps, opts.blocked);
+    results.set(site.company, result);
+    if (result.status === 'rate-limited') await opts.onRateLimited?.(site.company);
+  });
   return sites.map(site => results.get(site.company)!);
 }
 
@@ -96,7 +115,8 @@ async function checkOne(site: RadarSite, send: Send, deps: RadarDeps, blocked?: 
   const dropped = noneDropped();
   if (blocked?.[company] === deps.today) return { company, status: 'rate-limited', jobs: [], dropped, error: BLOCKED_TODAY_TEXT };
   try {
-    return { company, status: 'ok', jobs: (await site.list(send, deps, dropped)).jobs, dropped };
+    const { jobs, partial } = await site.list(send, deps, dropped);
+    return { company, status: 'ok', jobs, dropped, ...(partial ? { partial, error: PARTIAL_TEXT } : {}) };
   } catch (problem) {
     if (problem instanceof RateLimited) return { company, status: 'rate-limited', jobs: [], dropped, error: RATE_LIMITED_TEXT };
     return { company, status: 'failed', jobs: [], dropped, error: problem instanceof Error ? problem.message : '请求失败' };

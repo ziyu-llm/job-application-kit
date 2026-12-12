@@ -2,7 +2,7 @@ import {
   answerExperienceSchema, answerVersionSchema, INTERVIEW_ANSWER_BATCH, INTERVIEW_ANSWER_RULES, INTERVIEW_HONESTY_RULES,
   INTERVIEW_MAX_QUESTIONS, INTERVIEW_MAX_VERSIONS, INTERVIEW_QUESTION_RULES, MULTI_VERSION_TYPES,
   interviewAnswersOutputSchema, interviewProjects, interviewQuestionsOutputSchema,
-  interviewSentenceSchema, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
+  answerVersions, interviewSentenceSchema, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
   type AnswerVersion, type CheckFinding, type Citation, type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
@@ -111,16 +111,25 @@ function parseSentences(values: unknown[], id: (index: number) => string): Sourc
   return out;
 }
 
+const DEEP = 'deep|';
+/** 这版经历指的是哪件事。深度履历一条就是一件事，引它的哪一句都算同一件；简历整份共用一个 id，只能看引的是哪一句 */
+function experienceKeys({ text, citations }: SourcedSentence, deepIds: ReadonlySet<string>): string[] {
+  if (!citations.length) return [normalize(text)];
+  return [...new Set(citations.map(({ sourceId, quote }) => deepIds.has(sourceId) ? DEEP + sourceId : `${sourceId}|${normalize(quote)}`))].sort();
+}
+/** 引用完全一样，或者都引了深度履历里的同一条 */
+const sameExperience = (a: string[], b: string[]) => a.join('\n') === b.join('\n') || a.some((key) => key.startsWith(DEEP) && b.includes(key));
+
 /**
  * 一道题的几版回答（任务单 14）。只留：格式对的版本；技术基础、你的短板（和没有类型的旧题）只留第 1 版；
- * 第 2 版起必须写了用的经历，而且和前面几版用的不是同一段（引用的原文一样就算同一段）；最多 INTERVIEW_MAX_VERSIONS 版。
+ * 第 2 版起必须写了用的经历，而且和前面几版用的不是同一段（sameExperience）；最多 INTERVIEW_MAX_VERSIONS 版。
  * 既没有回答也没有思路的版本丢掉。用的经历一律当关于用户的话（kind = fact，不留空）。
  */
-function parseVersions(questionId: string, type: InterviewQuestion['type'], values: unknown[]): AnswerVersion[] {
+function parseVersions(questionId: string, type: InterviewQuestion['type'], values: unknown[], deepIds: ReadonlySet<string>): AnswerVersion[] {
   const max = type && MULTI_VERSION_TYPES.includes(type) ? INTERVIEW_MAX_VERSIONS : 1;
   const itemEnvelope = envelope(answerVersionSchema);
   const versions: AnswerVersion[] = [];
-  const usedExperiences = new Set<string>();
+  const usedExperiences: string[][] = [];
   for (const value of values) {
     if (versions.length >= max) break;
     if (validateSchema(itemEnvelope, value).length) continue;
@@ -134,17 +143,14 @@ function parseVersions(questionId: string, type: InterviewQuestion['type'], valu
       }
     }
     if (n > 1 && !experience) continue;
-    if (experience) {
-      const key = experience.citations.length
-        ? experience.citations.map(({ sourceId, quote }) => `${sourceId}|${normalize(quote)}`).sort().join('\n')
-        : normalize(experience.text);
-      if (usedExperiences.has(key)) continue;
-      usedExperiences.add(key);
-    }
+    const used = experience && experienceKeys(experience, deepIds);
+    if (used && usedExperiences.some((before) => sameExperience(before, used))) continue;
     const outline = parseSentences(raw.outline, (i) => prepVersionSentenceId(questionId, n, `o${i}`));
     const answer = parseSentences(raw.sentences, (i) => prepVersionSentenceId(questionId, n, `a${i}`));
     if (!outline.length && !answer.length) continue;
     versions.push({ experience, outline, answer });
+    // 留下来的版本才算用过这段经历：空的版本丢掉以后，不能再挡住后面写完整的那版
+    if (used) usedExperiences.push(used);
   }
   return versions;
 }
@@ -161,13 +167,14 @@ async function answerBatch(
   if (validateSchema(envelope(interviewAnswersOutputSchema), output).length) throw new Error(FORMAT_ERROR);
   const byId = new Map(questions.map((question) => [question.id, question]));
   const answers = new Map<string, AnswerVersion[]>();
+  const deepIds = new Set(material.sources.filter(({ kind }) => kind === 'deep_notes').map(({ id }) => id));
   const itemEnvelope = envelope(ANSWER_ITEM_SCHEMA);
   for (const candidate of (output as { answers: unknown[] }).answers) {
     if (validateSchema(itemEnvelope, candidate).length) continue;
     const { questionId, versions } = candidate as { questionId: string; versions: unknown[] };
     const question = byId.get(questionId);
     if (!question || answers.has(questionId)) continue;
-    answers.set(questionId, parseVersions(questionId, question.type, versions));
+    answers.set(questionId, parseVersions(questionId, question.type, versions, deepIds));
   }
   return questions.map((question) => {
     const versions = answers.get(question.id) ?? [];
@@ -215,9 +222,9 @@ export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildI
       const unsourced = unsourcedExperiences(questions, sources);
       const blocked = new Set(unsourced.map(({ sentenceId }) => sentenceId));
       // 所有题、所有版本的句子合在一起，第 ③ 层仍只调 1 次
-      const sentences = questions.flatMap((question) => [
-        ...question.answer, ...(question.versions ?? []).flatMap(versionSentences),
-      ]).filter(({ id }) => !blocked.has(id));
+      // 用 answerVersions 取：界面上显示什么就检查什么，包括没写思路时顶上的那份（几版共用，按 id 只查一次）
+      const shown = new Map(questions.flatMap((question) => answerVersions(question).flatMap(versionSentences)).map((sentence) => [sentence.id, sentence]));
+      const sentences = [...shown.values()].filter(({ id }) => !blocked.has(id));
       const findings = sentences.length
         ? [...unsourced, ...await checkGenerated(sentences,
           { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, meaningModel)]

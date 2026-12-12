@@ -1,7 +1,7 @@
 // 岗位雷达：NVIDIA、Intel 的 Workday 公开招聘接口（不用登录）。见 docs/tech.md 第 8 节。
 // 这里只管「列表 + 本地规则 + 14 天」和「拉一个岗位的全文」；限速、429 在 check.ts。
 import { RADAR_WINDOW_DAYS, type RadarJob } from '../contracts';
-import { daysBefore, htmlToText, type Dropped, type RadarDeps, type RadarSite, type Send } from './check';
+import { daysBefore, detailUrlOf, htmlToText, type Dropped, type RadarDeps, type RadarSite, type Send, type SiteList } from './check';
 import { INTERN_TITLE, inMainlandChina, isManagement } from './rules';
 /** 每家最多翻几页（一页 20 条），防止接口排序变了一路翻到底 */
 const MAX_PAGES = 6;
@@ -36,13 +36,15 @@ function workdaySite(config: WorkdayConfig): WorkdaySite {
   return {
     ...config,
     queue: 'workday',
-    list: async (send, deps, dropped) => ({ jobs: await checkSite(config, deps, send, dropped) }),
+    list: async (send, deps, dropped) => checkSite(config, deps, send, dropped),
     detail: async (send, job) => {
-      if (!job.detailUrl) throw new Error('没有全文地址');
-      const reply = await (await send(job.detailUrl, { headers: { Accept: 'application/json' } })).json() as { jobPostingInfo?: { jobDescription?: unknown } };
+      const url = detailUrlOf(job, `https://${config.host}/wday/cxs/${config.tenant}/${config.site}/`);
+      const reply = await (await send(url, { headers: { Accept: 'application/json' } })).json() as { jobPostingInfo?: { jobDescription?: unknown } };
       const html = reply?.jobPostingInfo?.jobDescription;
-      if (typeof html !== 'string' || !html.trim()) throw new Error('招聘网站返回的格式变了');
-      return htmlToText(html);
+      // 去掉标签以后没字（「<p><br></p>」）也算没拉到：存成空的会拿去打分，以后也不再拉
+      const text = typeof html === 'string' ? htmlToText(html) : '';
+      if (!text) throw new Error('招聘网站返回的格式变了');
+      return text;
     },
   };
 }
@@ -82,7 +84,7 @@ export function postedDaysAgo(text: string): number | null {
  */
 const DROP_SUBTYPE = /intern|student|^\s*management\s*$/i;
 
-async function checkSite(site: WorkdayConfig, deps: RadarDeps, send: Send, dropped: Dropped): Promise<RadarJob[]> {
+async function checkSite(site: WorkdayConfig, deps: RadarDeps, send: Send, dropped: Dropped): Promise<SiteList> {
   const post = async (url: string, body: unknown): Promise<JobsReply> => {
     const res = await send(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json() as JobsReply;
@@ -115,14 +117,16 @@ async function checkSite(site: WorkdayConfig, deps: RadarDeps, send: Send, dropp
       if (!inMainlandChina(p.locationsText ?? '')) { dropped.outside++; continue; }
       if (isManagement(p.title)) { dropped.management++; continue; }
       const reqId = p.bulletFields?.[0] ?? p.externalPath;
+      const id = `${site.company}:${reqId}`;
+      if (jobs.some(job => job.id === id)) continue; // 翻页时新岗位插进来，后一页可能重复出现上一页的
       jobs.push({
-        id: `${site.company}:${reqId}`, company: site.company, title: p.title.trim(), location: (p.locationsText ?? '').trim(),
+        id, company: site.company, title: p.title.trim(), location: (p.locationsText ?? '').trim(),
         postedOn: days === null ? null : daysBefore(deps.today, days), url: `https://${site.host}/en-US/${site.site}${p.externalPath}`,
         detailUrl: `https://${site.host}/wday/cxs/${site.tenant}/${site.site}${p.externalPath}`,
       });
     }
     // 接口按发布时间从新到旧排，见到超过 14 天的就不用往后翻了
-    if (reachedOld || offset + PAGE_SIZE >= reply.total || reply.jobPostings.length === 0) break;
+    if (reachedOld || offset + PAGE_SIZE >= reply.total || reply.jobPostings.length === 0) return { jobs };
   }
-  return jobs;
+  return { jobs, partial: true };
 }

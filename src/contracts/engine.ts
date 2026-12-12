@@ -107,14 +107,14 @@ export interface EngineApi {
    *    schema = interviewAnswersOutputSchema。这一步不带面经原文（面经不是用户的资料，不能当出处）。
    *    v0.2 任务单 14 起每道题输出几版回答（versions），每版 = 用的经历 + 这版的思路 + 这版的回答，存进 InterviewQuestion.versions，answer 留空数组：
    *    - 只有 MULTI_VERSION_TYPES（项目深挖、行为题）留最多 INTERVIEW_MAX_VERSIONS 版，别的类型只留第 1 版；
-   *    - 第 2 版起必须写了用的经历，而且引的原文和前面几版不一样（一样的算同一段经历），否则丢掉那一版、不占号；
+   *    - 第 2 版起必须写了用的经历，而且不是前面留下来的某一版用过的经历（引的原文一样，或者引了深度履历里的同一条，都算同一段），否则丢掉那一版、不占号；
    *    - 用的经历一律存成 kind = fact、placeholder = null 的句子；思路和回答的句子格式按 interviewSentenceSchema（比改简历多一种 kind：gap = 承认差距）；
    *    - 句子 id = prepVersionSentenceId(questionId, 第几版, 'e' | 'o序号' | 'a序号')，序号从 1 开始、只数留下来的。
    *    不合格的句子只丢那一句；格式不对的版本只丢那一版；既没有思路也没有回答的版本丢掉；questionId 不在这一批里的那一项忽略；
    *    同一道题出现两次只用第一次；某道题一版都没留下时没有 versions 字段（界面显示「这道题没有生成参考回答」）。
    *    一道合格的题都没有时，第 2、3 步都不调用。
    *
-   * 3. 三层诚实检查，所有题、所有版本的句子（用的经历、思路、回答）合在一起只发 1 次第 ③ 层调用：
+   * 3. 三层诚实检查，所有题、所有版本的句子（用的经历、思路、回答；没写思路的版本是顶上去的出题思路，界面显示什么就查什么）合在一起只发 1 次第 ③ 层调用：
    *    checkGenerated(全部句子, { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, model)。
    *    例外：用的经历一条用户资料都没引（没标出处、只引了岗位描述）的，直接给一条 layer 1、missing_citation 的检查结果，不送检查（任务单 14）。
    *    allowCrossLang：深度履历只有中文，英文回答可以引用它。

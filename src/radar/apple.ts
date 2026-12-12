@@ -3,7 +3,7 @@
 // 按最新发布排（sort=newest，2026-12-10 实测有效），翻到 14 天前就停，不用 33 页全翻。
 // 列表摘要没有任职要求，所以每个过了规则的岗位再请求一次详情页，取职责、最低要求、加分项（2026-12-10 产品负责人定）。
 import { RADAR_WINDOW_DAYS, type RadarJob } from '../contracts';
-import { htmlToText, type RadarSite } from './check';
+import { detailUrlOf, htmlToText, type RadarSite } from './check';
 import { INTERN_TITLE, isManagement, NOT_MAINLAND } from './rules';
 
 export const APPLE_SEARCH = 'https://jobs.apple.com/zh-cn/search?location=china-CHNC&sort=newest';
@@ -99,12 +99,11 @@ export const APPLE_SITE: RadarSite = {
         jobs.push({ id, company: 'Apple', title, location, postedOn, url, detailUrl: url });
       }
       // 按最新发布排，见到超过 14 天的就不用往后翻了
-      if (reachedOld || page * 20 >= search.totalRecords || search.searchResults.length === 0) break;
+      if (reachedOld || page * 20 >= search.totalRecords || search.searchResults.length === 0) return { jobs };
     }
-    return { jobs };
+    return { jobs, partial: true };
   },
   detail: async (send, job) => {
-    if (!job.detailUrl) throw new Error('没有全文地址');
-    return parseAppleDetail(await (await send(job.detailUrl)).text());
+    return parseAppleDetail(await (await send(detailUrlOf(job, 'https://jobs.apple.com/'))).text());
   },
 };

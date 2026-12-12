@@ -164,15 +164,20 @@ export function meaningCheckPrompt(items: readonly MeaningCheckItem[]): string {
   return JSON.stringify({ sentences: items });
 }
 
-/** 模型输出 → CheckFinding（layer 3）。格式不对就抛错：检查没做完，不能当成「没问题」 */
-export function meaningFindings(output: unknown, items: readonly MeaningCheckItem[]): CheckFinding[] {
+/** 第 ③ 层说有问题，但写的句子编号不在这批里：不知道说的是哪句 */
+class UnknownSentence extends Error {}
+
+/** 模型输出 → CheckFinding（layer 3）。格式不对、句子编号认不出来都抛错：检查没做完，不能当成「没问题」。settled = 第 ① 层已经拦下、没送的句子，说到它们不用管 */
+export function meaningFindings(output: unknown, items: readonly MeaningCheckItem[], settled: ReadonlySet<string> = new Set()): CheckFinding[] {
   const errors = validateSchema(meaningCheckSchema, output);
   if (errors.length) throw new Error('诚实检查（第 ③ 层）返回的格式不正确，请重试');
   const known = new Set(items.map((i) => i.sentenceId));
   const seen = new Set<string>();
   const out: CheckFinding[] = [];
   for (const p of (output as { problems: { sentenceId: string; type: CheckFinding['type']; reason: string }[] }).problems) {
-    if (!known.has(p.sentenceId) || seen.has(p.sentenceId)) continue;
+    if (settled.has(p.sentenceId)) continue;
+    if (!known.has(p.sentenceId)) throw new UnknownSentence('诚实检查（第 ③ 层）指出了问题，但没说清是哪一句，请重试');
+    if (seen.has(p.sentenceId)) continue;
     seen.add(p.sentenceId);
     out.push({ sentenceId: p.sentenceId, layer: 3, type: p.type, reason: p.reason.trim() || '意思和引用的原文对不上' });
   }
@@ -186,6 +191,7 @@ export type MeaningModel = (request: { system: string; prompt: string; schema: J
  * 三层检查一起跑：先 ①②（纯代码），再把没被 ① 拦下的句子合并成一次模型调用做 ③。
  * 返回值只有真正拦下的：① 的结果 + ③ 的结果。② 的怀疑只交给 ③ 参考，不直接给用户看。
  * 没有需要 ③ 的句子就不调用模型。模型调用失败直接抛错。
+ * ③ 写错了句子编号：再问一次，还是不对就抛错。丢掉那条意见的话，编造的句子会当成没问题放出去。
  */
 export async function checkGenerated(
   sentences: readonly SourcedSentence[],
@@ -196,6 +202,7 @@ export async function checkGenerated(
   const blocked = early.filter(isBlocking);
   const items = meaningCheckItems(sentences, ctx, early);
   if (!items.length) return blocked;
-  const output = await model({ system: MEANING_CHECK_SYSTEM, prompt: meaningCheckPrompt(items), schema: meaningCheckSchema });
-  return [...blocked, ...meaningFindings(output, items)];
+  const ask = async () => meaningFindings(await model({ system: MEANING_CHECK_SYSTEM, prompt: meaningCheckPrompt(items), schema: meaningCheckSchema }), items, new Set(blocked.map((f) => f.sentenceId)));
+  const found = await ask().catch((problem: unknown) => { if (problem instanceof UnknownSentence) return ask(); throw problem; });
+  return [...blocked, ...found];
 }

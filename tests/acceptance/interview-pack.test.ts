@@ -4,7 +4,8 @@
 // 归属：Claude 写，codex-engine 让它变绿。人、公司、面经全部虚构。
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';
-import {
+import { 
+  answerVersions,
   type Profile,
   type ProfileField,
   type Source,
@@ -416,6 +417,40 @@ describe('几版回答：项目深挖、行为题有几段能用的经历就给�
     expect(interviewPack.questions[0]!.versions!.map((v) => v.experience?.text)).toEqual(['用 RAG 课程助手里做检索那部分']);
     expect(interviewPack.questions[0]!.versions![0]!.experience?.id).toBe('prep:q1:v1:e');
     expect(interviewPack.questions[1]!.versions).toBeUndefined();
+  });
+});
+
+describe('几版回答：v0.2 整体审查补的', () => {
+  const deepExp = (text: string, sid: string, quote: string) => ({ text, citations: [{ sourceId: sid, quote }] });
+  const CLEAN = '标注数据清洗流程是我一个人搭的';
+  const item = profile.deepNotes.flatMap((note) => note.items.map((x) => ({ id: `deep:${note.id}:${x.id}`, text: x.text }))).find((x) => x.id === 'deep:xingtu:i2')!;
+  const one = (versions: unknown[], outline = ['先讲背景'], problems: unknown[] = []) => run({
+    questions: [q('讲一段经历', 'jd', jd.id, JD_LINE_1, outline, 'behavior')],
+    answers: () => ({ answers: [{ questionId: 'q1', versions }] }), problems,
+  }).result;
+
+  it('空版本不占用经历：后面写完整的那版留下', async () => {
+    const experience = deepExp('搭清洗流程那件事', 'deep:xingtu:i2', CLEAN);
+    const { interviewPack } = await one([{ experience, outline: [], sentences: [] }, { experience, outline: [general('先交代背景')], sentences: [general('完整的回答。')] }]);
+    expect(interviewPack.questions[0]!.versions!.map((v) => v.answer.map((s) => s.text))).toEqual([['完整的回答。']]);
+  });
+
+  it('两版引了深度履历同一条里的两句话：是同一件事，只留一版', async () => {
+    const other = item.text.replace(CLEAN, '').split(/[，。；]/).map((x) => x.trim()).find((x) => x.length > 4)!;
+    const full = (quote: string) => ({ experience: deepExp('清洗那件事', item.id, quote), outline: [general('先交代背景')], sentences: [general('回答。')] });
+    const { interviewPack } = await one([full(CLEAN), full(other)]);
+    expect(interviewPack.questions[0]!.versions).toHaveLength(1);
+  });
+
+  it.each([
+    ['那一版没写思路', [{ experience: null, outline: [], sentences: [general('回答。')] }]],
+    ['一版回答都没有', []],
+  ])('%s，顶上去的出题思路里写了没出处的经历：照样拦下，能对到界面显示的那一条', async (_, versions) => {
+    const { interviewPack, findings } = await one(versions, ['先讲背景', '我在实习时做过上线，把延迟降低了 30%'],
+      [{ sentenceId: 'prep:q1:o2', type: 'missing_citation', reason: '没有出处' }]);
+    const shown = answerVersions(interviewPack.questions[0]!)[0]!.outline;
+    expect(shown[1]!.text).toContain('延迟');
+    expect([...new Set(findings.map((f) => f.sentenceId))]).toEqual([shown[1]!.id]);
   });
 });
 

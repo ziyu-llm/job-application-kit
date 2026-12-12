@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
-import { readProfile, writeProfile, readRadar, readSettings, writeSettings } from '../../storage';
+import { readProfile, writeProfile, readRadar, readSettings, watchRadar, writeSettings } from '../../storage';
 import { localDay, radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
@@ -42,9 +42,14 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [dirty, setDirty] = useState(false);
   const saveVersion = useRef(0);
   const appliedHash = useRef(window.location.hash);
+  // 雷达数据单独读，不挡着个人资料和其他页面；另一个管理页改了（不感兴趣、查询），这边也跟着变
+  useEffect(() => {
+    let active = true; let changed = false;
+    const stop = watchRadar(next => { changed = true; if (active) setRadar(next); });
+    readRadar().then(r => { if (active && !changed) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开管理页。'); });
+    return () => { active = false; stop(); };
+  }, []);
   useEffect(() => { let active = true;
-    // 雷达数据单独读，不挡着个人资料和其他页面
-    readRadar().then(r => { if (active) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开管理页。'); });
     Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
       if (active) {
         setProfile(p); setSavedKey(s.apiKey);
@@ -96,8 +101,10 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const engine = () => engineFactory({ apiKey: savedKey ?? '' });
   // 岗位雷达打分（任务单 09）：用本机现在的简历和网申字段
   const scoreWithEngine: ScoreBatch = async jobs => {
-    if (!savedKey) throw new Error('请先在「API key」里填写 Claude API key，再进行评分。');
-    return engine().scoreRadarBatch({ jobs, profile: await readProfile() });
+    // 每一批都读现在的 key：查询要跑好几分钟，中途删掉或换了 key，后面的批次不能还用旧的
+    const { apiKey } = await readSettings();
+    if (!apiKey) throw new Error('请先在「API key」里填写 Claude API key，再进行评分。');
+    return engineFactory({ apiKey }).scoreRadarBatch({ jobs, profile: await readProfile() });
   };
   const radarRun = useRadarRun({ check: radarCheck, score: radarScore ?? scoreWithEngine, onSaved: setRadar });
   async function splitResume(resume: ResumeDoc) {

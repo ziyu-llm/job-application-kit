@@ -29,7 +29,7 @@ export interface RadarCompanyCheck {
   status: RadarCheckStatus;
   /** 这次查到、列进清单的岗位数；没查到（status 不是 ok）时是 0 */
   found: number;
-  /** 给用户看的中文原因（没拉到时） */
+  /** 给用户看的中文原因：没拉到；或者 status 是 ok 但没翻完 14 天 */
   error?: string;
 }
 

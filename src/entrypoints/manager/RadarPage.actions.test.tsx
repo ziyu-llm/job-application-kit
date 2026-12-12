@@ -206,6 +206,38 @@ describe('不感兴趣', () => {
     expect(titles()).not.toContain('Fixture tech-new');
   });
 
+  it('另一个管理页点了不感兴趣：这一页也跟着少掉', async () => {
+    await render();
+    expect(titles()).toContain('Fixture tech-new');
+    await act(async () => { await writeRadar({ ...data(), dismissed: ['NVIDIA:tech-new'] }); });
+    expect(titles()).not.toContain('Fixture tech-new');
+  });
+
+  it('今天的新岗位一个都没通过：写出筛掉了几个', async () => {
+    const all = data();
+    all.jobs = all.jobs.slice(0, 2);
+    for (const { id } of all.jobs) all.scores![id] = { ...all.scores![id]!, aiRelated: false };
+    await writeRadar(all);
+    await render();
+    expect(host.querySelector('.radar-empty')?.textContent).toContain('今天已筛除 2 个');
+  });
+
+  it('打分用现在的 key：中途换了就用新的，删掉了就停下，不再用旧的', async () => {
+    const unscored = data(); delete unscored.scores;
+    await writeRadar(unscored);
+    const keys: string[] = [];
+    engine.scoreRadarBatch = vi.fn(async () => ({ scores: {}, problems: {} }));
+    await act(async () => { root.render(<App engineFactory={({ apiKey }) => { keys.push(apiKey); return engine; }} radarCheck={vi.fn()} />); });
+    await writeSettings({ apiKey: 'fixture-new' });
+    await click('继续评分');
+    expect([...new Set(keys)]).toEqual(['fixture-new']);
+    keys.length = 0;
+    await writeSettings({ apiKey: null });
+    await click('继续评分');
+    expect(keys).toEqual([]);
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('API key');
+  });
+
   it('全都点了不感兴趣：说清楚，不说成「没有符合条件的岗位」', async () => {
     await writeRadar({ ...data(), dismissed: data().jobs.map(j => j.id) });
     await render();

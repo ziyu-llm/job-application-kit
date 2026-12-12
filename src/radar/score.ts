@@ -1,7 +1,7 @@
 // 岗位雷达打分（任务单 09、16）：哪些岗位要打分、大约多少钱、怎么边拉边打。
 // 调模型的那一步从外面传进来（scoreBatch），这里不碰网络和界面。见 docs/product.md 第 6 节「花多少钱」、docs/tech.md 第 8 节「打分」。
 import { RADAR_BATCH_SIZE, type RadarBatchResult, type RadarData, type RadarJob, type RadarScore, type RadarScoreInput } from '../contracts';
-import { radarList } from './radar';
+import { hasDetail, radarList } from './radar';
 
 /** 一批岗位打一次分（真的是 engine.scoreRadarBatch）。不合格的岗位写在 problems 里；调用本身失败才抛错 */
 export type ScoreBatch = (jobs: RadarScoreInput[]) => Promise<RadarBatchResult>;
@@ -14,7 +14,7 @@ export const RETRY_BATCH_SIZE = 5;
 /** 要打分的岗位：清单上列着的（通过规则、14 天内、公司勾着）、已经拉到全文、还没判过的 */
 export function scoreTodo(data: RadarData, today: string): RadarJob[] {
   return radarList(data, today).map(row => row.job)
-    .filter(job => data.details?.[job.id] !== undefined && data.scores?.[job.id] === undefined);
+    .filter(job => hasDetail(data, job.id) && data.scores?.[job.id] === undefined);
 }
 
 /** 每 RADAR_BATCH_SIZE 个一批 */

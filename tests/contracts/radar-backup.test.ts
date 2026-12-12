@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { makeBackup, MATCH_DIMENSIONS, parseBackup, type RadarData } from '../../src/contracts';
+import { backupSummary, makeBackup, MATCH_DIMENSIONS, parseBackup, summaryText, type RadarData } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readRadar, writeRadar } from '../../src/storage';
 
@@ -147,5 +147,42 @@ describe('雷达数据和备份：格式检查、导入失败', () => {
     expect(after.profile).toEqual(before.profile);
     expect(after.packs).toEqual(before.packs);
     expect(after.radar).toEqual({ seen: {}, jobs: [] });
+  });
+
+  it('导入只写一次，不会写到一半只换掉一部分', async () => {
+    const parsed = parseBackup(withRadar(radar));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const spy = vi.spyOn(fakeBrowser.storage.local, 'set');
+    await restoreManagerBackup(parsed.data);
+    expect(spy.mock.calls.map(([items]) => Object.keys(items as object).sort())).toEqual([['packs', 'profile', 'radar']]);
+    spy.mockRestore();
+  });
+
+  it('核对时说得出有多少新岗位；备份里没有雷达数据时这一项不出现', () => {
+    const parsed = parseBackup(withRadar({ ...radar, dismissed: ['x'] }));
+    expect(parsed.ok && summaryText(parsed.summary)).toContain('1 个新岗位、1 个不感兴趣的岗位');
+    const old = parseBackup(v01);
+    expect(old.ok && old.summary.radar).toBeUndefined();
+    expect(summaryText(backupSummary({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [], radar }))).toBe('1 个新岗位');
+  });
+});
+
+describe('损坏的开放题、面试准备包：整份拒绝，不等导入以后页面打不开', () => {
+  const broken = (change: (data: { profile: { thoughts: unknown[] }; packs: { interviewPack?: { questions: Record<string, unknown>[] } }[] }) => void) => {
+    const file = JSON.parse(v01); change(file.data); return parseBackup(JSON.stringify(file));
+  };
+  const thought = { id: 't1', lang: 'zh', topic: 'other', title: '虚构题目', text: '虚构答案' };
+  it('开放题缺题目、主题不认识', () => {
+    expect(broken(d => { d.profile.thoughts = [thought]; }).ok).toBe(true);
+    for (const bad of [{ ...thought, title: undefined }, { ...thought, topic: 'nope' }, { ...thought, topic: 'toString' }]) {
+      expect(broken(d => { d.profile.thoughts = [bad]; })).toEqual({ ok: false, error: '备份文件不完整：有开放题不完整' });
+    }
+  });
+  it('面试题的几版回答坏了', () => {
+    const set = (versions: unknown) => broken(d => { d.packs.find(p => p.interviewPack)!.interviewPack!.questions[0]!.versions = versions; });
+    expect(set([{ experience: null, outline: [], answer: [] }]).ok).toBe(true);
+    for (const bad of [[null], [{ experience: null, outline: [null], answer: [] }], 'x']) {
+      expect(set(bad)).toMatchObject({ ok: false, error: expect.stringContaining('面试准备包不完整') });
+    }
   });
 });

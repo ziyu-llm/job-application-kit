@@ -5,14 +5,16 @@ import { MULTI_LOCATIONS } from './rules';
 
 /**
  * 把一次检查的结果并进存着的雷达数据：
- * 查成功的公司，岗位换成这次的；没拉到的公司，留着它上次的岗位（界面另外说明这家没拉到）。
+ * 查成功的公司，岗位换成这次的；没翻完的（partial），上次查到、这次没翻到的也留着；没拉到的公司，留着它上次的岗位（界面另外说明这家没拉到）。
  * 这次列出来的岗位都记进「见过的」，第一次见到的日期不覆盖。
  * 遇到 429 的公司记下今天的日期（今天不再请求它）。
  * 最后删掉过了 14 天的岗位和它们的全文（pruneRadar）。
  */
 export function applyCheck(before: RadarData, results: SiteResult[], at: string, today: string): RadarData {
   const refreshed = new Set(results.filter(r => r.status === 'ok').map(r => r.company));
-  const jobs = [...before.jobs.filter(job => !refreshed.has(job.company)), ...results.flatMap(r => (r.status === 'ok' ? r.jobs : []))];
+  const partial = new Set(results.filter(r => r.partial).map(r => r.company));
+  const found = new Set(results.flatMap(r => r.jobs.map(job => job.id)));
+  const jobs = [...before.jobs.filter(job => !refreshed.has(job.company) || (partial.has(job.company) && !found.has(job.id))), ...results.flatMap(r => (r.status === 'ok' ? r.jobs : []))];
   const seen = { ...before.seen };
   for (const r of results) for (const job of r.jobs) seen[job.id] ??= today;
   // 只留今天的 429 记录：昨天被限速的公司今天照常查
@@ -34,17 +36,22 @@ export function applyCheck(before: RadarData, results: SiteResult[], at: string,
 
 /** 删掉发布超过 14 天的岗位（发布时间不明的留着），全文和分数只留还在的岗位的：别让本机数据越积越多 */
 export function pruneRadar(data: RadarData, today: string): RadarData {
-  const jobs = data.jobs.filter(job => job.postedOn === null || dayNumber(today) - dayNumber(job.postedOn) <= RADAR_WINDOW_DAYS);
+  // 同一个岗位只留一条：重复的存进去，导出的备份自己都导不回来
+  const unique = [...new Map(data.jobs.map(job => [job.id, job])).values()];
+  const jobs = unique.filter(job => job.postedOn === null || dayNumber(today) - dayNumber(job.postedOn) <= RADAR_WINDOW_DAYS);
   const ids = new Set(jobs.map(job => job.id));
   const keep = <T>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => ids.has(id)));
   const details = keep(data.details);
   return { ...data, jobs, details, ...(data.scores ? { scores: keep(data.scores) } : {}), ...(data.scoreProblems ? { scoreProblems: keep(data.scoreProblems) } : {}) };
 }
 
+/** 拉到全文没有。存着空白的当没拉到，下次重新拉 */
+export const hasDetail = (data: RadarData, jobId: string): boolean => !!data.details?.[jobId]?.trim();
+
 /** 要拉全文的岗位：清单上列着的（通过规则、14 天内、公司勾着）、有全文地址、还没拉过、这家今天没遇到 429 */
 export function detailTodo(data: RadarData, today: string): RadarJob[] {
   return radarList(data, today).map(row => row.job)
-    .filter(job => job.detailUrl && data.details?.[job.id] === undefined && data.blocked?.[job.company] !== today);
+    .filter(job => job.detailUrl && !hasDetail(data, job.id) && data.blocked?.[job.company] !== today);
 }
 
 /** 存一个岗位的全文 */
@@ -55,7 +62,7 @@ export const withBlocked = (data: RadarData, company: string, today: string): Ra
 /** 清单上列着、但全文还没拉到的岗位数，按公司 */
 export function missingDetails(data: RadarData, today: string): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const { job } of radarList(data, today)) if (job.detailUrl && data.details?.[job.id] === undefined) out[job.company] = (out[job.company] ?? 0) + 1;
+  for (const { job } of radarList(data, today)) if (job.detailUrl && !hasDetail(data, job.id)) out[job.company] = (out[job.company] ?? 0) + 1;
   return out;
 }
 

@@ -80,7 +80,7 @@ export function BackupPanel({ onRestore }: { onRestore: (backup: StoredData) => 
           </div>
           <div><dt>现有内容</dt><dd>{preview.current}</dd></div>
         </dl>
-        <p>导入将覆盖现有资料和岗位，API key 不变。</p>
+        <p>{preview.backup.data.radar ? '导入将覆盖现有资料、岗位和新岗位，API key 不变。' : '导入将覆盖现有资料和岗位，新岗位和 API key 不变。'}</p>
         <div className="btns">
           <button type="button" disabled={busy} onClick={() => run(async () => {
             await onRestore(preview.backup.data);

@@ -327,6 +327,12 @@ describe('sectionHeadings：每一段在简历原文里写的标题（任务单 
     expect(sectionHeadings(p, 'zh')).toMatchObject({ experience: '实践经历', skill: '个人技能' });
   });
 
+  it('标题带编号：照原文显示，编号也留着', () => {
+    const own = text.replace('实习经历', '2. 实践经历').replace('教育背景', '（1）教育背景').replace('专业技能', '4、专业技能');
+    const p: Pick<Profile, 'resumes' | 'fields'> = { ...profile, resumes: { zh: { ...profile.resumes.zh!, text: own } } };
+    expect(sectionHeadings(p, 'zh')).toMatchObject({ experience: '2. 实践经历', education: '（1）教育背景', skill: '4、专业技能' });
+  });
+
   it('英文：大写标题、带「&」的标题照原文；同一类里的第二个小标题不算', () => {
     const en = `Yan LIU
 yan.liu@example.com

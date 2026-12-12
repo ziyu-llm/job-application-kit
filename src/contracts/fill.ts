@@ -370,7 +370,7 @@ function matchThoughts(field: FocusedField, ctx: Ctx): FillCandidate[] {
   if (field.tag === 'select') return [];
   const topics: ThoughtTopic[] = thoughtTopicsFor(field);
   const written = ctx.profile.thoughts.filter((t) => t.text.trim());
-  const exact = written.filter((t) => sameQuestion(t.title, field.label || field.placeholder));
+  const exact = written.filter((t) => sameQuestion(t.title, field.label) || sameQuestion(t.title, field.placeholder));
   const hits = [...exact, ...written.filter((t) => !exact.includes(t) && topics.includes(t.topic))];
   const same = hits.filter((t) => t.lang === ctx.lang);
   return (same.length ? same : hits).map((t) => thoughtCandidate(t, ctx.lang));

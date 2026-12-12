@@ -24,6 +24,9 @@ describe('开放题对框', () => {
     for (const label of ['姓名', '其他', '其他说明', '项目描述', 'Email', '']) expect(ids(label)).toEqual([]);
     expect(ids('自我评价', 'zh', 'select')).toEqual([]);
   });
+  it('题目写在输入框的提示里、标签只是「补充问题」，也认得出来', () => {
+    expect(suggestFill({ ...field('补充问题'), placeholder: '请描述一次你克服困难的经历' }, { profile, lang: 'zh' }).map(c => c.refId)).toEqual(['hard']);
+  });
   it('没写答案的不推荐', () => {
     expect(suggestFill(field('自我评价'), { profile: { ...profile, thoughts: [{ ...thoughts[0]!, text: ' ' }] }, lang: 'zh' })).toEqual([]);
   });
