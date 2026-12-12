@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { NoResumeError, NO_RESUME_MESSAGE, sourceId, textLang, type EngineApi, type EngineOptions, type Job, type RadarJob } from '../../contracts';
 import { collectedFrom } from '../../radar';
-import { readProfile, readSettings } from '../../storage';
+import { addJob, readProfile, readSettings, updateJobs } from '../../storage';
 import { matchJob } from '../sidepanel/model';
-import { addJob, updateJobs } from './useManagerJobs';
 
 /** 雷达岗位变成「我的投递」里的岗位。text 是岗位描述全文 */
 export function jobFromRadar(radarJob: RadarJob, text: string, id: string, createdAt: string): Job {
@@ -36,7 +35,7 @@ export function useRadarCollect(engineFactory: (opts: EngineOptions) => EngineAp
     if (!text?.trim()) { fail('岗位描述尚未获取，请先点击「查询近 14 天发布的岗位」。'); return; }
     const job = jobFromRadar(radarJob, text, crypto.randomUUID(), new Date().toISOString());
     try {
-      if (!await addJob(job, existing => !!collectedFrom(radarJob, existing))) return;
+      if (await addJob(job, existing => collectedFrom(radarJob, existing))) return;
     } catch {
       fail('保存失败，请重试。');
       return;

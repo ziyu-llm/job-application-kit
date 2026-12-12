@@ -7,7 +7,7 @@ import {
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { ResumeEntryContent, ResumeFieldContent, ResumeSections, resumeEntries } from './ResumePaper';
-import { updateJobs } from './useManagerJobs';
+import { updateJobs } from '../../storage';
 
 interface Props {
   job: Job;

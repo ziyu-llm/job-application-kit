@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { addInterviewNote, advanceGroup, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type RadarData, type Source } from '../../contracts';
-import { readJobs, readProfile, readRadar, readSettings, writeJobs, watchJobs, watchRadar } from '../../storage';
+import { addJob, readJobs, readProfile, readRadar, readSettings, updateJobs, watchJobs, watchRadar } from '../../storage';
 import { localDay, newJobCount } from '../../radar';
 import { readApplyTabs, rememberApplyTab, watchApplyTabs } from '../../storage/apply-tabs';
 import { findDuplicateJob } from '../../storage/jobs';
@@ -111,12 +111,11 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
     setGate(false); setEditing(false); setLinkEditing(false); setError(''); setNotice('');
   }
   async function updateJob(id: string, update: (current: Job) => Job) {
-    const all = await readJobs();
-    const current = all.find(item => item.id === id);
-    if (!current) throw new Error('这个岗位已被删除。');
-    const next = update(current);
-    const updated = all.map(item => item.id === id ? next : item);
-    await writeJobs(updated); setJobs(updated);
+    const done: Job[] = [];
+    await updateJobs([id], current => { const next = update(current); done.push(next); return next; });
+    const next = done[0];
+    if (!next) throw new Error('这个岗位已被删除。');
+    setJobs(await readJobs());
     if (currentJob.current?.id === id) { currentJob.current = next; setJob(next); }
   }
   function closeJob() {
@@ -139,9 +138,9 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
     await run(async () => {
       const message = await getSelection();
       const draft = jobFromSelection(message, message.lang.lang, crypto.randomUUID(), new Date().toISOString());
-      const all = await readJobs(); const existing = findDuplicateJob(all, draft.jd);
-      if (existing) { setJobs(all); openJob(existing); setNotice('这个岗位已经收过了'); return; }
-      await writeJobs([...all, draft]); setJobs([...all, draft]); openJob(draft);
+      const existing = await addJob(draft, all => findDuplicateJob(all, draft.jd));
+      setJobs(await readJobs()); openJob(existing ?? draft);
+      if (existing) { setNotice('这个岗位已经收过了'); return; }
       setStep('match');
       const [profile, settings] = await Promise.all([readProfile(), readSettings()]);
       if (!settings.apiKey) throw new Error('岗位描述已保存。请在管理页填写 API key 后，点击「生成匹配度」。');
@@ -171,7 +170,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   }
   async function remove(target: Job) {
     locallyDeleted.current.add(target.id);
-    await run(async () => { const remaining = (await readJobs()).filter(p => p.id !== target.id); await writeJobs(remaining); setJobs(remaining); if (currentJob.current?.id === target.id) setJob(undefined); setNotice('岗位已删除。'); });
+    await run(async () => { await updateJobs([target.id], () => null); setJobs(await readJobs()); if (currentJob.current?.id === target.id) setJob(undefined); setNotice('岗位已删除。'); });
     locallyDeleted.current.delete(target.id);
   }
   async function startApply() {

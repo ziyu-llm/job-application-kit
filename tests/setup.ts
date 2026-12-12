@@ -1,0 +1,20 @@
+import { beforeEach } from 'vitest';
+
+/** happy-dom 没有 navigator.locks；每个测试给一份新的，上个测试没跑完的查询不会占着锁。只做到代码用到的：排队、ifAvailable */
+function fakeLocks() {
+  const tails = new Map<string, Promise<unknown>>();
+  const held = new Map<string, number>();
+  return {
+    request(name: string, options: unknown, callback?: unknown) {
+      const work = (callback ?? options) as (lock: { name: string } | null) => unknown;
+      const ifAvailable = callback !== undefined && (options as { ifAvailable?: boolean }).ifAvailable;
+      if (ifAvailable && held.get(name)) return Promise.resolve().then(() => work(null));
+      held.set(name, (held.get(name) ?? 0) + 1);
+      const run = (tails.get(name) ?? Promise.resolve()).then(() => work({ name })).finally(() => held.set(name, held.get(name)! - 1));
+      tails.set(name, run.catch(() => {}));
+      return run;
+    },
+  };
+}
+
+beforeEach(() => { Object.defineProperty(navigator, 'locks', { value: fakeLocks(), configurable: true }); });

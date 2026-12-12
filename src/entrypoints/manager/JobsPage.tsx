@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { useState } from 'react';
 import { applyStepsDone, applyUrlOf, currentJobStep, END_REASONS, END_REASON_LABELS, filterJobs, groupCounts, groupOf, groupText, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, MATCH_DIMENSION_LABELS, MATCH_VERDICT_LABELS, matchVerdict, nextUp, JOB_GROUPS, JOB_GROUP_LABELS, JOB_NEXT_ACTION, JOB_SORTS, JOB_SORT_LABELS, JOB_STEPS, JOB_STEP_LABELS, jobScore, jobStatusText, progressOf, sameCompanyCount, setGroup, type Job, type EndReason, type ManagerRoute, type JobGroup, type JobSort, type JobStep } from '../../contracts';
-import { updateJobs } from './useManagerJobs';
+import { updateJobs } from '../../storage';
 
 const companyName = (job: Job) => job.company || '公司名待填写';
 const roleName = (job: Job) => job.role || '岗位名待填写';

@@ -5,5 +5,5 @@ import { WxtVitest } from 'wxt/testing/vitest-plugin';
 export default defineConfig({
   plugins: [WxtVitest({ dev: { server: { port: 3000, strictPort: true } } })],
   // private/ 放本机私人文件（不提交），不当成项目代码
-  test: { exclude: [...configDefaults.exclude, 'private/**'] },
+  test: { setupFiles: ['tests/setup.ts'], exclude: [...configDefaults.exclude, 'private/**'] },
 });

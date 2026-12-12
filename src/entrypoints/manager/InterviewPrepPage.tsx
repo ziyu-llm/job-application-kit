@@ -7,7 +7,7 @@ import {
   type PrepDeckScope, type Profile, type SourcedSentence,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
-import { updateJobs } from './useManagerJobs';
+import { updateJobs } from '../../storage';
 
 interface Props {
   job: Job;

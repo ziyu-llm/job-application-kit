@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import type { RadarData } from '../../contracts';
 import { createScorer, localDay, pruneRadar, withScores, type ScoreBatch } from '../../radar';
-import { readRadar, updateRadar } from '../../storage';
+import { readRadar, tryRadarRun, updateRadar } from '../../storage';
 
 /**
  * 跑一次「查一下」：先查各家列表，再一个个拉岗位描述全文。
@@ -31,6 +31,12 @@ export function useRadarRun(opts: { check: RadarCheck; score: ScoreBatch; onSave
   async function run(fetchFirst: boolean) {
     if (busy.current) return;
     busy.current = true;
+    try {
+      const { ran } = await tryRadarRun(() => runOnce(fetchFirst));
+      if (!ran) setError('另一个页面正在查询新岗位或导入备份，请等它结束后再试。');
+    } finally { busy.current = false; }
+  }
+  async function runOnce(fetchFirst: boolean) {
     const fail = (problem: unknown) => setError(problem instanceof Error ? problem.message : '出错了，请重试。');
     setRunning(true); setError(''); setScoring(null); setFetching(fetchFirst ? '查询中…' : null);
     const today = localDay();
@@ -59,7 +65,6 @@ export function useRadarRun(opts: { check: RadarCheck; score: ScoreBatch; onSave
     } catch (problem) { fail(problem); }
     // 查到一半出错，已经拉到的照样打完
     try { await scorer.finish(); } catch (problem) { fail(problem); }
-    busy.current = false;
     setRunning(false); setFetching(null);
   }
 

@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
+import { withLock, tryLock } from './lock';
 import { emptyRadar, STORAGE_KEYS, type Profile, type Job, type RadarData, type Settings } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
@@ -18,6 +19,25 @@ export async function readJobs(): Promise<Job[]> {
 export async function writeJobs(jobs: Job[]): Promise<void> {
   await storage.setItem(STORAGE_KEYS.packs, jobs);
 }
+export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
+/** 「读岗位 → 改 → 存」都在这把锁里做，侧边栏和管理页同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
+export const withJobsLock = <T>(work: () => Promise<T>) => withLock('jobs', work);
+/** 改这几个岗位，以本机现在的为准；update 返回 null 就是删掉 */
+export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => {
+  const before = await readJobs();
+  const after = before.flatMap(job => {
+    const next = ids.includes(job.id) ? update(job) : job;
+    return next ? [next] : [];
+  });
+  if (before.length !== after.length || before.some((job, index) => job !== after[index])) await writeJobs(after);
+});
+/** 加一个岗位；已经有同一个（find 找到了）就不加，返回那一个。查重和写在同一次排队里，连点两下、两个页面同时收都只加一个 */
+export const addJob = (job: Job, find: (existing: Job[]) => Job | undefined) => withJobsLock(async () => {
+  const all = await readJobs();
+  const existing = find(all);
+  if (!existing) await writeJobs([...all, job]);
+  return existing;
+});
 export async function readSettings(): Promise<Settings> {
   return (await storage.getItem<Settings>(STORAGE_KEYS.settings)) ?? { apiKey: null };
 }
@@ -30,20 +50,22 @@ export async function readRadar(): Promise<RadarData> {
 export async function writeRadar(radar: RadarData): Promise<void> {
   await storage.setItem(STORAGE_KEYS.radar, radar);
 }
-let radarWrite: Promise<unknown> = Promise.resolve();
 /**
  * 改雷达数据：读本机现在的 → 改 → 存，一个做完再做下一个。
  * 查询、打分要跑好几分钟，中间每一步都在存；用户同时点「不感兴趣」或改设置时，不排队会互相盖掉。
  */
 export function updateRadar(update: (current: RadarData) => RadarData): Promise<RadarData> {
-  const work = radarWrite.then(async () => {
+  return withLock('radar', async () => {
     const next = update(await readRadar());
     await writeRadar(next);
     return next;
   });
-  radarWrite = work.catch(() => {});
-  return work;
 }
+/**
+ * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：
+ * 两个管理页不会同时查（重复花钱），查到一半也不会把刚导入的数据盖掉。
+ */
+export const tryRadarRun = <T>(work: () => Promise<T>) => tryLock('radar-run', work);
 
 /** 只订阅岗位的 local key；删除整个 key 时按空列表通知。 */
 export function watchJobs(callback: (jobs: Job[]) => void): () => void {
