@@ -4,32 +4,25 @@
 //   LIVE=1 npx vitest run tests/acceptance/blind-r2-live.test.ts --silent=false
 // （一定要带 --silent=false：这个版本的 Vitest 默认不打印通过的测试的输出，不带就看不到记分表）
 // key 从 .env 读，不打印。和产品里一样：同一份资料 + 同一个 JD 的句子合并成一次第 ③ 层调用。
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createClaudeModel, structuredOutput } from '../../src/engine/model';
 import { type MeaningModel, checkGenerated, checkSentence } from '../../src/honesty';
 import type { FabricationCase } from '../fixtures/fabrications/cases';
 import { contextFor } from '../fixtures/load';
+import { meteredModel } from './live-model';
 
 const live = process.env.LIVE === '1';
 const blindPath = new URL('../fixtures/fabrications/blind-r2.ts', import.meta.url);
-
-function apiKey(): string {
-  const env = readFileSync(new URL('../../.env', import.meta.url), 'utf8');
-  const key = env.match(/^ANTHROPIC_API_KEY=(.*)$/m)?.[1]?.trim().replace(/^["']|["']$/g, '');
-  if (!key) throw new Error('.env 里没有 ANTHROPIC_API_KEY');
-  return key;
-}
 
 describe.skipIf(!live || !existsSync(blindPath))('第 2 轮盲测（①②③，真实调用模型）', () => {
   it('记分', { timeout: 15 * 60_000 }, async () => {
     const { fabricated, clean } = (await import(blindPath.href)) as { fabricated: FabricationCase[]; clean: FabricationCase[] };
     const all = [...fabricated, ...clean];
-    const call = createClaudeModel({ apiKey: apiKey() });
+    const metered = meteredModel();
     let calls = 0;
     const model: MeaningModel = (request) => {
       calls++;
-      return structuredOutput(call, request);
+      return metered.model(request);
     };
 
     // 同一份资料、同一个 JD、同一种语言的句子合并成一次调用
@@ -65,6 +58,7 @@ describe.skipIf(!live || !existsSync(blindPath))('第 2 轮盲测（①②③，
     const caught12 = fabricated.filter((c) => layer12.get(c.id)).length;
     const fp12 = clean.filter((c) => layer12.get(c.id)).length;
     console.log(`①②③：抓到 ${caught}/${fabricated.length}，误报 ${fp}/${clean.length}（第 ③ 层调用 ${calls} 次）`);
+    console.log(metered.summary());
     console.log(`只靠①②：抓到 ${caught12}/${fabricated.length}，误报 ${fp12}/${clean.length}`);
 
     expect(caught, '至少抓到 9 处').toBeGreaterThanOrEqual(9);

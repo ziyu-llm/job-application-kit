@@ -5,24 +5,17 @@
 //   LIVE=1 npx vitest run tests/acceptance/blind-r4-live.test.ts --silent=false
 // 只想看前两层（不花钱）：LAYER12=1 npx vitest run tests/acceptance/blind-r4-live.test.ts --silent=false
 // 和产品里一样：资料用 interviewSources（这种语言的简历和字段 + 中文深度履历），allowCrossLang 打开；同一组资料的句子合并成一次第 ③ 层调用。
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { interviewSources } from '../../src/contracts';
-import { createClaudeModel, structuredOutput } from '../../src/engine/model';
 import { type CheckContext, type MeaningModel, checkGenerated, checkSentence } from '../../src/honesty';
 import type { FabricationCase } from '../fixtures/fabrications/cases';
 import { jdSource, loadJds, personas } from '../fixtures/load';
+import { meteredModel } from './live-model';
 
 const live = process.env.LIVE === '1';
 const dry = process.env.LAYER12 === '1';
 const blindPath = new URL('../fixtures/fabrications/blind-r4.ts', import.meta.url);
-
-function apiKey(): string {
-  const env = readFileSync(new URL('../../.env', import.meta.url), 'utf8');
-  const key = env.match(/^ANTHROPIC_API_KEY=(.*)$/m)?.[1]?.trim().replace(/^["']|["']$/g, '');
-  if (!key) throw new Error('.env 里没有 ANTHROPIC_API_KEY');
-  return key;
-}
 
 function contextFor(c: FabricationCase): CheckContext {
   const sources = [...interviewSources(personas[c.persona], c.targetLang).sources];
@@ -38,11 +31,11 @@ describe.skipIf(!(live || dry) || !existsSync(blindPath))('第 4 轮盲测（面
   it('记分', { timeout: 15 * 60_000 }, async () => {
     const { fabricated, clean } = (await import(blindPath.href)) as { fabricated: FabricationCase[]; clean: FabricationCase[] };
     const all = [...fabricated, ...clean];
-    const call = live ? createClaudeModel({ apiKey: apiKey() }) : undefined;
+    const metered = live ? meteredModel() : undefined;
     let calls = 0;
     const model: MeaningModel = async (request) => {
       calls++;
-      return call ? structuredOutput(call, request) : { problems: [] };
+      return metered ? metered.model(request) : { problems: [] };
     };
 
     const groups = new Map<string, FabricationCase[]>();
@@ -82,6 +75,7 @@ describe.skipIf(!(live || dry) || !existsSync(blindPath))('第 4 轮盲测（面
       return;
     }
     console.log(`①②③：抓到 ${caught}/${fabricated.length}，误报 ${fp}/${clean.length}（第 ③ 层调用 ${calls} 次）`);
+    console.log(metered!.summary());
     expect(caught, '至少抓到 9 处').toBeGreaterThanOrEqual(9);
     expect(fp, '误报不超过 3 处').toBeLessThanOrEqual(3);
   });
