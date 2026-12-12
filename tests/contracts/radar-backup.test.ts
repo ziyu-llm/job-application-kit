@@ -122,9 +122,25 @@ describe('雷达数据和备份：格式检查、导入失败', () => {
     expect(parseBackup(withRadar(bad))).toEqual({ ok: false, error: '备份文件不完整：新岗位上次查询的记录不完整' });
   });
 
-  it('雷达里有重复的岗位 id：整份拒绝', () => {
+  it('雷达里有重复的岗位（早先翻页存进去的）：照样能导入，只留一条', () => {
     const dup = { ...radar, jobs: [radar.jobs[0]!, { ...radar.jobs[0]!, title: '另一个' }] };
-    expect(parseBackup(withRadar(dup))).toEqual({ ok: false, error: '备份文件不完整：有重复的新岗位' });
+    const parsed = parseBackup(withRadar(dup));
+    expect(parsed.ok && parsed.data.radar!.jobs.map(job => job.id)).toEqual(['Intel:JR9000002']);
+  });
+
+  it('只有公司设置不一样：核对时写出来，不说「没有内容」', () => {
+    const parsed = parseBackup(JSON.stringify({ app: base.app, version: base.version, data: { profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [], radar: { seen: {}, jobs: [], off: ['Apple'] } } }));
+    expect(parsed.ok && summaryText(parsed.summary)).toBe('1 家公司设为不查询');
+  });
+
+  it('面试题的依据、追问链坏掉：整份拒绝', () => {
+    const at = base.data.packs.findIndex((job: { interviewPack?: unknown }) => job.interviewPack);
+    const broken = (change: (pack: Record<string, any>) => void) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      const copy = structuredClone(base); change(copy.data.packs[at].interviewPack); return parseBackup(JSON.stringify(copy));
+    };
+    expect(broken(() => {}).ok).toBe(true);
+    expect(broken(pack => { pack.questions[0].basis = {}; }).ok).toBe(false);
+    expect(broken(pack => { pack.drillDowns = [{}]; }).ok).toBe(false);
   });
 
   it('发布时间读不懂（null）的岗位照样能导入', () => {

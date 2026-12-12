@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
+import { mergeProfile } from './merge-profile';
 import { emptyRadar, STORAGE_KEYS, type Profile, type Job, type RadarData, type Settings } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
@@ -13,6 +14,15 @@ export async function readProfile(): Promise<Profile> {
 export async function writeProfile(profile: Profile): Promise<void> {
   await storage.setItem(STORAGE_KEYS.profile, profile);
 }
+/**
+ * 管理页改资料：读本机现在的 → 只把这一页改过的放上去 → 存，都在一把锁里，两个管理页同时改不会互相覆盖。返回存进去的那份。
+ * base 等排到了再取：连着打字时前一次还没存完，取早了会把它当成没存过
+ */
+export const saveProfile = (base: () => Profile, mine: Profile) => withLock('profile', async () => {
+  const next = mergeProfile(base(), mine, await readProfile());
+  await writeProfile(next);
+  return next;
+});
 export async function readJobs(): Promise<Job[]> {
   return (await storage.getItem<Job[]>(STORAGE_KEYS.packs)) ?? [];
 }
@@ -66,10 +76,10 @@ export function updateRadar(update: (current: RadarData) => RadarData): Promise<
  * 没有雷达数据（v0.1 的备份）就不碰本机的。调用的人要先拿到 withJobsLock
  */
 export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData): Promise<void> {
-  return withLock('radar', () => storage.setItems([
+  return withLock('profile', () => withLock('radar', () => storage.setItems([
     { key: STORAGE_KEYS.profile, value: profile }, { key: STORAGE_KEYS.packs, value: jobs },
     ...(radar ? [{ key: STORAGE_KEYS.radar, value: radar }] : []),
-  ]));
+  ])));
 }
 /**
  * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：

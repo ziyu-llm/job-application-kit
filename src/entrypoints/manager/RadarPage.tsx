@@ -128,7 +128,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
       : view.unscored > 0
       ? <><h2>评分未完成</h2><p>评分完成后，符合条件的岗位会显示在这里。</p></>
       : view.dismissed > 0
-      ? <><h2>没有待查看的岗位</h2><p>{view.dismissed} 个符合条件的岗位已标为「不感兴趣」。</p></>
+      ? <><h2>没有待查看的岗位</h2><p>{view.dismissed} 个符合条件的岗位已标为「不感兴趣」。</p>{view.hiddenToday > 0 && <p>今天已筛除 {view.hiddenToday} 个与 AI 无关或不面向应届生的岗位。</p>}</>
       : view.hiddenToday > 0 || radar.jobs.length > 0 && Object.keys(radar.scores ?? {}).length > 0
       ? <><h2>没有符合条件的岗位</h2><p>{view.hiddenToday > 0 ? `今天已筛除 ${view.hiddenToday} 个与 AI 无关或不面向应届生的岗位。` : '已筛除与 AI 无关或不面向应届生的岗位。'}</p></>
       : radar.lastCheck

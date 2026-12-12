@@ -169,6 +169,26 @@ describe('管理页交互', () => {
     expect(stored.fields[0]?.value).toBe('虚构新名字');
     expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
   });
+  it('两个管理页从同一份资料出发、这边还没收到通知就改：两处都留下；改回原样也算数', async () => {
+    await writeProfile(eng); await mount(); await clickElement('.resume-read');
+    const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
+    // 另一页抢在这一页前面存好，这一页的画面还是旧的
+    const elsewhere = { ...eng, thoughts: [...eng.thoughts, { id: 'elsewhere', lang: 'zh' as const, topic: 'strength' as const, title: '', text: '另一页写的虚构答案' }] };
+    const field = [...host.querySelectorAll('input')].find(el => el.getAttribute('aria-label') === '姓名')!;
+    await act(async () => {
+      const other = set({ profile: elsewhere });
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(field, '虚构新名字'); field.dispatchEvent(new Event('input', { bubbles: true }));
+      await other;
+    });
+    let stored = await readProfile();
+    expect(stored.fields[0]?.value).toBe('虚构新名字');
+    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
+    await input('姓名', eng.fields[0]!.value);
+    stored = await readProfile();
+    expect(stored.fields[0]?.value).toBe(eng.fields[0]!.value);
+    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
+  });
   it('未保存 key 时在导入前提醒，仍自动保存粘贴原文并显示导入时间', async () => {
     await mount();
     expect(host.querySelector('.resume-panel > .note')?.textContent).toContain('请先填写 API key');

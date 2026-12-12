@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRadar, MATCH_DIMENSIONS, sourceId, type Job, type RadarCategory, type RadarData, type RadarJob, type RadarScore } from '../contracts';
-import { applyCheck, cityText, collectedFrom, expiresTomorrow, newJobCount, postedText, radarList, radarPageView, todayStatus } from './radar';
+import { applyCheck, cityText, hasDetail, withDetail, collectedFrom, expiresTomorrow, newJobCount, postedText, radarList, radarPageView, todayStatus } from './radar';
 import type { SiteResult } from './check';
 
 const job = (id: string, company: string, postedOn: string | null, title = id): RadarJob => ({
@@ -174,5 +174,18 @@ describe('顶部说明', () => {
   it('有公司没拉到、又没有新的：不敢说「今天没有新的」', () => {
     const data: RadarData = { ...none, lastCheck: { at: none.lastCheck!.at, companies: [{ company: 'NVIDIA', status: 'failed', found: 0, error: 'x' }] } };
     expect(todayStatus(data, TODAY)).toEqual({ kind: 'unknown' });
+  });
+  it('有公司没翻完 14 天、又没有新的：也不敢说「今天没有新的」', () => {
+    const data: RadarData = { ...none, lastCheck: { at: none.lastCheck!.at, companies: [{ company: 'NVIDIA', status: 'ok', found: 9, error: '只查到一部分' }] } };
+    expect(todayStatus(data, TODAY)).toEqual({ kind: 'unknown' });
+  });
+  it('全文只有空列表的「-」算没拉到；补到正文以后，空着时打的分数删掉重打', () => {
+    const id = 'NVIDIA:t1';
+    const data: RadarData = { ...mixed(), details: { [id]: '-' } };
+    expect(hasDetail(data, id)).toBe(false);
+    expect(data.scores?.[id]).toBeDefined();
+    const after = withDetail(data, id, '虚构正文');
+    expect(after.scores?.[id]).toBeUndefined();
+    expect(withDetail({ ...data, details: { [id]: '旧正文' } }, id, '新正文').scores?.[id]).toBeDefined();
   });
 });

@@ -2,7 +2,7 @@
 // 这里只管「列表 + 本地规则 + 14 天」和「拉一个岗位的全文」；限速、429 在 check.ts。
 import { RADAR_WINDOW_DAYS, type RadarJob } from '../contracts';
 import { daysBefore, detailUrlOf, htmlToText, type Dropped, type RadarDeps, type RadarSite, type Send, type SiteList } from './check';
-import { INTERN_TITLE, inMainlandChina, isManagement } from './rules';
+import { hasWords, INTERN_TITLE, inMainlandChina, isManagement } from './rules';
 /** 每家最多翻几页（一页 20 条），防止接口排序变了一路翻到底 */
 const MAX_PAGES = 6;
 const PAGE_SIZE = 20;
@@ -41,9 +41,9 @@ function workdaySite(config: WorkdayConfig): WorkdaySite {
       const url = detailUrlOf(job, `https://${config.host}/wday/cxs/${config.tenant}/${config.site}/`);
       const reply = await (await send(url, { headers: { Accept: 'application/json' } })).json() as { jobPostingInfo?: { jobDescription?: unknown } };
       const html = reply?.jobPostingInfo?.jobDescription;
-      // 去掉标签以后没字（「<p><br></p>」）也算没拉到：存成空的会拿去打分，以后也不再拉
+      // 去掉标签以后没字（「<p><br></p>」，或者只剩空列表的「-」）也算没拉到：存成空的会拿去打分，以后也不再拉
       const text = typeof html === 'string' ? htmlToText(html) : '';
-      if (!text) throw new Error('招聘网站返回的格式变了');
+      if (!hasWords(text)) throw new Error('招聘网站返回的格式变了');
       return text;
     },
   };

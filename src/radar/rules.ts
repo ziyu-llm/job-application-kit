@@ -1,5 +1,8 @@
 // 岗位雷达的本地规则（几家公司共用）：只删实习、不在中国大陆、管理层。见 docs/product.md 第 6 节、docs/tech.md 第 8 节。
 
+/** 有没有正经文字：只剩列表的「-」、空白这类符号的不算 */
+export const hasWords = (text: string | undefined): boolean => /[\p{L}\p{N}]/u.test(text ?? '');
+
 /** 标题兜底：招聘网站漏标的实习 */
 export const INTERN_TITLE = /\bintern(ship)?\b|实习/i;
 

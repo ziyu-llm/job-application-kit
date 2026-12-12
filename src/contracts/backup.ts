@@ -41,7 +41,7 @@ export interface BackupSummary {
   /** 网申常用资料填了几项 */
   formInfo: number;
   /** 「新岗位」里的数据；没有这一项 = 这份数据里没有（v0.1 的备份） */
-  radar?: { jobs: number; dismissed: number };
+  radar?: { jobs: number; dismissed: number; /** 关掉不查的公司 */ off: number };
 }
 
 /** 导入前给用户看的一句话用：这份数据里有多少东西 */
@@ -54,7 +54,7 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs' | 'rada
     thoughts: profile.thoughts.length,
     deepNotes: profile.deepNotes.length,
     formInfo: Object.values(profile.formInfo ?? {}).filter((value) => typeof value === 'string' && value.trim()).length,
-    ...(data.radar ? { radar: { jobs: data.radar.jobs.length, dismissed: data.radar.dismissed?.length ?? 0 } } : {}),
+    ...(data.radar ? { radar: { jobs: data.radar.jobs.length, dismissed: data.radar.dismissed?.length ?? 0, off: data.radar.off?.length ?? 0 } } : {}),
   };
 }
 
@@ -69,6 +69,7 @@ export function summaryText(summary: BackupSummary): string {
     summary.deepNotes ? `${summary.deepNotes} 段深度履历` : '',
     summary.radar?.jobs ? `${summary.radar.jobs} 个新岗位` : '',
     summary.radar?.dismissed ? `${summary.radar.dismissed} 个不感兴趣的岗位` : '',
+    summary.radar?.off ? `${summary.radar.off} 家公司设为不查询` : '',
   ].filter(Boolean);
   return parts.length ? parts.join('、') : '没有内容';
 }
@@ -116,12 +117,15 @@ function profileProblem(v: unknown): string | null {
 
 const sentenceOk = (s: unknown): boolean => isObject(s) && isText(s.id) && isText(s.text) && isText(s.kind) && Array.isArray(s.citations)
   && s.citations.every((c) => isObject(c) && isText(c.sourceId) && isText(c.quote));
+const basisOk = (b: unknown): boolean => isObject(b) && isText(b.quote) && (b.kind === 'gap' ? b.sourceId === null : (b.kind === 'jd' || b.kind === 'interview_note') && isText(b.sourceId));
+const drillOk = (d: unknown): boolean => isObject(d) && isText(d.projectId) && isText(d.projectTitle) && isObject(d.basis) && isText(d.basis.sourceId) && isText(d.basis.quote)
+  && Array.isArray(d.chain) && d.chain.every(isText);
 const sentencesOk = (v: unknown): boolean => Array.isArray(v) && v.every(sentenceOk);
 
 /** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
 function packOk(v: unknown): boolean {
-  return isObject(v) && Array.isArray(v.drillDowns) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
-    isObject(q) && isText(q.id) && isText(q.question) && isObject(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
+  return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
+    isObject(q) && isText(q.id) && isText(q.question) && basisOk(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
     && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
       isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)))));
 }
@@ -152,7 +156,6 @@ function radarProblem(v: unknown): string | null {
   if (!isObject(v) || !isObject(v.seen) || !Array.isArray(v.jobs)) return '新岗位数据不完整';
   if (!Object.values(v.seen).every(isText)) return '新岗位数据不完整';
   if (!v.jobs.every(j => isObject(j) && ['id', 'company', 'title', 'location', 'url'].every(key => isText(j[key])) && (isText(j.postedOn) || j.postedOn === null))) return '有新岗位不完整';
-  if (new Set(v.jobs.map(j => (j as RadarJob).id)).size !== v.jobs.length) return '有重复的新岗位';
   if (!v.jobs.every(j => (j as { detailUrl?: unknown }).detailUrl === undefined || isText((j as { detailUrl?: unknown }).detailUrl))) return '有新岗位不完整';
   // 任务单 08 加的三项都是可选的：岗位全文、遇到 429 的公司、不查的公司
   if (v.details !== undefined && !(isObject(v.details) && Object.values(v.details).every(isText))) return '新岗位的描述不完整';
@@ -169,9 +172,10 @@ function radarProblem(v: unknown): string | null {
   return null;
 }
 
-/** 雷达岗位的网址会被点开（看原帖），不是 http / https 的那条去掉；全文地址会被请求，不是 http / https 的去掉 */
+/** 同一个岗位只留一条（早先翻页会存进重复的，那样的备份也要能导回来）。雷达岗位的网址会被点开（看原帖），不是 http / https 的那条去掉；全文地址会被请求，不是 http / https 的去掉 */
 function cleanRadar(radar: RadarData): RadarData {
-  const jobs = radar.jobs.filter((job: RadarJob) => isHttpUrl(job.url)).map((job: RadarJob) => {
+  const unique = [...new Map(radar.jobs.map(job => [job.id, job])).values()];
+  const jobs = unique.filter((job: RadarJob) => isHttpUrl(job.url)).map((job: RadarJob) => {
     if (job.detailUrl === undefined || isHttpUrl(job.detailUrl)) return job;
     const { detailUrl: _dropped, ...rest } = job;
     return rest;

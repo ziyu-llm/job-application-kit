@@ -250,6 +250,32 @@ describe('不感兴趣', () => {
     expect(host.querySelector('[role=alert]')?.textContent).toContain('API key');
   });
 
+  it('同一轮评分中途删掉 key：后面的批次停下，不再用旧的', async () => {
+    const many = data(); delete many.scores;
+    many.jobs = Array.from({ length: 35 }, (_, i) => job(`many-${i}`, 'NVIDIA', 1));
+    many.details = Object.fromEntries(many.jobs.map(j => [j.id, '虚构岗位描述']));
+    await writeRadar(many);
+    const release: (() => void)[] = [];
+    engine.scoreRadarBatch = vi.fn<EngineApi['scoreRadarBatch']>(({ jobs }) => new Promise(done => { release.push(() => done({ scores: Object.fromEntries(jobs.map(j => { const { scoredAt: _at, ...rest } = score(70, 'tech'); return [j.id, rest]; })), problems: {} })); }));
+    await render();
+    await click('继续评分');
+    expect(engine.scoreRadarBatch).toHaveBeenCalledTimes(2);
+    await writeSettings({ apiKey: null });
+    await act(async () => { release.forEach(go => go()); await new Promise(r => setTimeout(r, 0)); });
+    expect(engine.scoreRadarBatch).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('API key');
+  });
+
+  it('昨天有不感兴趣的、今天新来的全部没通过：两件事都说', async () => {
+    const all = data();
+    all.jobs = [all.jobs[0]!, all.jobs[2]!];
+    all.scores!['NVIDIA:tech-new'] = { ...all.scores!['NVIDIA:tech-new']!, aiRelated: false };
+    await writeRadar({ ...all, dismissed: ['NVIDIA:tech-old'] });
+    await render();
+    expect(host.querySelector('.radar-empty')?.textContent).toContain('1 个符合条件的岗位已标为「不感兴趣」');
+    expect(host.querySelector('.radar-empty')?.textContent).toContain('今天已筛除 1 个');
+  });
+
   it('全都点了不感兴趣：说清楚，不说成「没有符合条件的岗位」', async () => {
     await writeRadar({ ...data(), dismissed: data().jobs.map(j => j.id) });
     await render();

@@ -184,6 +184,9 @@ export function answerVersions(question: Pick<InterviewQuestion, 'id' | 'outline
   return question.versions.map((version) => (version.outline.length ? version : { ...version, outline: fallback }));
 }
 
+/** 出题那次给的、某一版没写思路时顶上的句子。种类是程序标的，不是模型标的 */
+export const isFallbackOutline = (sentenceId: string): boolean => /^prep:[^:]+:o\d+$/.test(sentenceId);
+
 /** 一版回答里所有要过诚实检查、可能被拦下的句子：用的经历、回答思路、参考回答 */
 export function versionSentences(version: AnswerVersion): SourcedSentence[] {
   return [...(version.experience ? [version.experience] : []), ...version.outline, ...version.answer];

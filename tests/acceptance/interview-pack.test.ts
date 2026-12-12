@@ -4,7 +4,7 @@
 // 人、公司、面经全部虚构。
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';
-import { 
+import { isFallbackOutline, 
   answerVersions,
   type Profile,
   type ProfileField,
@@ -486,8 +486,10 @@ describe('参考回答过三层诚实检查', () => {
     expect(of('check')).toHaveLength(1);
     // 交给第 ③ 层的：有出处的句子，第 ② 层怀疑的那句带着怀疑；没被怀疑的通用知识不送
     const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    expect(sent.map((item) => item.sentenceId)).toEqual(['prep:q1:v1:a1', 'prep:q1:v1:a2', 'prep:q2:v1:a1']);
-    expect(sent.map((item) => item.suspicions.map((x) => x.type))).toEqual([[], ['number'], []]);
+    // 顶上的出题思路（prep:q1:o1 这种）种类是程序标的，也一起送
+    expect(sent.map((item) => item.sentenceId).filter(isFallbackOutline)).toContain('prep:q1:o1');
+    expect(sent.map((item) => item.sentenceId).filter((id) => !isFallbackOutline(id))).toEqual(['prep:q1:v1:a1', 'prep:q1:v1:a2', 'prep:q2:v1:a1']);
+    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => item.suspicions.map((x) => x.type))).toEqual([[], ['number'], []]);
   });
 
   it('英文准备包：可以引用中文深度履历；引用中文简历、引用面经都算「资料不存在」', async () => {
@@ -524,7 +526,7 @@ describe('参考回答过三层诚实检查', () => {
     const { findings } = await result;
     expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([['prep:q1:v1:a3', 3, 'missing_citation']]);
     const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    expect(sent.map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a3', ['missing_citation']]]);
+    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a3', ['missing_citation']]]);
   });
 
   it('第 ② 层怀疑、第 ③ 层判没问题：不拦（v0.1 的误报「两种」被当成数字 2）', async () => {
@@ -539,7 +541,7 @@ describe('参考回答过三层诚实检查', () => {
     const { findings } = await result;
     expect(findings).toEqual([]);
     const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    expect(sent.map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a1', ['number']]]);
+    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a1', ['number']]]);
   });
 
   it('第 ③ 层那次调用失败：整个函数失败，不交出没查完的内容', async () => {
@@ -571,7 +573,7 @@ describe('出错和边界', () => {
   });
 
   it('回答全是通用知识（没有要送第 ③ 层的句子）：不发检查那次调用', async () => {
-    const { result, of } = run({ questions: jdQuestions(2) });
+    const { result, of } = run({ questions: jdQuestions(2).map((question) => ({ ...question, outline: [] })) });
     const { findings } = await result;
     expect(findings).toEqual([]);
     expect(of('check')).toHaveLength(0);

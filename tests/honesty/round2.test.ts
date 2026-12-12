@@ -132,6 +132,27 @@ describe('checkGenerated：三层一起跑', () => {
     expect(stubborn).toHaveBeenCalledTimes(2);
   });
 
+  it('同一次回复里一条编号对、一条错：重问以后，对的那条不会丢', async () => {
+    const mixed = { problems: [{ sentenceId: 'a', type: 'role_upgrade', reason: '原文是参与' }, { sentenceId: 'zzz', type: 'new_fact', reason: '原文没有' }] };
+    const model = vi.fn().mockResolvedValueOnce(mixed).mockResolvedValueOnce({ problems: [] });
+    expect((await checkGenerated([s('a', '主导推荐模型训练', [['resume:zh', '参与推荐模型训练']])], ctx, model)).map((f) => f.sentenceId)).toEqual(['a']);
+  });
+
+  it('编号写成了第 ① 层已经拦下、没送过去的句子：也重问，不当成说过了', async () => {
+    const fake = s('a', '带 30 人团队', [['resume:zh', '我带了 30 人的团队']]);
+    const sent = s('b', '负责数据清洗', [['resume:zh', '我负责数据清洗']]);
+    const model = vi.fn().mockResolvedValueOnce({ problems: [{ sentenceId: 'a', type: 'new_fact', reason: '原文没有' }] })
+      .mockResolvedValueOnce({ problems: [{ sentenceId: 'b', type: 'new_fact', reason: '原文没有' }] });
+    expect((await checkGenerated([fake, sent], ctx, model)).map((f) => `${f.sentenceId}:${f.layer}`)).toEqual(['a:1', 'b:3']);
+    expect(model).toHaveBeenCalledTimes(2);
+  });
+
+  it('种类是程序标的句子（顶上的出题思路）：前两层没看出问题也送第 ③ 层', async () => {
+    const line = s('prep:q1:o1', '全国算法竞赛冠军，作为例子展开', [], 'general');
+    const model = vi.fn().mockResolvedValue({ problems: [{ sentenceId: line.id, type: 'missing_citation', reason: '没有出处' }] });
+    expect((await checkGenerated([line], { ...ctx, interviewAnswer: true, unlabeled: new Set([line.id]) }, model)).map((f) => f.sentenceId)).toEqual([line.id]);
+  });
+
   it('模型调用失败就抛错', async () => {
     const model = vi.fn().mockRejectedValue(new Error('网络错误'));
     await expect(checkGenerated([s('b', '负责数据清洗', [['resume:zh', '我负责数据清洗']])], ctx, model)).rejects.toThrow('网络错误');

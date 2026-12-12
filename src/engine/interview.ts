@@ -2,7 +2,7 @@ import {
   answerExperienceSchema, answerVersionSchema, INTERVIEW_ANSWER_BATCH, INTERVIEW_ANSWER_RULES, INTERVIEW_HONESTY_RULES,
   INTERVIEW_MAX_QUESTIONS, INTERVIEW_MAX_VERSIONS, INTERVIEW_QUESTION_RULES, MULTI_VERSION_TYPES,
   interviewAnswersOutputSchema, interviewProjects, interviewQuestionsOutputSchema,
-  answerVersions, interviewSentenceSchema, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
+  answerVersions, interviewSentenceSchema, isFallbackOutline, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
   type AnswerVersion, type CheckFinding, type Citation, type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
@@ -227,7 +227,8 @@ export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildI
       const sentences = [...shown.values()].filter(({ id }) => !blocked.has(id));
       const findings = sentences.length
         ? [...unsourced, ...await checkGenerated(sentences,
-          { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, meaningModel)]
+          { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true,
+            unlabeled: new Set(sentences.map(({ id }) => id).filter(isFallbackOutline)) }, meaningModel)]
         : unsourced;
       return {
         interviewPack: { lang, questions, drillDowns, noteIds: notes.map(({ id }) => id), createdAt: new Date().toISOString() },

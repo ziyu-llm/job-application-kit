@@ -120,6 +120,7 @@ function lineAround(sourceText: string, quote: string): string {
  * 挑出要交给第 ③ 层的句子。`earlier` 是第 ①② 层的结果。
  * - 第 ① 层查出问题的句子：直接拦，不送（用户反正要处理，不再花钱）。
  * - 第 ② 层怀疑的句子：不管哪一种，都连同怀疑一起送，由 ③ 定。
+ * - 种类是程序标的（ctx.unlabeled）：一律送。
  * - 没被怀疑的：有引用的 fact / company 句照常送；general、gap、只留了空没有引用的句子没有原文可比，不送。
  */
 export function meaningCheckItems(
@@ -138,7 +139,7 @@ export function meaningCheckItems(
     if (blocked.has(s.id)) continue;
     const suspected = suspicions.get(s.id) ?? [];
     const comparable = (s.kind === 'fact' || s.kind === 'company') && s.citations.length > 0;
-    if (!suspected.length && !comparable) continue;
+    if (!suspected.length && !comparable && !ctx.unlabeled?.has(s.id)) continue;
     items.push({
       sentenceId: s.id,
       kind: s.kind,
@@ -164,23 +165,26 @@ export function meaningCheckPrompt(items: readonly MeaningCheckItem[]): string {
   return JSON.stringify({ sentences: items });
 }
 
-/** 第 ③ 层说有问题，但写的句子编号不在这批里：不知道说的是哪句 */
-class UnknownSentence extends Error {}
+/** 第 ③ 层说有问题，但写的句子编号不在这批里：不知道说的是哪句。found = 同一次回复里编号写对了的 */
+class UnknownSentence extends Error {
+  constructor(readonly found: CheckFinding[]) { super('诚实检查没有完成，请重试'); }
+}
 
-/** 模型输出 → CheckFinding（layer 3）。格式不对、句子编号认不出来都抛错：检查没做完，不能当成「没问题」。settled = 第 ① 层已经拦下、没送的句子，说到它们不用管 */
-export function meaningFindings(output: unknown, items: readonly MeaningCheckItem[], settled: ReadonlySet<string> = new Set()): CheckFinding[] {
+/** 模型输出 → CheckFinding（layer 3）。格式不对、句子编号认不出来都抛错：检查没做完，不能当成「没问题」。写成了没送的句子（第 ① 层已拦下的）也算认不出来：它没见过那句，说的是别的句子 */
+export function meaningFindings(output: unknown, items: readonly MeaningCheckItem[]): CheckFinding[] {
   const errors = validateSchema(meaningCheckSchema, output);
   if (errors.length) throw new Error('诚实检查没有完成，请重试');
   const known = new Set(items.map((i) => i.sentenceId));
   const seen = new Set<string>();
   const out: CheckFinding[] = [];
+  let unknown = false;
   for (const p of (output as { problems: { sentenceId: string; type: CheckFinding['type']; reason: string }[] }).problems) {
-    if (settled.has(p.sentenceId)) continue;
-    if (!known.has(p.sentenceId)) throw new UnknownSentence('诚实检查没有完成，请重试');
+    if (!known.has(p.sentenceId)) { unknown = true; continue; }
     if (seen.has(p.sentenceId)) continue;
     seen.add(p.sentenceId);
     out.push({ sentenceId: p.sentenceId, layer: 3, type: p.type, reason: p.reason.trim() || '意思和引用的原文对不上' });
   }
+  if (unknown) throw new UnknownSentence(out);
   return out;
 }
 
@@ -191,7 +195,7 @@ export type MeaningModel = (request: { system: string; prompt: string; schema: J
  * 三层检查一起跑：先 ①②（纯代码），再把没被 ① 拦下的句子合并成一次模型调用做 ③。
  * 返回值只有真正拦下的：① 的结果 + ③ 的结果。② 的怀疑只交给 ③ 参考，不直接给用户看。
  * 没有需要 ③ 的句子就不调用模型。模型调用失败直接抛错。
- * ③ 写错了句子编号：再问一次，还是不对就抛错。丢掉那条意见的话，编造的句子会当成没问题放出去。
+ * ③ 写错了句子编号：再问一次，还是不对就抛错。丢掉那条意见的话，编造的句子会当成没问题放出去。第一次编号写对了的意见留着，和第二次的合在一起。
  */
 export async function checkGenerated(
   sentences: readonly SourcedSentence[],
@@ -202,7 +206,15 @@ export async function checkGenerated(
   const blocked = early.filter(isBlocking);
   const items = meaningCheckItems(sentences, ctx, early);
   if (!items.length) return blocked;
-  const ask = async () => meaningFindings(await model({ system: MEANING_CHECK_SYSTEM, prompt: meaningCheckPrompt(items), schema: meaningCheckSchema }), items, new Set(blocked.map((f) => f.sentenceId)));
-  const found = await ask().catch((problem: unknown) => { if (problem instanceof UnknownSentence) return ask(); throw problem; });
+  const ask = async () => meaningFindings(await model({ system: MEANING_CHECK_SYSTEM, prompt: meaningCheckPrompt(items), schema: meaningCheckSchema }), items);
+  let found: CheckFinding[];
+  try {
+    found = await ask();
+  } catch (problem) {
+    if (!(problem instanceof UnknownSentence)) throw problem;
+    const again = await ask();
+    const told = new Set(again.map((f) => f.sentenceId));
+    found = [...problem.found.filter((f) => !told.has(f.sentenceId)), ...again];
+  }
   return [...blocked, ...found];
 }

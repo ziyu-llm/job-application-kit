@@ -1,7 +1,7 @@
 // 岗位雷达：查完怎么存、清单怎么列。不碰网络和界面。
 import { RADAR_CATEGORIES, radarPassed, radarTotal, RADAR_WINDOW_DAYS, type Job, type RadarCategory, type RadarData, type RadarJob } from '../contracts';
 import type { SiteResult } from './check';
-import { MULTI_LOCATIONS } from './rules';
+import { hasWords, MULTI_LOCATIONS } from './rules';
 
 /**
  * 把一次检查的结果并进存着的雷达数据：
@@ -45,8 +45,8 @@ export function pruneRadar(data: RadarData, today: string): RadarData {
   return { ...data, jobs, details, ...(data.scores ? { scores: keep(data.scores) } : {}), ...(data.scoreProblems ? { scoreProblems: keep(data.scoreProblems) } : {}) };
 }
 
-/** 拉到全文没有。存着空白的当没拉到，下次重新拉 */
-export const hasDetail = (data: RadarData, jobId: string): boolean => !!data.details?.[jobId]?.trim();
+/** 拉到全文没有。存着空白的、只有符号的当没拉到，下次重新拉 */
+export const hasDetail = (data: RadarData, jobId: string): boolean => hasWords(data.details?.[jobId]);
 
 /** 要拉全文的岗位：清单上列着的（通过规则、14 天内、公司勾着）、有全文地址、还没拉过、这家今天没遇到 429 */
 export function detailTodo(data: RadarData, today: string): RadarJob[] {
@@ -54,8 +54,13 @@ export function detailTodo(data: RadarData, today: string): RadarJob[] {
     .filter(job => job.detailUrl && !hasDetail(data, job.id) && data.blocked?.[job.company] !== today);
 }
 
-/** 存一个岗位的全文 */
-export const withDetail = (data: RadarData, jobId: string, text: string): RadarData => ({ ...data, details: { ...data.details, [jobId]: text } });
+/** 存一个岗位的全文。以前没有全文却打过分的（早先存过空的去打分），分数是瞎打的，删掉重打 */
+export function withDetail(data: RadarData, jobId: string, text: string): RadarData {
+  const next = { ...data, details: { ...data.details, [jobId]: text } };
+  if (hasDetail(data, jobId) || !data.scores?.[jobId]) return next;
+  const { [jobId]: _blind, ...scores } = data.scores;
+  return { ...next, scores };
+}
 /** 记下这家今天遇到 429 */
 export const withBlocked = (data: RadarData, company: string, today: string): RadarData => ({ ...data, blocked: { ...data.blocked, [company]: today } });
 
@@ -119,7 +124,7 @@ export function newJobCount(data: RadarData, today: string): number {
 /**
  * 「新岗位」页顶上那一句：
  * never 还没查过；not-today 今天还没查；new 今天有新的；pending 还有岗位没打分；
- * nothing-to-see 今天有新出现的，但没通过或点了不感兴趣；unknown 有公司没拉到，不能说没有；none 今天没有新的。
+ * nothing-to-see 今天有新出现的，但没通过或点了不感兴趣；unknown 有公司没拉到、或者没翻完 14 天，不能说没有；none 今天没有新的。
  */
 export type TodayStatus = { kind: 'never' | 'not-today' | 'pending' | 'nothing-to-see' | 'unknown' | 'none' } | { kind: 'new'; count: number };
 
@@ -130,7 +135,7 @@ export function todayStatus(data: RadarData, today: string): TodayStatus {
   if (count > 0) return { kind: 'new', count };
   if (localDay(new Date(data.lastCheck.at)) !== today) return { kind: 'not-today' };
   if (radarList(data, today).some(row => !data.scores?.[row.job.id])) return { kind: 'pending' };
-  if (data.lastCheck.companies.some(c => c.status !== 'ok' && !data.off?.includes(c.company))) return { kind: 'unknown' };
+  if (data.lastCheck.companies.some(c => (c.status !== 'ok' || c.error) && !data.off?.includes(c.company))) return { kind: 'unknown' };
   if (listWithDismissed(data, today).some(row => data.seen[row.job.id] === today)) return { kind: 'nothing-to-see' };
   return { kind: 'none' };
 }

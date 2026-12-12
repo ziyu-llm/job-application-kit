@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
-import { readProfile, writeProfile, readRadar, readSettings, watchProfile, watchRadar, writeSettings } from '../../storage';
+import { readProfile, saveProfile, readRadar, readSettings, watchProfile, watchRadar, writeSettings } from '../../storage';
 import { radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
@@ -44,6 +44,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [splitErrors, setSplitErrors] = useState<Partial<Record<Lang, string>>>({});
   const [dirty, setDirty] = useState(false);
   const saveVersion = useRef(0);
+  /** 这一页上次和本机一样时的资料。存的时候拿它对照，看出这一页改了哪几处 */
+  const synced = useRef<Profile>(undefined);
   /** 正在存的次数：自己还在存的时候，收到的变化是自己前一次存的，不能拿来盖掉刚打的字 */
   const saving = useRef(0);
   const appliedHash = useRef(window.location.hash);
@@ -57,16 +59,18 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   useEffect(() => { let active = true;
     Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
       if (active) {
-        setProfile(p); setSavedKey(s.apiKey);
+        synced.current = p; setProfile(p); setSavedKey(s.apiKey);
         if (!s.apiKey && !p.resumes.zh && !p.resumes.en) setDefaultPage('key');
       }
     }).catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, []);
-  // 资料是整份存的：另一个管理页改了，这边要跟着换成新的，否则在这边改一个字就把那边改的全盖掉
+  // 另一个管理页改了资料，这边跟着显示新的
   // 收到通知后重新读一次，不用通知里带的那份：它可能是自己前一次存的，晚到了
   useEffect(() => watchProfile(() => {
-    void readProfile().then(latest => { if (!saving.current) setProfile(latest); }).catch(() => {});
+    const version = saveVersion.current;
+    // 读的这一会儿又打了字，就不换：换了会把刚打的字盖掉
+    void readProfile().then(latest => { if (!saving.current && version === saveVersion.current) { synced.current = latest; setProfile(latest); } }).catch(() => {});
   }), []);
   useEffect(() => {
     const sync = () => {
@@ -94,11 +98,13 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   async function change(next: Profile) {
     setProfile(next); setDirty(true); setNotice('');
     const version = ++saveVersion.current;
-    // 立即交给浏览器存储，不等防抖定时器或关页事件才发起写入。
+    // 马上存，不等防抖定时器或关页事件。
     saving.current++;
     try {
-      await writeProfile(next);
-      if (version === saveVersion.current) setDirty(false);
+      const saved = await saveProfile(() => synced.current ?? next, next);
+      if (version === saveVersion.current) { synced.current = saved; setProfile(saved); setDirty(false); }
+      // 存的时候又打了字：画面上还没有别处改的，对照用这一页自己的，否则下次存会把别处改的当成这边删的
+      else synced.current = next;
       return true;
     } catch {
       if (version === saveVersion.current) setError('资料自动保存失败，请保持页面打开并重新修改后重试。');
@@ -145,7 +151,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   async function restore(data: StoredData) {
     setPending('settings'); setNotice(''); setError('');
     try {
-      setProfile(await restoreManagerBackup(data));
+      const restored = await restoreManagerBackup(data);
+      synced.current = restored; setProfile(restored);
       setRadar(await readRadar());
       setDirty(false);
       setSplitErrors({});

@@ -49,7 +49,7 @@ describe('② 只怀疑，③ 定拦不拦', () => {
 
   it('① 查出问题：直接拦下，不送 ③；同一句的 ② 怀疑不再单独显示', async () => {
     expect(checkSentence(fake, interview('zh')).map((f) => f.layer)).toEqual([1, 2]);
-    const model = fakeMeaning([{ sentenceId: 'fake', type: 'number', reason: '不该被采用' }]);
+    const model = fakeMeaning();
     const out = await checkGenerated([fake, plain], interview('zh'), model);
     expect(out).toEqual([expect.objectContaining({ sentenceId: 'fake', layer: 1, type: 'fake_quote' })]);
     expect(sent(model).map((i) => i.sentenceId)).toEqual(['ok']);

@@ -115,10 +115,11 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   async function updateJob(id: string, update: (current: Job) => Job) {
     const done: Job[] = [];
     await updateJobs([id], current => { const next = update(current); done.push(next); return next; });
-    const next = done[0];
-    if (!next) throw new Error('这个岗位已被删除。');
-    setJobs(await readJobs());
-    if (currentJob.current?.id === id) { currentJob.current = next; setJob(next); }
+    if (!done.length) throw new Error('这个岗位已被删除。');
+    // 详情和列表都用刚读到的：存完到读到的这一会儿，管理页可能又改了这个岗位
+    const all = await readJobs(); setJobs(all);
+    const latest = all.find(item => item.id === id);
+    if (latest && currentJob.current?.id === id) { currentJob.current = latest; setJob(latest); }
   }
   function closeJob() {
     currentJob.current = undefined; setJob(undefined); setError(''); setNotice('');
