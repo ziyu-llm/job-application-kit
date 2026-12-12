@@ -53,7 +53,7 @@ export interface EngineApi {
 
   /**
    * 改动清单。每条的 before 用 honesty 的 findQuoteSpan 在简历原文里定位，取原文那一段替换掉模型给的 before；
-   * 定位不到的整条丢掉（dropped 计数，界面显示「有 N 条对不上原文，已丢掉」）。
+   * 定位不到的整条丢掉（dropped 计数，界面显示「有 N 条与原文不符，已移除」）。
    * changes 的 id 为 c1、c2…，after.id = `tailor:<changeId>`。
    */
   buildTailoring(input: { jd: Source; profile: Profile; lang: Lang }): Promise<{
@@ -89,7 +89,7 @@ export interface EngineApi {
    *
    * 1. 出题（1 次）：system 里原样放 INTERVIEW_QUESTION_RULES，
    *    prompt = JSON.stringify({ lang, jd, notes, gaps, projects, sources })，schema = interviewQuestionsOutputSchema。
-   *    每道题的依据由程序核对，对不上的整道丢掉并计入 dropped（界面显示「有 N 道题找不到依据，已丢掉」）：
+   *    每道题的依据由程序核对，对不上的整道丢掉并计入 dropped（界面显示「有 N 道题缺少依据，已移除」）：
    *    - jd：sourceId 必须等于 jd.id，quote 用 honesty 的 findQuoteSpan 在 jd.text 里定位；
    *    - interview_note：sourceId 必须是 notes 里某一篇的 id，quote 在那一篇的 text 里定位；
    *    - gap：sourceId 必须是 null，quote 去掉首尾空白后等于 gaps 里的某一条；

@@ -104,13 +104,13 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     setPending('splitting-resume');
     setSplitErrors(errors => ({ ...errors, [resume.lang]: undefined }));
     try {
-      if (!savedKey) throw new Error('请先保存 API key。');
+      if (!savedKey) throw new Error('请先填写 API key。');
       if (!resume.text.trim()) throw new Error('请先导入简历原文。');
       const fields = await engine().splitFields(resume);
       const latest = await readProfile();
       const original = latest.resumes[resume.lang];
       if (original?.importedAt !== resume.importedAt || original.text !== resume.text) {
-        throw new Error('简历原文已更新，请刷新页面后重新拆字段。');
+        throw new Error('简历原文已更新，请刷新页面后重新识别字段。');
       }
       const next = replaceFields(latest, resume, fields);
       if (await change(next)) {
@@ -136,7 +136,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     }
   }
   const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
-    : pending === 'splitting-resume' ? '正在拆字段…' : null;
+    : pending === 'splitting-resume' ? '正在识别字段…' : null;
   if (!profile) return <main><h1>个人资料</h1><p role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p></main>;
   const noResume = !profile.resumes.zh && !profile.resumes.en;
   const route: ManagerRoute = hashRoute ?? { page: defaultPage };
@@ -185,21 +185,20 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
         {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
         {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>
-        {navLink({ page: 'resume' }, '简历', noResume ? '还没导入' : gaps ? `${gaps} 处空着` : '已导入')}
+        {navLink({ page: 'resume' }, '简历', noResume ? '还没导入' : gaps ? `${gaps} 处未填` : '已导入')}
         {navLink({ page: 'form' }, '网申常用资料', `${filled} / ${formKeys.length}`)}
         {navLink({ page: 'thoughts' }, '我的想法', `${profile.thoughts.length} 条`)}
         {navLink({ page: 'deep' }, '深度履历', `${profile.deepNotes.length} 段`)}
         <p>设置</p>{navLink({ page: 'key' }, 'API key', savedKey ? '已保存' : '未填')}
         {navLink({ page: 'radar-settings' }, '新岗位设置', radar ? `查 ${checkedCompanies(radar).length} 家` : '')}
         {navLink({ page: 'backup' }, '备份', '')}
-      </nav><p className="mg-local">只存在这台电脑上，改了自动保存</p>
+      </nav><p className="mg-local">数据仅存本机，自动保存</p>
     </div></aside>
     <div className="mg-main">
-      <div className="savebar" role="status">{dirty ? '正在保存…' : '已保存'}</div>
       <div aria-live="polite">{notice && <p role="status" className="mg-toast"><span>{notice}</span><button className="link" onClick={() => setNotice('')}>知道了</button></p>}{error && <p role="alert" className="error note">{error}</p>}</div>
-      {(!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始用之前，先做两件事</h3><ol>
-        <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>自动拆字段、生成匹配度、改动清单和开放题回答都要用它。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
-        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份。导入后拆成一格一格的字段。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
+      {(!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始使用前，请完成两项设置</h3><ol>
+        <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>用于识别简历、生成匹配度和回答。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
+        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别字段。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
       </ol></section>}
       <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
         {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
@@ -214,13 +213,12 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
             const resume = await engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
             await importResume(resume);
           }, 'reading-resume')} />}
-        {panel === 'key' && <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">插件用你自己的 Claude API key 调用模型，生成匹配度、改动清单和开放题回答。key 只存在这台电脑上。</p></header><div className="paper settings-paper">
+        {panel === 'key' && <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">用于调用 Claude 模型，仅保存在本机。</p></header><div className="paper settings-paper">
           {savedKey && !keyEditing ? <div className="key-saved"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output><span className="saved">✓ 已保存</span><button type="button" className="secondary sm" onClick={() => setKeyEditing(true)}>更换 key</button><button type="button" className="secondary sm" onClick={() => run(async () => { await writeSettings({ apiKey: null }); setSavedKey(null); setKeyInput(''); setKeyEditing(false); setNotice('API key 已删除。'); })}>删除 key</button></div>
           : <form className="key-form" onSubmit={event => { event.preventDefault(); run(async () => {
             if (!isPlausibleApiKey(keyInput)) throw new Error('API key 格式不正确，请检查 sk-ant- 开头和完整内容。');
             const key = keyInput.trim(); await writeSettings({ apiKey: key }); setSavedKey(key); setKeyInput(''); setKeyEditing(false); setNotice('API key 已保存。');
           }); }}><label className="cell"><span>Claude API key</span><input aria-label="Claude API key" type="password" value={keyInput} autoComplete="off" spellCheck={false} onChange={event => setKeyInput(event.target.value)} placeholder="sk-ant-…" /></label><div className="btns"><button type="submit">保存 key</button>{savedKey && <button type="button" className="secondary" onClick={() => { setKeyInput(''); setKeyEditing(false); }}>取消更换</button>}</div></form>}
-          <p className="caption key-caption">保存时只检查格式。格式对，不代表接口一定能用。</p>
         </div></section>}
         {panel === 'form' && <FormInfoPanel value={profile.formInfo} onChange={formInfo => change({ ...profile, formInfo })} />}
         {panel === 'thoughts' && <ThoughtsPanel profile={profile} onChange={change} />}

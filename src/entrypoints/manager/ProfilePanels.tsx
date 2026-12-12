@@ -30,8 +30,8 @@ function ThoughtItem({ thought, onEdit, onDelete }: { thought: ProfileThought; o
 
 export function DeepNotesPanel({ profile, onChange }: Props) {
   const edit = (id: string, patch: Partial<DeepNote>) => onChange({ ...profile, deepNotes: profile.deepNotes.map(note => note.id === id ? { ...note, ...patch } : note) });
-  return <section className="profile-section" aria-label="深度履历"><header className="page-head"><h1>深度履历</h1><p className="mg-lead">把每段经历的细节写下来，只写中文，只用于面试准备。每件事要注明是谁做的。</p></header><div className="profile-list">
-    {!profile.deepNotes.length && <p className="empty">还没有深度履历。简历上一句话带过的事，在这里写清楚当时具体怎么做的。</p>}
+  return <section className="profile-section" aria-label="深度履历"><header className="page-head"><h1>深度履历</h1><p className="mg-lead">记录每段经历的细节，用于准备面试。请用中文填写。</p></header><div className="profile-list">
+    {!profile.deepNotes.length && <p className="empty">暂无深度履历。可补充简历中未展开的细节。</p>}
     {profile.deepNotes.map(note => <DeepNoteItem key={note.id} note={note} onEdit={patch => edit(note.id, patch)} onDelete={() => onChange({ ...profile, deepNotes: profile.deepNotes.filter(item => item.id !== note.id) })} />)}
     <button type="button" className="secondary" onClick={() => onChange({ ...profile, deepNotes: [...profile.deepNotes, { id: newId(), title: '', techStack: [], items: [] }] })}>＋ 添加项目 / 实习</button>
   </div></section>;

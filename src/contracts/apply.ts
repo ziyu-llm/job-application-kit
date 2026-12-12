@@ -7,7 +7,7 @@ import { citationSchema } from './source';
 
 // ---------- 点「我要投」之前的提醒 ----------
 
-/** 「相关经历」低于这个分数，点「我要投」时先提醒一句（不拦，用户确认后照样生成）。借鉴 ai-job-search */
+/** 「相关经历」低于这个分数，点「我要投」时匹配度提醒（不拦，用户确认后照样生成）。借鉴 ai-job-search */
 export const LOW_EXPERIENCE_THRESHOLD = 50;
 
 /** 需要提醒时返回「相关经历」的分数，不需要时返回 null */
@@ -17,7 +17,7 @@ export function lowExperienceScore(match: Pick<MatchSummary, 'dimensions'> | und
 }
 
 export function lowExperienceMessage(score: number) {
-  return `这个岗位的「相关经历」只有 ${score} 分，改简历能调整的空间有限。还要继续生成吗？`;
+  return `该岗位的「相关经历」为 ${score} 分，修改简历的提升空间有限。是否继续？`;
 }
 
 /** 这种语言的简历还没导入：buildTailoring / buildOpenAnswer 抛这个，不调用模型 */

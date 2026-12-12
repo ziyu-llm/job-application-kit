@@ -110,7 +110,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
       await updateJobs([jobId], latest => withTailoring(latest, result));
       setPreferredLang(undefined);
       setActiveId(undefined);
-      if (result.dropped > 0) setNotice(`有 ${result.dropped} 条对不上原文，已丢掉。`);
+      if (result.dropped > 0) setNotice(`有 ${result.dropped} 条与原文不符，已移除。`);
     });
   }
   function changeLatest(change: TailoringChange, update: (latest: Job, current: TailoringChange) => Job) {
@@ -123,7 +123,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   function decide(change: TailoringChange, decision: ChangeDecision, userText?: string) {
     return changeLatest(change, (latest, current) => {
       const next = userText === undefined && changeDecision(latest, current) === decision ? null : decision;
-      if (next === 'accept' && !canAccept(latest, current)) throw new Error('先确认放行，才能采用这条改动。');
+      if (next === 'accept' && !canAccept(latest, current)) throw new Error('请先点「确认没问题」，再采用这条改动。');
       return setChangeDecision(latest, current.id, next, userText);
     });
   }
@@ -137,7 +137,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     return run(async () => {
       if (!mayCopy || !tailoring) return;
       await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
-      setNotice('已复制改好的全文。');
+      setNotice('已复制修改后的全文。');
     });
   }
 
@@ -148,19 +148,19 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
       <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>改简历</h1>
-        <p className="mg-lead">{tailoring ? `有 ${list.length} 处改动可以看。每一条用不用，你来定。` : '还没有为这个岗位生成改动清单。下面是你导入的简历原样。'}</p></div>
+        <p className="mg-lead">{tailoring ? `共 ${list.length} 处修改建议` : '尚未生成改动清单，以下为简历原文。'}</p></div>
       {tailoring && <div className="tailor-actions">
         <div className="tailor-counts" aria-label="改动决定统计">
-          <span><b>{counts.accepted}</b> 采用</span><span><b>{counts.rejected}</b> 不采用</span><span><b>{counts.undecided}</b> 没决定</span>
+          <span><b>{counts.accepted}</b> 采用</span><span><b>{counts.rejected}</b> 不采用</span><span><b>{counts.undecided}</b> 未决定</span>
         </div>
         <div className="btns"><button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button>
-          <button type="button" className="secondary" disabled={busy || !mayCopy} onClick={copy}>复制改好的全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
+          <button type="button" className="secondary" disabled={busy || !mayCopy} onClick={copy}>复制修改后的全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
         </div>
-        {blocked > 0 && <p className="caption">有 {blocked} 句被拦下还没处理，处理完才能复制全文。</p>}
+        {blocked > 0 && <p className="caption">有 {blocked} 句被拦下，处理后可复制全文。</p>}
       </div>}
     </header>
     {lowScore !== null && !tailoring && <p className="paper note">{lowExperienceMessage(lowScore)}</p>}
-    {stale && <div className="paper note tailor-stale" role="status"><p>简历已更新，改动清单是按旧简历写的。对不上原文的 {tailoring.changes.length - list.length} 条已从这页移除。</p>
+    {stale && <div className="paper note tailor-stale" role="status"><p>简历已更新，{tailoring.changes.length - list.length} 条与原文不符的改动已移除。</p>
       <button type="button" className="secondary" disabled={busy} onClick={() => generate(resumeLang)}>{busy ? '正在生成…' : '重新生成清单'}</button></div>}
     {notice && <p role="status" className="note">{notice}</p>}
     {error && <p role="alert" className="error note">{error}</p>}
@@ -179,11 +179,11 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
               place.kind === 'after' && place.section === entry.section && (place.index === entry.index || entry.section === 'award'),
             ))}
           </>} />
-          {!entries.length && <div><p>还没有拆出简历字段。可以到「简历」页重新拆字段。</p><details><summary>查看简历原文</summary><pre>{text}</pre></details></div>}
+          {!entries.length && <div><p>尚未识别简历字段，请到「简历」页重新识别。</p><details><summary>查看简历原文</summary><pre>{text}</pre></details></div>}
         </> : <p>{new MissingResumeError(resumeLang).message}</p>}
       </article>
       <aside className="revision-rail" aria-label="改动详情" ref={rail}>
-        {!tailoring ? <section className="paper revision-card"><h2>还没有改动清单</h2><p>按这个岗位挑出值得改的地方。原句照抄简历，改后句也要能在你的资料里找到出处。</p>
+        {!tailoring ? <section className="paper revision-card"><h2>还没有改动清单</h2><p>根据岗位描述给出修改建议，所有内容均来自你的资料。</p>
           {languagePicker}<div className="btns"><button type="button" disabled={busy} onClick={() => generate()}>{busy ? '正在生成…' : '生成改动清单'}</button>
           <button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button></div>
         </section> : selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} job={job} change={selected} index={position} count={list.length} busy={busy}
@@ -201,7 +201,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           const blocked = changeNeedsAction(job, change);
           return <li key={change.id}><button type="button" className="link" aria-current={selected?.id === change.id ? 'true' : undefined} onClick={() => select(change, true)}>
             <span className="revision-number" data-blocked={blocked}>{index + 1}</span><span>{withoutBullet(change.before)}</span>
-            <small>{blocked ? '被拦下' : decision ? CHANGE_DECISION_LABELS[decision] : '没决定'}</small>
+            <small>{blocked ? '被拦下' : decision ? CHANGE_DECISION_LABELS[decision] : '未决定'}</small>
           </button></li>;
         })}</ol>}
         {tailoring && <details className="regenerate"><summary>重新生成或换一种语言</summary>{languagePicker}<button type="button" className="secondary" disabled={busy} onClick={() => generate()}>重新生成</button></details>}
@@ -228,17 +228,17 @@ function RevisionDecision({ job, change, index, count, location, sourceNames, bu
       <p key={citationIndex}>出处：{sourceNames.get(citation.sourceId) ?? '未找到原文'}「{citation.quote}」</p>,
     )}</div> : !change.after ? <p className="revision-sources">出处：简历原文「{change.before}」</p>
       : change.after.kind !== 'general' && <p className="caption">这句没有提供出处。</p>}
-    {blocked && <div className="note error"><strong>这句被拦下了</strong>{findings.map(finding => <p key={findingKey(finding)}>第 {finding.layer} 层：{finding.reason}</p>)}
-      <button type="button" className="secondary sm" disabled={busy} onClick={onAllow}>确认放行</button>
+    {blocked && <div className="note error"><strong>这句被拦下了</strong>{findings.map(finding => <p key={findingKey(finding)}>{finding.reason}</p>)}
+      <button type="button" className="secondary sm" disabled={busy} onClick={onAllow}>确认没问题</button>
     </div>}
-    {decision === 'edit' && <p className="caption">你改过，以你为准。</p>}
+    {decision === 'edit' && <p className="caption">已手动修改。</p>}
     <div className="btns">
       <button type="button" className="secondary" aria-pressed={decision === 'accept'} disabled={busy || (decision !== 'accept' && !canAccept(job, change))} onClick={() => onDecision('accept')}>采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'reject'} disabled={busy} onClick={() => onDecision('reject')}>不采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'edit'} disabled={busy} onClick={() => decision === 'edit' ? onDecision('edit') : setDraft(change.userText ?? change.after?.text ?? change.before)}>自己改</button>
     </div>
     {draft !== null && <div className="revision-edit"><label>改后的文字<textarea value={draft} onChange={event => setDraft(event.target.value)} /></label><div className="btns">
-      <button type="button" disabled={busy} onClick={async () => { await onDecision('edit', draft); setDraft(null); }}>保存手改</button><button type="button" className="link" onClick={() => setDraft(null)}>取消</button>
+      <button type="button" disabled={busy} onClick={async () => { await onDecision('edit', draft); setDraft(null); }}>保存修改</button><button type="button" className="link" onClick={() => setDraft(null)}>取消</button>
     </div></div>}
   </section>;
 }

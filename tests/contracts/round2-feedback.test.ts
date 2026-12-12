@@ -193,7 +193,7 @@ describe('认出了但缺资料：说清缺什么、去哪补', () => {
   const empty: Profile = { resumes: {}, thoughts: [], deepNotes: [], fields: [], formInfo: {} };
   it('简历字段缺 → 去「简历与字段」', () => {
     expect(fillMissingMessage(field('Job Title'), { profile: empty, lang: 'en' }))
-      .toBe('这个框要填「实习经历 · 职位」，但你的资料里还没有。可以去管理页「简历与字段」补上。');
+      .toBe('资料中没有「实习经历 · 职位」，可在管理页「简历与字段」中补充。');
   });
   it('有资料或根本没认出来都返回 null', () => {
     expect(fillMissingMessage(field('Job Title'), en)).toBeNull();

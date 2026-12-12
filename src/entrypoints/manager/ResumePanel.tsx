@@ -40,8 +40,8 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
   </div>;
 
   return <section aria-label="简历与字段" className="resume-panel">
-    <header className="page-head"><h1>简历</h1><p className="mg-lead">从你导入的简历里拆出来的。点纸上任意一块就能改。</p></header>
-    {!hasApiKey && <p className="note">请先保存 API key，导入后才能自动拆字段。</p>}
+    <header className="page-head"><h1>简历</h1><p className="mg-lead">点击任意内容即可编辑。</p></header>
+    {!hasApiKey && <p className="note">请先填写 API key，用于识别简历字段。</p>}
     <span className="sr-only" role="status">{progress}</span>
     <input className="file-input" aria-label={`上传${language} Word / PDF`} ref={picker} type="file" accept=".docx,.pdf" onChange={event => {
       const file = event.target.files?.[0];
@@ -50,33 +50,33 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
     }} />
     {!resume ? <div className="paper drop resume-card">
       {tabs}
-      <h3>还没导入{language}简历</h3><p>选择 Word 或 PDF，也可以粘贴文字。导入后会自动拆字段，请逐项核对。</p>
+      <h3>还没导入{language}简历</h3><p>支持 Word、PDF 或粘贴文字。导入后自动识别字段，请核对。</p>
       <button type="button" onClick={() => picker.current?.click()}>{progress ?? '选择简历文件'}</button>
       <details className="paste"><summary>粘贴简历文字</summary><label className="cell"><span>粘贴{language}原文</span><textarea aria-label={`粘贴${language}原文`} value={paste} onChange={event => setPaste(event.target.value)} /></label>
         <button type="button" className="secondary sm" onClick={() => {
           if (!paste.trim()) { setPasteError('请先粘贴简历文字。'); return; }
           onPaste(paste);
           setPaste(''); setPasteError('');
-        }}>{progress === '正在拆字段…' ? progress : '使用这份原文'}</button>{pasteError && <p role="alert" className="error">{pasteError}</p>}
-      </details><p className="caption">尚未导入原文</p>
+        }}>{progress === '正在识别字段…' ? progress : '使用这份原文'}</button>{pasteError && <p role="alert" className="error">{pasteError}</p>}
+      </details>
     </div> : <div className="paper-layout">
       <aside className="paper-rail resume-rail" aria-label="简历段落和导入管理">
         <div className="resume-rail-actions">{tabs}</div>
         <div className="resume-rail-notes">
-          <h2 className="rail-title">这张纸上有</h2>
+          <h2 className="rail-title">简历内容</h2>
           <ul className="rail-list">{RESUME_SECTIONS.map(section => {
             const items = entries.filter(item => item.section === section);
             const gaps = [...new Set(items.flatMap(missingKeys))].map(key => fieldName(section, key));
-            return <li key={section}><span>{FIELD_SECTION_LABELS[section]}</span><small>{!items.length ? '空着' : gaps.length ? `空着：${gaps.join('、')}` : section === 'award' ? `${items[0]?.fields.length} 条` : section === 'basic' || section === 'skill' ? '齐了' : `${items.length} 段`}</small></li>;
+            return <li key={section}><span>{FIELD_SECTION_LABELS[section]}</span><small>{!items.length ? '未填写' : gaps.length ? `缺：${gaps.join('、')}` : section === 'award' ? `${items[0]?.fields.length} 条` : section === 'basic' || section === 'skill' ? '已完整' : `${items.length} 段`}</small></li>;
           })}</ul>
-          <p className="caption">空着的是简历里没写的，不补也可以。这是你的资料，不是简历最后的排版。</p>
+          <p className="caption">空白项为简历中未提及的内容，可不填。</p>
         </div>
         <button type="button" className="secondary resume-reimport" onClick={() => picker.current?.click()}>{progress ?? '重新导入简历'}</button>
         <details className="resume-card resume-record" key={resume.importedAt}>
           <summary>导入记录</summary>
           <div className="import-meta"><b>{resume.fileName ?? '粘贴文字'}</b><span className="caption">导入于 <time dateTime={resume.importedAt}>{new Date(resume.importedAt).toLocaleString('zh-CN', { hour12: false })}</time></span>
-            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>{progress ?? '重新拆字段'}</button><button type="button" className="link" onClick={() => {
-              if (window.confirm(`删除${language}简历会同时删除从它拆出的${language}字段，确定吗？`)) { setSelected(undefined); onChange(deleteResume(profile, lang)); }
+            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>{progress ?? '重新识别字段'}</button><button type="button" className="link" onClick={() => {
+              if (window.confirm(`删除${language}简历将同时删除对应的${language}字段，是否继续？`)) { setSelected(undefined); onChange(deleteResume(profile, lang)); }
             }}>删除</button></div>
             {resume.warnings.map((warning, index) => <p className="warning" key={index}>{warning}</p>)}
             <details><summary>核对简历原文</summary><pre>{resume.text}</pre></details>
@@ -86,9 +86,9 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
       <article className="paper resume-sheet" aria-label="简历纸">
         {(!entries.length || splitError) && <div className="note">
           {progress ? <p>{progress}</p> : <>
-            <p>{splitError ? '简历原文已保留，拆字段失败。' : '还没有字段。'}</p>
+            <p>{splitError ? '简历原文已保留，字段识别失败。' : '还没有字段。'}</p>
             {splitError && <p role="alert" className="error">{splitError}</p>}
-            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>重新拆字段</button></div>
+            <div className="btns"><button type="button" className="secondary sm" onClick={retry}>重新识别字段</button></div>
           </>}
         </div>}
         {!entries.length && <div className="revision-text">{resume.text}</div>}
@@ -126,15 +126,15 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
       return <div key={field.id} className={`field-card cell${row.length === 1 ? ' wide' : ''}${problems.length ? ' flagged' : ''}`}>
         {!isAward && <label htmlFor={control.id}><span>{labelFor(field)}</span></label>}
         {LONG_FIELDS.has(field.key) ? <textarea {...control} rows={Math.min(6, field.value.split('\n').length + 1)} /> : <input {...control} />}
-        {field.userEdited && <small>你改过，以你为准</small>}
+        {field.userEdited && <small>已手动修改</small>}
         {problems.map(problem => <p className="error" key={problem}>{problem}</p>)}
       </div>;
     }))}</div>
     {sharedLabels.length > 0 && <p className="caption resume-shared-note">中英共用：{sharedLabels.join('、')}</p>}
     <div className="quote" aria-live="polite">{focused ? focused.quote
-      ? <><span>「{labelFor(focused)}」这一格来自简历原文：</span><blockquote>{focused.quote}</blockquote></>
-      : '这一格由你自己填写。'
-      : '点进任意一格，这里会显示它是从简历原文的哪一句拆出来的。'}</div>
+      ? <><span>「{labelFor(focused)}」来自简历原文：</span><blockquote>{focused.quote}</blockquote></>
+      : '由你手动填写。'
+      : '选中任意字段，可查看它在简历原文中的出处。'}</div>
     <button type="button" className="sm" onClick={onDone}>好了</button>
   </div>;
 }
@@ -143,7 +143,7 @@ function ResumeReadBlock({ item, onEdit }: { item: ResumeEntry; onEdit: (key?: s
   return <div className="resume-entry">
     <button type="button" className="resume-read" aria-label={`编辑${item.title}`} onClick={() => onEdit()}>
       <ResumeEntryContent entry={item} />
-      {item.fields.some(field => field.userEdited) && <span className="caption resume-prose">你改过，以你为准</span>}
+      {item.fields.some(field => field.userEdited) && <span className="caption resume-prose">已手动修改</span>}
       <span className="read-edit" aria-hidden="true">改</span>
     </button>
     <div className="resume-blanks">{missingKeys(item).map(key => <button key={key} type="button" className="dashed" onClick={() => onEdit(key)}>＋ {fieldName(item.section, key)}</button>)}</div>

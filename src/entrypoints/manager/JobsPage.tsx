@@ -4,7 +4,7 @@ import { applyStepsDone, applyUrlOf, currentJobStep, END_REASONS, END_REASON_LAB
 import { updateJobs } from './useManagerJobs';
 
 const groupHints: Record<JobGroup, string> = {
-  todo: '收进来了，还没投出去', submitted: '网申填完了，在等消息',
+  todo: '尚未投递', submitted: '等待回复',
   interviewing: '准备面试', ended: '已经结束的投递',
 };
 const companyName = (job: Job) => job.company || '公司名待填写';
@@ -78,7 +78,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
   return <section aria-label="我的投递" className="jobs" data-picking={chosen.length > 0}>
     <header className="page-head jobs-head"><div>
       <h1>{group ? JOB_GROUP_LABELS[group] : '我的投递'} <span className="display-count">{group ? counts[group] : all.length}</span></h1>
-      <p className="mg-lead">{group ? groupHints[group] : `${counts.todo} 个等你投，${counts.submitted} 个在等消息，${counts.interviewing} 个在面试。`}</p>
+      <p className="mg-lead">{group ? groupHints[group] : `${counts.todo} 个待投递，${counts.submitted} 个等待回复，${counts.interviewing} 个面试中`}</p>
     </div>{all.length > 0 && <div className="jobs-tools">
       <div className="jobs-search">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="6.75" cy="6.75" r="4.25" /><path d="m10 10 3 3" /></svg>
@@ -89,7 +89,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
     {(loadError || error) && <p role="alert" className="error">{loadError || error}</p>}
     {!jobs && !loadError && <p role="status">正在读取投递记录…</p>}
     {jobs && !all.length && <div className="paper empty"><h2>还没有收进来的岗位</h2><p>在招聘网页选中岗位描述，再点侧边栏的「收进来」。</p></div>}
-    {next.length > 0 && <section aria-label="接着做" className="next-jobs"><p className="eyebrow">接着做</p>
+    {next.length > 0 && <section aria-label="待办事项" className="next-jobs"><p className="eyebrow">待办事项</p>
       <ul>{next.map(job => {
         const step = groupOf(job) === 'interviewing' ? 'interview' : currentJobStep(job);
         return <li className="paper" key={job.id}>
@@ -110,7 +110,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
       const folded = item === 'ended' && !group && !query.trim() && !showEnded;
       return <section className="jobs-group" aria-label={JOB_GROUP_LABELS[item]} key={item}>
         {!group && <header><h2><span className="group-dot" data-group={item} />{JOB_GROUP_LABELS[item]} <span className="display-count">{rows.length}</span></h2><p className="caption">{groupHints[item]}</p>
-          {item === 'ended' && !query.trim() && <button className="link" aria-expanded={!folded} onClick={() => setShowEnded(!showEnded)}>{folded ? `展开看这 ${rows.length} 个` : '收起'}</button>}
+          {item === 'ended' && !query.trim() && <button className="link" aria-expanded={!folded} onClick={() => setShowEnded(!showEnded)}>{folded ? `展开 ${rows.length} 个` : '收起'}</button>}
         </header>}
         {!folded && <ul className="paper job-rows">{rows.length === 0 && <li className="empty">还没有{JOB_GROUP_LABELS[item]}的岗位。</li>}
           {rows.map(job => {
@@ -126,7 +126,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
                 <span className="job-step caption">{jobStatusText(job)} {item === 'todo' && job.stage !== 'collected' && <Pips job={job} />}</span>
                 <span className="job-date caption"><DateLabel date={job.createdAt} /></span>
               </button>
-              <span className="job-company-slot">{same > 1 && <button type="button" className="company-chip" onClick={() => { setQuery(job.company); setPicked([]); setBulkEnding(false); }}>这家共 {same} 个</button>}</span>
+              <span className="job-company-slot">{same > 1 && <button type="button" className="company-chip" onClick={() => { setQuery(job.company); setPicked([]); setBulkEnding(false); }}>同公司 {same} 个</button>}</span>
               {interviewing && <button type="button" className="link job-prep-detail" aria-expanded={selectedId === job.id}
                 onClick={() => selectedId === job.id ? close() : open(job)}>岗位详情</button>}
             </li>;
@@ -181,7 +181,7 @@ function JobDetail({ job, onClose, onTailor, onPrep }: { job: Job; onClose: () =
       }}>{JOB_GROUPS.map(item => <option key={item} value={item}>{item === group ? groupText(job) : JOB_GROUP_LABELS[item]}</option>)}</select>
       {group === 'ended' && !ending && <button className="link" onClick={() => setEnding(true)}>更改结束原因</button>}
     </div>
-    {ending && <><EndReasonPicker onChoose={reason => move('ended', reason)} disabled={busy} /><button className="link" onClick={() => setEnding(false)}>取消换组</button></>}
+    {ending && <><EndReasonPicker onChoose={reason => move('ended', reason)} disabled={busy} /><button className="link" onClick={() => setEnding(false)}>取消</button></>}
     <JobProgress job={job} />
     <p className="caption">收进来：<DateLabel date={job.createdAt} /></p>
     {error && <p role="alert" className="error">{error}</p>}
@@ -191,17 +191,17 @@ function JobDetail({ job, onClose, onTailor, onPrep }: { job: Job; onClose: () =
       <button type="button" className="secondary job-prep-open" onClick={onPrep}>准备面试</button>
       <button className="secondary" disabled={busy || !!urlProblem} onClick={() => run(async () => { if (url && isHttpUrl(url)) await browser.tabs.create({ url: url.trim() }); })}>打开投递页</button>
       {urlProblem && <p className="caption">{urlProblem}</p>}
-      <details className="job-match"><summary>看匹配度和岗位原文</summary>
+      <details className="job-match"><summary>匹配度和岗位原文</summary>
         {conflict && <div className="match-language-reminder note"><p>岗位描述提到需要{conflict.lang === 'zh' ? '中文' : '英文'}简历：「{conflict.quote}」</p><button className="secondary sm" disabled={busy} onClick={() => run(() => updateJobs([job.id], latest => ({ ...latest, lang: conflict.lang, jd: { ...latest.jd, lang: conflict.lang } })))}>改用{conflict.lang === 'zh' ? '中文' : '英文'}简历</button></div>}
         {match ? <div className="company-match">
           <div className="match-bars">{match.dimensions.map(dimension => <div className="match-bar" key={dimension.dimension}>
             <span>{MATCH_DIMENSION_LABELS[dimension.dimension][match.lang]}</span><div role="meter" aria-label={MATCH_DIMENSION_LABELS[dimension.dimension][match.lang]} aria-valuenow={dimension.score} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${dimension.score}%` }} /></div><b>{dimension.score}</b>
           </div>)}</div>
           <p>{match.overview}</p>
-          {([['能用上的', match.strengths], ['差距', match.gaps]] as const).map(([label, list]) => list.length > 0 && <section key={label}><h3>{label}</h3><ul>{list.map((item, index) => <li key={index}>{item}</li>)}</ul></section>)}
+          {([['优势', match.strengths], ['差距', match.gaps]] as const).map(([label, list]) => list.length > 0 && <section key={label}><h3>{label}</h3><ul>{list.map((item, index) => <li key={index}>{item}</li>)}</ul></section>)}
           <p>{match.advice}</p>
-        </div> : <p>{job.match ? '这是旧版匹配结果，请在侧边栏生成匹配度更新。' : '岗位原文已保存，还没有匹配度。'}</p>}
-        <details><summary>收进来的岗位原文</summary><pre>{job.jd.text}</pre></details>
+        </div> : <p>{job.match ? '匹配度版本较旧，请在侧边栏重新生成。' : '匹配度尚未生成。'}</p>}
+        <details><summary>岗位原文</summary><pre>{job.jd.text}</pre></details>
       </details>
       <button className="link" disabled={busy} onClick={() => run(async () => { await updateJobs([job.id], () => null); onClose(); })}>删除这个岗位</button>
     </div>
@@ -215,7 +215,7 @@ function JobProgress({ job }: { job: Job }) {
     match: !!job.match, tailor: progress.resume !== 'todo', go: !!progress.applyOpenedAt,
     fill: !!progress.formDoneAt, interview: !!job.interviewPack,
   };
-  return <ol className="pack-progress" aria-label="五步进度">{JOB_STEPS.map((step, index) => <li key={step} data-complete={completed[step]} aria-current={step === current ? 'step' : undefined}>
+  return <ol className="pack-progress" aria-label="投递步骤">{JOB_STEPS.map((step, index) => <li key={step} data-complete={completed[step]} aria-current={step === current ? 'step' : undefined}>
     <i aria-hidden="true">{completed[step] ? '✓' : index + 1}</i><span>{JOB_STEP_LABELS[step]}</span>{step === 'tailor' && progress.resume === 'skipped' && <small>已跳过</small>}
   </li>)}</ol>;
 }

@@ -6,7 +6,7 @@ import {
 } from '../../contracts';
 
 const groupHint: Record<JobGroup, string> = {
-  todo: '收进来了，还没投出去', submitted: '已投出去，在等消息', interviewing: '正在准备面试', ended: '已经结束的投递',
+  todo: '尚未投递', submitted: '等待回复', interviewing: '准备面试', ended: '已经结束的投递',
 };
 const companyName = (job: Job) => job.company || '公司名待填写';
 const roleName = (job: Job) => job.role || '岗位名待填写';
@@ -23,7 +23,7 @@ export function JobsHome({ jobs, disabled, onGroup, onOpen }: {
   const counts = groupCounts(jobs);
   return <>
     {next.length > 0 && <section aria-labelledby="next-up-title">
-      <h2 className="list-h" id="next-up-title">接着做</h2>
+      <h2 className="list-h" id="next-up-title">待办事项</h2>
       <ul className="paper next-up">{next.map(job => {
         const group = groupOf(job);
         const step = group === 'interviewing' ? 'interview' : currentJobStep(job);
@@ -70,7 +70,7 @@ export function JobsGroup({ jobs, group, query, sort, disabled, onQuery, onSort,
             <button className="home-pack" aria-label={`${companyName(job)}，${roleName(job)}`} disabled={disabled} onClick={() => onOpen(job)}><span>{companyName(job)}</span></button>
             <div className="pack-role-line">
               <span className="pack-role" title={roleName(job)}>{roleName(job)}</span>
-              {same > 1 && <button className="link same-company" disabled={disabled} onClick={() => onQuery(job.company)}>这家共 {same} 个</button>}
+              {same > 1 && <button className="link same-company" disabled={disabled} onClick={() => onQuery(job.company)}>同公司 {same} 个</button>}
             </div>
           </div>
           <span className="pack-stage">{jobStatusText(job)}</span>

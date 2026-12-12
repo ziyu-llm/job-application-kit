@@ -99,7 +99,7 @@ function Flags({ question, findings }: { question: InterviewQuestion; findings: 
   return <p className="prep-flags">
     {versions.length > 1 && <span className="ver">{versions.length} 版回答</span>}
     {findings.length > 0 && <span className="red">{findings.length} 处待核对</span>}
-    {fills > 0 && <span className="fill">{fills} 处要你补</span>}
+    {fills > 0 && <span className="fill">{fills} 处待补充</span>}
   </p>;
 }
 
@@ -134,7 +134,7 @@ function QuestionCard({ question, findings, onStart, onAnswer }: {
 function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }) {
   return <article className="paper prep-card prep-drill" onClick={event => { if (!fromControl(event)) onStart(); }}>
     <h3><button type="button" className="prep-card-q" title="从这张开始一题一题看" onClick={onStart}>{drill.projectTitle}</button></h3>
-    <Basis text={`从你资料里这句问起：${oneLine(drill.basis.quote)}`} />
+    <Basis text={`依据：${oneLine(drill.basis.quote)}`} />
     <ol className="prep-outline">{drill.chain.map((step, position) => <li key={position}>{step}</li>)}</ol>
   </article>;
 }
@@ -175,21 +175,21 @@ function Flashcards({ cards, scope, index, startFlipped, lang, findingsOf, disab
     body = <article className="paper prep-fc prep-fc-drill">
       <p className="prep-kicker">{DRILL_GROUP_LABEL}</p>
       <p className="prep-fc-q">{card.drill.projectTitle}</p>
-      <Basis text={`从你资料里这句问起：${oneLine(card.drill.basis.quote)}`} />
+      <Basis text={`依据：${oneLine(card.drill.basis.quote)}`} />
       <ol className="prep-layers">{card.drill.chain.map((step, position) => <li key={position}
         className={position + 1 < layer ? 'done' : position + 1 === layer ? 'now' : 'next'}>
         <span className="lv">第 {position + 1} 层</span><p>{position + 1 <= layer ? step : '……'}</p>
       </li>)}</ol>
       <p className="prep-fc-hint">{layer < 3
         ? <button type="button" className="secondary" onClick={turn}>再追问一层（{layer + 1} / 3）</button>
-        : '三层都问完了，换下一个'}</p>
+        : '追问已结束'}</p>
     </article>;
   } else if (!flipped) {
     body = <article className="paper prep-fc prep-fc-front" onClick={event => { if (!fromControl(event)) turn(); }}>
       <p className="prep-fc-no">{index + 1}<small>/ {cards.length}</small></p>
       <p className="prep-fc-q">{card.question.question}</p>
       <Basis text={basisLine(card.question.basis)} />
-      <p className="prep-fc-hint">先自己想一想，再<button type="button" className="link" onClick={turn}>点一下翻面</button>看思路和参考回答</p>
+      <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>点击翻面</button>查看思路和参考回答</p>
     </article>;
   } else {
     const versions = answerVersions(card.question);
@@ -265,7 +265,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
 
   function generate() {
     if (inFlight.current) return;
-    if (prep && !window.confirm('重新生成会换掉整份面试准备包，并再次消耗模型调用额度。继续吗？')) return;
+    if (prep && !window.confirm('重新生成将覆盖当前面试准备包，是否继续？')) return;
     return run(async () => {
       const settings = await readSettings();
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
@@ -274,7 +274,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       });
       await updateJobs([job.id], current => withInterviewPack(current, result));
       setView({ mode: 'wall' });
-      setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题找不到依据，已丢掉` : '面试准备包已生成。');
+      setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题缺少依据，已移除` : '面试准备包已生成。');
     }, 'generate');
   }
 
@@ -326,27 +326,27 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
             const noteId = crypto.randomUUID();
             await updateJobs([job.id], current => addInterviewNote(current, { text, url }, noteId));
             setText(''); setUrl(''); setAdding(false);
-            setNotice('面经已收下。');
+            setNotice('面经已保存。');
           });
         }}>
           <label className="cell"><span>面经文字</span><textarea rows={3} value={text} onChange={event => setText(event.target.value)} disabled={!!busy} /></label>
           <div className="prep-note-actions">
             <label className="cell"><span>原文链接（可选）</span><input value={url} onChange={event => setUrl(event.target.value)} disabled={!!busy} /></label>
-            <button type="submit" className="secondary" disabled={!!busy}>收下面经</button>
+            <button type="submit" className="secondary" disabled={!!busy}>保存面经</button>
           </div>
           <p className="caption">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p>
         </form>}
       </div>
       <div className="prep-gen">
-        <span className="caption">{busy === 'generate' ? '正在出题、写回答和核对出处，请稍候。'
+        <span className="caption">{busy === 'generate' ? '正在生成，请稍候。'
           : prep ? `${prep.questions.length} 道题 · ${prep.drillDowns.length} 条项目追问 · 生成于 ${shortTime(prep.createdAt)}`
-            : '最多 9 次模型调用（出题 1 次，写回答每 3 道题 1 次，检查 1 次）'}</span>
+            : ''}</span>
         <button type="button" className={prep ? 'secondary sm' : undefined} disabled={!!busy} onClick={generate}>
           {busy === 'generate' ? '正在生成面试准备包…' : prep ? '重新生成' : '生成面试准备包'}</button>
       </div>
     </section>
     {(changes.added > 0 || changes.removed > 0) && <p className="note prep-note-change" role="status">
-      生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成才会用上
+      生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成后生效
     </p>}
     {prep && fullDeck.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
     {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} startFlipped={view.mode === 'flash' && !!view.flipped} lang={prep.lang} findingsOf={versionFindingsOf}

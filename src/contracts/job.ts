@@ -22,12 +22,12 @@ export interface TailoringChange {
   /** 为什么这么改（给用户看，中文，不过诚实检查） */
   reason: string;
   /**
-   * 用户手改后的文字。decision = 'edit' 时以它为准：不再检查，界面标「你改过，以你为准」（2026-11-21 产品负责人定）。
+   * 用户手改后的文字。decision = 'edit' 时以它为准：不再检查，界面标「已手动修改」（2026-11-21 产品负责人定）。
    * 撤回「自己改」以后它还留着（下次点「自己改」时预先填好），但不再用到完整文本里。
    */
   userText?: string;
   /**
-   * 第 3 轮（2026-11-22 产品负责人定）：这条改动用不用。没有 = 还没决定（完整文本里按原句算）。
+   * 第 3 轮（2026-11-22 产品负责人定）：这条改动用不用。没有 = 还未决定（完整文本里按原句算）。
    * 不要直接读这一项，用 changeDecision（旧清单另有规则）；也不要直接写，用 setChangeDecision。
    */
   decision?: ChangeDecision;
@@ -64,7 +64,7 @@ export interface OpenAnswer {
   limit?: AnswerLimit | null;
   /** 旧数据（第 2 轮早期，用户手填的上限，按字符算）。读限制一律用 answerLimit()，新数据不要再写 */
   maxChars?: number | null;
-  /** 第一次生成超了限制、engine 自动压缩过一次：压缩前的字数（按 limit.unit 数）。界面显示「原来 N 字，超了，已自动压缩一次」 */
+  /** 第一次生成超了限制、engine 自动压缩过一次：压缩前的字数（按 limit.unit 数）。界面显示「原来 N 字，已自动压缩」 */
   compressedFrom?: number;
   /** id = `answer:<answerId>:<序号>` */
   sentences: SourcedSentence[];
@@ -131,7 +131,7 @@ export interface Job {
   interviewPack?: InterviewPack;
   /** 当前所有生成内容的诚实检查结果 */
   findings: CheckFinding[];
-  /** 用户点了「确认放行」的 finding，格式 `${sentenceId}:${type}` */
+  /** 用户点了「确认没问题」的 finding，格式 `${sentenceId}:${type}` */
   confirmedFindings: string[];
   /** 第 3 轮：「我的投递」里在哪一组。旧数据没有，一律用 groupOf 读，用 advanceGroup / setGroup 写 */
   group?: JobGroup;
@@ -203,7 +203,7 @@ export function currentJobStep(job: Pick<Job, 'stage' | 'progress'>): JobStep {
 
 type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
 
-/** 这些句子上还没被用户确认放行的问题。空数组 = 可以复制 / 填入 */
+/** 这些句子上还没被用户确认没问题的问题。空数组 = 可以复制 / 填入 */
 export function unresolvedFindings(job: FindingState, sentenceIds: readonly string[]): CheckFinding[] {
   const ids = new Set(sentenceIds);
   const confirmed = new Set(job.confirmedFindings);
@@ -236,10 +236,10 @@ type DecisionState = Pick<Job, 'tailoring' | 'progress'>;
 type FullState = DecisionState & FindingState;
 
 /**
- * 这条改动现在的决定，null = 还没决定。
- * - 新清单（tailoring.perChange）：只看 change.decision；'edit' 但没有 userText 的当没决定。
+ * 这条改动现在的决定，null = 还未决定。
+ * - 新清单（tailoring.perChange）：只看 change.decision；'edit' 但没有 userText 的当未决定。
  * - 旧清单（2026-11-22 前生成）：手改过的算「自己改」；点过「改完了」的岗位，其余整份算「采用」；
- *   生成了但没点「改完了」的算没决定。旧数据不改，读的时候按这条补（2026-11-22 产品负责人定）。
+ *   生成了但没点「改完了」的算未决定。旧数据不改，读的时候按这条补（2026-11-22 产品负责人定）。
  */
 export function changeDecision(job: DecisionState, change: TailoringChange): ChangeDecision | null {
   if (job.tailoring?.perChange) {
@@ -250,21 +250,21 @@ export function changeDecision(job: DecisionState, change: TailoringChange): Cha
   return progressOf(job).resume === 'done' ? 'accept' : null;
 }
 
-/** 改后句（不是删除建议）还有没确认放行的诚实检查问题 */
+/** 改后句（不是删除建议）还有没确认没问题的诚实检查问题 */
 export function afterBlocked(job: FindingState, change: TailoringChange): boolean {
   return change.after !== null && unresolvedFindings(job, [change.after.id]).length > 0;
 }
 
 /**
- * 这条改动被拦下、还没处理：改后句有没确认的问题，并且决定不是「不采用」或「自己改」（没决定也算没处理）。
- * 有这样的改动时不能复制完整文本。处理办法：不采用、自己改，或者确认放行以后再采用。
+ * 这条改动被拦下、还没处理：改后句有没确认的问题，并且决定不是「不采用」或「自己改」（未决定也算没处理）。
+ * 有这样的改动时不能复制完整文本。处理办法：不采用、自己改，或者确认没问题以后再采用。
  */
 export function changeNeedsAction(job: FullState, change: TailoringChange): boolean {
   const d = changeDecision(job, change);
   return afterBlocked(job, change) && d !== 'reject' && d !== 'edit';
 }
 
-/** 能不能点「采用」：改后句被拦下时，要先确认放行 */
+/** 能不能点「采用」：改后句被拦下时，要先确认没问题 */
 export function canAccept(job: FindingState, change: TailoringChange): boolean {
   return !afterBlocked(job, change);
 }
@@ -291,7 +291,7 @@ export function setChangeDecision<P extends DecisionState>(job: P, changeId: str
   return { ...job, tailoring: { ...t, changes, perChange: true } };
 }
 
-/** 这条改动最后放进完整文本的文字：采用 → 改后句（删除建议是空）；自己改 → userText；不采用 / 没决定 → 原句 */
+/** 这条改动最后放进完整文本的文字：采用 → 改后句（删除建议是空）；自己改 → userText；不采用 / 未决定 → 原句 */
 export function decidedChangeText(job: DecisionState, change: TailoringChange): string {
   const d = changeDecision(job, change);
   if (d === 'accept') return change.after?.text ?? '';
@@ -310,7 +310,7 @@ export function visibleChanges(tailoring: Pick<TailoringResult, 'changes'>, resu
 }
 
 /**
- * 改好后的完整文本：只套用采用了的和自己改的，没决定和不采用的留原句。
+ * 修改后的完整文本：只套用采用了的和自己改的，未决定和不采用的留原句。
  * 按顺序替换每条 before 第一次出现的位置；找不到的跳过。删掉后留下的空行合并。
  */
 export function decidedResumeText(resumeText: string, job: DecisionState): string {
@@ -329,7 +329,7 @@ export function decidedResumeText(resumeText: string, job: DecisionState): strin
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
 
-/** 右上角「几条采用、几条不采用、几条没决定」（自己改的算进采用）。传 resumeText 时只数找得到原句的 */
+/** 右上角「几条采用、几条不采用、几条未决定」（自己改的算进采用）。传 resumeText 时只数找得到原句的 */
 export function decisionCounts(job: DecisionState, resumeText?: string): { accepted: number; rejected: number; undecided: number } {
   const t = job.tailoring;
   const list = !t ? [] : resumeText === undefined ? t.changes : visibleChanges(t, resumeText);
@@ -361,7 +361,7 @@ export function withoutFindingPrefix<P extends FindingState>(job: P, prefixes: r
 }
 
 /**
- * 生成（或重新生成）改动清单以后存进 job：换掉旧清单和它的 findings，新清单标 perChange（每条都还没决定）。
+ * 生成（或重新生成）改动清单以后存进 job：换掉旧清单和它的 findings，新清单标 perChange（每条都还未决定）。
  * 第 2 轮这段在 sidepanel/apply-model.ts，第 3 轮挪到这里给管理页的改简历页共用。
  */
 export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult; findings: CheckFinding[] }): P {

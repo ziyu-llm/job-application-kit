@@ -25,7 +25,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 it('列出候选，没点击不填入；点击时携带 tab/frame/token，复制不会填入', async () => {
-  await mount(); expect(host.textContent).toContain('你点中的框');
+  await mount(); expect(host.textContent).toContain('当前输入框');
   expect(host.textContent).toContain(eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!.value);
   expect(connection.fill).not.toHaveBeenCalled();
   await click('复制'); expect(copy).toHaveBeenCalledOnce(); expect(connection.fill).not.toHaveBeenCalled();
@@ -38,7 +38,7 @@ it('原生 select 匹配发送选项文字；无法匹配时不发送并可复�
   vi.mocked(connection.fill).mockClear();
   target = { ...target, field: { ...target.field, fieldToken: 'new', options: ['请选择', '不便透露'] } };
   await mount(); await click('填入'); expect(connection.fill).not.toHaveBeenCalled();
-  expect(host.textContent).toContain('下拉框里没有对得上的选项，请手动选');
+  expect(host.textContent).toContain('下拉框中没有匹配的选项，请手动选择');
   await click('复制'); expect(copy).toHaveBeenCalledOnce();
 });
 it('失败显示 page 错误，保留复制退路', async () => {
@@ -51,13 +51,13 @@ it('blocked 开放题不能填或复制，确认后解除', async () => {
   const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
   job.openAnswers = [{ id: 'a', question: '自我评价', lang: 'zh', maxChars: null, createdAt: '', sentences: [{ id: 'answer:a:1', text: eng.resumes.zh!.text.slice(0, 12), kind: 'fact', citations: [], placeholder: null }] }];
   job.findings = [{ sentenceId: 'answer:a:1', layer: 1, type: 'missing_citation', reason: '无出处' }];
-  await mount(job); expect(host.textContent).toContain('有 1 句被拦下，处理完才能填入');
+  await mount(job); expect(host.textContent).toContain('有 1 句被拦下，处理后可填入');
   expect(button('填入').disabled).toBe(true); expect(button('复制').disabled).toBe(true);
   await click('填入'); await click('复制'); expect(connection.fill).not.toHaveBeenCalled(); expect(copy).not.toHaveBeenCalled();
   job.confirmedFindings = ['answer:a:1:missing_citation']; await mount({ ...job }); expect(button('填入').disabled).toBe(false);
   target = { ...target, field: { ...target.field, label: '其他说明', tag: 'input' } };
   job.confirmedFindings = []; await mount({ ...job });
-  expect(host.textContent).toContain('没认出这个框要填什么');
+  expect(host.textContent).toContain('未识别该输入框');
   const search = host.querySelector('input[type=search]') as HTMLInputElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '自我评价'); search.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(host.querySelectorAll('.candidate-row')).toHaveLength(1);
@@ -66,7 +66,7 @@ it('blocked 开放题不能填或复制，确认后解除', async () => {
 it('没识别时搜索全部资料，旧 confirmed 不影响可用性，两种语言都能搜', async () => {
   target.field.label = '其他说明';
   profile.fields = profile.fields.map((f, index) => ({ ...f, confirmed: index !== 0 })); await writeProfile(profile);
-  await mount(); expect(host.textContent).toContain('没认出这个框要填什么');
+  await mount(); expect(host.textContent).toContain('未识别该输入框');
   const values = [...host.querySelectorAll('.candidate-value')].map(e => e.textContent);
   expect(values).toContain('女');
   for (const f of profile.fields) expect(values).toContain(f.value);
@@ -81,7 +81,7 @@ it('没识别时搜索全部资料，旧 confirmed 不影响可用性，两种�
 });
 
 it('认出框以后仍能展开全部资料搜索，按名称搜索其他资料', async () => {
-  await mount(); expect(host.querySelector('input[type=search]')).toBeNull(); await click('不是这个？在全部资料里找');
+  await mount(); expect(host.querySelector('input[type=search]')).toBeNull(); await click('在全部资料中查找');
   const input = host.querySelector('input[type=search]') as HTMLInputElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '性别'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(host.querySelector('.fill-search')?.textContent).toContain('女'); expect(connection.fill).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ it('Apple 英文框逐个有正确候选，拆姓名有提示、中文回退有�
     const row = rows.find(r => r.querySelector('.candidate-value')?.textContent === value)!;
     expect(row, label).toBeTruthy();
     if (label === 'First Name' || label === 'Last Name') {
-      expect(row.textContent).toContain('从英文姓名拆出，请核对');
+      expect(row.textContent).toContain('由英文姓名拆分，请核对');
       expect(rows).toHaveLength(1);
     }
     if (label === 'Employer' || label === 'Job Title' || label === 'Job Description') {
@@ -169,7 +169,7 @@ it('Apple 英文框逐个有正确候选，拆姓名有提示、中文回退有�
     }
     if (label === 'Month') {
       expect(row.textContent).toContain('实习经历 · 第 1 段 · 开始时间');
-      expect(host.textContent).toContain('下拉框里有「05」这个选项');
+      expect(host.textContent).toContain('匹配到选项「05」');
     }
     if (label === 'Year') expect(row.textContent).toContain('开始时间');
     expect(connection.fill).toHaveBeenCalledTimes(cases.findIndex(c => c[0] === label));
@@ -182,12 +182,12 @@ it('缺资料显示所缺字段和管理页位置，未知框才说没认出；�
   profile.fields = []; profile.formInfo = {}; await writeProfile(profile);
   for (const [label, where, what] of [['Job Title', '简历与字段', '实习经历 · 职位'], ['First Name', '网申常用资料', '英文名（First name）']]) {
     target = { ...target, field: { ...target.field, label: label! } }; await mount(undefined, 'en');
-    expect(host.textContent).toContain(`这个框要填「${what}」，但你的资料里还没有`);
+    expect(host.textContent).toContain(`资料中没有「${what}」`);
     expect(host.textContent).toContain(`管理页「${where}」`); expect(host.textContent).not.toContain('没认出');
     expect(host.querySelector('.fill-search h3')?.textContent).toBe('你的全部资料');
   }
   target = { ...target, field: { ...target.field, label: '其他说明' } }; await mount();
-  expect(host.textContent).toContain('没认出这个框要填什么');
+  expect(host.textContent).toContain('未识别该输入框');
 });
 
 it('全部获奖合并候选能复制、填入；多行框先显示资料，再显示生成回答', async () => {
@@ -227,7 +227,7 @@ it('推荐和全部资料都标出采用的改后句，撤回后恢复原句', a
   expect(host.querySelector('.candidate-value')?.textContent).toBe(after);
   expect(host.querySelector('.candidate-language.tailored')?.textContent).toBe('改过的句子');
   await click('填入'); expect(connection.fill).toHaveBeenLastCalledWith(42, 7, 'f-token', after);
-  await click('不是这个？在全部资料里找');
+  await click('在全部资料中查找');
   expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(after);
   expect(host.querySelector('.fill-search .tailored')?.textContent).toBe('改过的句子');
   await mount({ ...job, tailoring: { ...job.tailoring, changes: [change] } });

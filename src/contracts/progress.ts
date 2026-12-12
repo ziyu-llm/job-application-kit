@@ -3,7 +3,7 @@
 import { applyStepsDone, currentJobStep, progressOf, type Job, type JobStep } from './job';
 import { isMatchV2, overallScore } from './match';
 
-/** 待投递（收进来了，还没投出去）/ 已投递（网申填完了，在等消息）/ 面试中 / 已结束 */
+/** 待投递（尚未投递）/ 已投递（等待回复）/ 面试中 / 已结束 */
 export type JobGroup = 'todo' | 'submitted' | 'interviewing' | 'ended';
 export const JOB_GROUPS: readonly JobGroup[] = ['todo', 'submitted', 'interviewing', 'ended'];
 export const JOB_GROUP_LABELS: Record<JobGroup, string> = {
@@ -111,14 +111,14 @@ export function filterJobs(
 
 const companyKey = (name: string) => name.trim().toLowerCase();
 
-/** 同一家公司一共收了几个岗位（公司名去空格、不分大小写比）。大于 1 时那一行标「这家共 N 个」，点了按公司名搜索 */
+/** 同一家公司一共收了几个岗位（公司名去空格、不分大小写比）。大于 1 时那一行标「同公司 N 个」，点了按公司名搜索 */
 export function sameCompanyCount(jobs: readonly Job[], job: Pick<Job, 'company'>): number {
   const key = companyKey(job.company);
   return jobs.filter((p) => companyKey(p.company) === key).length;
 }
 
 /**
- * 「接着做」，最多三条，按这个顺序：
+ * 「待办事项」，最多三条，按这个顺序：
  * 1–2. 离投出去最近的两个：待投递里点过「我要投」的，「投递中 N/3」的 N 大的在前，同样按分数高、再按最近收的；
  * 3. 一场面经收得最少的面试：面试中里面经最少的那个，一样多按最近收的。
  * 一条都没有就是空数组（界面不显示这一块）。
@@ -134,7 +134,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
   return interview ? [...applying, interview] : applying;
 }
 
-// ---------- 管理页的网址（侧边栏「到管理页对照着改」等用） ----------
+// ---------- 管理页的网址（侧边栏「在管理页对照修改」等用） ----------
 
 /**
  * 管理页里的位置，写在网址 # 后面：
@@ -183,13 +183,13 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
 export const JOB_STEP_STATUS: Record<JobStep, string> = {
   match: '还没开始', tailor: '该改简历了', go: '简历改好了', fill: '网申填到一半', interview: '准备面试',
 };
-/** 「接着做」按钮上写的动作 */
+/** 「待办事项」按钮上写的动作 */
 export const JOB_NEXT_ACTION: Record<JobStep, string> = {
   match: '看匹配度', tailor: '改简历', go: '去投递页', fill: '继续填网申', interview: '准备面试',
 };
 
 /**
- * 列表行、「接着做」卡片上的进度那句话。原型的说法：
+ * 列表行、「待办事项」卡片上的进度那句话。原型的说法：
  * 待投递 → 按停在哪一步（还没开始 / 该改简历了 / 简历改好了 / 网申填到一半）；
  * 已投递 → 「投了 N 天，等消息」，当天投的写「今天投的，等消息」，没有日期写「等消息」；
  * 面试中 → 「已收 N 篇面经」，一篇没有写「还没收面经」；已结束 → 结束原因。

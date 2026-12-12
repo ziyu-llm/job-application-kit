@@ -81,7 +81,7 @@ export interface FillCandidate {
   blocked: boolean;
   /** 这次投递是英文，但这一项只有中文版（或反过来）时，拿另一种语言顶上，界面标「中文」/「英文」小标签 */
   otherLang?: Lang;
-  /** First / Last name 没填时，从英文简历的姓名按空格拆出来的。界面提示「从英文姓名拆出，请核对」 */
+  /** First / Last name 没填时，从英文简历的姓名按空格拆出来的。界面提示「由英文姓名拆分，请核对」 */
   derived?: boolean;
   /** 框只要年或只要月（Month / Year 分开的下拉框）。value 是拆好的那一部分，raw 是原来的整段时间 */
   datePart?: DatePart;
@@ -234,7 +234,7 @@ type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'findings' | 'confirm
 /**
  * 填网申优先用改后句（2026-11-22 产品负责人定）：简历字段的内容里完整出现了这个岗位一条「采用」或「自己改」的原句，
  * 就换成改后的那句（建议删掉的就删掉），标 tailored，这样表格和交出去的简历对得上。
- * 只换来自简历字段（from = 'field'）、语言和改动清单一致（或中英共用）的；没决定、不采用的不换。
+ * 只换来自简历字段（from = 'field'）、语言和改动清单一致（或中英共用）的；未决定、不采用的不换。
  * 「采用」但改后句还被拦着（只有旧清单会这样：旧规则把整份读成采用）的也不换，免得没确认的句子被填进表里。
  * 局限：原句跨了几个字段（字段内容只是原句的一部分）时换不了，照旧给原文。
  * suggestFill 已经调过；侧边栏「在全部资料里找」那份列表自己拼的，也要过一遍这个函数。
@@ -379,7 +379,7 @@ export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null
   const top = targets[0]!;
   const where = top.startsWith('form.') ? '网申常用资料' : '简历与字段';
   const what = part ? (part === 'year' ? '年份' : '月份') : fillTargetLabel(top);
-  return `这个框要填「${what}」，但你的资料里还没有。可以去管理页「${where}」补上。`;
+  return `资料中没有「${what}」，可在管理页「${where}」中补充。`;
 }
 
 /** 所有资料 key，给「在全部资料里找」用 */

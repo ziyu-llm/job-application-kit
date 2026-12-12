@@ -64,7 +64,7 @@ export function addInterviewNote<P extends NoteState>(
   return { ...advanceGroup(job, 'interviewing', now), interviewNotes: [...job.interviewNotes, note] };
 }
 
-/** 删一篇面经（按 Source.id）。不换组，也不动已经生成的准备包（界面用 notesChangedSince 提示「重新生成才会用上」） */
+/** 删一篇面经（按 Source.id）。不换组，也不动已经生成的准备包（界面用 notesChangedSince 提示「重新生成后生效」） */
 export function removeInterviewNote<P extends Pick<Job, 'interviewNotes'>>(job: P, noteSourceId: string): P {
   return { ...job, interviewNotes: job.interviewNotes.filter((note) => note.id !== noteSourceId) };
 }
@@ -158,7 +158,7 @@ export interface InterviewPack {
   questions: InterviewQuestion[];
   drillDowns: DrillDown[];
   createdAt: string;
-  /** 生成时用到的面经（Source.id）。之后又加、又删了面经，界面提示「重新生成才会用上」 */
+  /** 生成时用到的面经（Source.id）。之后又加、又删了面经，界面提示「重新生成后生效」 */
   noteIds: string[];
 }
 
@@ -431,19 +431,19 @@ export function withInterviewPack<P extends Job>(job: P, result: { interviewPack
   return { ...next, interviewPack: result.interviewPack, findings: [...next.findings, ...result.findings] };
 }
 
-/** 这些句子里，还没被用户确认放行的问题 */
+/** 这些句子里，还没被用户确认没问题的问题 */
 function openFindings(job: FindingState, sentences: readonly SourcedSentence[]): CheckFinding[] {
   const ids = new Set(sentences.map((sentence) => sentence.id));
   const confirmed = new Set(job.confirmedFindings);
   return job.findings.filter((finding) => ids.has(finding.sentenceId) && !confirmed.has(`${finding.sentenceId}:${finding.type}`));
 }
 
-/** 这道题所有版本的参考回答（连同用的经历、回答思路）里，还没被用户确认放行的问题。卡片墙上「N 处待核对」用它 */
+/** 这道题所有版本的参考回答（连同用的经历、回答思路）里，还没被用户确认没问题的问题。卡片墙上「N 处待核对」用它 */
 export function questionFindings(job: FindingState, question: Pick<InterviewQuestion, 'id' | 'outline' | 'answer' | 'versions'>): CheckFinding[] {
   return openFindings(job, answerVersions(question).flatMap(versionSentences));
 }
 
-/** 某一版回答里还没被用户确认放行的问题。界面给这些句子画红色波浪线、写原因、给「确认没问题」 */
+/** 某一版回答里还没被用户确认没问题的问题。界面给这些句子画红色波浪线、写原因、给「确认没问题」 */
 export function versionFindings(job: FindingState, version: AnswerVersion): CheckFinding[] {
   return openFindings(job, versionSentences(version));
 }

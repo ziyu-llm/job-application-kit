@@ -54,17 +54,17 @@ export function BackupPanel({ onRestore }: { onRestore: (backup: StoredData) => 
   return <section className="backup-panel" aria-labelledby="backup-title">
     <header className="page-head">
       <h1 id="backup-title">备份</h1>
-      <p className="mg-lead">把个人资料和岗位保存到一个 JSON 文件，换电脑或重装插件时可以导回。</p>
+      <p className="mg-lead">导出个人资料和岗位，用于更换电脑或重装插件后恢复。</p>
     </header>
     <div className="paper backup-paper">
       {notice && <p className="note" role="status">{notice}</p>}
       {error && <p className="note error" role="alert">{error}</p>}
       <section className="backup-section" aria-label="导出备份">
-        <div><h2>导出</h2><p>备份里没有 API key。</p></div>
+        <div><h2>导出</h2><p>不包含 API key。</p></div>
         <button type="button" disabled={busy} onClick={exportBackup}>导出备份</button>
       </section>
       <section className="backup-section" aria-label="导入备份">
-        <div><h2>导入</h2><p>选好备份文件后，先核对里面的内容。</p></div>
+        <div><h2>导入</h2><p>导入前可核对备份内容。</p></div>
         <input type="file" className="file-input" accept=".json,application/json" aria-label="备份 JSON 文件" ref={picker} disabled={busy}
           onChange={event => {
             const file = event.currentTarget.files?.[0];
@@ -75,12 +75,12 @@ export function BackupPanel({ onRestore }: { onRestore: (backup: StoredData) => 
       </section>
       {preview && <section className="backup-preview" aria-label="核对备份内容">
         <dl>
-          <div><dt>备份里有</dt><dd>{summaryText(preview.backup.summary)}</dd>
+          <div><dt>备份内容</dt><dd>{summaryText(preview.backup.summary)}</dd>
             {exportedAt && Number.isFinite(exportedAt.getTime()) && <dd className="caption">导出于 <time dateTime={preview.backup.exportedAt}>{exportedAt.toLocaleDateString('zh-CN')}</time></dd>}
           </div>
-          <div><dt>现在有</dt><dd>{preview.current}</dd></div>
+          <div><dt>现有内容</dt><dd>{preview.current}</dd></div>
         </dl>
-        <p>导入会把现在的资料和岗位整份换掉，API key 不变。</p>
+        <p>导入将覆盖现有资料和岗位，API key 不变。</p>
         <div className="btns">
           <button type="button" disabled={busy} onClick={() => run(async () => {
             await onRestore(preview.backup.data);

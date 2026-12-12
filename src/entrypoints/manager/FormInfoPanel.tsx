@@ -24,18 +24,17 @@ export function FormInfoPanel({ value = {}, onChange }: { value?: FormInfo; onCh
     onChange(next);
   }
   return <section aria-label="网申常用资料" className="profile-section">
-    <header className="page-head"><h1>网申常用资料</h1><p className="mg-lead">简历里通常没有、网申表又常问的内容。由你自己填，AI 不猜。点哪一组就改哪一组。</p></header>
+    <header className="page-head"><h1>网申常用资料</h1><p className="mg-lead">网申表常问、简历里通常没有的信息。点击分组即可编辑。</p></header>
     <div className="paper-layout">
     <aside className="paper-rail form-rail" aria-label="填写进度">
       <p className="form-count"><strong>{filled}</strong> / {FORM_INFO_KEYS.length}</p>
       <progress value={filled} max={FORM_INFO_KEYS.length} aria-label="填写进度" />
-      <p className="caption">{FORM_INFO_KEYS.length} 项里填了 {filled} 项。</p>
-      <h2 className="rail-title">{missing.length ? '还没填的' : '常用资料已填齐'}</h2>
+      <h2 className="rail-title">{missing.length ? '未填写' : '常用资料已填齐'}</h2>
       <ul className="rail-list">{missing.map(key => {
         const group = FORM_GROUPS.find(item => item.keys.includes(key))!;
         return <li key={key}><button type="button" className="rail-jump" onClick={() => { setOpen(group.title); sections.current.get(group.title)?.scrollIntoView?.({ block: 'nearest' }); }}><span>{FORM_INFO_LABELS[key].label}</span><small>{group.title}</small></button></li>;
       })}</ul>
-      <p className="caption">网申表问到了再补也行。不存身份证号。</p>
+      <p className="caption">请勿填写身份证号。</p>
     </aside>
     <div className="paper form-groups">{FORM_GROUPS.map(group => <section className="form-group" role="group" aria-label={group.title} key={group.title}
       ref={element => { if (element) sections.current.set(group.title, element); else sections.current.delete(group.title); }}>

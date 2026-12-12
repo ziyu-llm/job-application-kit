@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 it('没点框只有示意，不显示开放题入口和旧区；多行框才出现生成按钮', async () => {
-  target = null; await mount(); expect(host.textContent).toBe('在投递页上点中一个框，这里就会出现能填的内容'); expect(host.querySelector('button')).toBeNull();
+  target = null; await mount(); expect(host.textContent).toBe('点击投递页上的输入框，查看可填内容'); expect(host.querySelector('button')).toBeNull();
   target = { tabId: 42, frameId: 7, field: { url: '', fieldToken: 'new', label: '自我评价', placeholder: '', name: '', tag: 'contenteditable', inputType: null, maxLength: null, options: null } };
   await act(async () => root.render(<Harness />)); expect(button('为这道题生成回答')).toBeDefined(); expect(host.textContent).toContain('多行文本框');
   expect(engine.buildOpenAnswer).not.toHaveBeenCalled();
@@ -56,29 +56,29 @@ it('同题直接显示已有回答，不显示出处或类别标签；无操作�
 it.each([
   { limit: null, expected: '12 字', compressedFrom: undefined, words: false },
   { limit: { max: 200, unit: 'chars' as const }, expected: '12 字，网申框限 200 字', compressedFrom: undefined, words: false },
-  { limit: { max: 200, unit: 'chars' as const }, expected: '原来 221 字，超了，已自动压缩一次', compressedFrom: 221, words: false },
+  { limit: { max: 200, unit: 'chars' as const }, expected: '原来 221 字，已自动压缩', compressedFrom: 221, words: false },
   { limit: { max: 2, unit: 'words' as const }, expected: '4 词，网申框限 2 词', compressedFrom: 7, words: true },
 ])('字数行：$expected', async ({ limit, expected, compressedFrom, words }) => {
   const value = words ? eng.resumes.en!.text.split(/\s+/).slice(0, 4).join(' ') : text;
   job.openAnswers = [answer({ limit, compressedFrom, sentences: [{ ...answer().sentences[0]!, text: value }] })]; await mount();
   const card = host.querySelector('.answer-card')!; expect(card.querySelector('.answer-count')?.textContent).toContain(expected);
-  if (words) { expect(card.querySelector('.note.warn')?.textContent).toBe('还超 2 词，建议手改'); expect(button('填入', card).disabled).toBe(false); await click('填入', card); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'token', value); }
+  if (words) { expect(card.querySelector('.note.warn')?.textContent).toBe('超出 2 词，建议手动修改'); expect(button('填入', card).disabled).toBe(false); await click('填入', card); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'token', value); }
 });
 it('未放行句子波浪线与原因，填入/复制禁用；确认所有问题后才放行', async () => {
   job.openAnswers = [answer()]; job.findings = [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 2, reason: '多出了技能' }, { sentenceId: 'answer:a1:1', type: 'meaning_changed', layer: 3, reason: '意思变了' }];
   await mount(); const card = () => host.querySelector('.answer-card')!;
-  expect(card().textContent).toContain('有 1 句被拦下，处理完才能填入'); expect(card().querySelector('.blocked-sentence')?.textContent).toBe(text);
-  expect(card().textContent).toContain('没通过第 2 层检查。多出了技能'); expect(button('填入', card()).disabled).toBe(true); expect(button('复制', card()).disabled).toBe(true);
+  expect(card().textContent).toContain('有 1 句被拦下，处理后可填入'); expect(card().querySelector('.blocked-sentence')?.textContent).toBe(text);
+  expect(card().textContent).toContain('未通过诚实检查。多出了技能'); expect(button('填入', card()).disabled).toBe(true); expect(button('复制', card()).disabled).toBe(true);
   await click('填入', card()); await click('复制', card()); expect(connection.fill).not.toHaveBeenCalled(); expect(copied).not.toHaveBeenCalled();
-  await click('确认放行', card()); expect(button('填入', card()).disabled).toBe(true); await click('确认放行', card());
+  await click('确认没问题', card()); expect(button('填入', card()).disabled).toBe(true); await click('确认没问题', card());
   expect(button('填入', card()).disabled).toBe(false); expect(card().querySelector('.blocked-sentence')).toBeNull();
   await click('填入', card()); await click('复制', card()); expect(connection.fill).toHaveBeenCalledOnce(); expect(copied).toHaveBeenLastCalledWith(text);
 });
 it('手改整段直接放行，计数更新；删除连同 findings 和确认记录一起删除', async () => {
   job.openAnswers = [answer()]; job.findings = [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 2, reason: '多出了技能' }, { sentenceId: 'tailor:c1', type: 'new_fact', layer: 2, reason: '保留其他内容' }];
   job.confirmedFindings = ['answer:a1:2:number']; await mount(); const card = () => host.querySelector('.answer-card')!;
-  await click('手改', card()); await input('手改内容', '我自己写'); await click('保存手改', card());
-  expect(card().textContent).toContain('你改过，以你为准'); expect(card().querySelector('.answer-text')?.textContent).toBe('我自己写'); expect(card().querySelector('.answer-count')?.textContent).toContain('4 字');
+  await click('修改', card()); await input('修改内容', '我自己写'); await click('保存修改', card());
+  expect(card().textContent).toContain('已手动修改'); expect(card().querySelector('.answer-text')?.textContent).toBe('我自己写'); expect(card().querySelector('.answer-count')?.textContent).toContain('4 字');
   expect(button('填入', card()).disabled).toBe(false); expect(card().querySelector('.blocked-sentence')).toBeNull(); expect(engine.buildOpenAnswer).not.toHaveBeenCalled();
   await click('删除', card()); const saved = (await readJobs())[0]!;
   expect(saved.openAnswers).toEqual([]); expect(saved.findings.map(f => f.sentenceId)).toEqual(['tailor:c1']); expect(saved.confirmedFindings).toEqual([]);

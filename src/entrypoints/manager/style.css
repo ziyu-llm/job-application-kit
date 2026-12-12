@@ -70,7 +70,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .mg-local { padding: 0 14px; margin-top: 28px; color: var(--muted); font-size: var(--t-xs); }
 .nav-toggle { display: none; }
 .mg-main { min-width: 0; position: relative; padding: 48px clamp(20px, 3.7vw, 56px) 90px clamp(20px, 2.8vw, 42px); }
-.savebar { position: absolute; top: 14px; right: clamp(20px, 3.7vw, 56px); font-size: var(--t-xs); color: var(--muted); }
 .workspace { border: 0; padding: 0; margin: 0; min-width: 0; }
 .mg-toast { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 14px; border-radius: var(--radius); background: var(--accent-soft); }
 .setup { background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px 8px; margin-bottom: 30px; }
@@ -395,7 +394,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
   .nav-toggle { display: flex; background: var(--paper); }
   .mg-side:not(.is-open) :is(nav, .mg-local) { display: none; }
   .mg-main { padding: 34px 16px 50px; }
-  .savebar { right: 16px; top: 8px; }
   .prep-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prep-strip { grid-template-columns: minmax(0, 1fr); }
   .prep-gen { justify-content: flex-start; }

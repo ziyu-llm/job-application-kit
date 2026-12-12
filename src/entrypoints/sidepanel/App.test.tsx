@@ -53,7 +53,7 @@ describe('侧边栏交互', () => {
     expect(assistant().textContent).toContain(eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!.value);
     expect(assistant().textContent).not.toContain(eng.fields.find(f => f.lang === 'en' && f.key === 'name')!.value);
     expect(connection.fill).not.toHaveBeenCalled();
-    await act(async () => focus(null)); expect(assistant().textContent).toContain('在投递页上点中一个框，这里就会出现能填的内容');
+    await act(async () => focus(null)); expect(assistant().textContent).toContain('点击投递页上的输入框，查看可填内容');
     expect([...host.querySelectorAll('button')].some(b => b.textContent === '＋ 手动添加开放题')).toBe(false);
   });
   it('成功填入才累计，底部显示当前公司已填 N 个框', async () => {
@@ -61,7 +61,7 @@ describe('侧边栏交互', () => {
     await mount(); await click('收进来'); await click('我要投'); await click('填网申');
     const focus = vi.mocked(connection.subscribeFocused).mock.calls[0]![0];
     await act(async () => focus({ tabId: 42, frameId: 3, field: { url: 'https://example.com', fieldToken: 'token', label: '姓名', placeholder: '', name: '', tag: 'input', inputType: 'text', maxLength: null, options: null } }));
-    await click('填入'); expect(host.querySelector('.foot')?.textContent).toContain('已填 1 个框。提交按钮要你自己点。');
+    await click('填入'); expect(host.querySelector('.foot')?.textContent).toContain('已填 1 个框。请自行点击提交。');
     await click('填入'); expect(host.querySelector('.foot')?.textContent).toContain('已填 1 个框');
     await act(async () => focus({ tabId: 42, frameId: 3, field: { url: 'https://example.com', fieldToken: 'second', label: '姓名', placeholder: '', name: '', tag: 'input', inputType: 'text', maxLength: null, options: null } }));
     await click('填入'); expect(host.querySelector('.foot')?.textContent).toContain('已填 2 个框');
@@ -81,7 +81,7 @@ describe('侧边栏交互', () => {
     expect(engine.buildTailoring).toHaveBeenCalledWith(expect.objectContaining({ lang: 'en' }));
     expect(host.textContent).toContain('建议删掉');
     await click('返回列表'); await click('待投递'); await click('公司名待填写'); await click('改简历');
-    expect(host.textContent).toContain('建议删掉'); await click('看改好的全文'); expect(host.textContent).toContain('改好后的完整文本');
+    expect(host.textContent).toContain('建议删掉'); await click('看改好的全文'); expect(host.textContent).toContain('修改后的完整文本');
     expect(host.querySelector('.foot button')?.textContent).toBe('改完了'); await click('改完了');
     expect((await readJobs())[0]?.progress?.resume).toBe('done'); expect(host.querySelector('main')?.dataset.step).toBe('go');
     expect(engine.buildTailoring).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe('侧边栏交互', () => {
     await click('待投递');
     expect(host.querySelector('.pack-score')?.textContent).toBe('—');
     await click('公司名待填写');
-    expect(host.textContent).toContain('岗位原文已保存，还没有匹配度。');
+    expect(host.textContent).toContain('匹配度尚未生成。');
     expect(host.textContent).not.toContain(NO_RESUME_MESSAGE);
     vi.mocked(engine.buildMatch).mockRejectedValueOnce(new NoResumeError());
     await click('生成匹配度');
@@ -180,7 +180,7 @@ describe('侧边栏交互', () => {
     await act(async () => { await writeJobs([{ ...saved, match: { jdSourceId: saved.jd.id, lang: saved.lang, createdAt: saved.createdAt, items: [] } }]); });
     await act(async () => root.unmount()); root = createRoot(host); await mount(); await click('待投递');
     await click('公司名待填写');
-    expect(host.textContent).toContain('这是旧版匹配结果，点「生成匹配度」更新。');
+    expect(host.textContent).toContain('匹配度版本较旧，请重新生成。');
     await click('生成匹配度');
     const jobs = await readJobs();
     expect(jobs).toHaveLength(1); expect(jobs[0]?.id).toBe(saved.id);
@@ -365,10 +365,10 @@ describe('侧边栏面试', () => {
     expect(prepCard()?.textContent).not.toContain('重新生成');
     expect(railInterview()?.querySelector('.step-check')?.textContent).toBe('✓');
     setSelection('青禾数据二面\n问了 SQL 查询优化。'); await click('收成面经');
-    expect(prepCard()?.textContent).toContain('之后又加了 1 篇面经，重新生成才会用上');
+    expect(prepCard()?.textContent).toContain('之后又加了 1 篇面经，重新生成后生效');
     const removeOriginal = host.querySelector<HTMLButtonElement>('button[aria-label="删除面经：云帆智能后端岗一面"]')!;
     await act(async () => removeOriginal.click());
-    expect(prepCard()?.textContent).toContain('之后又加了 1 篇、删了 1 篇面经，重新生成才会用上');
+    expect(prepCard()?.textContent).toContain('之后又加了 1 篇、删了 1 篇面经，重新生成后生效');
     expect((await readJobs())[0]?.interviewPack).toEqual(interviewPack);
   });
 });
@@ -382,7 +382,7 @@ async function selectOption(label: string, value: string) {
   await act(async () => { field.value = value; field.dispatchEvent(new Event('change', { bubbles: true })); });
 }
 describe('方案 E 首页与投递进度', () => {
-  it('首页四组数字、接着做最多三条；组内搜索、按分数排、按公司名搜和空组', async () => {
+  it('首页四组数字、待办事项最多三条；组内搜索、按分数排、按公司名搜和空组', async () => {
     const scored = (score: number) => matchFixture({ dimensions: matchFixture().dimensions.map(dimension => ({ ...dimension, score })) });
     await writeJobs([
       savedJob({ id: 'a', company: '青禾数据', role: '数据工程', match: scored(70), createdAt: '2026-11-22', stage: 'applying' }),
@@ -403,7 +403,7 @@ describe('方案 E 首页与投递进度', () => {
     const search = host.querySelector('input[aria-label="搜索岗位"]') as HTMLInputElement;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '工程'); search.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(rows()).toEqual(['数据工程']);
-    await click('这家共 4 个');
+    await click('同公司 4 个');
     expect(search.value).toBe('青禾数据'); expect(rows()).toEqual(['数据分析', '数据工程']); expect(host.querySelector('.pack-screen')).toBeNull();
     await click('‹ 返回'); await click('已结束'); expect(host.textContent).toContain('还没有已结束的岗位');
   });
@@ -439,7 +439,7 @@ describe('方案 E 首页与投递进度', () => {
     await mount(); await click('待投递'); await click('青禾数据');
     await act(async () => { await writeJobs([setChangeDecision(target, 'c1', 'accept')]); });
     expect(host.querySelector('button[aria-pressed=true]')?.textContent).toBe('采用');
-    await click('到管理页对照着改');
+    await click('在管理页对照修改');
     expect(create).toHaveBeenCalledWith({ url: browser.runtime.getURL('/manager.html') + '#tailor/%E5%B2%97%E4%BD%8D%2F%E6%B5%8B%E8%AF%95' });
   });
   it.each(['new', 'collected', 'form'] as const)('首页顶块跟随当前网页：%s', async mode => {
@@ -510,7 +510,7 @@ describe('方案 E 首页与投递进度', () => {
       root = createRoot(host);
     } finally { vi.useRealTimers(); }
   });
-  it('接着做保留进度小格，分组列表显示总分和当前步骤', async () => {
+  it('待办事项保留进度小格，分组列表显示总分和当前步骤', async () => {
     await writeJobs([savedJob({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedJob({ id: 'old', company: '旧数据' })]);
     await mount();
     expect(host.querySelector('.next-up')?.textContent).toContain('网申填到一半');
@@ -547,7 +547,7 @@ describe('方案 E 首页与投递进度', () => {
     const rail = () => [...host.querySelectorAll('.rail button')] as HTMLButtonElement[];
     expect(rail().map(b => b.disabled)).toEqual([false, true, true, true, false]);
     expect(host.querySelectorAll('.scale-track i')).toHaveLength(5); expect(host.querySelector('.bar.low b')?.textContent).toBe('42');
-    await click('我要投'); expect(host.textContent).toContain('只有 42 分');
+    await click('我要投'); expect(host.textContent).toContain('为 42 分');
     expect((await readJobs())[0]?.stage).toBe('collected');
     await click('先不投'); expect(host.querySelector('main')?.dataset.step).toBe('match'); expect(host.querySelector('.foot button')?.textContent).toBe('我要投');
     await click('我要投'); await click('继续投');
@@ -566,7 +566,7 @@ describe('方案 E 首页与投递进度', () => {
     await writeJobs([savedJob({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: first } })]);
     vi.spyOn(browser.tabs, 'query').mockImplementation(async () => [{ id: 42, url: 'https://example.com/elsewhere' }]);
     const create = vi.spyOn(browser.tabs, 'create').mockImplementation(async () => ({ id: 93 }));
-    await mount(); await click('待投递'); await click('青禾数据'); await click('去投递'); await click('不是这个网址');
+    await mount(); await click('待投递'); await click('青禾数据'); await click('去投递'); await click('修改投递链接');
     await setInput('投递链接', 'javascript:alert(1)'); await click('保存链接');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('http 或 https'); expect((await readJobs())[0]?.applyUrl).toBeUndefined(); expect(create).not.toHaveBeenCalled();
     await setInput('投递链接', 'https://apply.example.com/form'); await click('保存链接');

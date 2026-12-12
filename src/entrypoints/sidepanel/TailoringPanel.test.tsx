@@ -46,7 +46,7 @@ it('从底部生成，只看一条，按小格跳转，末尾完整文本，出�
   await mount(); expect(host.textContent).toContain('先改简历'); await click('生成改动清单');
   expect(engine.buildTailoring).toHaveBeenCalledWith({ jd: job.jd, profile: eng, lang: 'zh' }); expect(factory).toHaveBeenCalledWith({ apiKey: 'fixture-only' });
   expect(host.querySelectorAll('.change')).toHaveLength(1); expect(host.querySelector('.pager h2')?.textContent).toBe('改动 1 / 3');
-  expect(host.textContent).toContain('有 2 条对不上原文，已丢掉');
+  expect(host.textContent).toContain('有 2 条与原文不符，已移除');
   expect(host.querySelector('details')?.open).toBe(false); expect(host.querySelector('details summary')?.textContent).toBe('出处 1 条'); expect(host.querySelector('details')?.textContent).toContain(before);
   expect(button('上一条').disabled).toBe(true); await click('第 2 条改动');
   expect(host.querySelector('.pager h2')?.textContent).toBe('改动 2 / 3'); expect(host.textContent).not.toContain('突出相关经历'); expect(host.querySelector('mark')?.textContent).toBe('【填：数据来源】'); expect(host.textContent).toContain('通用知识');
@@ -56,11 +56,11 @@ it('从底部生成，只看一条，按小格跳转，末尾完整文本，出�
 it('红色小格与拦截文案，逐项确认前不能复制；确认后复制并清除红色', async () => {
   job.tailoring = result(); job.findings = [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }, { sentenceId: 'tailor:c1', layer: 2, type: 'role_upgrade', reason: '主导无依据' }];
   await mount(); expect(button('第 1 条改动').classList.contains('red')).toBe(true); expect(host.querySelector('.change.blocked')).not.toBeNull();
-  expect(host.textContent).toContain('有 1 句被拦下，点上面红色的那一格去处理'); expect(host.textContent).toContain('没通过第 3 层检查。角色说过头了');
+  expect(host.textContent).toContain('有 1 句被拦下，请点击红色编号处理'); expect(host.textContent).toContain('未通过诚实检查。角色说过头了');
   expect(button('采用').disabled).toBe(true);
   expect(button('复制改后句').disabled).toBe(true); await click('复制改后句'); expect(copy).not.toHaveBeenCalled();
-  await click('确认放行'); expect(button('复制改后句').disabled).toBe(true); await click('确认放行');
-  expect(button('复制改后句').disabled).toBe(false); expect(button('第 1 条改动').classList.contains('red')).toBe(false); expect(host.textContent).toContain('你已确认放行');
+  await click('确认没问题'); expect(button('复制改后句').disabled).toBe(true); await click('确认没问题');
+  expect(button('复制改后句').disabled).toBe(false); expect(button('第 1 条改动').classList.contains('red')).toBe(false); expect(host.textContent).toContain('已确认没问题');
   expect(button('采用').disabled).toBe(false);
   await click('复制改后句'); expect(copy).toHaveBeenLastCalledWith('参与项目开发');
 });
@@ -68,9 +68,9 @@ it('手改直接放行，完整文本同步替换且可复制，最后按钮写�
   job.tailoring = result(); job.findings = [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '角色说过头了' }];
   await mount(); await click('完整文本'); expect(button('复制完整文本').disabled).toBe(true);
   expect(host.textContent).not.toContain('点上面红色的那一格去处理');
-  expect(host.querySelector('.full')?.textContent).toContain('还有 1 句被拦下没处理，处理完才能复制完整文本。');
+  expect(host.querySelector('.full')?.textContent).toContain('有 1 句被拦下，处理后可复制全文。');
   await click('第 1 条改动'); await click('自己改'); await input('自己改的文字', '我写的真实经历'); await click('保存自己改的文字');
-  expect(host.textContent).toContain('你改过，以你为准'); expect(button('复制改后句').disabled).toBe(false); expect((await readJobs())[0]?.tailoring?.changes[0]?.userText).toBe('我写的真实经历');
+  expect(host.textContent).toContain('已手动修改'); expect(button('复制改后句').disabled).toBe(false); expect((await readJobs())[0]?.tailoring?.changes[0]?.userText).toBe('我写的真实经历');
   await click('完整文本'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toContain('我写的真实经历');
   expect(button('复制完整文本').disabled).toBe(false); await click('复制完整文本'); expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('我写的真实经历'));
   await click('第 1 条改动'); await click('自己改');
@@ -93,7 +93,7 @@ it('缺简历不调用模型、生成失败保留旧结果、更新简历提示�
   await act(async () => { await writeProfile(eng); }); await click('生成改动清单');
   await click('换一种语言重新生成'); vi.mocked(engine.buildTailoring).mockRejectedValueOnce(new Error('检查调用失败')); await click('重新生成改动清单');
   expect(host.textContent).toContain('检查调用失败'); expect((await readJobs())[0]?.tailoring?.changes).toHaveLength(3);
-  await act(async () => { await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, importedAt: '2026-12-01' } } }); }); expect(host.textContent).toContain('简历已更新，改动清单可能对不上');
+  await act(async () => { await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, importedAt: '2026-12-01' } } }); }); expect(host.textContent).toContain('简历已更新，与原文不符的改动已移除');
   vi.mocked(engine.buildTailoring).mockResolvedValueOnce({ tailoring: { ...result(), resumeImportedAt: '2026-12-01', changes: [] }, findings: [], dropped: 0 });
   await click('重新生成改动清单'); expect(host.textContent).toContain('没有需要改的地方'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
 });
@@ -151,7 +151,7 @@ it('采用与不采用可以撤回；全文只套用已采用的决定', async (
   await click('第 2 条改动'); await click('不采用'); expect(button('不采用').getAttribute('aria-pressed')).toBe('true');
   await click('完整文本');
   expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text.replace(before, '参与项目开发'));
-  expect(host.textContent).toContain('采用 1 条，不采用 1 条，1 条没决定');
+  expect(host.textContent).toContain('采用 1 条，不采用 1 条，1 条未决定');
   await click('第 1 条改动'); await click('采用');
   await click('第 2 条改动'); await click('不采用');
   await click('完整文本'); expect(host.querySelector('[data-testid=tailored-text]')?.textContent).toBe(eng.resumes.zh!.text);
