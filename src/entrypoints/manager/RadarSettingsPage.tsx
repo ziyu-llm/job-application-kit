@@ -1,7 +1,7 @@
 // 「设置 → 新岗位设置」：勾选岗位雷达查哪几家（v0.2 任务单 08）。默认都查；取消勾选的那家不再请求，它以前查到的岗位也不显示。
 import { useState } from 'react';
 import { RADAR_COMPANIES, type RadarData } from '../../contracts';
-import { readRadar, writeRadar } from '../../storage';
+import { updateRadar } from '../../storage';
 
 interface Props {
   /** 还在读本机数据时是 undefined */
@@ -19,12 +19,11 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
     setSaving(true); setError('');
     try {
       // 以本机现在存的为准（「查询近 14 天发布的岗位」可能正在别处写雷达数据），只改「不查哪几家」这一项
-      const current = await readRadar();
-      const nextOff = new Set(current.off ?? []);
-      if (checked) nextOff.delete(company); else nextOff.add(company);
-      const next: RadarData = { ...current, off: RADAR_COMPANIES.filter(c => nextOff.has(c)) };
-      await writeRadar(next);
-      onSaved(next);
+      onSaved(await updateRadar(current => {
+        const nextOff = new Set(current.off ?? []);
+        if (checked) nextOff.delete(company); else nextOff.add(company);
+        return { ...current, off: RADAR_COMPANIES.filter(c => nextOff.has(c)) };
+      }));
     } catch {
       setError('没存上，请重试。');
     } finally {

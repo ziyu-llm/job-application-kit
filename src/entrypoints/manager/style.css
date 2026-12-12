@@ -475,15 +475,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .radar-co { color: var(--muted); font-size: 13px; letter-spacing: .05em; }
 .radar-detail h2 { font-size: 27px; margin-top: 6px; line-height: 1.4; overflow-wrap: anywhere; }
 .radar-detail .radar-meta-line { margin-top: 8px; }
-.radar-detail-acts { display: flex; justify-content: flex-end; margin-top: 26px; }
-.radar-detail-acts a { color: var(--ink); }
+.radar-detail-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.radar-detail-acts a { color: var(--ink); margin-left: auto; }
 @media (max-width: 900px) {
   .radar-split { grid-template-columns: minmax(0, 1fr); }
   .radar-detail { position: static; }
 }
 
 /* 任务单 08：查的时候的说明、新岗位设置 */
-.radar-wait { margin: -22px 0 24px; color: var(--muted); }
+.radar-wait { margin: -22px 0 24px; color: var(--muted); text-align: right; }
 .radar-alert[role=status] { display: grid; gap: 4px; }
 .radar-alert b { font-weight: 600; }
 .radar-companies { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
@@ -493,18 +493,23 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .radar-settings .caption { margin-top: 16px; }
 
 /* 新岗位打分（任务单 09）：每行的总分、右边的分数和摘要、第一次运行的确认弹窗 */
-.radar-row { grid-template-columns: 2.6em minmax(0, 1fr); column-gap: 10px; }
+.radar-row { grid-template-columns: 52px minmax(0, 1fr); column-gap: 12px; }
 .radar-row > strong, .radar-row > .radar-meta-line { grid-column: 2; }
-.radar-total { grid-row: 1 / span 2; align-self: center; font: 400 22px/1 var(--bignum); color: var(--ink); text-align: right; }
+.radar-total { grid-row: 1 / span 2; align-self: start; font: 400 30px/1 var(--bignum); color: var(--ink); }
 .radar-hidden { padding: 12px 18px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 12.5px; }
 .radar-score-big { margin: 18px 0 14px; }
 .radar-reason { margin-top: 16px; color: var(--ink2); }
-.radar-summary { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.radar-summary { margin-top: 22px; }
 .radar-summary h3 { font: 400 12.5px/1.5 var(--sans); color: var(--muted); letter-spacing: .04em; }
-.radar-summary p { margin-top: 6px; line-height: 1.75; }
+.radar-summary p { margin-top: 8px; padding: 14px 18px; border-radius: var(--radius); background: var(--wash); color: var(--ink2); font-size: 13.5px; line-height: 1.8; }
 .radar-score { margin-bottom: 24px; display: grid; gap: 6px; }
 .radar-score p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.radar-dialog-back { position: fixed; inset: 0; background: rgba(30, 26, 20, .28); display: grid; place-items: center; z-index: 50; padding: 20px; }
-.radar-dialog { max-width: 520px; padding: 34px 38px 30px; display: grid; gap: 14px; }
-.radar-dialog h2 { font-size: 26px; }
-.radar-dialog .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+
+/* 新岗位页做完整（任务单 10）：筛选按钮、快满 14 天和已收进来的标记、收进来以后的说明 */
+.radar-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: -10px 0 22px; }
+.radar-filter button { background: var(--chip); color: var(--ink2); border-color: transparent; padding: .25em .95em; font-size: 13px; font-weight: 400; }
+.radar-filter button span { margin-left: .45em; font-family: var(--num); opacity: .8; }
+.radar-filter button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.radar-none { padding: 40px 18px; text-align: center; color: var(--muted); }
+.radar-expire, .radar-taken { font-style: normal; color: var(--accent-text); white-space: nowrap; }
+.radar-collect-note { margin-top: 16px; }

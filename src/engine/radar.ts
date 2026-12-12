@@ -1,6 +1,6 @@
 // 岗位雷达打分（v0.2 任务单 09）：一批新岗位合成一次模型调用。见 docs/product.md 第 6 节「模型怎么判断」、docs/tech.md 第 8 节「打分」。
 // 打分结果只给用户自己看、不进投递材料，所以不过诚实检查；摘要只要求概括岗位描述（写在提示词里）。
-import { parseRadarScores, radarScoreOutputSchema, RadarFormatError, textLang, type EngineApi, type Lang } from '../contracts';
+import { parseRadarScores, radarBatchProblem, radarScoreOutputSchema, textLang, type EngineApi, type Lang } from '../contracts';
 import type { ModelCall } from './model';
 import { matchResume, RUBRIC_LINES, RUBRIC_TEXT } from './rubric';
 
@@ -17,6 +17,9 @@ export const RADAR_SYSTEM = '你帮助应届生从外企在中国大陆新发布
   + '严格遵守给定 JSON schema。\n'
   + RUBRIC_LINES;
 
+/** 回复没正常结束时的原因 */
+const STOP_REASONS: Record<string, string> = { max_tokens: '回复太长，被截断了', refusal: '模型拒绝回答' };
+
 /** 一批岗位描述里多数是哪种语言（一样多时按英文） */
 function batchLang(texts: string[]): Lang {
   const zh = texts.filter((text) => textLang(text) === 'zh').length;
@@ -27,21 +30,22 @@ export function createRadarEngine(model: ModelCall): Pick<EngineApi, 'scoreRadar
   return {
     async scoreRadarBatch({ jobs, profile }) {
       const { resumeLang, sources } = matchResume(profile, batchLang(jobs.map((job) => job.text)));
-      // 调用本身失败（网络、key、额度）照样抛出去；回复到了但用不了（拒绝、超长、不是 JSON、格式不对）都算这一批格式不对
+      // 调用本身失败（网络、key、额度）照样抛出去；回复到了但用不了（拒绝、超长、不是 JSON、格式不对）都算不合格，记下原因
       const response = await model({
         system: RADAR_SYSTEM,
         prompt: JSON.stringify({ lang: 'zh', resumeLang, sources, jobs }),
         schema: radarScoreOutputSchema,
       });
-      if (response.stop_reason !== 'end_turn') throw new RadarFormatError();
+      const ids = jobs.map((job) => job.id);
+      if (response.stop_reason !== 'end_turn') return radarBatchProblem(ids, STOP_REASONS[response.stop_reason ?? ''] ?? '模型没有完整回复');
       const text = response.content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('');
       let output: unknown;
       try {
         output = JSON.parse(text);
       } catch {
-        throw new RadarFormatError();
+        return radarBatchProblem(ids, '回复不是完整的 JSON');
       }
-      return parseRadarScores(output, jobs.map((job) => job.id));
+      return parseRadarScores(output, ids);
     },
   };
 }

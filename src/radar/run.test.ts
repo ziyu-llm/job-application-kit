@@ -169,6 +169,56 @@ describe('拉岗位描述全文', () => {
   });
 });
 
+describe('两队同时拉（任务单 16）', () => {
+  /** 假时钟：wait 到点才放行；记下每个请求的时刻 */
+  async function timed(appleDown = false) {
+    const { deps } = fakeSites();
+    let clock = 0;
+    const timers: { at: number; go: () => void }[] = [];
+    const log: { at: number; host: string }[] = [];
+    let over = false;
+    const work = runRadar(emptyRadar(), {
+      ...deps,
+      wait: ms => new Promise(go => { timers.push({ at: clock + ms, go }); }),
+      fetch: async (input, init) => {
+        const host = new URL(String(input)).host;
+        log.push({ at: clock, host });
+        return appleDown && host.includes('apple') ? new Response('', { status: 429 }) : deps.fetch(input, init);
+      },
+    }, async () => {}, { now }).finally(() => { over = true; });
+    while (!over) {
+      await new Promise(ok => setTimeout(ok, 0));
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (next) { clock = next.at; next.go(); }
+    }
+    const data = await work;
+    const at = (apple: boolean) => log.filter(one => one.host.includes('apple') === apple).map(one => one.at);
+    return { data, apple: at(true), workday: at(false) };
+  }
+  const gaps = (times: number[]) => times.slice(1).map((t, i) => t - times[i]!);
+
+  it('Apple 和另外两家同时拉；同一队里每两个请求仍然至少隔 4 秒（NVIDIA 和 Intel 算一队）', async () => {
+    const { data, apple, workday } = await timed();
+    expect(Math.min(...gaps(apple))).toBeGreaterThanOrEqual(4000);
+    expect(Math.min(...gaps(workday))).toBeGreaterThanOrEqual(4000);
+    expect(apple[0]).toBe(0);
+    expect(workday[0]).toBe(0);
+    // 总时间是长的那一队的，不是两队加起来
+    const requests = apple.length + workday.length;
+    expect(Math.max(...apple, ...workday)).toBeLessThan((requests - 1) * 4000);
+    // 同时存也不丢：11 个岗位的全文都在，公司顺序不变
+    expect(Object.keys(data.details ?? {})).toHaveLength(11);
+    expect(data.lastCheck!.companies.map(c => c.company)).toEqual(['NVIDIA', 'Intel', 'Apple']);
+  });
+
+  it('Apple 说请求太多：另一队照常', async () => {
+    const { data, apple } = await timed(true);
+    expect(apple).toHaveLength(1);
+    expect(Object.keys(data.details ?? {})).toHaveLength(6);
+  });
+});
+
 describe('新岗位设置：只查勾着的公司', () => {
   it('取消勾选的那家一个请求也不发，清单上也不显示它以前的岗位', async () => {
     const all = await runRadar(emptyRadar(), fakeSites().deps, saver().save, { now });

@@ -61,9 +61,9 @@ describe('雷达数据和备份', () => {
     expect(sneaky.data.radar!.jobs[0]!.detailUrl).toBeUndefined();
   });
 
-  it('任务单 09 加的打分结果、今天的打分次数、第一次运行跑过没有也进备份；打分结果格式不对整份拒绝', async () => {
+  it('打分结果（任务单 09）、不合格的原因（任务单 16）也进备份；打分结果格式不对整份拒绝', async () => {
     const scored: RadarData = {
-      ...radar, firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 2 },
+      ...radar, scoreProblems: { 'Intel:JR9000002': '回复里漏了这个岗位' },
       scores: { 'Intel:JR9000002': { dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score: 70 })), aiRelated: true, newGradOk: true, category: 'product', reason: '虚构理由。', summary: '虚构摘要。', scoredAt: '2026-12-10T08:00:00.000Z' } },
     };
     await writeRadar(scored);
@@ -79,8 +79,23 @@ describe('雷达数据和备份', () => {
     expect(withRadar({ ...scored, scores: { x: { ...score, dimensions: [] } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
     expect(withRadar({ ...scored, scores: { x: { ...score, category: 'design' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
     expect(withRadar({ ...scored, scores: { x: { ...score, aiRelated: 'yes' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
-    expect(withRadar({ ...scored, scoreCalls: { day: '2026-12-10', count: '2' } })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
-    expect(withRadar({ ...scored, firstScoreDone: 'yes' })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    expect(withRadar({ ...scored, scoreProblems: { x: 1 } })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    // 以前存过、现在不用的两项（scoreCalls、firstScoreDone）留在备份里也能导入
+    expect(withRadar({ ...scored, firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 2 } }).ok).toBe(true);
+  });
+
+  it('任务单 10 加的「不感兴趣」也进备份；不是文字列表就整份拒绝', async () => {
+    const data: RadarData = { ...radar, dismissed: ['NVIDIA:JR9000001'] };
+    await writeRadar(data);
+    const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
+    await fakeBrowser.reset();
+    const parsed = parseBackup(text);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(data);
+    const raw = JSON.parse(text);
+    raw.data.radar.dismissed = [1];
+    expect(parseBackup(JSON.stringify(raw))).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
   });
 
   it('本机从没查过时读出来是空的', async () => {

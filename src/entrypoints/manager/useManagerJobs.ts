@@ -21,6 +21,14 @@ export const updateJobs: UpdateJobs = (ids, update) => queueJobWrite(async () =>
   if (before.length !== after.length || before.some((job, index) => job !== after[index])) await writeJobs(after);
 });
 
+/** 加一个岗位；已经有同一个（same 说了算）就不加，返回 false。查重和写在同一次排队里，连点两下也只加一个 */
+export const addJob = (job: Job, same: (existing: readonly Job[]) => boolean) => queueJobWrite(async () => {
+  const all = await readJobs();
+  if (same(all)) return false;
+  await writeJobs([...all, job]);
+  return true;
+});
+
 export async function readManagerData(): Promise<StoredData> {
   const [profile, jobs, settings, radar] = await Promise.all([readProfile(), readJobs(), readSettings(), readRadar()]);
   return { profile, packs: jobs, settings, radar };

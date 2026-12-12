@@ -74,6 +74,7 @@ function localDate(iso: string): string | null {
 
 export const APPLE_SITE: RadarSite = {
   company: 'Apple',
+  queue: 'apple',
   list: async (send, deps, dropped) => {
     const jobs: RadarJob[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {

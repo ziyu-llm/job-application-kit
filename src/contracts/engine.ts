@@ -6,7 +6,7 @@ import type { AnswerLimit, OpenAnswer, TailoringResult } from './job';
 import type { InterviewPack } from './interview';
 import type { MatchSummary } from './match';
 import type { Profile, ProfileField, ResumeDoc } from './profile';
-import type { RadarScoreInput, RadarScoreResult } from './radar';
+import type { RadarScoreInput, RadarBatchResult } from './radar';
 import type { Source } from './source';
 
 export interface EngineOptions {
@@ -136,8 +136,8 @@ export interface EngineApi {
    * - 资料：和 buildMatch 一样只用一种语言的简历 + 网申字段，按这一批岗位描述里多数的语言挑（textLang），没有就用另一种；
    *   一份简历都没有：抛 NoResumeError，不调用模型。
    * - 提示词里带上 MATCH_RUBRIC 原文（和匹配度同一把评分尺）；总分和结论档不让模型给。
-   * - 回复用 parseRadarScores 读：格式不对抛 RadarFormatError（这一批算没打分，调用方下次重来）。
-   * 返回：岗位 id → 结果。
+   * - 回复用 parseRadarScores 一个个岗位读：合格的进 scores，不合格的进 problems（带原因），调用方再打。
+   *   调用本身失败（网络、key、额度）才抛错。
    */
-  scoreRadarBatch(input: { jobs: RadarScoreInput[]; profile: Profile }): Promise<Record<string, RadarScoreResult>>;
+  scoreRadarBatch(input: { jobs: RadarScoreInput[]; profile: Profile }): Promise<RadarBatchResult>;
 }

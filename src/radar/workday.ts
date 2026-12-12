@@ -35,6 +35,7 @@ type WorkdayConfig = Pick<WorkdaySite, 'company' | 'host' | 'tenant' | 'site' | 
 function workdaySite(config: WorkdayConfig): WorkdaySite {
   return {
     ...config,
+    queue: 'workday',
     list: async (send, deps, dropped) => ({ jobs: await checkSite(config, deps, send, dropped) }),
     detail: async (send, job) => {
       if (!job.detailUrl) throw new Error('没有全文地址');
