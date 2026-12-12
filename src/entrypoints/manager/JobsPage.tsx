@@ -3,10 +3,6 @@ import { useState } from 'react';
 import { applyStepsDone, applyUrlOf, currentJobStep, END_REASONS, END_REASON_LABELS, filterJobs, groupCounts, groupOf, groupText, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, MATCH_DIMENSION_LABELS, MATCH_VERDICT_LABELS, matchVerdict, nextUp, JOB_GROUPS, JOB_GROUP_LABELS, JOB_NEXT_ACTION, JOB_SORTS, JOB_SORT_LABELS, JOB_STEPS, JOB_STEP_LABELS, jobScore, jobStatusText, progressOf, sameCompanyCount, setGroup, type Job, type EndReason, type ManagerRoute, type JobGroup, type JobSort, type JobStep } from '../../contracts';
 import { updateJobs } from './useManagerJobs';
 
-const groupHints: Record<JobGroup, string> = {
-  todo: '尚未投递', submitted: '等待回复',
-  interviewing: '准备面试', ended: '已经结束的投递',
-};
 const companyName = (job: Job) => job.company || '公司名待填写';
 const roleName = (job: Job) => job.role || '岗位名待填写';
 
@@ -78,7 +74,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
   return <section aria-label="我的投递" className="jobs" data-picking={chosen.length > 0}>
     <header className="page-head jobs-head"><div>
       <h1>{group ? JOB_GROUP_LABELS[group] : '我的投递'} <span className="display-count">{group ? counts[group] : all.length}</span></h1>
-      <p className="mg-lead">{group ? groupHints[group] : `${counts.todo} 个待投递，${counts.submitted} 个等待回复，${counts.interviewing} 个面试中`}</p>
+      {!group && <p className="mg-lead">{`${counts.todo} 个待投递，${counts.submitted} 个等待回复，${counts.interviewing} 个面试中`}</p>}
     </div>{all.length > 0 && <div className="jobs-tools">
       <div className="jobs-search">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="6.75" cy="6.75" r="4.25" /><path d="m10 10 3 3" /></svg>
@@ -109,7 +105,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, navigate }: Props
       if (query.trim() && !rows.length && !group) return null;
       const folded = item === 'ended' && !group && !query.trim() && !showEnded;
       return <section className="jobs-group" aria-label={JOB_GROUP_LABELS[item]} key={item}>
-        {!group && <header><h2><span className="group-dot" data-group={item} />{JOB_GROUP_LABELS[item]} <span className="display-count">{rows.length}</span></h2><p className="caption">{groupHints[item]}</p>
+        {!group && <header><h2><span className="group-dot" data-group={item} />{JOB_GROUP_LABELS[item]} <span className="display-count">{rows.length}</span></h2>
           {item === 'ended' && !query.trim() && <button className="link" aria-expanded={!folded} onClick={() => setShowEnded(!showEnded)}>{folded ? `展开 ${rows.length} 个` : '收起'}</button>}
         </header>}
         {!folded && <ul className="paper job-rows">{rows.length === 0 && <li className="empty">还没有{JOB_GROUP_LABELS[item]}的岗位。</li>}

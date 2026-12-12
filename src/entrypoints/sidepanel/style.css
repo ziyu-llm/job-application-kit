@@ -57,7 +57,6 @@ body { margin: 0; }
 .sidebar [data-group=ended] { --group-dot: var(--d-ended); --group-soft: var(--s-ended); }
 .sidebar .group-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--group-dot); }
 .sidebar .group-heading h1 { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
-.sidebar .group-heading p { color: var(--ink2); margin-top: 3px; }
 .sidebar .group-heading .group-back { color: var(--ink2); text-decoration: none; }
 .sidebar .group-screen > .status:empty + .group-heading { margin-top: 0; }
 .sidebar .group-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

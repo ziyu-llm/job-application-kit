@@ -5,9 +5,6 @@ import {
   type Job, type EndReason, type JobGroup, type JobSort,
 } from '../../contracts';
 
-const groupHint: Record<JobGroup, string> = {
-  todo: '尚未投递', submitted: '等待回复', interviewing: '准备面试', ended: '已经结束的投递',
-};
 const companyName = (job: Job) => job.company || '公司名待填写';
 const roleName = (job: Job) => job.role || '岗位名待填写';
 
@@ -52,7 +49,7 @@ export function JobsGroup({ jobs, group, query, sort, disabled, onQuery, onSort,
   const counts = groupCounts(jobs);
   return <>
     <header className="group-heading" data-group={group}><button className="link group-back" onClick={onBack}>‹ 返回</button>
-      <h1><i className="group-dot" />{label} <span>{counts[group]}</span></h1><p>{groupHint[group]}</p>
+      <h1><i className="group-dot" />{label} <span>{counts[group]}</span></h1>
     </header>
     <div className="group-tools">
       <label className="job-search">
