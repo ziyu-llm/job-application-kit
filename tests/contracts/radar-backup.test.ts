@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { makeBackup, parseBackup, type RadarData } from '../../src/contracts';
+import { makeBackup, MATCH_DIMENSIONS, parseBackup, type RadarData } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readRadar, writeRadar } from '../../src/storage';
 
@@ -59,6 +59,28 @@ describe('雷达数据和备份', () => {
     const sneaky = parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: { ...full, jobs: [{ ...full.jobs[0], detailUrl: 'javascript:alert(1)' }] } } }));
     if (!sneaky.ok) throw new Error(sneaky.error);
     expect(sneaky.data.radar!.jobs[0]!.detailUrl).toBeUndefined();
+  });
+
+  it('任务单 09 加的打分结果、今天的打分次数、第一次运行跑过没有也进备份；打分结果格式不对整份拒绝', async () => {
+    const scored: RadarData = {
+      ...radar, firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 2 },
+      scores: { 'Intel:JR9000002': { dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score: 70 })), aiRelated: true, newGradOk: true, category: 'product', reason: '虚构理由。', summary: '虚构摘要。', scoredAt: '2026-12-10T08:00:00.000Z' } },
+    };
+    await writeRadar(scored);
+    const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
+    await fakeBrowser.reset();
+    const parsed = parseBackup(text);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(scored);
+    const base = JSON.parse(v01);
+    const withRadar = (r: unknown) => parseBackup(JSON.stringify({ ...base, data: { ...base.data, radar: r } }));
+    const score = scored.scores!['Intel:JR9000002']!;
+    expect(withRadar({ ...scored, scores: { x: { ...score, dimensions: [] } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, category: 'design' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
+    expect(withRadar({ ...scored, scores: { x: { ...score, aiRelated: 'yes' } } })).toEqual({ ok: false, error: '备份文件不完整：雷达里的打分结果不完整' });
+    expect(withRadar({ ...scored, scoreCalls: { day: '2026-12-10', count: '2' } })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+    expect(withRadar({ ...scored, firstScoreDone: 'yes' })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
   });
 
   it('本机从没查过时读出来是空的', async () => {

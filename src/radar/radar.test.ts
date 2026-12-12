@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRadar, type RadarData, type RadarJob } from '../contracts';
+import { emptyRadar, MATCH_DIMENSIONS, type RadarData, type RadarJob, type RadarScore } from '../contracts';
 import { applyCheck, cityText, postedText, radarList, radarPageView } from './radar';
 import type { SiteResult } from './check';
 
@@ -61,7 +61,10 @@ describe('分两段、分页', () => {
   const day = (n: number) => `2026-12-${String(10 - (n % 10)).padStart(2, '0')}`;
   const jobs = Array.from({ length: 25 }, (_, i) => job(`j${String(i).padStart(2, '0')}`, i % 2 ? 'Intel' : 'NVIDIA', day(i)));
   const seen = Object.fromEntries(jobs.map((j, i) => [j.id, i < 3 ? '2026-12-10' : '2026-12-08']));
-  const data: RadarData = { seen, jobs };
+  // 任务单 09 起只显示判断通过的：都给通过、同样的分，看分段和翻页
+  const passed = (score: number): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: true, newGradOk: true, category: 'tech', reason: '虚构', summary: '虚构', scoredAt: 'x' });
+  const scores = Object.fromEntries(jobs.map(j => [j.id, passed(70)]));
+  const data: RadarData = { seen, jobs, scores };
 
   it('第 1 页：今天新出现在前，两段标题带各自的总数，一页 20 个', () => {
     const view = radarPageView(data, '2026-12-10', 1);
@@ -70,7 +73,7 @@ describe('分两段、分页', () => {
     expect(view.sections[0]!.rows.map(r => r.job.id)).toEqual(['NVIDIA:j00', 'Intel:j01', 'NVIDIA:j02']);
   });
 
-  it('第 2 页只剩「更早」那一段的后 5 个；每段里按发布时间从新到旧', () => {
+  it('第 2 页只剩「更早」那一段的后 5 个；总分一样时按发布时间从新到旧', () => {
     const view = radarPageView(data, '2026-12-10', 2);
     expect(view.sections.map(s => [s.key, s.total, s.rows.length])).toEqual([['earlier', 22, 5]]);
     const all = [...radarPageView(data, '2026-12-10', 1).sections[1]!.rows, ...view.sections[0]!.rows].map(r => r.daysAgo!);
@@ -80,6 +83,6 @@ describe('分两段、分页', () => {
   it('页码超出范围时收回到最后一页；没有岗位时 1 页、没有段', () => {
     expect(radarPageView(data, '2026-12-10', 9).page).toBe(2);
     expect(radarPageView(data, '2026-12-10', 0).page).toBe(1);
-    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0 });
+    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0, hiddenToday: 0, unscored: 0 });
   });
 });

@@ -1,6 +1,9 @@
 // 岗位雷达存在本机的数据（v0.2 任务单 07）。见 docs/product.md 第 6 节、docs/tech.md 第 8 节。
 // 任务单 08 加了岗位描述全文、遇到 429 的公司、不查的公司（都是可选字段）。
-// 打分结果、「不感兴趣」由后面的任务单加在 RadarData 上（加成可选字段，旧数据照样能读，见 ADR 0005）。
+// 任务单 09 加了打分结果、今天用了几次打分调用、第一次运行做没做过（都是可选字段，旧数据照样能读，见 ADR 0005）。
+// 「不感兴趣」由后面的任务单加。
+import { MATCH_DIMENSIONS, matchOutputSchema, overallScore, validateDimensionScores, type DimensionScore } from './match';
+import { validateSchema, type JsonSchema } from './common';
 
 /** 雷达查到的一个岗位（已经过本地规则和 14 天） */
 export interface RadarJob {
@@ -43,6 +46,15 @@ export interface RadarData {
   blocked?: Record<string, string>;
   /** 「新岗位设置」里取消勾选、不查的公司。没有这一项 = 都查（任务单 08） */
   off?: string[];
+  /**
+   * 判过的岗位：岗位 id → 打分结果。通过的、没通过的都记，判过的不再花钱重判（任务单 09）。
+   * 格式不对的那一批不记（算没打分，下次重来）。岗位过了 14 天、不再列出时一起删。
+   */
+  scores?: Record<string, RadarScore>;
+  /** 今天（本机日期）已经发了几次打分调用。第一次运行那次不算；别的日子的不算（任务单 09） */
+  scoreCalls?: { day: string; count: number };
+  /** 第一次运行（弹窗问过、用户点头的那次）已经跑过。没有这一项 = 下次打分先弹窗问（任务单 09） */
+  firstScoreDone?: boolean;
 }
 
 export const emptyRadar = (): RadarData => ({ seen: {}, jobs: [] });
@@ -52,3 +64,125 @@ export const RADAR_WINDOW_DAYS = 14;
 
 /** 雷达查哪几家（第一批），「新岗位设置」里按这个顺序列 */
 export const RADAR_COMPANIES = ['NVIDIA', 'Intel', 'Apple'] as const;
+
+// ---------- 打分（任务单 09，见 docs/product.md 第 6 节「模型怎么判断」「花多少钱」、docs/tech.md 第 8 节「打分」「成本估算」） ----------
+
+/** 一个岗位的打分结果。4 个维度用匹配度同一把评分尺（MATCH_RUBRIC）；总分和结论档由程序算（radarTotal） */
+export interface RadarScore {
+  /** 正好 4 个，按 MATCH_DIMENSIONS 的顺序 */
+  dimensions: DimensionScore[];
+  /** 跟 AI 沾不沾边（模型读岗位描述判断；非技术岗只要和 AI 有关也算） */
+  aiRelated: boolean;
+  /** 应届能不能投（模型判断，包括资深不资深） */
+  newGradOk: boolean;
+  /** 岗位类别（2026-12-11 产品负责人定）：技术岗 / 产品岗 / 其他。任务单 10 按它做筛选 */
+  category: RadarCategory;
+  /** 一句理由 */
+  reason: string;
+  /** 岗位描述摘要：中文两三句，只概括岗位描述，不加岗位描述里没有的 */
+  summary: string;
+  /** ISO 时间 */
+  scoredAt: string;
+}
+
+/** 岗位类别：tech = 研发、算法、工程；product = 产品；other = 运营、市场、销售、开发者关系、技术支持等 */
+export const RADAR_CATEGORIES = ['tech', 'product', 'other'] as const;
+export type RadarCategory = (typeof RADAR_CATEGORIES)[number];
+export const RADAR_CATEGORY_LABELS: Record<RadarCategory, string> = { tech: '技术岗', product: '产品岗', other: '其他' };
+
+/** 送去打分的一个岗位 */
+export interface RadarScoreInput {
+  id: string;
+  company: string;
+  title: string;
+  location: string;
+  /** 岗位描述全文（任务单 08 拉到的） */
+  text: string;
+}
+
+/** 模型给的一个岗位的结果（还没加打分时间） */
+export type RadarScoreResult = Omit<RadarScore, 'scoredAt'>;
+
+/** 这一批模型回复格式不对：这一批算没打分，下次重来（不当成没通过） */
+export class RadarFormatError extends Error {
+  constructor() {
+    super('Claude 返回的打分格式不正确，这一批下次重新打分');
+    this.name = 'RadarFormatError';
+  }
+}
+
+/** 几个岗位合成一次模型调用 */
+export const RADAR_BATCH_SIZE = 10;
+/** 第一次运行以后，每天最多几次打分调用 */
+export const RADAR_DAILY_CALLS = 5;
+
+/** 判断通过 = 跟 AI 沾边、应届能投。只显示通过的 */
+export const radarPassed = (score: Pick<RadarScore, 'aiRelated' | 'newGradOk'>): boolean => score.aiRelated && score.newGradOk;
+/** 总分：和匹配度同一套算法（overallScore） */
+export const radarTotal = (score: Pick<RadarScore, 'dimensions'>): number => overallScore(score);
+
+/**
+ * 成本估算（docs/tech.md 第 8 节「成本估算」）：一次调用 = 固定部分（提示词、评分尺、简历）+ 每个岗位一份（岗位描述、输出、思考）。
+ * 两个数来自 2026-12-11 实测（任务单 09 批量和单个对比的 11 次调用，按 Opus 5.5 输入 4 美元 / 百万 token、输出 20 美元 / 百万 token 算）：
+ * 10 个一批实际 0.143 美元（估 0.15），单个平均 0.039 美元（估 0.042）。简历长、岗位描述长的人会更贵，只是估算。
+ */
+export const RADAR_CALL_BASE_USD = 0.03;
+export const RADAR_JOB_USD = 0.012;
+
+/** 估算一组调用要多少钱（美元）：每个数是一次调用里有几个岗位 */
+export function estimateScoreCost(batchSizes: readonly number[]): number {
+  return batchSizes.reduce((sum, n) => sum + RADAR_CALL_BASE_USD + n * RADAR_JOB_USD, 0);
+}
+
+/** 界面上写的钱数（美元，两位小数）：「0.45」。不到 1 分写 0.01 */
+export function usdText(usd: number): string {
+  return usd < 0.01 && usd > 0 ? '0.01' : usd.toFixed(2);
+}
+
+const radarJobSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: '岗位 id，照输入原样抄' },
+    dimensions: matchOutputSchema.properties.dimensions,
+    aiRelated: { type: 'boolean', description: '读岗位描述判断这个岗位跟 AI 沾不沾边；AI 产品、运营、解决方案、开发者关系、销售等非技术岗只要和 AI 有关也算' },
+    newGradOk: { type: 'boolean', description: '应届毕业生能不能投：要求多年工作经验或资深的算不能投' },
+    category: { type: 'string', enum: RADAR_CATEGORIES, description: '岗位类别：tech = 研发、算法、工程；product = 产品；other = 运营、市场、销售、开发者关系、技术支持等' },
+    reason: { type: 'string', description: '一句理由，中文' },
+    summary: { type: 'string', description: '岗位描述摘要，中文两三句，只概括岗位描述里写了的，不加岗位描述里没有的内容' },
+  },
+  required: ['id', 'dimensions', 'aiRelated', 'newGradOk', 'category', 'reason', 'summary'],
+  additionalProperties: false,
+} as const satisfies JsonSchema;
+
+/** 模型输出：每个岗位一项 */
+export const radarScoreOutputSchema = {
+  type: 'object',
+  properties: { jobs: { type: 'array', description: '输入的每个岗位恰好一项', items: radarJobSchema } },
+  required: ['jobs'],
+  additionalProperties: false,
+} as const satisfies JsonSchema;
+
+/**
+ * 读模型回复：每个岗位都在、只出现一次、4 个维度齐全、理由和摘要不是空的，才算格式对。
+ * 有一项不对就整批不要（抛 RadarFormatError）：这一批算没打分，下次重来。多出来的、不认识的 id 也算格式不对。
+ */
+export function parseRadarScores(output: unknown, ids: readonly string[]): Record<string, RadarScoreResult> {
+  if (validateSchema(radarScoreOutputSchema, output).length) throw new RadarFormatError();
+  const items = (output as { jobs: (RadarScoreResult & { id: string })[] }).jobs;
+  const wanted = new Set(ids);
+  const out: Record<string, RadarScoreResult> = {};
+  for (const item of items) {
+    if (!wanted.has(item.id) || out[item.id]) throw new RadarFormatError();
+    if (!validateDimensionScores(item.dimensions).ok || !item.reason.trim() || !item.summary.trim()) throw new RadarFormatError();
+    out[item.id] = {
+      dimensions: MATCH_DIMENSIONS.map(key => item.dimensions.find(d => d.dimension === key)!),
+      aiRelated: item.aiRelated,
+      newGradOk: item.newGradOk,
+      category: item.category,
+      reason: item.reason.trim(),
+      summary: item.summary.trim(),
+    };
+  }
+  if (Object.keys(out).length !== wanted.size) throw new RadarFormatError();
+  return out;
+}

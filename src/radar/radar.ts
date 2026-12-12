@@ -1,5 +1,5 @@
 // 岗位雷达：查完怎么存、清单怎么列。不碰网络和界面。
-import { RADAR_WINDOW_DAYS, type RadarData, type RadarJob } from '../contracts';
+import { radarPassed, radarTotal, RADAR_WINDOW_DAYS, type RadarData, type RadarJob } from '../contracts';
 import type { SiteResult } from './check';
 import { MULTI_LOCATIONS } from './rules';
 
@@ -32,12 +32,13 @@ export function applyCheck(before: RadarData, results: SiteResult[], at: string,
   }, today);
 }
 
-/** 删掉发布超过 14 天的岗位（发布时间不明的留着），全文只留还在的岗位的：别让本机数据越积越多 */
+/** 删掉发布超过 14 天的岗位（发布时间不明的留着），全文和分数只留还在的岗位的：别让本机数据越积越多 */
 export function pruneRadar(data: RadarData, today: string): RadarData {
   const jobs = data.jobs.filter(job => job.postedOn === null || dayNumber(today) - dayNumber(job.postedOn) <= RADAR_WINDOW_DAYS);
   const ids = new Set(jobs.map(job => job.id));
-  const details = Object.fromEntries(Object.entries(data.details ?? {}).filter(([id]) => ids.has(id)));
-  return { ...data, jobs, details };
+  const keep = <T>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => ids.has(id)));
+  const details = keep(data.details);
+  return { ...data, jobs, details, ...(data.scores ? { scores: keep(data.scores) } : {}) };
 }
 
 /** 要拉全文的岗位：清单上列着的（通过规则、14 天内、公司勾着）、有全文地址、还没拉过、这家今天没遇到 429 */
@@ -60,8 +61,8 @@ export function missingDetails(data: RadarData, today: string): Record<string, n
 
 const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 
-/** daysAgo 是 null：发布时间读不懂 */
-export interface RadarRow { job: RadarJob; daysAgo: number | null }
+/** daysAgo 是 null：发布时间读不懂。score：总分（打过分的才有，任务单 09） */
+export interface RadarRow { job: RadarJob; daysAgo: number | null; score?: number }
 
 /** 清单：只列 14 天内发布的、「新岗位设置」里勾着的公司的，新发布的在前；发布时间读不懂的也列，放最后 */
 export function radarList(data: RadarData, today: string): RadarRow[] {
@@ -98,18 +99,28 @@ export interface RadarPageView {
   /** 从 1 数；超出范围时收回到最后一页 */
   page: number;
   pageCount: number;
+  /** 显示的（判断通过的）一共几个 */
   total: number;
+  /** 今天新出现、判过但没通过、所以没显示的个数（任务单 09：「另有 N 个今天新出现的岗位没有显示」） */
+  hiddenToday: number;
+  /** 清单上还没打分的个数（全文没拉到、等打分、格式不对等重来的都算），不显示 */
+  unscored: number;
 }
 
 /**
- * 清单分两段、分页：「今天新出现」= 今天这次检查第一次见到的岗位（见过的记录里第一次见到的日期是今天），
- * 其余是「更早（14 天内发布的）」。每段里按发布时间从新到旧（radarList 的顺序）。
+ * 清单只显示判断通过的岗位（跟 AI 沾边、应届能投，任务单 09），分两段、分页：
+ * 「今天新出现」= 今天这次检查第一次见到的岗位（见过的记录里第一次见到的日期是今天），其余是「更早（14 天内发布的）」。
+ * 每段里按总分从高到低；一样高的按发布时间从新到旧（radarList 的顺序）。
  * 两段接在一起每 20 个一页，一页里只出现这一页有的段。
  */
 export function radarPageView(data: RadarData, today: string, page: number, size: number = RADAR_PAGE_SIZE): RadarPageView {
-  const rows = radarList(data, today);
-  const fresh = rows.filter(row => data.seen[row.job.id] === today);
-  const earlier = rows.filter(row => data.seen[row.job.id] !== today);
+  const all = radarList(data, today);
+  const scored = all.filter(row => data.scores?.[row.job.id]);
+  const rows: RadarRow[] = scored.filter(row => radarPassed(data.scores![row.job.id]!))
+    .map(row => ({ ...row, score: radarTotal(data.scores![row.job.id]!) }));
+  const byScore = (list: RadarRow[]) => list.map((row, i) => ({ row, i })).sort((a, b) => b.row.score! - a.row.score! || a.i - b.i).map(x => x.row);
+  const fresh = byScore(rows.filter(row => data.seen[row.job.id] === today));
+  const earlier = byScore(rows.filter(row => data.seen[row.job.id] !== today));
   const ordered = [...fresh, ...earlier];
   const pageCount = Math.max(1, Math.ceil(ordered.length / size));
   const current = Math.min(Math.max(1, Math.floor(page) || 1), pageCount);
@@ -118,7 +129,8 @@ export function radarPageView(data: RadarData, today: string, page: number, size
     { key: 'today' as const, label: '今天新出现', total: fresh.length, rows: fresh.filter(row => slice.has(row)) },
     { key: 'earlier' as const, label: `更早（${RADAR_WINDOW_DAYS} 天内发布的）`, total: earlier.length, rows: earlier.filter(row => slice.has(row)) },
   ].filter(section => section.rows.length > 0);
-  return { sections, page: current, pageCount, total: ordered.length };
+  const hiddenToday = scored.filter(row => data.seen[row.job.id] === today && !radarPassed(data.scores![row.job.id]!)).length;
+  return { sections, page: current, pageCount, total: ordered.length, hiddenToday, unscored: all.length - scored.length };
 }
 
 const CITIES: Record<string, string> = {

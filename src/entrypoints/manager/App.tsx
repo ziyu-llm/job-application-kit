@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
 import { readProfile, writeProfile, readRadar, readSettings, writeSettings } from '../../storage';
-import { localDay, radarList } from '../../radar';
+import { localDay, radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
 import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
@@ -20,7 +20,7 @@ import './style.css';
 const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。';
 type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
 
-export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck }) {
+export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, radarScore }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck; radarScore?: ScoreBatch }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
   const [listGroup, setListGroup] = useState<JobGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
   const [navOpen, setNavOpen] = useState(false);
@@ -91,6 +91,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
     try { await work(); } catch (e) { setError(errorText(e)); } finally { setPending(null); }
   }
   const engine = () => engineFactory({ apiKey: savedKey ?? '' });
+  // 岗位雷达打分（任务单 09）：用本机现在的简历和网申字段
+  const scoreWithEngine: ScoreBatch = async jobs => {
+    if (!savedKey) throw new Error('请先在「API key」里填写 Claude API key，再给新岗位打分。');
+    return engine().scoreRadarBatch({ jobs, profile: await readProfile() });
+  };
   async function splitResume(resume: ResumeDoc) {
     setPending('splitting-resume');
     setSplitErrors(errors => ({ ...errors, [resume.lang]: undefined }));
@@ -172,7 +177,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
       <nav id="manager-nav" aria-label="资料目录">
-        {navLink({ page: 'radar' }, '新岗位', radar ? radarList(radar, localDay()).length : '')}
+        {navLink({ page: 'radar' }, '新岗位', radar ? radarPageView(radar, localDay(), 1).total : '')}
         {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
         {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>
@@ -218,7 +223,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck }: 
         {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
         {panel === 'backup' && <BackupPanel onRestore={restore} />}
       </fieldset>
-      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} onSettings={() => navigate({ page: 'radar-settings' })} />}
+      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} score={radarScore ?? scoreWithEngine} onSettings={() => navigate({ page: 'radar-settings' })} />}
       {panel === 'radar-settings' && <RadarSettingsPage radar={radar} onSaved={setRadar} />}
       {jobsPage && <JobsPage key={group ?? 'all'} jobs={jobs} loadError={jobError} group={group} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
     </div>

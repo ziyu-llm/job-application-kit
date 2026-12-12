@@ -18,7 +18,7 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
   async function toggle(company: string, checked: boolean) {
     setSaving(true); setError('');
     try {
-      // 以本机现在存的为准（「现在查一下」可能正在别处写雷达数据），只改「不查哪几家」这一项
+      // 以本机现在存的为准（「查询近 14 天发布的岗位」可能正在别处写雷达数据），只改「不查哪几家」这一项
       const current = await readRadar();
       const nextOff = new Set(current.off ?? []);
       if (checked) nextOff.delete(company); else nextOff.add(company);
@@ -35,7 +35,7 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
   const count = RADAR_COMPANIES.filter(c => !off.has(c)).length;
   return <section aria-label="新岗位设置" className="radar-settings">
     <header className="page-head"><h1>新岗位设置</h1>
-      <p className="mg-lead">「新岗位」每次去哪几家公司的官网查中国大陆的岗位。取消勾选的那家不再请求，它以前查到的岗位也先不显示；重新勾上就回来。</p>
+      <p className="mg-lead">在「新岗位」页点「查询近 14 天发布的岗位」时，去哪几家公司的官网查中国大陆的岗位。取消勾选的那家不再请求，它以前查到的岗位也先不显示；重新勾上就回来。</p>
     </header>
     <div className="paper settings-paper">
       <fieldset className="radar-companies" disabled={saving}><legend>查哪几家</legend>
@@ -44,7 +44,7 @@ export function RadarSettingsPage({ radar, onSaved }: Props) {
           <span>{company}</span>
         </label>)}
       </fieldset>
-      <p className="caption">{count === 0 ? '一家都没勾，「现在查一下」不会去查。' : `现在查 ${count} 家。改了马上生效，不用另外保存。`}以后会再加别的公司。</p>
+      <p className="caption">{count === 0 ? '一家都没勾，「查询近 14 天发布的岗位」不会去查。' : `现在查 ${count} 家。改了马上生效，不用另外保存。`}以后会再加别的公司。</p>
       {error && <p role="alert" className="error note">{error}</p>}
     </div>
   </section>;
