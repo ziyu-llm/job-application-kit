@@ -141,11 +141,9 @@ function radarProblem(v: unknown): string | null {
   if (v.details !== undefined && !(isObject(v.details) && Object.values(v.details).every(isText))) return '雷达里的岗位描述不完整';
   if (v.blocked !== undefined && !(isObject(v.blocked) && Object.values(v.blocked).every(isText))) return '雷达数据不完整';
   if (v.off !== undefined && !(Array.isArray(v.off) && v.off.every(isText))) return '新岗位设置不完整';
-  // 任务单 09 加的三项也是可选的：打分结果、今天的打分次数、第一次运行跑过没有
+  // 任务单 09 加的打分结果、任务单 16 加的不合格原因也是可选的（09 的 scoreCalls、firstScoreDone 不再用，旧备份里有也不管）
   if (v.scores !== undefined && !(isObject(v.scores) && Object.values(v.scores).every(radarScoreOk))) return '雷达里的打分结果不完整';
-  const calls = v.scoreCalls;
-  if (calls !== undefined && !(isObject(calls) && isText(calls.day) && Number.isInteger(calls.count))) return '雷达数据不完整';
-  if (v.firstScoreDone !== undefined && typeof v.firstScoreDone !== 'boolean') return '雷达数据不完整';
+  if (v.scoreProblems !== undefined && !(isObject(v.scoreProblems) && Object.values(v.scoreProblems).every(isText))) return '雷达数据不完整';
   // 任务单 10 加的「不感兴趣」也是可选的
   if (v.dismissed !== undefined && !(Array.isArray(v.dismissed) && v.dismissed.every(isText))) return '雷达数据不完整';
   const check = v.lastCheck;

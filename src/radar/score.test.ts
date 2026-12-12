@@ -1,8 +1,8 @@
-// 岗位雷达打分（任务单 09）：分批、只打有全文的、判过不重判、每天上限、格式不对下次重来。全部用假的模型回复，不花钱。
+// 岗位雷达打分（任务单 09、16）：边来边打、只打有全文的、判过不重判、不合格的自动再打一次。全部用假的模型回复，不花钱。
 import { describe, expect, it, vi } from 'vitest';
-import { MATCH_DIMENSIONS, matchVerdict, overallScore, RadarFormatError, radarTotal, estimateScoreCost, type RadarData, type RadarJob, type RadarScoreInput, type RadarScoreResult } from '../contracts';
+import { MATCH_DIMENSIONS, matchVerdict, overallScore, radarTotal, type RadarBatchResult, type RadarData, type RadarJob, type RadarScoreInput, type RadarScoreResult } from '../contracts';
 import { radarPageView, pruneRadar } from './radar';
-import { runScoring, scorePlan, scoreTodo, type ScoreBatch } from './score';
+import { batchesOf, createScorer, scoreCost, scoreTodo, withScores, type ScoreBatch } from './score';
 
 const today = '2026-12-11';
 const job = (n: number, company = 'NVIDIA'): RadarJob => ({
@@ -20,16 +20,30 @@ const result = (score: number, pass = true): RadarScoreResult => ({
   dimensions: MATCH_DIMENSIONS.map((dimension, i) => ({ dimension, score: score + i })), aiRelated: pass, newGradOk: true, category: 'tech', reason: '虚构理由。', summary: '虚构摘要。',
 });
 /** 假的模型：每个岗位按编号给分；pass 决定通不通过 */
-const fakeScore = (pass: (id: string) => boolean = () => true) => vi.fn<ScoreBatch>(async (jobs: RadarScoreInput[]) =>
-  Object.fromEntries(jobs.map(j => [j.id, result(40 + Number(j.id.slice(-2)), pass(j.id))])));
-const run = (data: RadarData, scoreBatch: ScoreBatch, opts: { maxCalls?: number; count?: boolean } = {}) =>
-  runScoring(data, { today, now: () => '2026-12-11T08:00:00.000Z', scoreBatch, save: async () => {}, maxCalls: opts.maxCalls ?? Infinity, count: opts.count ?? true });
+const fakeScore = (pass: (id: string) => boolean = () => true) => vi.fn<ScoreBatch>(async jobs =>
+  ({ scores: Object.fromEntries(jobs.map(j => [j.id, result(40 + Number(j.id.slice(-2)), pass(j.id))])), problems: {} }));
+
+function scorerFor(data: RadarData, scoreBatch: ScoreBatch) {
+  const state = { data, progress: [] as [number, number][], errors: [] as unknown[] };
+  const scorer = createScorer({
+    today, now: () => '2026-12-11T08:00:00.000Z', scoreBatch, save: async batch => { state.data = withScores(state.data, batch); },
+    onProgress: (done, total) => { state.progress.push([done, total]); }, onError: problem => { state.errors.push(problem); },
+  });
+  return { state, scorer };
+}
+/** 全部交进去、等打完 */
+async function run(data: RadarData, scoreBatch: ScoreBatch): Promise<{ data: RadarData }> {
+  const { state, scorer } = scorerFor(data, scoreBatch);
+  scorer.offer(data);
+  await scorer.finish();
+  return { data: state.data };
+}
+const settle = () => new Promise(ok => setTimeout(ok, 0));
 
 describe('分批打分', () => {
   it('25 个岗位分成 3 次调用（10、10、5），每个岗位都存下分数和摘要', async () => {
     const scoreBatch = fakeScore();
-    const { data, calls } = await run(radar(25), scoreBatch);
-    expect(calls).toBe(3);
+    const { data } = await run(radar(25), scoreBatch);
     expect(scoreBatch.mock.calls.map(([jobs]) => jobs.length)).toEqual([10, 10, 5]);
     expect(Object.keys(data.scores!)).toHaveLength(25);
     expect(data.scores!['NVIDIA:j03']).toMatchObject({ summary: '虚构摘要。', reason: '虚构理由。', scoredAt: '2026-12-11T08:00:00.000Z' });
@@ -63,9 +77,8 @@ describe('分批打分', () => {
   it('判过的岗位（通过、没通过的都算）第二次不再送去打分', async () => {
     const first = await run(radar(12), fakeScore(id => id < 'NVIDIA:j06'));
     const scoreBatch = fakeScore();
-    const second = await run(first.data, scoreBatch);
+    await run(first.data, scoreBatch);
     expect(scoreBatch).not.toHaveBeenCalled();
-    expect(second.calls).toBe(0);
     expect(scoreTodo(first.data, today)).toEqual([]);
   });
 
@@ -117,83 +130,107 @@ describe('只显示通过的、按总分从高到低', () => {
   });
 });
 
-describe('格式不对', () => {
-  it('回复格式不对的那一批算没打分（不当成没通过），下次重来；别的批照常', async () => {
-    let n = 0;
-    const scoreBatch = vi.fn<ScoreBatch>(async jobs => {
-      n++;
-      if (n === 2) throw new RadarFormatError();
-      return Object.fromEntries(jobs.map(j => [j.id, result(60)]));
-    });
-    const { data, calls, formatFailed, formatFailedJobs } = await run(radar(25), scoreBatch);
-    expect(calls).toBe(3);
-    expect(formatFailed).toBe(1);
-    // 界面上说的是岗位数，不说调用次数
-    expect(formatFailedJobs).toBe(10);
-    expect(Object.keys(data.scores!)).toHaveLength(15);
-    // 第二批的 10 个没有记成「判过」，也不算进没显示的个数；下次重来的就是这 10 个
-    const second = scoreBatch.mock.calls[1]![0].map(j => j.id);
-    expect(second.every(id => data.scores![id] === undefined)).toBe(true);
-    expect(radarPageView(data, today, 1).hiddenToday).toBe(0);
-    expect(radarPageView(data, today, 1).unscored).toBe(10);
-    expect(scoreTodo(data, today).map(j => j.id)).toEqual(second);
-    // 格式不对也花了钱，算进今天的次数
-    expect(data.scoreCalls).toEqual({ day: today, count: 3 });
+describe('边拉边打', () => {
+  /** 前 n 个岗位拉到了全文 */
+  const fetched = (n: number, total = 25): RadarData => { const all = radar(total); return { ...all, details: Object.fromEntries(Object.entries(all.details!).slice(0, n)) }; };
+
+  it('攒够 10 个就开始打，不等全部拉完；剩下不够 10 个的最后一起打；同一个岗位不重复送', async () => {
+    const scoreBatch = fakeScore();
+    const { state, scorer } = scorerFor(radar(25), scoreBatch);
+    for (let n = 1; n <= 9; n++) scorer.offer(fetched(n));
+    expect(scoreBatch).not.toHaveBeenCalled();
+    scorer.offer(fetched(10));
+    expect(scoreBatch).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(Object.keys(state.data.scores!)).toHaveLength(10);
+    for (let n = 11; n <= 25; n++) scorer.offer(fetched(n));
+    await scorer.finish();
+    expect(scoreBatch.mock.calls.map(([jobs]) => jobs.length)).toEqual([10, 10, 5]);
+    const sent = scoreBatch.mock.calls.flatMap(([jobs]) => jobs.map(j => j.id));
+    expect(new Set(sent).size).toBe(25);
+    expect(state.progress.at(-1)).toEqual([25, 25]);
   });
 
-  it('调用本身失败（网络、key）：存下已经打完的，错误照样抛出去，这次没花钱不算次数', async () => {
-    let n = 0;
-    const saved: RadarData[] = [];
+  it('最多同时打 2 批', async () => {
+    let now = 0; let most = 0;
     const scoreBatch = vi.fn<ScoreBatch>(async jobs => {
-      if (++n === 2) throw new Error('无法连接 Claude');
-      return Object.fromEntries(jobs.map(j => [j.id, result(60)]));
+      most = Math.max(most, ++now); await settle(); now--;
+      return { scores: Object.fromEntries(jobs.map(j => [j.id, result(60)])), problems: {} };
     });
-    await expect(runScoring(radar(25), { today, now: () => 'x', scoreBatch, save: async d => { saved.push(d); }, maxCalls: Infinity, count: true })).rejects.toThrow('无法连接 Claude');
-    expect(Object.keys(saved.at(-1)!.scores!)).toHaveLength(10);
-    expect(saved.at(-1)!.scoreCalls).toEqual({ day: today, count: 1 });
+    const { data } = await run(radar(65), scoreBatch);
+    expect(scoreBatch).toHaveBeenCalledTimes(7);
+    expect(most).toBe(2);
+    expect(Object.keys(data.scores!)).toHaveLength(65);
   });
 });
 
-describe('花钱的上限', () => {
-  it('第一次运行：先问（还没跑过），这一次不受每天 5 次限制、不计次数', async () => {
-    const plan = scorePlan(radar(65), today);
-    expect(plan).toMatchObject({ firstRun: true, pending: 65, calls: 7, autoCalls: 0 });
-    expect(plan.cost).toBeCloseTo(estimateScoreCost([10, 10, 10, 10, 10, 10, 5]));
-    const scoreBatch = fakeScore();
-    const { data, calls } = await run(radar(65), scoreBatch, { count: false });
-    expect(calls).toBe(7);
-    expect(data.scoreCalls).toBeUndefined();
+describe('不合格的岗位', () => {
+  const reply = (jobs: RadarScoreInput[], bad: (id: string) => boolean): RadarBatchResult => ({
+    scores: Object.fromEntries(jobs.filter(j => !bad(j.id)).map(j => [j.id, result(60)])),
+    problems: Object.fromEntries(jobs.filter(j => bad(j.id)).map(j => [j.id, '回复里漏了这个岗位'])),
   });
 
-  it('第一次运行以后：一天最多自动 5 次，第 6 次不会自动发出，剩下的留到第二天', async () => {
-    const data = radar(70, { firstScoreDone: true });
-    const plan = scorePlan(data, today);
-    expect(plan).toMatchObject({ firstRun: false, calls: 7, autoCalls: 5 });
-    const scoreBatch = fakeScore();
-    const after = await run(data, scoreBatch, { maxCalls: plan.autoCalls });
-    expect(scoreBatch).toHaveBeenCalledTimes(5);
-    expect(after.data.scoreCalls).toEqual({ day: today, count: 5 });
-    // 今天用完了：不再自动发；「继续打分」写的是剩下 2 次、20 个岗位的估算
-    const left = scorePlan(after.data, today);
-    expect(left).toMatchObject({ pending: 20, calls: 2, autoCalls: 0, usedToday: 5 });
-    expect(left.cost).toBeCloseTo(estimateScoreCost([10, 10]));
-    // 第二天又能自动打
-    expect(scorePlan(after.data, '2026-12-12')).toMatchObject({ autoCalls: 2, usedToday: 0 });
+  it('一批里 1 个不合格：另外 9 个照样留下，只把那 1 个自动再打一次；原因记着', async () => {
+    let n = 0;
+    const scoreBatch = vi.fn<ScoreBatch>(async jobs => { const first = ++n === 1; return reply(jobs, id => first && id === 'NVIDIA:j03'); });
+    const { state, scorer } = scorerFor(radar(10), scoreBatch);
+    scorer.offer(radar(10));
+    await scorer.finish();
+    expect(scoreBatch.mock.calls.map(([jobs]) => jobs.map(j => j.id))[1]).toEqual(['NVIDIA:j03']);
+    expect(scoreBatch).toHaveBeenCalledTimes(2);
+    expect(Object.keys(state.data.scores!)).toHaveLength(10);
+    expect(state.data.scoreProblems).toEqual({ 'NVIDIA:j03': '回复里漏了这个岗位' });
+    expect(state.progress.at(-1)).toEqual([10, 10]);
   });
 
-  it('今天已经用了 3 次：只能再自动发 2 次', () => {
-    expect(scorePlan(radar(70, { firstScoreDone: true, scoreCalls: { day: today, count: 3 } }), today).autoCalls).toBe(2);
-    expect(scorePlan(radar(70, { firstScoreDone: true, scoreCalls: { day: '2026-12-10', count: 5 } }), today).autoCalls).toBe(5);
+  it('再打一次还不合格：不再打第三次，不当成没通过，下次查的时候重来', async () => {
+    const scoreBatch = vi.fn<ScoreBatch>(async jobs => reply(jobs, id => id === 'NVIDIA:j03'));
+    const { data } = await run(radar(10), scoreBatch);
+    expect(scoreBatch).toHaveBeenCalledTimes(2);
+    expect(data.scores!['NVIDIA:j03']).toBeUndefined();
+    expect(radarPageView(data, today, 1)).toMatchObject({ hiddenToday: 0, unscored: 1 });
+    expect(scoreTodo(data, today).map(j => j.id)).toEqual(['NVIDIA:j03']);
   });
 
-  it('今天已经打完几个：按打分时间的本机日期数（超过 50 个的弹窗里写）', () => {
-    const at = (d: number) => new Date(2026, 11, d, 12).toISOString();
-    const s = (d: number) => ({ ...result(60), scoredAt: at(d) });
-    const data = radar(4, { firstScoreDone: true, scores: { 'NVIDIA:j00': s(11), 'NVIDIA:j01': s(11), 'NVIDIA:j02': s(10) } });
-    expect(scorePlan(data, today)).toMatchObject({ scoredToday: 2, pending: 1 });
+  it('整批都不合格：拆成 5 个一批再打', async () => {
+    let n = 0;
+    const scoreBatch = vi.fn<ScoreBatch>(async jobs => { const first = ++n === 1; return reply(jobs, () => first); });
+    const { data } = await run(radar(10), scoreBatch);
+    expect(scoreBatch.mock.calls.map(([jobs]) => jobs.length)).toEqual([10, 5, 5]);
+    expect(Object.keys(data.scores!)).toHaveLength(10);
   });
 
-  it('没有要打分的：0 次、0 元', () => {
-    expect(scorePlan(radar(0), today)).toMatchObject({ pending: 0, calls: 0, cost: 0 });
+  it('岗位过了 14 天，不合格的原因一起删', () => {
+    const data = radar(2, { scoreProblems: { 'NVIDIA:j00': 'x', 'NVIDIA:j01': 'y' } });
+    data.jobs[0] = { ...data.jobs[0]!, postedOn: '2026-11-20' };
+    expect(pruneRadar(data, today).scoreProblems).toEqual({ 'NVIDIA:j01': 'y' });
+  });
+});
+
+describe('调用本身失败（网络、key）', () => {
+  it('马上告诉界面，不再开始新的；正在打的照样存下，最后把错误抛出去', async () => {
+    let n = 0;
+    const scoreBatch = vi.fn<ScoreBatch>(async jobs => {
+      if (++n === 1) throw new Error('无法连接 Claude');
+      await settle();
+      return { scores: Object.fromEntries(jobs.map(j => [j.id, result(60)])), problems: {} };
+    });
+    const { state, scorer } = scorerFor(radar(45), scoreBatch);
+    scorer.offer(radar(45));
+    await Promise.resolve(); await settle();
+    expect(state.errors).toHaveLength(1);
+    scorer.offer(radar(45));
+    await expect(scorer.finish()).rejects.toThrow('无法连接 Claude');
+    expect(scoreBatch).toHaveBeenCalledTimes(2);
+    expect(Object.keys(state.data.scores!)).toHaveLength(10);
+  });
+});
+
+describe('大约多少钱', () => {
+  it('100 个岗位约 1.5 美元，没有岗位是 0', () => {
+    expect(scoreCost(100)).toBeCloseTo(1.5);
+    expect(scoreCost(25)).toBeCloseTo(0.39);
+    expect(scoreCost(0)).toBe(0);
+    expect(batchesOf([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 });

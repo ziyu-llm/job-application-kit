@@ -38,7 +38,7 @@ export function pruneRadar(data: RadarData, today: string): RadarData {
   const ids = new Set(jobs.map(job => job.id));
   const keep = <T>(record: Record<string, T> | undefined) => Object.fromEntries(Object.entries(record ?? {}).filter(([id]) => ids.has(id)));
   const details = keep(data.details);
-  return { ...data, jobs, details, ...(data.scores ? { scores: keep(data.scores) } : {}) };
+  return { ...data, jobs, details, ...(data.scores ? { scores: keep(data.scores) } : {}), ...(data.scoreProblems ? { scoreProblems: keep(data.scoreProblems) } : {}) };
 }
 
 /** 要拉全文的岗位：清单上列着的（通过规则、14 天内、公司勾着）、有全文地址、还没拉过、这家今天没遇到 429 */

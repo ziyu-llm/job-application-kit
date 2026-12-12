@@ -10,7 +10,7 @@ import { readJobs, readRadar, writeJobs, writeProfile, writeRadar, writeSettings
 import { applyCheck, daysBefore, localDay, type ScoreBatch } from '../../radar';
 import { groupOf, isMatchV2, MATCH_DIMENSIONS, NoResumeError, NO_RESUME_MESSAGE, type EngineApi, type RadarCategory, type RadarData, type RadarJob, type RadarScore } from '../../contracts';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import type { RadarCheck } from './RadarPage';
+import type { RadarCheck } from './useRadarRun';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -23,7 +23,6 @@ const data = (): RadarData => ({
   seen: { 'NVIDIA:tech-new': today, 'Intel:product-new': today, 'NVIDIA:tech-old': daysBefore(today, 3), 'Intel:other-old': daysBefore(today, 3) },
   scores: { 'NVIDIA:tech-new': score(80, 'tech'), 'Intel:product-new': score(70, 'product'), 'NVIDIA:tech-old': score(60, 'tech'), 'Intel:other-old': score(50, 'other') },
   details: Object.fromEntries(['NVIDIA:tech-new', 'Intel:product-new', 'NVIDIA:tech-old', 'Intel:other-old'].map(id => [id, `We are building fictional systems for ${id}. Requirements: Python and machine learning.`])),
-  firstScoreDone: true,
   lastCheck: { at: new Date().toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 2 }, { company: 'Intel', status: 'ok', found: 2 }] },
 });
 
@@ -241,7 +240,7 @@ describe('顶部说明', () => {
     const { scores: _scores, ...unscored } = data();
     await writeRadar(unscored);
     let finish!: () => void;
-    await render(undefined, () => new Promise(ok => { finish = () => ok(data().scores!); }));
+    await render(undefined, () => new Promise(ok => { finish = () => ok({ scores: data().scores!, problems: {} }); }));
     await click('继续打分');
     expect(headline()).toBe('正在打分，已打完 0 / 4 个岗位…');
     await act(async () => finish());

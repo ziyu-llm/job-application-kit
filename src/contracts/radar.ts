@@ -1,6 +1,6 @@
 // 岗位雷达存在本机的数据（v0.2 任务单 07）。见 docs/product.md 第 6 节、docs/tech.md 第 8 节。
 // 任务单 08 加了岗位描述全文、遇到 429 的公司、不查的公司（都是可选字段）。
-// 任务单 09 加了打分结果、今天用了几次打分调用、第一次运行做没做过（都是可选字段，旧数据照样能读，见 ADR 0005）。
+// 任务单 09 加了打分结果；任务单 16 加了不合格的原因，不再用 scoreCalls、firstScoreDone（旧数据里有也照样能读，见 ADR 0005）。
 // 任务单 10 加了「不感兴趣」的岗位（可选字段）。收没收进来不另外记，看「我的投递」里有没有同一个网址的岗位（radar.ts 的 collectedFrom）。
 import { MATCH_DIMENSIONS, matchOutputSchema, overallScore, validateDimensionScores, type DimensionScore } from './match';
 import { validateSchema, type JsonSchema } from './common';
@@ -48,13 +48,14 @@ export interface RadarData {
   off?: string[];
   /**
    * 判过的岗位：岗位 id → 打分结果。通过的、没通过的都记，判过的不再花钱重判（任务单 09）。
-   * 格式不对的那一批不记（算没打分，下次重来）。岗位过了 14 天、不再列出时一起删。
+   * 模型回复里不合格的岗位不记（算没打分，下次重来）。岗位过了 14 天、不再列出时一起删。
    */
   scores?: Record<string, RadarScore>;
-  /** 今天（本机日期）已经发了几次打分调用。第一次运行那次不算；别的日子的不算（任务单 09） */
-  scoreCalls?: { day: string; count: number };
-  /** 第一次运行（弹窗问过、用户点头的那次）已经跑过。没有这一项 = 下次打分先弹窗问（任务单 09） */
-  firstScoreDone?: boolean;
+  /**
+   * 模型回复里不合格过的岗位：岗位 id → 最近一次的原因（中文，程序写的，不含模型原话）。后来打上了也留着，方便查问题；
+   * 岗位过了 14 天、不再列出时一起删（任务单 16）。
+   */
+  scoreProblems?: Record<string, string>;
   /** 点过「不感兴趣」的岗位 id。以后都不显示、不拉全文、不打分；岗位过了 14 天也不删这条记录，重新发布也不再出现（任务单 10） */
   dismissed?: string[];
 }
@@ -105,19 +106,14 @@ export interface RadarScoreInput {
 /** 模型给的一个岗位的结果（还没加打分时间） */
 export type RadarScoreResult = Omit<RadarScore, 'scoredAt'>;
 
-/** 这一批模型回复格式不对：这一批算没打分，下次重来（不当成没通过） */
-export class RadarFormatError extends Error {
-  constructor() {
-    super('Claude 返回的打分格式不正确，这一批下次重新打分');
-    this.name = 'RadarFormatError';
-  }
+/** 一次打分调用的结果：合格的在 scores，不合格的在 problems（岗位 id → 原因）。送去的每个岗位恰好在其中一边（任务单 16） */
+export interface RadarBatchResult {
+  scores: Record<string, RadarScoreResult>;
+  problems: Record<string, string>;
 }
 
 /** 几个岗位合成一次模型调用 */
 export const RADAR_BATCH_SIZE = 10;
-/** 第一次运行以后，每天最多几次打分调用 */
-export const RADAR_DAILY_CALLS = 5;
-
 /** 判断通过 = 跟 AI 沾边、应届能投。只显示通过的 */
 export const radarPassed = (score: Pick<RadarScore, 'aiRelated' | 'newGradOk'>): boolean => score.aiRelated && score.newGradOk;
 /** 总分：和匹配度同一套算法（overallScore） */
@@ -164,19 +160,25 @@ export const radarScoreOutputSchema = {
   additionalProperties: false,
 } as const satisfies JsonSchema;
 
+/** 整批都不合格（回复不完整、不是 JSON 等）：每个岗位记同一个原因 */
+export const radarBatchProblem = (ids: readonly string[], reason: string): RadarBatchResult =>
+  ({ scores: {}, problems: Object.fromEntries(ids.map(id => [id, reason])) });
+
 /**
- * 读模型回复：每个岗位都在、只出现一次、4 个维度齐全、理由和摘要不是空的，才算格式对。
- * 有一项不对就整批不要（抛 RadarFormatError）：这一批算没打分，下次重来。多出来的、不认识的 id 也算格式不对。
+ * 读模型回复，一个岗位一个岗位地看（任务单 16；以前有一个不对就整批作废）：
+ * 只出现一次、字段齐全、4 个维度齐全、理由和摘要不是空的才合格；不合格的写清原因，算没打分，调用方再打。
+ * 多出来的、不认识的 id 不理它。
  */
-export function parseRadarScores(output: unknown, ids: readonly string[]): Record<string, RadarScoreResult> {
-  if (validateSchema(radarScoreOutputSchema, output).length) throw new RadarFormatError();
-  const items = (output as { jobs: (RadarScoreResult & { id: string })[] }).jobs;
-  const wanted = new Set(ids);
-  const out: Record<string, RadarScoreResult> = {};
-  for (const item of items) {
-    if (!wanted.has(item.id) || out[item.id]) throw new RadarFormatError();
-    if (!validateDimensionScores(item.dimensions).ok || !item.reason.trim() || !item.summary.trim()) throw new RadarFormatError();
-    out[item.id] = {
+export function parseRadarScores(output: unknown, ids: readonly string[]): RadarBatchResult {
+  const items = (output as { jobs?: unknown } | null)?.jobs;
+  if (!Array.isArray(items)) return radarBatchProblem(ids, '回复里没有岗位列表');
+  const out: RadarBatchResult = { scores: {}, problems: {} };
+  for (const id of ids) {
+    const found = items.filter(item => (item as { id?: unknown } | null)?.id === id);
+    const problem = found.length === 0 ? '回复里漏了这个岗位' : found.length > 1 ? '同一个岗位出现了两次' : itemProblem(found[0]);
+    if (problem) { out.problems[id] = problem; continue; }
+    const item = found[0] as RadarScoreResult;
+    out.scores[id] = {
       dimensions: MATCH_DIMENSIONS.map(key => item.dimensions.find(d => d.dimension === key)!),
       aiRelated: item.aiRelated,
       newGradOk: item.newGradOk,
@@ -185,6 +187,14 @@ export function parseRadarScores(output: unknown, ids: readonly string[]): Recor
       summary: item.summary.trim(),
     };
   }
-  if (Object.keys(out).length !== wanted.size) throw new RadarFormatError();
   return out;
+}
+
+function itemProblem(item: unknown): string | null {
+  const dimensions = (item as { dimensions?: unknown }).dimensions;
+  if (!validateDimensionScores(dimensions).ok) return '4 个维度的分不齐或超出 0-100';
+  if (validateSchema(radarJobSchema, item).length) return '缺字段或字段格式不对';
+  const { reason, summary } = item as RadarScoreResult;
+  if (!reason.trim()) return '理由是空的';
+  return summary.trim() ? null : '岗位描述摘要是空的';
 }

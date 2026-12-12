@@ -1,21 +1,16 @@
 // 「新岗位」页：岗位雷达的清单。照原型的左右分栏：左边分「今天新出现」「更早」两段、20 个一页，右边是选中的岗位。
 // 任务单 07 只做骨架：不打分、右边只有公司、岗位名、城市、发布了几天和原帖链接（分数、摘要、收进来、不感兴趣在 09 / 10）。
 // 任务单 08：加 Apple、拉岗位描述全文（进度写在上方）、某家没拉到明说「XX 今天没拉到」、只查「新岗位设置」里勾着的公司。
-// 任务单 09：打分。只列判断通过的、按总分从高到低。查询全靠用户点按钮（2026-12-11 产品负责人定：全手动），查完接着打分：
-// 第一次打分先弹窗问（只说岗位数和钱）；之后不超过 50 个直接打（内部每天最多 5 次调用、每次 10 个），超了先打 50 个再弹窗问剩下的。
-// 界面上只说岗位数和钱，不说调用次数。
+// 任务单 09：打分。只列判断通过的、按总分从高到低。查询全靠用户点按钮。界面上只说岗位数和钱，不说调用次数。
 // 任务单 10：按类别筛、收进来、不感兴趣、「明天起不再显示」、顶上一句今天有没有新的。
+// 任务单 16：边拉边打分，不弹窗问；按钮旁边写大约多少钱。查询和打分的过程在 useRadarRun。
 import { useRef, useState } from 'react';
 import { MATCH_DIMENSION_LABELS, MATCH_VERDICT_LABELS, matchVerdict, RADAR_CATEGORY_LABELS, RADAR_COMPANIES, RADAR_WINDOW_DAYS, radarTotal, usdText, type Job, type RadarData } from '../../contracts';
-import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, radarPageView, runRadar, runScoring, scorePlan, todayStatus, withDismissed, type RadarFilter, type ScoreBatch } from '../../radar';
-import { readRadar, updateRadar } from '../../storage';
+import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, radarPageView, runRadar, scoreCost, scoreTodo, todayStatus, withDismissed, type RadarFilter } from '../../radar';
+import { updateRadar } from '../../storage';
 import type { RadarCollect } from './useRadarCollect';
+import type { RadarCheck, RadarRun } from './useRadarRun';
 
-/**
- * 跑一次「查一下」：先查各家列表，再一个个拉岗位描述全文。每两次请求之间隔几秒；
- * save 在每次数据有变化时被叫（查完列表、每拉到一个全文），返回最后的数据。
- */
-export type RadarCheck = (before: RadarData, hooks: { onProgress: (text: string) => void; save: (data: RadarData) => Promise<void> }) => Promise<RadarData>;
 export const realRadarCheck: RadarCheck = (before, { onProgress, save }) => runRadar(before, {
   fetch: (input, init) => fetch(input, init),
   wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
@@ -40,9 +35,7 @@ interface Props {
   /** 还在读本机数据时是 undefined */
   radar?: RadarData;
   onSaved: (radar: RadarData) => void;
-  check: RadarCheck;
-  /** 一批岗位打一次分（真的是 engine.scoreRadarBatch，任务单 09） */
-  score: ScoreBatch;
+  run: RadarRun;
   /** 「我的投递」里的岗位：看哪些已经收进来了。还在读时是 undefined */
   jobs?: Job[];
   collect: RadarCollect;
@@ -52,13 +45,9 @@ interface Props {
   onSettings?: () => void;
 }
 
-export function RadarPage({ radar, onSaved, check, score, jobs, collect, onOpenJob, onSettings }: Props) {
-  const [progress, setProgress] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  /** 开着的弹窗：first = 第一次打分；more = 今天新岗位比较多（超过 50 个、或今天的额度用完了） */
-  const [dialog, setDialog] = useState<'first' | 'more' | null>(null);
-  /** 上一次打分里格式不对、没打上分的岗位数 */
-  const [formatFailed, setFormatFailed] = useState(0);
+export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSettings }: Props) {
+  const { progress } = run;
+  const [saveError, setSaveError] = useState('');
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<RadarFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -82,64 +71,21 @@ export function RadarPage({ radar, onSaved, check, score, jobs, collect, onOpenJ
   const missing = Object.entries(missingDetails(radar, today));
   const companies = checkedCompanies(radar);
   const companiesText = companies.join('、');
-  const plan = scorePlan(radar, today);
+  const pending = scoreTodo(radar, today);
+  const problems = pending.flatMap(job => radar.scoreProblems?.[job.id] ?? []);
   const waitingDetail = missing.reduce((n, [, count]) => n + count, 0);
 
-  // 存的时候「新岗位设置」和「不感兴趣」以本机现在的为准：拉全文、打分要好几分钟，这中间用户可能改过
-  const save = async (data: RadarData) => {
-    const { off: _off, dismissed: _dismissed, ...rest } = data;
-    onSaved(await updateRadar(({ off, dismissed }) => ({ ...rest, ...(off ? { off } : {}), ...(dismissed ? { dismissed } : {}) })));
-  };
-
-  /** 打分：最多 maxCalls 次；first = 第一次运行（不计次数，打完记下跑过了） */
-  async function scoreNow(before: RadarData, maxCalls: number, first: boolean): Promise<RadarData> {
-    setFormatFailed(0);
-    const outcome = await runScoring(before, {
-      today, now: () => new Date().toISOString(), scoreBatch: score, save, maxCalls, count: !first, onProgress: text => setProgress(text),
-    });
-    setFormatFailed(outcome.formatFailedJobs);
-    if (!first || outcome.calls === 0) return outcome.data;
-    const done = { ...outcome.data, firstScoreDone: true };
-    await save(done);
-    return done;
-  }
-
-  async function busy(label: string, work: () => Promise<void>) {
-    setProgress(label); setError('');
-    try {
-      await work();
-      setPage(1); setSelectedId(null);
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : '出错了，请重试。');
-    } finally {
-      setProgress(null);
-    }
-  }
-
-  // 查完接着打分：还没打过分就弹窗问；打过了就在今天的额度里直接打（最多 5 次、50 个），剩下的是因为额度用完了就弹窗问
-  const runCheck = () => busy('正在查…', async () => {
-    const data = await check(await readRadar(), { onProgress: text => setProgress(text), save });
-    const next = scorePlan(data, today);
-    if (next.pending === 0) return;
-    if (next.firstRun) { setDialog('first'); return; }
-    const after = next.autoCalls > 0 ? await scoreNow(data, next.autoCalls, false) : data;
-    const left = scorePlan(after, today);
-    if (left.pending > 0 && left.autoCalls === 0) setDialog('more');
-  });
-  const runFirst = () => { setDialog(null); return busy('正在打分…', async () => { await scoreNow(await readRadar(), Infinity, true); }); };
-  // 「继续打分」（弹窗里、页面上都是）：用户点了，把剩下的全打完，算进今天的次数
-  const runRest = () => { setDialog(null); return busy('正在打分…', async () => { const data = await readRadar(); await scoreNow(data, scorePlan(data, today).calls, false); }); };
   const show = (next: RadarFilter) => { setFilter(next); setPage(1); setSelectedId(null); };
   async function dismiss(jobId: string) {
     // 接着看下一个；它是这一页最后一个就看上一个
     const at = onPage.findIndex(row => row.job.id === jobId);
     const next = onPage[at + 1] ?? onPage[at - 1];
-    setError('');
+    setSaveError('');
     try {
       onSaved(await updateRadar(current => withDismissed(current, jobId)));
       setSelectedId(next?.job.id ?? null);
     } catch {
-      setError('没存上，请重试。');
+      setSaveError('没存上，请重试。');
     }
   }
   const checkedText = radar.lastCheck ? `上次查 ${checkedAt(radar.lastCheck.at)}` : '';
@@ -157,34 +103,25 @@ export function RadarPage({ radar, onSaved, check, score, jobs, collect, onOpenJ
     </div>
     <div className="radar-meta">
       <span role="status">{progress ?? headline}</span>
-      <button type="button" className="secondary sm" disabled={progress !== null || companies.length === 0} onClick={() => void runCheck()}>{progress !== null ? '正在查…' : '查询近 14 天发布的岗位'}</button>
+      <button type="button" className="secondary sm" disabled={progress !== null || companies.length === 0} onClick={run.check}>{progress !== null ? '正在查…' : '查询近 14 天发布的岗位'}</button>
     </div></header>
-    {progress && <p className="caption radar-wait">每次请求之间隔几秒，免得招聘网站嫌请求太多。第一次要拉的岗位描述多（三家一百多个），大约要 10 分钟，这个页面先别关。</p>}
-    {(error || failed.length > 0) && <div role="alert" className="note error radar-alert">
-      {error && <p>{error}</p>}
+    <p className="caption radar-wait">{progress
+      ? '每次请求之间隔几秒，免得招聘网站嫌请求太多。打完分的会先列出来。这个页面先别关。'
+      : `查完自动打分，100 个岗位大约 ${usdText(scoreCost(100))} 美元，从你的 API key 里扣。`}</p>
+    {(run.error || saveError || failed.length > 0) && <div role="alert" className="note error radar-alert">
+      {run.error && <p>{run.error}</p>}
+      {saveError && <p>{saveError}</p>}
       {failed.map(c => <p key={c.company}><b>{c.company} {when}没拉到</b>：{c.error ?? '原因不明'}。{radar.jobs.some(job => job.company === c.company) ? '下面列的是它上次查到的。' : ''}</p>)}
     </div>}
     {!progress && missing.length > 0 && <p className="note radar-alert" role="status">{missing.map(([company, n]) => <span key={company}>
       {company} 还有 {n} 个岗位的描述没拉到，{radar.blocked?.[company] === today ? '今天请求太多，明天接着拉' : '下次查的时候接着拉'}。
     </span>)}</p>}
-    {!progress && (plan.pending > 0 || waitingDetail > 0 || formatFailed > 0) && <div className="note radar-score" role="status">
-      {formatFailed > 0 && <p>有 {formatFailed} 个岗位这次没打上分（模型回复的格式不对），不算没通过，下次重新打。</p>}
-      {plan.pending > 0 && <p>还有 {plan.pending} 个岗位没打分，约 {usdText(plan.cost)} 美元。
-        {plan.firstRun
-          ? <button type="button" className="sm" onClick={() => setDialog('first')}>开始打分</button>
-          : <button type="button" className="sm" onClick={() => void runRest()}>继续打分</button>}</p>}
+    {!progress && (pending.length > 0 || waitingDetail > 0) && <div className="note radar-score" role="status">
+      {problems.length > 0 && <p>有 {problems.length} 个岗位没打上分（{[...new Set(problems)].join('、')}），不算没通过，下次查的时候再打。</p>}
+      {pending.length > 0 && <p>还有 {pending.length} 个岗位没打分，约 {usdText(scoreCost(pending.length))} 美元。
+        <button type="button" className="sm" onClick={run.score}>继续打分</button></p>}
       {waitingDetail > 0 && <p className="caption">{waitingDetail} 个岗位的描述还没拉到，拉到以后再打分。</p>}
     </div>}
-    {dialog === 'first' && <div className="radar-dialog-back"><div role="dialog" aria-modal="true" aria-labelledby="radar-dialog-title" className="paper radar-dialog">
-      <h2 id="radar-dialog-title">给新岗位打分</h2>
-      <p>有 {plan.pending} 个岗位要打分，大约 {usdText(plan.cost)} 美元，从你的 API key 里扣。</p>
-      <div className="btns"><button type="button" onClick={() => void runFirst()}>开始打分</button><button type="button" className="secondary" onClick={() => setDialog(null)}>先不打</button></div>
-    </div></div>}
-    {dialog === 'more' && <div className="radar-dialog-back"><div role="dialog" aria-modal="true" aria-labelledby="radar-dialog-title" className="paper radar-dialog">
-      <h2 id="radar-dialog-title">今天新岗位比较多</h2>
-      <p>今天有 {plan.scoredToday + plan.pending} 个新岗位，已经打完 {plan.scoredToday} 个。剩下 {plan.pending} 个打完大约还要 {usdText(plan.cost)} 美元，要继续吗？</p>
-      <div className="btns"><button type="button" onClick={() => void runRest()}>继续打分</button><button type="button" className="secondary" onClick={() => setDialog(null)}>明天再说</button></div>
-    </div></div>}
     {view.counts.all === 0 && !progress && <section className="paper radar-empty">{companies.length === 0
       ? <><h2>没有勾选要查的公司</h2><p>到「新岗位设置」里勾上想查的公司。</p>{onSettings && <p><button type="button" className="secondary sm" onClick={onSettings}>去新岗位设置</button></p>}</>
       : failed.length > 0
@@ -197,7 +134,7 @@ export function RadarPage({ radar, onSaved, check, score, jobs, collect, onOpenJ
       ? <><h2>没有通过的岗位</h2><p>判过的岗位都跟 AI 不沾边，或应届不能投。{view.hiddenToday > 0 ? `今天新出现的 ${view.hiddenToday} 个没有显示。` : ''}</p></>
       : radar.lastCheck
       ? <><h2>{RADAR_WINDOW_DAYS} 天内没有新发布的岗位</h2><p>过几天再来查一下。</p></>
-      : <><h2>还没查过</h2><p>点「查询近 14 天发布的岗位」，插件会去 {companiesText} 的招聘网站看一遍中国大陆的岗位，再一个个拉岗位描述。每次请求之间隔几秒，第一次大约要 10 分钟。</p></>}</section>}
+      : <><h2>还没查过</h2><p>点「查询近 14 天发布的岗位」，插件会去 {companiesText} 的招聘网站看一遍中国大陆的岗位，再一个个拉岗位描述。每次请求之间隔几秒，第一次大约要 8 分钟。</p></>}</section>}
     {view.counts.all > 0 && <div className="radar-filter" role="group" aria-label="按类别看">{FILTERS.map(([key, label]) =>
       <button type="button" key={key} aria-pressed={filter === key} onClick={() => show(key)}>{label}<span>{view.counts[key]}</span></button>)}</div>}
     {view.counts.all > 0 && <div className="radar-split">

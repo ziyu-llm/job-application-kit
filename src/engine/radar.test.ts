@@ -1,6 +1,6 @@
-// 岗位雷达打分（任务单 09）：一批岗位一次调用；评分尺和匹配度同一把；格式不对整批不要。假的模型回复，不花钱。
+// 岗位雷达打分（任务单 09）：一批岗位一次调用；评分尺和匹配度同一把；不合格的岗位单独挑出来、写清原因。假的模型回复，不花钱。
 import { describe, expect, it, vi } from 'vitest';
-import { MATCH_DIMENSIONS, MATCH_RUBRIC, NoResumeError, profileToSources, radarScoreOutputSchema, RadarFormatError, type RadarScoreInput } from '../contracts';
+import { MATCH_DIMENSIONS, MATCH_RUBRIC, NoResumeError, profileToSources, radarScoreOutputSchema, type RadarScoreInput } from '../contracts';
 import { pivot } from '../../tests/fixtures/personas/pivot';
 import { createEngine } from './index';
 import type { ModelRequest, ModelResponse } from './model';
@@ -19,7 +19,8 @@ describe('scoreRadarBatch', () => {
   it('一批岗位一次调用：带上评分尺原文和输出格式，返回每个岗位的结果', async () => {
     const jobs = [input('NVIDIA:a'), input('NVIDIA:b')];
     const { engine, model } = engineWith({ jobs: [item('NVIDIA:b', { aiRelated: false }), item('NVIDIA:a')] });
-    const result = await engine.scoreRadarBatch({ jobs, profile: pivot });
+    const { scores: result, problems } = await engine.scoreRadarBatch({ jobs, profile: pivot });
+    expect(problems).toEqual({});
     expect(model).toHaveBeenCalledTimes(1);
     const request = model.mock.calls[0]![0];
     expect(request.schema).toBe(radarScoreOutputSchema);
@@ -61,23 +62,36 @@ describe('scoreRadarBatch', () => {
   });
 
   it.each([
-    ['少了一个岗位', { jobs: [item('a')] }],
-    ['多了一个不认识的岗位', { jobs: [item('a'), item('b'), item('c')] }],
-    ['同一个岗位两次', { jobs: [item('a'), item('a')] }],
-    ['维度缺一个', { jobs: [item('a'), item('b', { dimensions: dims(70).slice(1) })] }],
-    ['分数超出 0-100', { jobs: [item('a'), item('b', { dimensions: dims(120) })] }],
-    ['类别不认识', { jobs: [item('a'), item('b', { category: 'design' })] }],
-    ['没有类别', { jobs: [item('a'), { ...item('b'), category: undefined }] }],
-    ['摘要是空的', { jobs: [item('a'), item('b', { summary: ' ' })] }],
-    ['缺字段', { jobs: [item('a'), { id: 'b', dimensions: dims(70) }] }],
-    ['不是对象', ['a', 'b']],
-  ])('回复格式不对（%s）：整批抛 RadarFormatError', async (_name, value) => {
-    const { engine } = engineWith(value);
-    await expect(engine.scoreRadarBatch({ jobs: [input('a'), input('b')], profile: pivot })).rejects.toBeInstanceOf(RadarFormatError);
+    ['漏了一个岗位', [item('a')], '回复里漏了这个岗位'],
+    ['id 抄错了', [item('a'), item('B')], '回复里漏了这个岗位'],
+    ['同一个岗位两次', [item('a'), item('b'), item('b')], '同一个岗位出现了两次'],
+    ['维度缺一个', [item('a'), item('b', { dimensions: dims(70).slice(1) })], '4 个维度的分不齐或超出 0-100'],
+    ['分数超出 0-100', [item('a'), item('b', { dimensions: dims(120) })], '4 个维度的分不齐或超出 0-100'],
+    ['类别不认识', [item('a'), item('b', { category: 'design' })], '缺字段或字段格式不对'],
+    ['没有类别', [item('a'), { ...item('b'), category: undefined }], '缺字段或字段格式不对'],
+    ['理由是空的', [item('a'), item('b', { reason: '' })], '理由是空的'],
+    ['摘要是空的', [item('a'), item('b', { summary: ' ' })], '岗位描述摘要是空的'],
+  ])('一个岗位不合格（%s）：只挑出它、写清原因，别的照样留下', async (_name, jobs, reason) => {
+    const { engine } = engineWith({ jobs });
+    const result = await engine.scoreRadarBatch({ jobs: [input('a'), input('b')], profile: pivot });
+    expect(Object.keys(result.scores)).toEqual(['a']);
+    expect(result.problems).toEqual({ b: reason });
   });
 
-  it('回复不是 JSON 也算格式不对', async () => {
-    const engine = createEngine({ apiKey: '' }, { model: async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{"jobs": [' }] }) });
-    await expect(engine.scoreRadarBatch({ jobs: [input('a')], profile: pivot })).rejects.toBeInstanceOf(RadarFormatError);
+  it('多出来的、不认识的岗位不理它', async () => {
+    const { engine } = engineWith({ jobs: [item('a'), item('zzz'), null] });
+    const result = await engine.scoreRadarBatch({ jobs: [input('a')], profile: pivot });
+    expect(Object.keys(result.scores)).toEqual(['a']);
+    expect(result.problems).toEqual({});
+  });
+
+  it.each([
+    ['不是 JSON', 'end_turn', '{"jobs": [', '回复不是完整的 JSON'],
+    ['没有岗位列表', 'end_turn', '["a"]', '回复里没有岗位列表'],
+    ['太长被截断', 'max_tokens', '{"jobs": [', '回复太长，被截断了'],
+    ['拒绝回答', 'refusal', '', '模型拒绝回答'],
+  ])('整个回复用不了（%s）：每个岗位都算不合格，写清原因', async (_name, stop_reason, text, reason) => {
+    const engine = createEngine({ apiKey: '' }, { model: async () => ({ stop_reason, content: [{ type: 'text', text }] }) });
+    expect(await engine.scoreRadarBatch({ jobs: [input('a'), input('b')], profile: pivot })).toEqual({ scores: {}, problems: { a: reason, b: reason } });
   });
 });

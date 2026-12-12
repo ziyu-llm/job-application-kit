@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { readRadar, writeRadar, writeSettings } from '../../storage';
-import { applyCheck, runRadar, localDay, daysBefore, type ScoreBatch, type SiteResult } from '../../radar';
-import { estimateScoreCost, MATCH_DIMENSIONS, RadarFormatError, type RadarData, type RadarJob, type RadarScore, type RadarScoreResult } from '../../contracts';
-import type { RadarCheck } from './RadarPage';
+import { applyCheck, runRadar, localDay, daysBefore, scoreCost, withDetail, type ScoreBatch, type SiteResult } from '../../radar';
+import { MATCH_DIMENSIONS, type RadarData, type RadarJob, type RadarScore, type RadarScoreResult } from '../../contracts';
+import type { RadarCheck } from './useRadarRun';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -201,51 +201,32 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
   };
   const result = (score: number, pass = true, category: RadarScoreResult['category'] = 'tech'): RadarScoreResult => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: pass, newGradOk: true, category, reason: `虚构理由 ${score}`, summary: `虚构摘要 ${score}` });
   /** 编号尾数是单数的没通过；分数 = 50 + 编号；编号除以 4 余 2 的是产品岗 */
-  const scorer = () => vi.fn<ScoreBatch>(async jobs => Object.fromEntries(jobs.map(j => {
+  const scorer = () => vi.fn<ScoreBatch>(async jobs => ({ problems: {}, scores: Object.fromEntries(jobs.map(j => {
     const n = Number(j.id.slice(-2));
     return [j.id, result(50 + n, n % 2 === 0, n % 4 === 2 ? 'product' : 'tech')];
-  })));
-  const dialog = () => host.querySelector('[role=dialog]');
-  const inDialog = (text: string) => [...(dialog()?.querySelectorAll('button') ?? [])].find(b => b.textContent === text)!;
+  })) }));
   const scoreNote = () => host.querySelector('.radar-score')?.textContent ?? '';
-  const usd = (sizes: number[]) => estimateScoreCost(sizes).toFixed(2);
   const QUERY = '查询近 14 天发布的岗位';
   /** 界面上不出现调用次数、每 10 个一批、每天上限这些说法 */
   const page = () => host.querySelector('section[aria-label="新岗位"]')?.textContent ?? '';
   const noCallTalk = () => expect(page()).not.toMatch(/调用|每 10 个|上限|5 次/);
+  const tick = () => act(async () => { await new Promise(ok => setTimeout(ok, 0)); });
+  const query = async () => { await act(async () => button(QUERY).click()); await tick(); };
 
-  it('第一次打分：查完弹窗只说岗位数和钱；不点头不调模型', async () => {
-    const score = scorer();
-    await render(checkWithDetails(25), score);
-    await act(async () => button(QUERY).click());
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('给新岗位打分');
-    expect(dialog()?.querySelector('p')?.textContent).toBe(`有 25 个岗位要打分，大约 ${usd([10, 10, 5])} 美元，从你的 API key 里扣。`);
-    expect([...dialog()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['开始打分', '先不打']);
+  it('按钮旁边写清查完自动打分、大约多少钱', async () => {
+    await render(vi.fn());
+    expect(page()).toContain('查完自动打分，100 个岗位大约 1.50 美元，从你的 API key 里扣。');
     noCallTalk();
-    expect(score).not.toHaveBeenCalled();
-    await act(async () => inDialog('先不打').click());
-    expect(dialog()).toBeNull();
-    expect(score).not.toHaveBeenCalled();
-    expect((await readRadar()).firstScoreDone).toBeUndefined();
-    // 页面上留着入口，点了重新问
-    expect(scoreNote()).toContain(`还有 25 个岗位没打分，约 ${usd([10, 10, 5])} 美元`);
-    noCallTalk();
-    await act(async () => button('开始打分').click());
-    expect(dialog()).not.toBeNull();
-    expect(score).not.toHaveBeenCalled();
   });
 
-  it('点〔开始打分〕才跑：全部打完、不计入每天的次数；打完只列通过的，按总分从高到低，每行有总分，右边有类别', async () => {
+  it('点查询就打，第一次也不弹窗；打完只列通过的，按总分从高到低，每行有总分，右边有类别', async () => {
     const score = scorer();
     await render(checkWithDetails(25), score);
-    await act(async () => button(QUERY).click());
-    await act(async () => inDialog('开始打分').click());
+    await query();
+    expect(host.querySelector('[role=dialog]')).toBeNull();
     expect(score).toHaveBeenCalledTimes(3);
-    const saved = await readRadar();
-    expect(saved.firstScoreDone).toBe(true);
-    expect(saved.scoreCalls).toBeUndefined();
-    expect(Object.keys(saved.scores!)).toHaveLength(25);
-    expect(dialog()).toBeNull();
+    expect(Object.keys((await readRadar()).scores!)).toHaveLength(25);
+    expect(scoreNote()).toBe('');
     // 13 个双数通过，12 个单数没通过
     expect(groups()).toEqual(['今天新出现 · 13 个']);
     const scores = [...host.querySelectorAll('.radar-row .radar-total')].map(el => Number(el.textContent));
@@ -267,88 +248,88 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     expect(detail()?.querySelector('.radar-category')?.textContent).toBe('产品岗');
   });
 
-  it('之后每次查完：要打分的不超过 50 个就直接打，不弹窗', async () => {
-    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
-    const score = scorer();
-    await render(checkWithDetails(45), score);
-    await act(async () => button(QUERY).click());
-    expect(dialog()).toBeNull();
-    expect(score).toHaveBeenCalledTimes(5);
-    expect(Object.keys((await readRadar()).scores!)).toHaveLength(45);
-    expect(scoreNote()).toBe('');
-  });
-
-  it('超过 50 个：先打 50 个，打完弹窗问剩下的；〔明天再说〕留到下次，页面上写还有几个、约多少钱', async () => {
-    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
+  it('一天超过 50 个也全部打完，不弹窗', async () => {
     const score = scorer();
     await render(checkWithDetails(72), score);
-    await act(async () => button(QUERY).click());
-    expect(score).toHaveBeenCalledTimes(5);
-    expect((await readRadar()).scoreCalls).toEqual({ day: today, count: 5 });
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('今天新岗位比较多');
-    expect(dialog()?.querySelector('p')?.textContent).toBe(`今天有 72 个新岗位，已经打完 50 个。剩下 22 个打完大约还要 ${usd([10, 10, 2])} 美元，要继续吗？`);
-    expect([...dialog()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['继续打分', '明天再说']);
-    noCallTalk();
-    await act(async () => inDialog('明天再说').click());
-    expect(dialog()).toBeNull();
-    expect(score).toHaveBeenCalledTimes(5);
-    expect(scoreNote()).toContain(`还有 22 个岗位没打分，约 ${usd([10, 10, 2])} 美元`);
-    expect(button('继续打分')).toBeTruthy();
-    noCallTalk();
-  });
-
-  it('今天的额度用完、又查到新岗位：不打，直接弹窗问；〔继续打分〕把剩下的全打完', async () => {
-    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
-    const score = scorer();
-    await render(checkWithDetails(72), score);
-    await act(async () => button(QUERY).click());
-    await act(async () => inDialog('明天再说').click());
-    // 再查一次：额度用完了，一次也不自动发，直接问
-    await act(async () => button(QUERY).click());
-    expect(score).toHaveBeenCalledTimes(5);
-    expect(dialog()?.querySelector('p')?.textContent).toBe(`今天有 72 个新岗位，已经打完 50 个。剩下 22 个打完大约还要 ${usd([10, 10, 2])} 美元，要继续吗？`);
-    await act(async () => inDialog('继续打分').click());
+    await query();
+    expect(host.querySelector('[role=dialog]')).toBeNull();
     expect(score).toHaveBeenCalledTimes(8);
-    expect((await readRadar()).scoreCalls).toEqual({ day: today, count: 8 });
-    expect(dialog()).toBeNull();
+    expect(Object.keys((await readRadar()).scores!)).toHaveLength(72);
     expect(scoreNote()).toBe('');
   });
 
-  it('页面上的「继续打分」：点了才跑，把剩下的全打完', async () => {
-    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
+  it('边拉边打：拉到 10 个就开始打、先列出来，这时还在拉；进度两边都写', async () => {
     const score = scorer();
-    await render(checkWithDetails(72), score);
-    await act(async () => button(QUERY).click());
-    await act(async () => inDialog('明天再说').click());
-    await act(async () => button('继续打分').click());
-    expect(score).toHaveBeenCalledTimes(8);
-    expect(scoreNote()).toBe('');
+    let finish!: () => void;
+    const check: RadarCheck = async (before, { save, onProgress }) => {
+      const jobs = ids(13).map(id => job(id, 'NVIDIA', `Fixture Role ${id}`, 'China, Shanghai', 1));
+      let data = applyCheck(before, [{ company: 'NVIDIA', status: 'ok', jobs, dropped: none }], new Date().toISOString(), today);
+      await save(data);
+      for (const [i, j] of jobs.entries()) {
+        if (i === 10) { onProgress('正在拉岗位描述，已拉 10 / 13 个…'); await new Promise<void>(ok => { finish = ok; }); }
+        data = withDetail(data, j.id, '虚构全文'); await save(data);
+      }
+      return data;
+    };
+    await render(check, score);
+    await query(); await tick();
+    expect(score).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(5);
+    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在拉岗位描述，已拉 10 / 13 个 · 打完分 10 个…');
+    // 后面拉到的存的时候，不把打好的分盖掉
+    await act(async () => finish()); await tick(); await tick();
+    expect(score).toHaveBeenCalledTimes(2);
+    expect(Object.keys((await readRadar()).scores!)).toHaveLength(13);
+    expect(Object.keys((await readRadar()).details!)).toHaveLength(13);
+    expect(button(QUERY).disabled).toBe(false);
   });
 
-  it('模型回复格式不对：那一批算没打分、说清楚，不当成没通过；「继续打分」重来那一批', async () => {
-    await writeRadar({ seen: {}, jobs: [], firstScoreDone: true });
-    let n = 0;
+  it('查的时候切到别的页再回来：进度还在，不能再点一次', async () => {
+    let finish!: () => void;
+    const check = vi.fn<RadarCheck>((before, { onProgress }) => { onProgress('正在查 NVIDIA…'); return new Promise(ok => { finish = () => ok(before); }); });
+    await render(check, scorer());
+    await query();
+    const go = (hash: string) => act(async () => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await go('#jobs'); await go('#radar');
+    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在查 NVIDIA…');
+    expect(button('正在查…').disabled).toBe(true);
+    await act(async () => finish()); await tick();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(button(QUERY).disabled).toBe(false);
+  });
+
+  it('有岗位不合格：自动再打一次；还不行就说清几个、为什么，不当成没通过；「继续打分」能重来', async () => {
+    let broken = true;
     const score = vi.fn<ScoreBatch>(async jobs => {
-      if (++n === 1) throw new RadarFormatError();
-      return Object.fromEntries(jobs.map(j => [j.id, result(80)]));
+      const bad = (id: string) => broken && id === 'NVIDIA:j03';
+      return { scores: Object.fromEntries(jobs.filter(j => !bad(j.id)).map(j => [j.id, result(80)])), problems: Object.fromEntries(jobs.filter(j => bad(j.id)).map(j => [j.id, '回复里漏了这个岗位'])) };
     });
     await render(checkWithDetails(15), score);
-    await act(async () => button(QUERY).click());
-    expect(score).toHaveBeenCalledTimes(2);
-    expect(dialog()).toBeNull();
-    expect(host.querySelector('.radar-hidden')).toBeNull();
-    expect(rows()).toHaveLength(5);
-    expect(scoreNote()).toContain('有 10 个岗位这次没打上分');
-    expect(scoreNote()).toContain(`还有 10 个岗位没打分，约 ${usd([10])} 美元`);
-    noCallTalk();
-    await act(async () => button('继续打分').click());
+    await query();
     expect(score).toHaveBeenCalledTimes(3);
+    expect(host.querySelector('.radar-hidden')).toBeNull();
+    expect(rows()).toHaveLength(14);
+    expect(scoreNote()).toContain('有 1 个岗位没打上分（回复里漏了这个岗位），不算没通过');
+    expect(scoreNote()).toContain(`还有 1 个岗位没打分，约 ${scoreCost(1).toFixed(2)} 美元`);
+    noCallTalk();
+    broken = false;
+    await act(async () => button('继续打分').click()); await tick();
     expect(rows()).toHaveLength(15);
+    expect(scoreNote()).toBe('');
+  });
+
+  it('打分的调用失败（网络、key）：写出原因，岗位照样拉完存着，留着「继续打分」', async () => {
+    await render(checkWithDetails(15), vi.fn<ScoreBatch>(async () => { throw new Error('无法连接 Claude'); }));
+    await query();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('无法连接 Claude');
+    expect(Object.keys((await readRadar()).details!)).toHaveLength(15);
+    expect(scoreNote()).toContain('还有 15 个岗位没打分');
+    expect(button(QUERY).disabled).toBe(false);
   });
 
   it('全文还没拉到的岗位不送去打分，页面写清还有几个没拉到', async () => {
     const jobs = ids(3).map(id => ({ ...job(id, 'NVIDIA', `Fixture ${id}`, 'China, Shanghai', 1), detailUrl: `https://example.com/${id}/d` }));
-    await writeRadar({ seen: {}, jobs, details: { 'NVIDIA:j00': '虚构全文' }, firstScoreDone: true });
+    await writeRadar({ seen: {}, jobs, details: { 'NVIDIA:j00': '虚构全文' } });
     const score = scorer();
     await render(vi.fn(), score);
     await act(async () => button('继续打分').click());
@@ -361,7 +342,7 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     await render(vi.fn());
     expect(button(QUERY)).toBeTruthy();
     expect(page()).toContain('还没查过');
-    expect(page()).not.toMatch(/现在查一下|自动|每天/);
+    expect(page()).not.toMatch(/现在查一下|自动查|每天/);
   });
 });
 

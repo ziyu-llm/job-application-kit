@@ -4,6 +4,8 @@ import type { RadarCheckStatus, RadarJob } from '../contracts';
 
 /** 两次请求之间至少隔这么久：Workday 连着请求 10 次左右就 429 */
 export const REQUEST_GAP_MS = 4000;
+/** 拉一个岗位描述大约几秒（间隔加网络，2026-12-11 实测 5 秒左右），只用来估「还要约几分钟」 */
+const SECONDS_PER_DETAIL = 5;
 
 export interface RadarDeps {
   fetch: typeof fetch;
@@ -32,7 +34,7 @@ export class RateLimited extends Error {}
 /** 发一次请求：和上一次请求至少隔 REQUEST_GAP_MS；429 抛 RateLimited（不重试）；其他不是 200 的抛错 */
 export type Send = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** 一次检查里所有请求共用一个 send，保证不管哪家、列表还是全文，两次请求之间都隔开 */
+/** 一队请求共用一个 send，保证不管列表还是全文，两次请求之间都隔开 */
 export function makeSend(deps: Pick<RadarDeps, 'fetch' | 'wait'>): Send {
   let sentAny = false;
   return async (url, init) => {
@@ -48,6 +50,8 @@ export function makeSend(deps: Pick<RadarDeps, 'fetch' | 'wait'>): Send {
 /** 一家公司的招聘网站 */
 export interface RadarSite {
   company: string;
+  /** 排哪一队。同一队的公司共用请求间隔、一家家来；不同的队同时进行（任务单 16）。NVIDIA 和 Intel 用同一家招聘系统，排一队 */
+  queue: string;
   /** 查列表：返回过了本地规则、14 天内发布的岗位；删掉的个数记进 dropped */
   list: (send: Send, deps: RadarDeps, dropped: Dropped) => Promise<{ jobs: RadarJob[] }>;
   /** 拉一个岗位的描述全文（纯文字），地址是 job.detailUrl */
@@ -58,28 +62,45 @@ export const RATE_LIMITED_TEXT = '招聘网站说请求太多（429），今天�
 export const BLOCKED_TODAY_TEXT = '今天已经遇到过请求太多（429），明天再查这家';
 
 /**
- * 依次查每家的列表。两次请求之间隔 REQUEST_GAP_MS。
+ * 查每家的列表，结果按 sites 的顺序。同一队的一家家查，两次请求之间隔 REQUEST_GAP_MS；不同的队同时查。
  * 遇到 429：这一家立刻停，不重试；别的公司照常查（各家是不同的网站）。
  * blocked 里记着今天遇到过 429 的公司，这次一个请求也不发。
  */
-export async function checkRadar(sites: readonly RadarSite[], deps: RadarDeps, opts: { send?: Send; blocked?: Record<string, string> } = {}): Promise<SiteResult[]> {
-  const send = opts.send ?? makeSend(deps);
-  const results: SiteResult[] = [];
-  for (const site of sites) {
-    const dropped = noneDropped();
-    if (opts.blocked?.[site.company] === deps.today) {
-      results.push({ company: site.company, status: 'rate-limited', jobs: [], dropped, error: BLOCKED_TODAY_TEXT });
-      continue;
-    }
-    try {
-      const { jobs } = await site.list(send, deps, dropped);
-      results.push({ company: site.company, status: 'ok', jobs, dropped });
-    } catch (problem) {
-      if (problem instanceof RateLimited) results.push({ company: site.company, status: 'rate-limited', jobs: [], dropped, error: RATE_LIMITED_TEXT });
-      else results.push({ company: site.company, status: 'failed', jobs: [], dropped, error: problem instanceof Error ? problem.message : '请求失败' });
-    }
+export async function checkRadar(sites: readonly RadarSite[], deps: RadarDeps, opts: { sends?: Sends; blocked?: Record<string, string> } = {}): Promise<SiteResult[]> {
+  const sends = opts.sends ?? makeSends(deps);
+  const results = new Map<string, SiteResult>();
+  await eachQueue(sites, async site => { results.set(site.company, await checkOne(site, sends(site.queue), deps, opts.blocked)); });
+  return sites.map(site => results.get(site.company)!);
+}
+
+/** 每一队一个 send：列表和全文两步都用同一个，队里不管做哪一步都隔开 */
+export type Sends = (queue: string) => Send;
+export function makeSends(deps: Pick<RadarDeps, 'fetch' | 'wait'>): Sends {
+  const sends = new Map<string, Send>();
+  return queue => {
+    const send = sends.get(queue) ?? makeSend(deps);
+    sends.set(queue, send);
+    return send;
+  };
+}
+
+/** 同一队的公司一家做完再做下一家，不同的队同时做 */
+async function eachQueue(sites: readonly RadarSite[], work: (site: RadarSite) => Promise<void>): Promise<void> {
+  await Promise.all([...new Set(sites.map(site => site.queue))].map(async queue => {
+    for (const site of sites) if (site.queue === queue) await work(site);
+  }));
+}
+
+async function checkOne(site: RadarSite, send: Send, deps: RadarDeps, blocked?: Record<string, string>): Promise<SiteResult> {
+  const { company } = site;
+  const dropped = noneDropped();
+  if (blocked?.[company] === deps.today) return { company, status: 'rate-limited', jobs: [], dropped, error: BLOCKED_TODAY_TEXT };
+  try {
+    return { company, status: 'ok', jobs: (await site.list(send, deps, dropped)).jobs, dropped };
+  } catch (problem) {
+    if (problem instanceof RateLimited) return { company, status: 'rate-limited', jobs: [], dropped, error: RATE_LIMITED_TEXT };
+    return { company, status: 'failed', jobs: [], dropped, error: problem instanceof Error ? problem.message : '请求失败' };
   }
-  return results;
 }
 
 /** 一家公司这次拉全文的结果 */
@@ -92,36 +113,46 @@ export interface DetailOutcome { fetched: number; failed: number; rateLimited: b
  */
 export async function fetchDetails(
   sites: readonly RadarSite[], jobs: readonly RadarJob[], deps: RadarDeps,
-  hooks: { send?: Send; onDetail: (jobId: string, text: string) => Promise<void> | void; onRateLimited?: (company: string) => Promise<void> | void },
+  hooks: { sends?: Sends; onDetail: (jobId: string, text: string) => Promise<void> | void; onRateLimited?: (company: string) => Promise<void> | void },
 ): Promise<Record<string, DetailOutcome>> {
-  const send = hooks.send ?? makeSend(deps);
+  const sends = hooks.sends ?? makeSends(deps);
   const outcome: Record<string, DetailOutcome> = {};
   const total = jobs.length;
   let done = 0;
-  for (const site of sites) {
+  /** 每一队还剩几个：队是同时走的，还要多久看最长的那队 */
+  const waiting = new Map<string, number>();
+  for (const site of sites) waiting.set(site.queue, (waiting.get(site.queue) ?? 0) + (site.detail ? jobs.filter(job => job.company === site.company).length : 0));
+  const finished = (site: RadarSite, n: number) => { done += n; waiting.set(site.queue, waiting.get(site.queue)! - n); };
+  const progress = () => {
+    const left = Math.ceil((Math.max(0, ...waiting.values()) * SECONDS_PER_DETAIL) / 60);
+    deps.onProgress?.(`正在拉岗位描述，已拉 ${done} / ${total} 个${left > 0 ? `，还要约 ${left} 分钟` : ''}…`);
+  };
+  await eachQueue(sites, async site => {
     const mine = jobs.filter(job => job.company === site.company);
-    if (!site.detail || !mine.length) continue;
+    if (!site.detail || !mine.length) return;
     const result: DetailOutcome = { fetched: 0, failed: 0, rateLimited: false };
     outcome[site.company] = result;
-    for (const job of mine) {
-      done++;
-      const left = Math.ceil(((total - done) * REQUEST_GAP_MS) / 60_000);
-      deps.onProgress?.(`正在拉岗位描述 ${done} / ${total}（${site.company}）${left > 0 ? `，还要约 ${left} 分钟` : ''}…`);
+    for (const [i, job] of mine.entries()) {
+      progress();
+      let text: string;
       try {
-        const text = await site.detail(send, job);
-        result.fetched++;
-        await hooks.onDetail(job.id, text);
+        text = await site.detail(sends(site.queue), job);
       } catch (problem) {
         if (problem instanceof RateLimited) {
           result.rateLimited = true;
+          finished(site, mine.length - i);
           await hooks.onRateLimited?.(site.company);
-          done += mine.length - mine.indexOf(job) - 1;
           break;
         }
         result.failed++;
+        finished(site, 1);
+        continue;
       }
+      result.fetched++;
+      finished(site, 1);
+      await hooks.onDetail(job.id, text);
     }
-  }
+  });
   return outcome;
 }
 
