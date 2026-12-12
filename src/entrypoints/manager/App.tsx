@@ -14,6 +14,7 @@ import { BackupPanel } from './BackupPanel';
 import { checkedCompanies, RadarPage, realRadarCheck, type RadarCheck } from './RadarPage';
 import { RadarSettingsPage } from './RadarSettingsPage';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
+import { useRadarCollect } from './useRadarCollect';
 import '../../styles/theme.css';
 import './style.css';
 
@@ -27,6 +28,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
   const [lang, setLang] = useState<Lang>('zh');
   const { jobs, jobError } = useManagerJobs();
+  const radarCollect = useRadarCollect(engineFactory);
   const [profile, setProfile] = useState<Profile>();
   const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
@@ -223,7 +225,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
         {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
         {panel === 'backup' && <BackupPanel onRestore={restore} />}
       </fieldset>
-      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} score={radarScore ?? scoreWithEngine} onSettings={() => navigate({ page: 'radar-settings' })} />}
+      {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} check={radarCheck} score={radarScore ?? scoreWithEngine} jobs={jobs} collect={radarCollect} onOpenJob={jobId => navigate({ page: 'job', jobId })} onSettings={() => navigate({ page: 'radar-settings' })} />}
       {panel === 'radar-settings' && <RadarSettingsPage radar={radar} onSaved={setRadar} />}
       {jobsPage && <JobsPage key={group ?? 'all'} jobs={jobs} loadError={jobError} group={group} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
     </div>

@@ -1,7 +1,7 @@
 // 岗位雷达存在本机的数据（v0.2 任务单 07）。见 docs/product.md 第 6 节、docs/tech.md 第 8 节。
 // 任务单 08 加了岗位描述全文、遇到 429 的公司、不查的公司（都是可选字段）。
 // 任务单 09 加了打分结果、今天用了几次打分调用、第一次运行做没做过（都是可选字段，旧数据照样能读，见 ADR 0005）。
-// 「不感兴趣」由后面的任务单加。
+// 任务单 10 加了「不感兴趣」的岗位（可选字段）。收没收进来不另外记，看「我的投递」里有没有同一个网址的岗位（radar.ts 的 collectedFrom）。
 import { MATCH_DIMENSIONS, matchOutputSchema, overallScore, validateDimensionScores, type DimensionScore } from './match';
 import { validateSchema, type JsonSchema } from './common';
 
@@ -55,6 +55,8 @@ export interface RadarData {
   scoreCalls?: { day: string; count: number };
   /** 第一次运行（弹窗问过、用户点头的那次）已经跑过。没有这一项 = 下次打分先弹窗问（任务单 09） */
   firstScoreDone?: boolean;
+  /** 点过「不感兴趣」的岗位 id。以后都不显示、不拉全文、不打分；岗位过了 14 天也不删这条记录，重新发布也不再出现（任务单 10） */
+  dismissed?: string[];
 }
 
 export const emptyRadar = (): RadarData => ({ seen: {}, jobs: [] });

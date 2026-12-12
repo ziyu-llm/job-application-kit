@@ -35,6 +35,9 @@ body { margin: 0; }
 .sidebar .now > p:not(.cap) { color: var(--ink2); }
 .sidebar .now .big { margin-top: 18px; }
 .sidebar .now .status:not(:empty) { margin-top: 12px; }
+/* 「今天有 N 个新岗位」（任务单 10） */
+.sidebar .home > .radar-hint { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 18px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; text-decoration: none; }
+.sidebar .radar-hint b { font-family: var(--num); }
 .sidebar .list-h { margin: 0 4px 10px; }
 .sidebar .list-h span, .sidebar .group-heading h1 span { color: var(--count); font-family: var(--bignum); margin-left: 5px; letter-spacing: 0; }
 .sidebar .next-up, .sidebar .job-list { list-style: none; padding: 0; }

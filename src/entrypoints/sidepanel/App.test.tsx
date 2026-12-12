@@ -9,9 +9,10 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { matchFixture } from './match.test-fixtures';
 import type { PanelConnection } from './connection';
-import { readJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
+import { readJobs, writeJobs, writeProfile, writeRadar, writeSettings } from '../../storage';
+import { localDay } from '../../radar';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import { addInterviewNote, groupOf, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type Job, type InterviewPack } from '../../contracts';
+import { addInterviewNote, groupOf, MATCH_DIMENSIONS, type RadarData, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type Job, type InterviewPack } from '../../contracts';
 
 let root: Root; let host: HTMLDivElement;
 let selection: unknown; let language: unknown;
@@ -555,5 +556,40 @@ describe('方案 E 首页与投递进度', () => {
     url += '?page=3'; await act(async () => vi.mocked(connection.subscribe).mock.calls[0]![0]());
     expect(host.querySelector('main')?.dataset.step).toBe('fill');
     expect(connection.fill).not.toHaveBeenCalled();
+  });
+});
+
+describe('首页「今天有 N 个新岗位」（任务单 10）', () => {
+  const today = localDay();
+  const radar = (): RadarData => ({
+    jobs: ['a', 'b'].map(id => ({ id: `NVIDIA:${id}`, company: 'NVIDIA', title: `Fixture ${id}`, location: 'China, Shanghai', postedOn: today, url: `https://example.com/radar/${id}` })),
+    seen: { 'NVIDIA:a': today, 'NVIDIA:b': today },
+    scores: Object.fromEntries(['NVIDIA:a', 'NVIDIA:b'].map(id => [id, { dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score: 70 })), aiRelated: true, newGradOk: true, category: 'tech' as const, reason: '虚构', summary: '虚构', scoredAt: 'x' }])),
+    lastCheck: { at: new Date().toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 2 }] },
+  });
+  const hint = () => host.querySelector<HTMLAnchorElement>('.radar-hint');
+
+  it('还没查过、或者没有新岗位时不出现', async () => {
+    await mount();
+    expect(hint()).toBeNull();
+    await act(async () => writeRadar({ ...radar(), seen: {} }));
+    expect(hint()).toBeNull();
+  });
+  it('有新岗位时出现，点了打开管理页的「新岗位」；管理页那边查完、处理完，这里跟着变', async () => {
+    await mount();
+    await act(async () => writeRadar(radar()));
+    expect(hint()?.textContent).toBe('今天有 2 个新岗位›');
+    expect(hint()?.getAttribute('href')).toBe('/manager.html#radar');
+    await act(async () => writeRadar({ ...radar(), dismissed: ['NVIDIA:a'] }));
+    expect(hint()?.textContent).toBe('今天有 1 个新岗位›');
+    await act(async () => writeRadar({ ...radar(), dismissed: ['NVIDIA:a', 'NVIDIA:b'] }));
+    expect(hint()).toBeNull();
+  });
+  it('打开侧边栏之前就有的也显示；收进来的不算', async () => {
+    await writeRadar(radar());
+    const job = jobFromSelection({ ...(selection as object), url: 'https://example.com/radar/a' }, 'en', 'x', new Date().toISOString());
+    await writeJobs([job]);
+    await mount();
+    expect(hint()?.textContent).toBe('今天有 1 个新岗位›');
   });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { addInterviewNote, advanceGroup, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type Source } from '../../contracts';
-import { readJobs, readProfile, readSettings, writeJobs, watchJobs } from '../../storage';
+import { addInterviewNote, advanceGroup, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type RadarData, type Source } from '../../contracts';
+import { readJobs, readProfile, readRadar, readSettings, writeJobs, watchJobs, watchRadar } from '../../storage';
+import { localDay, newJobCount } from '../../radar';
 import { readApplyTabs, rememberApplyTab, watchApplyTabs } from '../../storage/apply-tabs';
 import { findDuplicateJob } from '../../storage/jobs';
 import { getEngine } from '../../storage/engine-client';
@@ -22,6 +23,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const [applyTabs, setApplyTabs] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
+  const [radar, setRadar] = useState<RadarData>();
   const [group, setListGroup] = useState<JobGroup>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<JobSort>('recent');
@@ -66,6 +68,13 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       if (!updated) { setEditing(false); if (!locallyDeleted.current.has(current.id)) { setError(''); setNotice('这个岗位已在别处删除'); } }
     });
     void readJobs().then(next => { if (active && !changed) setJobs(next); }).catch(() => { if (active) setError('岗位读取失败，请重新打开侧边栏。'); });
+    return () => { active = false; unsubscribe(); };
+  }, []);
+  // 岗位雷达的数据只用来写首页那一行，读不到就不显示，不挡别的
+  useEffect(() => {
+    let active = true; let changed = false;
+    const unsubscribe = watchRadar(next => { changed = true; if (active) setRadar(next); });
+    void readRadar().then(next => { if (active && !changed) setRadar(next); }).catch(() => {});
     return () => { active = false; unsubscribe(); };
   }, []);
   function onForm(target: Job) { return target.stage !== 'collected' && ((page.tabId !== undefined && applyTabs[target.id] === page.tabId) || isApplyPageUrl(page.url, target)); }
@@ -164,11 +173,13 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const status = <div className="status" aria-live="polite">{locked && <p role="status">正在处理…</p>}{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{notice}</p>}</div>;
   const formJob = jobs?.find(p => onForm(p));
   const here = formJob ?? jobs?.find(p => !!p.jd.url && p.jd.url.split('#')[0] === page.url.split('#')[0]);
+  const newJobs = radar && jobs ? newJobCount(radar, jobs, localDay()) : 0;
   const manager = <a className="manager-link" href={`/manager.html${managerHash({ page: 'resume' })}`} target="_blank" rel="noreferrer"><span><strong>个人资料与 API key</strong><small>简历、网申常用资料、想法、深度履历</small></span><span aria-hidden="true">↗</span></a>;
   if (!job && group) return <main className="sidebar"><div className="sb-scroll group-screen">{status}<JobsGroup jobs={jobs ?? []} group={group} query={query} sort={sort} disabled={locked} onQuery={setQuery} onSort={setSort} onBack={() => { setListGroup(undefined); setQuery(''); setSort('recent'); }} onOpen={openJob} /></div></main>;
   if (!job) return <main className="sidebar" data-step="match"><div className="sb-scroll home">
     <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开这个岗位，就能边点框边填。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => { openJob(here); if (formJob) setStep('fill'); }}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : (page.jobLike ? <><h2>这一页像是岗位描述</h2><p>选中岗位描述的文字，收进来，看看值不值得投。</p><button className="big" disabled={locked} onClick={collect}>收进来</button></>
       : <><h2>这一页不像岗位描述</h2><p>如果它其实是岗位描述，选中文字也可以照样收进来。</p><button className="big ghost" disabled={locked} onClick={collect}>收进来</button></>)}{status}</section>
+    {newJobs > 0 && <a className="radar-hint" href={`/manager.html${managerHash({ page: 'radar' })}`} target="_blank" rel="noreferrer"><span>今天有 <b>{newJobs}</b> 个新岗位</span><span aria-hidden="true">›</span></a>}
     {!jobs && <p className="cap">正在读取岗位…</p>}
     <JobsHome jobs={jobs ?? []} disabled={locked || !jobs} onGroup={setListGroup} onOpen={openJob} />
     {manager}

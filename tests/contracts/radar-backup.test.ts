@@ -83,6 +83,20 @@ describe('雷达数据和备份', () => {
     expect(withRadar({ ...scored, firstScoreDone: 'yes' })).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
   });
 
+  it('任务单 10 加的「不感兴趣」也进备份；不是文字列表就整份拒绝', async () => {
+    const data: RadarData = { ...radar, dismissed: ['NVIDIA:JR9000001'] };
+    await writeRadar(data);
+    const text = JSON.stringify(makeBackup(await readManagerData(), '2026-12-10T09:00:00.000Z'));
+    await fakeBrowser.reset();
+    const parsed = parseBackup(text);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await restoreManagerBackup(parsed.data);
+    expect(await readRadar()).toEqual(data);
+    const raw = JSON.parse(text);
+    raw.data.radar.dismissed = [1];
+    expect(parseBackup(JSON.stringify(raw))).toEqual({ ok: false, error: '备份文件不完整：雷达数据不完整' });
+  });
+
   it('本机从没查过时读出来是空的', async () => {
     expect(await readRadar()).toEqual({ seen: {}, jobs: [] });
   });

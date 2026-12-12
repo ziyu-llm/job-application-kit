@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRadar, MATCH_DIMENSIONS, type RadarData, type RadarJob, type RadarScore } from '../contracts';
-import { applyCheck, cityText, postedText, radarList, radarPageView } from './radar';
+import { emptyRadar, MATCH_DIMENSIONS, sourceId, type Job, type RadarCategory, type RadarData, type RadarJob, type RadarScore } from '../contracts';
+import { applyCheck, cityText, collectedFrom, expiresTomorrow, newJobCount, postedText, radarList, radarPageView, todayStatus } from './radar';
 import type { SiteResult } from './check';
 
 const job = (id: string, company: string, postedOn: string | null, title = id): RadarJob => ({
@@ -83,6 +83,96 @@ describe('分两段、分页', () => {
   it('页码超出范围时收回到最后一页；没有岗位时 1 页、没有段', () => {
     expect(radarPageView(data, '2026-12-10', 9).page).toBe(2);
     expect(radarPageView(data, '2026-12-10', 0).page).toBe(1);
-    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0, hiddenToday: 0, unscored: 0 });
+    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0, hiddenToday: 0, unscored: 0, counts: { all: 0, tech: 0, product: 0, other: 0 }, dismissed: 0 });
+  });
+});
+
+// ---------- 任务单 10：按类别筛、不感兴趣、快满 14 天、侧边栏那个数、顶部说明 ----------
+
+const TODAY = '2026-12-10';
+const scoreOf = (category: RadarCategory, score = 70, pass = true): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: pass, newGradOk: true, category, reason: '虚构', summary: '虚构', scoredAt: 'x' });
+/** 今天新出现：t1、p1；以前见过：t2、o1；没通过：no（今天新出现） */
+const mixed = (): RadarData => ({
+  jobs: [job('t1', 'NVIDIA', '2026-12-09'), job('p1', 'Intel', '2026-12-09'), job('t2', 'NVIDIA', '2026-12-05'), job('o1', 'Intel', '2026-12-04'), job('no', 'Intel', '2026-12-09')],
+  seen: { 'NVIDIA:t1': TODAY, 'Intel:p1': TODAY, 'NVIDIA:t2': '2026-12-06', 'Intel:o1': '2026-12-06', 'Intel:no': TODAY },
+  scores: { 'NVIDIA:t1': scoreOf('tech', 80), 'Intel:p1': scoreOf('product', 70), 'NVIDIA:t2': scoreOf('tech', 60), 'Intel:o1': scoreOf('other', 90), 'Intel:no': scoreOf('tech', 10, false) },
+  lastCheck: { at: new Date(2026, 11, 10, 9, 12).toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 2 }, { company: 'Intel', status: 'ok', found: 3 }] },
+});
+const idsOf = (data: RadarData, filter?: 'all' | RadarCategory) => radarPageView(data, TODAY, 1, { filter }).sections.flatMap(s => s.rows.map(r => r.job.id));
+const collected = (url: string): Job => ({ id: 'x', company: 'c', role: 'r', lang: 'en', jd: { id: sourceId.jd('x'), kind: 'jd', lang: 'en', text: '虚构', url }, interviewNotes: [], stage: 'collected', createdAt: '2026-12-10T00:00:00Z', findings: [], confirmedFindings: [] });
+
+describe('按类别筛', () => {
+  it('个数只数显示出来的；筛了只换着看，段落个数跟着变，数据没动；切回全部都在', () => {
+    const data = mixed();
+    const before = structuredClone(data);
+    expect(radarPageView(data, TODAY, 1).counts).toEqual({ all: 4, tech: 2, product: 1, other: 1 });
+    expect(idsOf(data, 'tech')).toEqual(['NVIDIA:t1', 'NVIDIA:t2']);
+    expect(radarPageView(data, TODAY, 1, { filter: 'tech' })).toMatchObject({ total: 2, counts: { all: 4, tech: 2, product: 1, other: 1 } });
+    expect(radarPageView(data, TODAY, 1, { filter: 'other' }).sections.map(s => [s.key, s.total])).toEqual([['earlier', 1]]);
+    expect(idsOf(data, 'all')).toEqual(['NVIDIA:t1', 'Intel:p1', 'Intel:o1', 'NVIDIA:t2']);
+    expect(data).toEqual(before);
+  });
+});
+
+describe('不感兴趣', () => {
+  it('从清单和个数里去掉；重新查到同一个岗位也不再出现、不算今天新的', () => {
+    const data: RadarData = { ...mixed(), dismissed: ['NVIDIA:t1'] };
+    expect(idsOf(data)).toEqual(['Intel:p1', 'Intel:o1', 'NVIDIA:t2']);
+    expect(radarPageView(data, TODAY, 1)).toMatchObject({ counts: { all: 3, tech: 1, product: 1, other: 1 }, dismissed: 1 });
+    const again = applyCheck(data, [ok('NVIDIA', [job('t1', 'NVIDIA', '2026-12-09'), job('t2', 'NVIDIA', '2026-12-05')])], '2026-12-10T12:00:00.000Z', TODAY);
+    expect(again.dismissed).toEqual(['NVIDIA:t1']);
+    expect(idsOf(again)).not.toContain('NVIDIA:t1');
+    expect(newJobCount(again, [], TODAY)).toBe(1);
+  });
+
+  it('岗位下架、过了 14 天从本机删掉以后，「不感兴趣」的记录还在，再出现也不显示', () => {
+    const data: RadarData = { ...mixed(), dismissed: ['NVIDIA:t1'] };
+    const gone = applyCheck(data, [ok('NVIDIA', [])], '2026-12-10T12:00:00.000Z', TODAY);
+    const back = applyCheck(gone, [ok('NVIDIA', [job('t1', 'NVIDIA', '2026-12-10')])], '2026-12-11T12:00:00.000Z', '2026-12-11');
+    expect(radarList(back, '2026-12-11').map(r => r.job.id)).not.toContain('NVIDIA:t1');
+  });
+});
+
+describe('快满 14 天', () => {
+  it('第 14 天还显示、标「明天起不再显示」；第 15 天不显示；13 天和时间不明的不标', () => {
+    expect([13, 14, null].map(expiresTomorrow)).toEqual([false, true, false]);
+    const data: RadarData = { ...emptyRadar(), jobs: [job('a', 'NVIDIA', '2026-11-26')] };
+    expect(radarList(data, '2026-12-10')).toHaveLength(1);
+    expect(radarList(data, '2026-12-11')).toHaveLength(0);
+  });
+});
+
+describe('收没收过、侧边栏上的个数', () => {
+  it('按原帖网址认收没收过，不管 # 和 ? 后面的', () => {
+    const radarJob = job('t1', 'NVIDIA', '2026-12-09');
+    expect(collectedFrom(radarJob, [collected('https://example.com/t1?source=abc#top')])?.id).toBe('x');
+    expect(collectedFrom(radarJob, [collected('https://example.com/t10')])).toBeUndefined();
+  });
+
+  it('只数今天新出现、通过的；收进来的、不感兴趣的、没通过的不数；昨天的不数；从没查过是 0', () => {
+    expect(newJobCount(mixed(), [], TODAY)).toBe(2);
+    expect(newJobCount(mixed(), [collected('https://example.com/t1')], TODAY)).toBe(1);
+    expect(newJobCount({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, [], TODAY)).toBe(0);
+    expect(newJobCount(mixed(), [], '2026-12-11')).toBe(0);
+    expect(newJobCount(emptyRadar(), [], TODAY)).toBe(0);
+  });
+});
+
+describe('顶部说明', () => {
+  const none: RadarData = { ...mixed(), seen: {}, };
+  it('还没查过 / 今天还没查 / 今天有新的 / 还没打完分 / 今天没有新的', () => {
+    expect(todayStatus(emptyRadar(), TODAY)).toEqual({ kind: 'never' });
+    expect(todayStatus(mixed(), '2026-12-11')).toEqual({ kind: 'not-today' });
+    expect(todayStatus(mixed(), TODAY)).toEqual({ kind: 'new', count: 2 });
+    const { scores: _scores, ...unscored } = mixed();
+    expect(todayStatus(unscored, TODAY)).toEqual({ kind: 'pending' });
+    expect(todayStatus(none, TODAY)).toEqual({ kind: 'none' });
+  });
+  it('今天有新出现的、但没通过或点了不感兴趣：不说「今天没有新的」', () => {
+    expect(todayStatus({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, TODAY)).toEqual({ kind: 'nothing-to-see' });
+  });
+  it('有公司没拉到、又没有新的：不敢说「今天没有新的」', () => {
+    const data: RadarData = { ...none, lastCheck: { at: none.lastCheck!.at, companies: [{ company: 'NVIDIA', status: 'failed', found: 0, error: 'x' }] } };
+    expect(todayStatus(data, TODAY)).toEqual({ kind: 'unknown' });
   });
 });

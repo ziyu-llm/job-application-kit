@@ -146,6 +146,8 @@ function radarProblem(v: unknown): string | null {
   const calls = v.scoreCalls;
   if (calls !== undefined && !(isObject(calls) && isText(calls.day) && Number.isInteger(calls.count))) return '雷达数据不完整';
   if (v.firstScoreDone !== undefined && typeof v.firstScoreDone !== 'boolean') return '雷达数据不完整';
+  // 任务单 10 加的「不感兴趣」也是可选的
+  if (v.dismissed !== undefined && !(Array.isArray(v.dismissed) && v.dismissed.every(isText))) return '雷达数据不完整';
   const check = v.lastCheck;
   if (check !== undefined && !(isObject(check) && isText(check.at) && Array.isArray(check.companies)
     && check.companies.every(c => isObject(c) && isText(c.company) && RADAR_STATUS.includes(c.status as string) && typeof c.found === 'number' && (c.error === undefined || isText(c.error))))) return '雷达上次检查的记录不完整';

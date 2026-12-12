@@ -166,7 +166,6 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
     expect(detail()?.textContent).toContain('NVIDIA');
     expect(detail()?.textContent).toContain('上海·今天发布');
     expect(detail()?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/j00');
-    expect(detail()?.textContent).not.toMatch(/收进来|不感兴趣/);
   });
 
   it('点另一行，右边换成那个岗位', async () => {
