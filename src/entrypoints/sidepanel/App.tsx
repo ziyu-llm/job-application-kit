@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { addInterviewNote, advanceGroup, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type RadarData, type Source } from '../../contracts';
 import { addJob, readJobs, readProfile, readRadar, readSettings, updateJobs, watchJobs, watchRadar } from '../../storage';
-import { localDay, newJobCount } from '../../radar';
+import { newJobCount } from '../../radar';
 import { readApplyTabs, rememberApplyTab, watchApplyTabs } from '../../storage/apply-tabs';
 import { findDuplicateJob } from '../../storage/jobs';
 import { getEngine } from '../../storage/engine-client';
 import { pageConnection, type FocusedTarget, type PanelConnection } from './connection';
 import { matchJob, jobFromSelection } from './model';
+import { useToday } from './useToday';
 import { SidebarMatch } from './SidebarMatch';
 import { FillAssistant } from './FillAssistant';
 import { TailoringPanel, type TailoringHandle } from './TailoringPanel';
@@ -46,6 +47,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
   const [radar, setRadar] = useState<RadarData>();
+  const today = useToday();
   const [group, setListGroup] = useState<JobGroup>();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<JobSort>('recent');
@@ -196,7 +198,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   const status = <div className="status" aria-live="polite">{locked && <p role="status">正在处理…</p>}{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{notice}</p>}</div>;
   const formJob = jobs?.find(p => onForm(p));
   const here = formJob ?? jobs?.find(p => !!p.jd.url && p.jd.url.split('#')[0] === page.url.split('#')[0]);
-  const newJobs = radar ? newJobCount(radar, localDay()) : 0;
+  const newJobs = radar ? newJobCount(radar, today) : 0;
   const manager = <a className="manager-link" href={`/manager.html${managerHash({ page: 'resume' })}`} target="_blank" rel="noreferrer"><span><strong>个人资料与 API key</strong><small>简历、网申常用资料、开放题、深度履历</small></span><span aria-hidden="true">↗</span></a>;
   if (!job && group) return <main className="sidebar"><div className="sb-scroll group-screen">{status}<JobsGroup jobs={jobs ?? []} group={group} query={query} sort={sort} disabled={locked} onQuery={setQuery} onSort={setSort} onBack={() => { setListGroup(undefined); setQuery(''); setSort('recent'); }} onOpen={openJob} /></div></main>;
   if (!job) return <main className="sidebar" data-step="match"><div className="sb-scroll home">

@@ -56,8 +56,10 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
   const today = localDay();
   const view = radarPageView(radar, today, page, { filter });
   const onPage = view.sections.flatMap(section => section.rows);
-  // 默认选中这一页的第一个；选中的不在这一页（翻页、重新查过）也回到第一个
-  const selected = onPage.find(row => row.job.id === selectedId) ?? onPage[0];
+  // 没选过（刚打开、翻页、换筛选）就选这一页第一个，选了就记住：边评分边看时新来的高分岗位会把它挤下去、挤到下一页，
+  // 右边还是它，免得「不感兴趣」点到别的岗位上。它真的没了才换成第一个
+  const selected = view.rows.find(row => row.job.id === selectedId) ?? onPage[0];
+  if (selected && selected.job.id !== selectedId) setSelectedId(selected.job.id);
   const chosen = selected ? radar.scores?.[selected.job.id] : undefined;
   const collected = selected && collectedFrom(selected.job, jobs ?? []);
   const working = !!selected && collect.working.includes(selected.job.id);

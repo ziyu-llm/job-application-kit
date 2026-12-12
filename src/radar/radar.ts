@@ -153,6 +153,8 @@ export interface RadarSection {
 
 export interface RadarPageView {
   sections: RadarSection[];
+  /** 现在这个筛选下的全部岗位，按显示的顺序，不分页 */
+  rows: RadarRow[];
   /** 从 1 数；超出范围时收回到最后一页 */
   page: number;
   pageCount: number;
@@ -195,7 +197,7 @@ export function radarPageView(data: RadarData, today: string, page: number, { fi
     { key: 'earlier' as const, label: `更早（${RADAR_WINDOW_DAYS} 天内发布的）`, total: earlier.length, rows: earlier.filter(row => slice.has(row)) },
   ].filter(section => section.rows.length > 0);
   const hiddenToday = scored.filter(row => data.seen[row.job.id] === today && !radarPassed(data.scores![row.job.id]!)).length;
-  return { sections, page: current, pageCount, total: ordered.length, counts, dismissed, hiddenToday, unscored: all.length - scored.length };
+  return { sections, rows: ordered, page: current, pageCount, total: ordered.length, counts, dismissed, hiddenToday, unscored: all.length - scored.length };
 }
 
 const CITIES: Record<string, string> = {

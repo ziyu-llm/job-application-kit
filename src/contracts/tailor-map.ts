@@ -219,7 +219,7 @@ export function mapChangesToFields(profile: Pick<Profile, 'resumes' | 'fields'>,
  * 改简历页用它代替统一写的「实习经历」等；原文里找不到这一段的标题时不给，界面退回统一叫法。
  * 判断和 mapChangesToFields 里「算标题」是同一套条件：只有一行、这一行里没有字段的内容、
  * 后面紧跟着（中间没有别的字）另一段的第一个字段、上一个路标属于别的段。
- * 另外多几条，免得把上一段没拆进字段的句子当成标题：不带列表符号、不超过 30 个字、除了开头的编号（「2. 实践经历」）没有数字、
+ * 另外多几条，免得把上一段没拆进字段的句子当成标题：不带列表符号、不超过 30 个字、除了开头的编号（「2. 实践经历」）和结尾括号里的年份（「项目经历（2024–2026）」）没有数字、
  * 不以句号逗号分号结尾、冒号后面没有别的内容（「技术栈：Python」不算，「Skills:」算）。
  * 同一段有好几个候选时取原文里最前面的那个。
  */
@@ -236,7 +236,7 @@ export function sectionHeadings(profile: Pick<Profile, 'resumes' | 'fields'>, la
   for (const line of raw.matchAll(/[^\r\n]+/g)) {
     if (/^\s*[-•·*]\s/.test(line[0])) continue;
     const body = line[0].trim();
-    if (!body || [...body].length > 30 || /\p{N}/u.test(body.replace(/^[（(]?\d{1,2}[.、．)）]\s*/u, '')) || /[。．.，,；;]$/u.test(body) || /[:：]\s*\S/u.test(body)) continue;
+    if (!body || [...body].length > 30 || /\p{N}/u.test(body.replace(/^[（(]?\d{1,2}[.、．)）]\s*/u, '').replace(/[（(]\s*\d{4}[\d\s.\-–—~至年月今]*[）)]$/u, '')) || /[。．.，,；;]$/u.test(body) || /[:：]\s*\S/u.test(body)) continue;
     const lineStart = line.index + line[0].indexOf(body);
     const la = foldedIndex(text, lineStart);
     const lb = foldedIndex(text, lineStart + body.length);

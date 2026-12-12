@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
-import { readProfile, writeProfile, readRadar, readSettings, watchRadar, writeSettings } from '../../storage';
-import { localDay, radarPageView, type ScoreBatch } from '../../radar';
+import { readProfile, writeProfile, readRadar, readSettings, watchProfile, watchRadar, writeSettings } from '../../storage';
+import { radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
 import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
@@ -14,6 +14,7 @@ import { BackupPanel } from './BackupPanel';
 import { checkedCompanies, RadarPage, realRadarCheck } from './RadarPage';
 import { RadarSettingsPage } from './RadarSettingsPage';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
+import { useToday } from '../sidepanel/useToday';
 import { useRadarCollect } from './useRadarCollect';
 import { useRadarRun, type RadarCheck } from './useRadarRun';
 import '../../styles/theme.css';
@@ -29,6 +30,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
   const [lang, setLang] = useState<Lang>('zh');
   const { jobs, jobError } = useManagerJobs();
+  // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
+  const today = useToday();
   const radarCollect = useRadarCollect(engineFactory);
   const [profile, setProfile] = useState<Profile>();
   const [radar, setRadar] = useState<RadarData>();
@@ -41,6 +44,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [splitErrors, setSplitErrors] = useState<Partial<Record<Lang, string>>>({});
   const [dirty, setDirty] = useState(false);
   const saveVersion = useRef(0);
+  /** 正在存的次数：自己还在存的时候，收到的变化是自己前一次存的，不能拿来盖掉刚打的字 */
+  const saving = useRef(0);
   const appliedHash = useRef(window.location.hash);
   // 雷达数据单独读，不挡着个人资料和其他页面；另一个管理页改了（不感兴趣、查询），这边也跟着变
   useEffect(() => {
@@ -58,6 +63,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     }).catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, []);
+  // 资料是整份存的：另一个管理页改了，这边要跟着换成新的，否则在这边改一个字就把那边改的全盖掉
+  // 收到通知后重新读一次，不用通知里带的那份：它可能是自己前一次存的，晚到了
+  useEffect(() => watchProfile(() => {
+    void readProfile().then(latest => { if (!saving.current) setProfile(latest); }).catch(() => {});
+  }), []);
   useEffect(() => {
     const sync = () => {
       const hash = window.location.hash;
@@ -85,6 +95,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     setProfile(next); setDirty(true); setNotice('');
     const version = ++saveVersion.current;
     // 立即交给浏览器存储，不等防抖定时器或关页事件才发起写入。
+    saving.current++;
     try {
       await writeProfile(next);
       if (version === saveVersion.current) setDirty(false);
@@ -92,7 +103,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     } catch {
       if (version === saveVersion.current) setError('资料自动保存失败，请保持页面打开并重新修改后重试。');
       return false;
-    }
+    } finally { saving.current--; }
   }
   async function run(work: () => Promise<void>, task: PendingWork = 'settings') {
     setPending(task); setError(''); setNotice('');
@@ -188,7 +199,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     <aside className={`mg-side${navOpen ? ' is-open' : ''}`}><div><p className="mg-brand">Job Application</p>
       <button type="button" className="nav-toggle" aria-controls="manager-nav" aria-expanded={navOpen} onClick={() => setNavOpen(!navOpen)}><b>现在看：{currentLabel}</b><span>{navOpen ? '收起目录' : '打开目录'}</span></button>
       <nav id="manager-nav" aria-label="资料目录">
-        {navLink({ page: 'radar' }, '新岗位', radar ? radarPageView(radar, localDay(), 1).total : '')}
+        {navLink({ page: 'radar' }, '新岗位', radar ? radarPageView(radar, today, 1).total : '')}
         {navLink({ page: 'jobs' }, '我的投递', jobs?.length ?? 0)}
         {JOB_GROUPS.map(item => navLink({ page: 'jobs', group: item }, JOB_GROUP_LABELS[item], counts[item], item))}
         <p>我的资料</p>

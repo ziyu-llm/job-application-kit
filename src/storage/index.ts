@@ -81,6 +81,10 @@ export const tryRadarRun = <T>(work: () => Promise<T>) => tryLock('radar-run', w
 export function watchJobs(callback: (jobs: Job[]) => void): () => void {
   return watchLocal(STORAGE_KEYS.packs, value => callback(Array.isArray(value) ? value as Job[] : []));
 }
+/** 个人资料有变化时通知（另一个管理页改了）；整个删掉时不通知 */
+export function watchProfile(callback: () => void): () => void {
+  return watchLocal(STORAGE_KEYS.profile, value => { if (value) callback(); });
+}
 /** 雷达数据有变化时通知（侧边栏首页「今天有 N 个新岗位」）；删除整个 key 时按空的通知 */
 export function watchRadar(callback: (radar: RadarData) => void): () => void {
   return watchLocal(STORAGE_KEYS.radar, value => callback((value as RadarData | undefined) ?? emptyRadar()));

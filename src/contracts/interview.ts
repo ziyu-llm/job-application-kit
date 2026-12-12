@@ -1,6 +1,7 @@
 // 阶段 ③ 拿到面试：收面经、面试准备包、模拟面试提示词（第 4 轮，2026-11-23 产品负责人点头）。见 docs/product.md 第 5 节。
 // 这里放数据格式、模型输出格式、「出题 / 写回答」的规则原文，以及侧边栏和管理页共用的写法。
 // 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话照样过三层诚实检查。
+import { textLang } from './lang';
 import type { JsonSchema, Lang } from './common';
 import { generatedSentenceSchema, HONESTY_RULES } from './apply';
 import { isHttpUrl, withoutFindingPrefix, type Job } from './job';
@@ -16,13 +17,6 @@ import { citationSchema, type Citation, type SentenceKind, type Source, type Sou
 export const INTERVIEW_NOTE_MAX_CHARS = 8000;
 /** 一个岗位最多收几篇 */
 export const INTERVIEW_NOTES_MAX = 10;
-
-/** 一段文字是中文还是英文：汉字占「汉字 + 英文字母」的三成以上算中文。粘贴的面经用它（选中的面经用网页给的语言也行） */
-export function textLang(text: string): Lang {
-  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
-  const latin = text.match(/[A-Za-z]/g)?.length ?? 0;
-  return han > 0 && han / (han + latin) >= 0.3 ? 'zh' : 'en';
-}
 
 /** 面经在列表里显示的标题：第一行非空文字，太长截断加「…」 */
 export function noteTitle(note: Pick<Source, 'text'>, max = 24): string {

@@ -83,7 +83,7 @@ describe('分两段、分页', () => {
   it('页码超出范围时收回到最后一页；没有岗位时 1 页、没有段', () => {
     expect(radarPageView(data, '2026-12-10', 9).page).toBe(2);
     expect(radarPageView(data, '2026-12-10', 0).page).toBe(1);
-    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], page: 1, pageCount: 1, total: 0, hiddenToday: 0, unscored: 0, counts: { all: 0, tech: 0, product: 0, other: 0 }, dismissed: 0 });
+    expect(radarPageView(emptyRadar(), '2026-12-10', 1)).toEqual({ sections: [], rows: [], page: 1, pageCount: 1, total: 0, hiddenToday: 0, unscored: 0, counts: { all: 0, tech: 0, product: 0, other: 0 }, dismissed: 0 });
   });
 });
 

@@ -160,6 +160,15 @@ describe('管理页交互', () => {
     expect((await readProfile()).fields[0]?.confirmed).toBe(false);
     expect(host.textContent).toContain('已手动修改');
   });
+  it('另一个管理页改了资料：这边跟着变，在这边再改也不会把那边的盖掉', async () => {
+    await writeProfile(eng); await mount(); await clickElement('.resume-read');
+    const elsewhere = { ...eng, thoughts: [...eng.thoughts, { id: 'elsewhere', lang: 'zh' as const, topic: 'strength' as const, title: '', text: '另一页写的虚构答案' }] };
+    await act(async () => { await writeProfile(elsewhere); });
+    await input('姓名', '虚构新名字');
+    const stored = await readProfile();
+    expect(stored.fields[0]?.value).toBe('虚构新名字');
+    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
+  });
   it('未保存 key 时在导入前提醒，仍自动保存粘贴原文并显示导入时间', async () => {
     await mount();
     expect(host.querySelector('.resume-panel > .note')?.textContent).toContain('请先填写 API key');

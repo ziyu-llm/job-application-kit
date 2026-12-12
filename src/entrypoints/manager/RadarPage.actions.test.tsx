@@ -213,6 +213,18 @@ describe('不感兴趣', () => {
     expect(titles()).not.toContain('Fixture tech-new');
   });
 
+  it('过了半夜：昨天最后一天的岗位不再列出，「今天新出现」变成更早', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const late = new Date(); late.setHours(23, 59, 0, 0); vi.setSystemTime(late);
+      await render();
+      expect(titles()).toContain('Fixture tech-old');
+      await act(async () => { vi.advanceTimersByTime(2 * 60_000); });
+      expect(titles()).not.toContain('Fixture tech-old');
+      expect(groups().join()).not.toContain('今天新出现');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('今天的新岗位一个都没通过：写出筛掉了几个', async () => {
     const all = data();
     all.jobs = all.jobs.slice(0, 2);

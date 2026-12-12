@@ -177,6 +177,19 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
     expect(detail()?.querySelector('h2')?.textContent).toBe(title);
   });
 
+  it('边评分边看：新来的高分岗位把正在看的挤到第 2 页，右边还是它，「不感兴趣」点的也是它', async () => {
+    const before = detail()?.querySelector('h2')?.textContent;
+    expect(before).toBe('Fixture Role 00');
+    const more = Array.from({ length: 20 }, (_, i) => job(`new${i}`, 'Intel', `New Role ${i}`, 'PRC, Shanghai', 0));
+    const current = await readRadar();
+    await act(async () => { await writeRadar({ ...current, jobs: [...current.jobs, ...more], seen: { ...current.seen, ...Object.fromEntries(more.map(j => [j.id, today])) },
+      scores: { ...current.scores, ...Object.fromEntries(more.map(j => [j.id, { ...current.scores![jobs[0]!.id]!, dimensions: current.scores![jobs[0]!.id]!.dimensions.map(d => ({ ...d, score: 99 })) }])) } }); });
+    expect(rows().map(r => r[0])).not.toContain('Fixture Role 00');
+    expect(detail()?.querySelector('h2')?.textContent).toBe('Fixture Role 00');
+    await act(async () => button('不感兴趣').click());
+    expect((await readRadar()).dismissed).toEqual([jobs[0]!.id]);
+  });
+
   it('下一页：只剩「更早」那段的 5 个，选中回到这一页第一个；再翻回第 1 页', async () => {
     await act(async () => button('下一页').click());
     expect(groups()).toEqual(['更早（14 天内发布的） · 22 个']);
