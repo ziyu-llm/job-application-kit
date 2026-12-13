@@ -115,7 +115,7 @@ interface CompanyPack {
 
 ## 6. 协作方式
 
-**v0.2 起**：开发由 Claude 做，任务单一张一个文件（`docs/acceptance/v0.2/`），在 `v0.2` 分支上做；几张单子能并行时，一张一个 worktree。整版做完开 PR，由 Codex 审查。push 和合并都先问产品负责人。
+**v0.2 起**：开发由 Claude 做，任务单一张一个文件（`docs/acceptance/<版本号>/`），在这一版自己的分支上做；几张单子能并行时，一张一个 worktree。整版做完由 Codex 审查（v0.2 是在本机审的，没有开 PR）。push 和合并都先问产品负责人。
 
 **v0.1 怎么做的**（只是记录）：Claude 写交接单、诚实检查和验收测试，三个 Codex 各在一个 worktree（engine / ui / page）里写模块，通过 SharedNet 群派活和回报。这套协调成本太高，v0.2 不再用。
 
