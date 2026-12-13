@@ -31,9 +31,9 @@
   --d-todo: #d79a2b; --d-submitted: #4d82b8; --d-interviewing: #8a6cc4; --d-ended: #b7b3a3;
   --s-todo: #f5e6c0; --s-submitted: #d8e6f1; --s-interviewing: #e5dcf3; --s-ended: #e7e4d8;
 
-  /* 改简历（修订稿）：原句划掉、改后句标绿、被拦下的红色波浪线 */
-  /* 原型 tailor.css：改后句底色用 --accent-soft，划掉的原句用 --muted，被拦下的用下面两个 */
-  --t-red: #b3261e; --t-red-wash: #fbe9e5; /* 被拦下、出错：红色波浪线和很淡的底，不用大块红底 */
+  /* 改简历（修订稿）：原句划掉、改后句标绿、要处理的红色波浪线 */
+  /* 原型 tailor.css：改后句底色用 --accent-soft，划掉的原句用 --muted，要处理的用下面两个 */
+  --t-red: #b3261e; --t-red-wash: #fbe9e5; /* 要处理、出错：红色波浪线和很淡的底，不用大块红底 */
 
   /* 下拉框的箭头 */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%231d1f19' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");

@@ -1,7 +1,6 @@
 // engine 对外提供的函数（实现在 src/engine/，侧边栏和管理页调用）。第 1 轮三个，第 2 轮加两个（我要投），第 4 轮加一个（面试准备包）。
 // engine 的测试用假的模型响应，不调用真实 API。
 import type { Lang } from './common';
-import type { CheckFinding } from './finding';
 import type { AnswerLimit, OpenAnswer, TailoringResult } from './job';
 import type { InterviewPack } from './interview';
 import type { MatchSummary } from './match';
@@ -31,7 +30,7 @@ export interface EngineApi {
    * - 提示词里带上 MATCH_RUBRIC 原文，模型按评分尺给 4 个维度分；总分和结论档不让模型给。
    * - 维度分不合格（validateDimensionScores）：抛错，提示重试。strengths / gaps 超过 3 条只留前 3 条。
    * - 文字（总评、优势、差距、建议）一律用中文写，summary.lang 固定 'zh'（不管 JD 是什么语言）。
-   *   只给用户自己看，不过诚实检查；findings 返回空数组。
+   *   只给用户自己看。
    * - langRequirement：模型读出的 JD 对申请材料语言的明确要求；quote 不在 JD 原文里就置 null。
    *   提示词里仍要求：只根据提供的简历判断，简历里没写的不要当成用户会。
    */
@@ -39,7 +38,6 @@ export interface EngineApi {
     company: string;
     role: string;
     summary: MatchSummary;
-    findings: CheckFinding[];
   }>;
 
   // ---------- 第 2 轮：阶段 ② 我要投 ----------
@@ -47,9 +45,8 @@ export interface EngineApi {
   // - 资料只用 lang 这种语言的：resume:<lang>、已确认字段（含 shared 和网申常用资料）、这种语言的想法；再加岗位描述。
   //   不用深度履历（它只用于面试准备）。lang 这种语言没有简历：抛 MissingResumeError，不调用模型。
   // - 提示词里原样放 apply.ts 的 HONESTY_RULES 和各自的规则（TAILORING_RULES / OPEN_ANSWER_RULES）。
-  // - 生成后用 honesty 的 checkGenerated 跑三层检查（第 ③ 层的那次模型调用由 engine 发，见 honesty/meaning.ts），
-  //   返回的 findings 交给 ui 合并进 job.findings。检查的那次调用失败：整个函数抛错，不能把没查完的内容交出去。
-  // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，交给第 ① 层标红）只丢那一条。
+  // - 写完直接交出去，不再做诚实检查（2026-12-12 产品负责人定，ADR 0007）。
+  // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，改简历页显示出处时再核对）只丢那一条。
 
   /**
    * 改动清单。每条的 before 用 honesty 的 findQuoteSpan 在简历原文里定位，取原文那一段替换掉模型给的 before；
@@ -58,7 +55,6 @@ export interface EngineApi {
    */
   buildTailoring(input: { jd: Source; profile: Profile; lang: Lang }): Promise<{
     tailoring: TailoringResult;
-    findings: CheckFinding[];
     dropped: number;
   }>;
 
@@ -70,12 +66,10 @@ export interface EngineApi {
    *   输出格式同 openAnswerOutputSchema；answer.compressedFrom = 压缩前的字数（按 limit.unit 数）。
    *   只压缩一次；压缩后还超也照样返回，界面黄色提示「还超 N 字，建议手改」，「填入」不拦。
    *   压缩那次的输出格式不对：抛错（和第一次一样），不悄悄退回上一版。
-   * 三层诚实检查只查最后交出去的那一版（压缩过就只查压缩后的），省一次第 ③ 层调用。
-   * 所以一道题最多 3 次模型调用：生成、压缩、第 ③ 层检查；没超就是 2 次。
+   * 所以一道题没超是 1 次模型调用，超了是 2 次。
    */
   buildOpenAnswer(input: { jd: Source; profile: Profile; lang: Lang; question: string; limit: AnswerLimit | null }): Promise<{
     answer: OpenAnswer;
-    findings: CheckFinding[];
   }>;
 
   // ---------- 第 4 轮：阶段 ③ 拿到面试 ----------
@@ -85,7 +79,7 @@ export interface EngineApi {
    * 输入：notes = 这个岗位收的面经（可以是空数组）；gaps = interviewGaps(job)（可以是空数组）；lang = interviewLang(job)。
    * 资料：interviewSources(profile, lang)，一份简历都没有时它抛 NoResumeError，这时不调用模型。项目列表：interviewProjects(profile, resumeLang)。
    *
-   * 分三步，模型调用次数 = 1 + ⌈题数 / INTERVIEW_ANSWER_BATCH⌉ + 1，20 道题是 9 次：
+   * 分两步，模型调用次数 = 1 + ⌈题数 / INTERVIEW_ANSWER_BATCH⌉，20 道题是 8 次：
    *
    * 1. 出题（1 次）：system 里原样放 INTERVIEW_QUESTION_RULES，
    *    prompt = JSON.stringify({ lang, jd, notes, gaps, projects, sources })，schema = interviewQuestionsOutputSchema。
@@ -112,20 +106,13 @@ export interface EngineApi {
    *    - 句子 id = prepVersionSentenceId(questionId, 第几版, 'e' | 'o序号' | 'a序号')，序号从 1 开始、只数留下来的。
    *    不合格的句子只丢那一句；格式不对的版本只丢那一版；既没有思路也没有回答的版本丢掉；questionId 不在这一批里的那一项忽略；
    *    同一道题出现两次只用第一次；某道题一版都没留下时没有 versions 字段（界面显示「这道题没有生成参考回答」）。
-   *    一道合格的题都没有时，第 2、3 步都不调用。
-   *
-   * 3. 三层诚实检查，所有题、所有版本的句子（用的经历、思路、回答；没写思路的版本是顶上去的出题思路，界面显示什么就查什么）合在一起只发 1 次第 ③ 层调用：
-   *    checkGenerated(全部句子, { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true }, model)。
-   *    例外：用的经历一条用户资料都没引（没标出处、只引了岗位描述）的，直接给一条 layer 1、missing_citation 的检查结果，不送检查（任务单 14）。
-   *    allowCrossLang：深度履历只有中文，英文回答可以引用它。
-   *    interviewAnswer（2026-11-23 端到端实测后加）：面试回答是口语，「我会先……」这种讲思路的 general 句不拦，只拦在说做过什么的。
+   *    一道合格的题都没有时，第 2 步不调用。
    *
    * 任何一次调用失败、或某次输出的最外层格式不对：整个函数抛错（格式不对抛「Claude 返回的面试准备包格式不正确，请重试」），不交出半份。
    * 返回的 interviewPack.noteIds = notes 每一篇的 id；createdAt = 现在。
    */
   buildInterviewPack(input: { jd: Source; notes: Source[]; gaps: string[]; profile: Profile; lang: Lang }): Promise<{
     interviewPack: InterviewPack;
-    findings: CheckFinding[];
     dropped: number;
   }>;
 

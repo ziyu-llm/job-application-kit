@@ -23,7 +23,7 @@
 ```
 src/
   contracts/        ← 交接单（类型 + 校验函数）、各模块共用的规则和文字。各模块都从这里拿，不互相引用
-  honesty/          ← 三层诚实检查
+  honesty/          ← 在原文里找引用的函数；三层诚实检查 2026-12-12 起不用了（见第 4 节）
   config/           ← 模型名、effort 等配置
   engine/           ← 调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
   storage/          ← 本地存储
@@ -61,7 +61,7 @@ interface SourcedSentence {
   placeholder?: string;                // 找不到出处时留的空，比如【填：数据来源】
 }
 
-// 诚实检查的结果
+// 诚实检查的结果（2026-12-12 起不用了）
 interface CheckFinding {
   sentenceId: string;
   layer: 1 | 2 | 3;
@@ -75,7 +75,7 @@ interface CompanyPack {
   jd: Source; interviewNotes: Source[];
   stage: "collected" | "applying" | "interviewing";
   match?: MatchSummary; tailoring?: TailoringResult; openAnswers?: OpenAnswer[]; interviewPack?: InterviewPack;
-  confirmedFindings: string[];         // 用户点了「确认没问题」的 finding
+  confirmedFindings: string[];         // 2026-12-12 起不用了
 }
 ```
 
@@ -83,7 +83,7 @@ interface CompanyPack {
 
 **v0.2 出题多一个字段**：面试准备包的每道题由模型多给一个「类型」（项目深挖 / 技术基础 / 行为题 / 你的短板），面试准备页按它分组（见 `docs/product.md` 第 5 节）。旧的准备包没有这个字段，按 ADR 0005 读的时候兼容、不改存着的数据：依据是差距的题归「你的短板」，其余归「其他」组（2026-12-10 定，见任务单 05）。
 
-**v0.2 参考回答多版（任务单 14）**：写回答那次调用给每道题输出几版回答（出题那次不改），存进 `InterviewQuestion.versions`，每版 = 用的经历（一句 fact，必须引用用户资料）+ 这版的回答思路（按句标出处）+ 这版的参考回答。句子 id 是 `prep:<题号>:v<第几版>:<e | o序号 | a序号>`，几版之间不重复，所以检查结果和「确认没问题」各版分开。所有版本的句子合在一次诚实检查里（第 ③ 层仍只调 1 次；它指出了问题但写错句子编号时再问 1 次，还不对就报错，不当成没问题）。界面上显示什么就检查什么：某一版没写思路、用出题思路顶上时，顶上的那份也查。旧准备包没有 `versions`，读的时候用 `answerVersions()` 把 `outline` + `answer` 当成一版，存着的数据不改（ADR 0005）。
+**v0.2 参考回答多版（任务单 14）**：写回答那次调用给每道题输出几版回答（出题那次不改），存进 `InterviewQuestion.versions`，每版 = 用的经历（一句 fact，必须引用用户资料）+ 这版的回答思路（按句标出处）+ 这版的参考回答。句子 id 是 `prep:<题号>:v<第几版>:<e | o序号 | a序号>`，几版之间不重复。旧准备包没有 `versions`，读的时候用 `answerVersions()` 把 `outline` + `answer` 当成一版，存着的数据不改（ADR 0005）。
 
 插件内部的消息（content script 和侧边栏之间）也定义在 `contracts/messages.ts` 里，例如 `SELECTION_CAPTURED`、`FIELD_FOCUSED`、`FILL_FIELD`、`PAGE_LANG`。
 
@@ -91,9 +91,11 @@ interface CompanyPack {
 
 **旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
 
-**生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处是否真实，由第一层检查来保证（这条决定见 ADR 0006）。
+**生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处由我们自己的代码去原文里找：改简历页只显示找得到的（见 ADR 0006、0007）。
 
-## 4. 诚实检查（`src/honesty/`）
+## 4. 诚实检查（`src/honesty/`，2026-12-12 起不用了）
+
+> **现在三个功能写完直接交出去，不再检查（ADR 0007）。** 不编造靠 `src/contracts/apply.ts` 和 `interview.ts` 里的写作规则。`src/honesty/` 里现在还在用的只有 `normalize.ts`（在原文里找引用）和 `check.ts` 的 `checkProfileField`（拆字段时核对）。下面是以前的做法，留作记录。
 
 **分工（2026-11-19 产品负责人拍板）**：① 是长期的硬底线；② 冻结，当便宜的保底；「意思有没有被改」这类判断全部交给 ③。
 

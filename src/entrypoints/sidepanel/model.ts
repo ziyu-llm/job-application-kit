@@ -7,10 +7,10 @@ export function jobFromSelection(message: unknown, lang: Lang, id: string, creat
   return {
     id, company: '', role: '', lang,
     jd: { id: sourceId.jd(id), kind: 'jd', lang, text: message.text, url: message.url },
-    interviewNotes: [], stage: 'collected', createdAt, findings: [], confirmedFindings: [],
+    interviewNotes: [], stage: 'collected', createdAt,
   };
 }
 export async function matchJob(job: Job, profile: Profile, engine: EngineApi): Promise<Job> {
   const result = await engine.buildMatch({ jd: job.jd, profile });
-  return { ...job, company: job.company.trim() ? job.company : result.company, role: job.role.trim() ? job.role : result.role, match: result.summary, findings: result.findings };
+  return { ...job, company: job.company.trim() ? job.company : result.company, role: job.role.trim() ? job.role : result.role, match: result.summary };
 }

@@ -12,7 +12,7 @@ import { readJobs, readProfile, writeProfile, writeJobs, readSettings, writeSett
 import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import {
-  addInterviewNote, backupSummary, changeDecision, findingKey, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
+  addInterviewNote, backupSummary, changeDecision, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
   managerHash, mockInterviewPrompt, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
   setChangeDecision, sourceId, STORAGE_KEYS, summaryText,
   type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult,
@@ -244,8 +244,8 @@ describe('管理页交互', () => {
     const job: Job = {
       id: 'saved', company: '已保存公司', role: '已保存岗位', lang: 'zh', stage: 'collected', createdAt: '2026-11-19T00:00:00Z',
       jd: { id: sourceId.jd('saved'), kind: 'jd', lang: 'zh', text: '岗位完整原文：熟悉 TypeScript' },
-      interviewNotes: [], confirmedFindings: [],
-      findings: [], match: matchFixture({ jdSourceId: sourceId.jd('saved') }),
+      interviewNotes: [],
+      match: matchFixture({ jdSourceId: sourceId.jd('saved') }),
     };
     await writeJobs([{ ...job, id: 'older', company: '更早公司', createdAt: '2026-11-01T00:00:00Z' }, job]);
     await mount('我的投递');
@@ -536,7 +536,7 @@ describe('管理页交互', () => {
   });
 
   it.each([undefined, 'javascript:alert(1)'])('没有有效投递网址时禁用按钮并说明原因：%s', async url => {
-    const saved: Job = { id: 'no-url', company: '无链接公司', role: '岗位', lang: 'zh', stage: 'collected', createdAt: '2026-11-21T00:00:00Z', jd: { id: sourceId.jd('no-url'), kind: 'jd', lang: 'zh', text: '岗位', url }, interviewNotes: [], findings: [], confirmedFindings: [] };
+    const saved: Job = { id: 'no-url', company: '无链接公司', role: '岗位', lang: 'zh', stage: 'collected', createdAt: '2026-11-21T00:00:00Z', jd: { id: sourceId.jd('no-url'), kind: 'jd', lang: 'zh', text: '岗位', url }, interviewNotes: [] };
     await writeJobs([saved]); await mount('我的投递'); await clickElement('.job-open');
     const open = button('打开投递页');
     expect(open.disabled).toBe(true);
@@ -620,7 +620,7 @@ function jobFixture(id: string, patch: Partial<Job> = {}): Job {
   return {
     id, company: '纸杉科技', role: '后端实习生', lang: 'zh', stage: 'collected', createdAt: '2026-11-22T10:00:00Z',
     jd: { id: sourceId.jd(id), kind: 'jd', lang: 'zh', text: '开发并维护组内服务。', url: 'https://example.com/job' },
-    interviewNotes: [], findings: [], confirmedFindings: [], ...patch,
+    interviewNotes: [], ...patch,
   };
 }
 
@@ -837,7 +837,7 @@ describe('第 3 轮：管理页改简历', () => {
   }
   it('直达 #tailor/<id> 不带目录，按字段排成简历纸并写入我要投；使用假 engine 生成清单', async () => {
     const job = jobFixture('apply');
-    vi.mocked(engine.buildTailoring).mockResolvedValueOnce({ tailoring: tailoringFixture, findings: [], dropped: 1 });
+    vi.mocked(engine.buildTailoring).mockResolvedValueOnce({ tailoring: tailoringFixture, dropped: 1 });
     await writeSettings({ apiKey: 'fixture-tailor' });
     await openTailor(job);
     expect(host.querySelector('.mg-side')).toBeNull();
@@ -1089,25 +1089,29 @@ describe('第 3 轮：管理页改简历', () => {
     expect(write).toHaveBeenLastCalledWith(expect.stringContaining(originalRows[2]!));
   });
 
-  it('被拦下的改动不能采用或复制全文，确认没问题后才可采用', async () => {
-    await openTailor(jobFixture('blocked', { tailoring: tailoringFixture, findings: [{ sentenceId: 'tailor:change-0', layer: 3, type: 'meaning_changed', reason: '把参与说成了负责。' }] }));
-    expect(host.querySelector('.revision-mark[data-state=blocked] ins')).not.toBeNull();
-    expect(host.textContent).toContain('把参与说成了负责。');
-    expect(button('采用').disabled).toBe(true);
-    expect(button('复制改后全文').disabled).toBe(true);
-    await click('确认没问题');
-    expect((await storedJob()).confirmedFindings).toEqual(['tailor:change-0:meaning_changed']);
-    expect(button('采用').disabled).toBe(false);
+  it('以前被诚实检查拦下的旧改动：不标红、不显示原因，直接能采用', async () => {
+    await openTailor({ ...jobFixture('blocked', { tailoring: tailoringFixture }), findings: [{ sentenceId: 'tailor:change-0', layer: 3, type: 'meaning_changed', reason: '把参与说成了负责。' }], confirmedFindings: [] } as Job);
+    expect(host.textContent).not.toMatch(/拦下|把参与说成了负责|确认没问题/);
     expect(button('复制改后全文').disabled).toBe(false);
     await click('采用');
     const saved = await storedJob();
     expect(changeDecision(saved, saved.tailoring!.changes[0]!)).toBe('accept');
   });
 
+  it('改后句留着【填：…】只提醒、照样能采用；引用在原文里找不到就不当出处显示', async () => {
+    const [first, ...rest] = tailoringFixture.changes;
+    const after = { ...first!.after!, text: `${first!.after!.text}【填：效果】`, citations: [{ sourceId: 'resume:zh', quote: '原文里没有的一句话' }] };
+    await openTailor(jobFixture('blank', { tailoring: { ...tailoringFixture, changes: [{ ...first!, after }, ...rest] } }));
+    expect(button('采用').disabled).toBe(false);
+    expect(host.querySelector('.revision-card')?.textContent).toContain('【填：…】要你自己补');
+    expect(host.querySelector('.revision-card')?.textContent).toContain('这句没找到出处，用之前请核对。');
+    expect(host.querySelector('.revision-card')?.textContent).not.toContain('原文里没有的一句话');
+  });
+
   it('简历换过只显示对得上的改动，重新生成使用新原文', async () => {
     const newResume = { ...eng.resumes.zh!, text: eng.resumes.zh!.text.replace(originalRows[1]!, '').replace(originalRows[2]!, ''), importedAt: '2026-11-23T00:00:00Z' };
     const newProfile = { ...eng, resumes: { ...eng.resumes, zh: newResume } };
-    vi.mocked(engine.buildTailoring).mockResolvedValueOnce({ tailoring: { ...tailoringFixture, resumeImportedAt: newResume.importedAt, changes: [tailoringFixture.changes[0]!] }, findings: [], dropped: 0 });
+    vi.mocked(engine.buildTailoring).mockResolvedValueOnce({ tailoring: { ...tailoringFixture, resumeImportedAt: newResume.importedAt, changes: [tailoringFixture.changes[0]!] }, dropped: 0 });
     await writeProfile(newProfile); await writeSettings({ apiKey: 'fixture-tailor' });
     await writeJobs([jobFixture('stale', { tailoring: tailoringFixture })]); await hash('#tailor/stale'); await render();
     expect(host.textContent).toContain('简历已更新');
@@ -1184,7 +1188,7 @@ describe('面试准备页', () => {
     expect(host.querySelector('.prep-note-form')?.textContent).toContain('已收 0 篇，最多 10 篇');
   });
 
-  it('生成以后按类型摆成卡片墙：依据一行、不放回答思路、参考回答默认收起且不带标签和出处；拦下的原因说人话；仍可复制模拟面试提示词', async () => {
+  it('生成以后按类型摆成卡片墙：依据一行、不放回答思路、参考回答默认收起且不带标签和出处；仍可复制模拟面试提示词', async () => {
     const match = matchFixture({ gaps: ['暂缺流处理经历'] });
     const base = jobFixture('练习/英文', { lang: 'zh', tailoring: { ...tailoringFixture, lang: 'en' }, match });
     const job = { ...addInterviewNote(base, { text: 'Backend interview\nDescribe a deployment you worked on.', url: 'https://example.com/backend' }, 'basis'), group: 'submitted' as const };
@@ -1195,10 +1199,6 @@ describe('面试准备页', () => {
     const factId = prepSentenceId('q1', 1);
     const result: Awaited<ReturnType<EngineApi['buildInterviewPack']>> = {
       dropped: 2,
-      findings: [
-        { sentenceId: factId, layer: 3, type: 'meaning_changed', reason: '需要核对部署脚本的用途。' },
-        { sentenceId: prepSentenceId('q1', 2), layer: 2, type: 'missing_citation', reason: '这句被标成「通用知识」，但在说你做过的事，需要出处' },
-      ],
       interviewPack: {
         lang: 'en', noteIds: [note.id], createdAt: '2026-11-23T00:00:00Z',
         questions: [
@@ -1231,7 +1231,7 @@ describe('面试准备页', () => {
     expect(engine.buildInterviewPack).toHaveBeenCalledExactlyOnceWith({ jd: job.jd, notes: [note], gaps: match.gaps, profile: eng, lang: 'en' });
     await act(async () => generation.resolve(result));
     const saved = (await readJobs())[0]!;
-    expect(saved).toMatchObject({ group: 'submitted', stage: 'collected', interviewPack: result.interviewPack, findings: result.findings });
+    expect(saved).toMatchObject({ group: 'submitted', stage: 'collected', interviewPack: result.interviewPack });
     expect(host.querySelector('.prep-feedback')?.textContent).toBe('有 2 道题缺少依据，已移除');
     expect(host.querySelector('.prep-gen')?.textContent).toMatch(/^2 道题 · 1 条项目追问 · 生成于 \d\d-\d\d \d\d:\d\d重新生成$/);
 
@@ -1244,32 +1244,22 @@ describe('面试准备页', () => {
     // 2026-12-11 产品负责人定：墙上不放回答思路，只在抽认卡翻面里
     expect(card.querySelector('.prep-outline')).toBeNull();
     expect(card.textContent).not.toContain('交代脚本的用途');
-    expect(card.querySelector('.prep-flags')?.textContent).toBe('2 处待核对1 处待补充');
+    expect(card.querySelector('.prep-flags')?.textContent).toBe('1 处待补充');
     expect(card.querySelector('.prep-answer')).toBeNull();
     expect(groups[1]!.querySelector('.prep-basis')?.textContent).toBe('差距：暂缺流处理经历');
 
     // 2026-12-10 产品负责人定：点「看参考回答」打开这道题的抽认卡、直接翻到回答面，墙上的卡片不展开
-    // 参考回答：一段话，不带标签和出处；【填：】高亮；被拦下的画波浪线，原因不提「通用知识」
+    // 参考回答：一段话，不带标签和出处；【填：】高亮
     expect(card.querySelector('.prep-answer-toggle')?.textContent).toBe('看参考回答');
     await act(async () => card.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
     expect(host.querySelector('.prep-flash-count')?.textContent).toBe('全部 · 第 1 / 3 张');
     expect(host.querySelector('.prep-fc-front')).toBeNull();
     const back = host.querySelector<HTMLElement>('.prep-fc-back')!;
-    // 还是一段连续的话：在被拦的句子后面断开，原因行插在中间，后面的句子接着往下排
-    expect([...back.querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(' ')).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
-    // 2026-12-11 产品负责人定：被拦下的原因和「确认没问题」紧跟在那句后面
-    expect([...back.querySelector('.prep-answer')!.children].map(el => el.className)).toEqual(['prep-answer-run', 'prep-finding', 'prep-answer-run', 'prep-finding', 'prep-answer-run']);
-    for (const [index, reason] of ['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处'].entries()) {
-      const finding = back.querySelectorAll('.prep-finding')[index]!;
-      const sentence = finding.previousElementSibling!.lastElementChild!;
-      expect(sentence.querySelector('.prep-blocked')?.textContent).toBe(result.interviewPack.questions[0]!.answer[index]!.text);
-      expect(finding.textContent).toBe(`${reason}确认没问题`);
-    }
+    // 一段连续的话
+    expect([...back.querySelectorAll('.prep-answer > p')].map(p => p.textContent)).toEqual([result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' ')]);
     expect(back.textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
     expect(back.querySelector('details, blockquote, .prep-kind')).toBeNull();
     expect(back.querySelector('mark.prep-placeholder')?.textContent).toBe('【填：验证办法】');
-    expect([...back.querySelectorAll('.prep-blocked')].map(el => el.textContent)).toEqual(['I wrote Docker deployment scripts. 【填：验证办法】', 'A container packages the application and its dependencies.']);
-    expect([...back.querySelectorAll('.prep-finding > span')].map(el => el.textContent)).toEqual(['需要核对部署脚本的用途。', '这句像在说你自己的经历，但没有出处']);
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('通用知识');
     // 翻到下一张是正面
     await click('下一题 ›');
@@ -1289,13 +1279,6 @@ describe('面试准备页', () => {
     await click('复制模拟面试提示词');
     expect(write).toHaveBeenCalledWith(mockInterviewPrompt(saved, eng));
     expect(host.querySelector('[role=status]')?.textContent).toBe('模拟面试提示词已复制。');
-    await act(async () => wall()[0]!.querySelector<HTMLButtonElement>('.prep-answer-toggle')!.click());
-    await click('确认没问题');
-    expect((await readJobs())[0]?.confirmedFindings).toContain(findingKey(result.findings[0]!));
-    expect([...host.querySelectorAll('.prep-blocked')].map(el => el.textContent)).toEqual(['A container packages the application and its dependencies.']);
-    await click('‹ 返回全部题目');
-    expect(host.querySelector('.prep-flags')?.textContent).toBe('1 处待核对1 处待补充');
-
     // 模拟侧边栏替换了收录的面经。依据照旧显示引句，生成时使用最新列表。
     const latest = (await readJobs())[0]!;
     const changed = addInterviewNote<Job>({ ...latest, interviewNotes: [] }, { text: '另一篇：问了 HTTP 缓存。' }, 'external');
@@ -1305,7 +1288,7 @@ describe('面试准备页', () => {
     vi.mocked(window.confirm).mockReturnValueOnce(false);
     await click('重新生成');
     expect(engine.buildInterviewPack).toHaveBeenCalledTimes(1);
-    const replacement = { ...result, dropped: 0, interviewPack: { ...result.interviewPack, noteIds: changed.interviewNotes.map(entry => entry.id), questions: [], drillDowns: [], createdAt: '2026-11-23T01:00:00Z' }, findings: [] };
+    const replacement = { ...result, dropped: 0, interviewPack: { ...result.interviewPack, noteIds: changed.interviewNotes.map(entry => entry.id), questions: [], drillDowns: [], createdAt: '2026-11-23T01:00:00Z' } };
     vi.mocked(engine.buildInterviewPack).mockResolvedValueOnce(replacement);
     await click('重新生成');
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('覆盖当前面试准备包'));
@@ -1424,7 +1407,7 @@ describe('面试准备页', () => {
   });
 
   // v0.2 任务单 14：项目深挖、行为题按不同经历给几版回答，版本切换只放在抽认卡回答面上
-  it('几版回答：墙上标「N 版回答」；回答面上方切换第几版，用的经历、思路、回答、拦下的句子、【填】、「确认没问题」都跟着换；换一张卡回到第 1 版', async () => {
+  it('几版回答：墙上标「N 版回答」；回答面上方切换第几版，用的经历、思路、回答、【填】都跟着换；换一张卡回到第 1 版', async () => {
     const said = (id: string, text: string, extra: Partial<SourcedSentence> = {}): SourcedSentence => ({ id, text, kind: 'general', citations: [], placeholder: null, ...extra });
     const version = (n: number, experience: string, label: string): AnswerVersion => ({
       experience: said(prepVersionSentenceId('q1', n, 'e'), experience, { kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: label }] }),
@@ -1443,16 +1426,11 @@ describe('面试准备页', () => {
     };
     const job = jobFixture('versions', {
       interviewPack: pack,
-      findings: [
-        { sentenceId: prepVersionSentenceId('q1', 1, 'a1'), layer: 3, type: 'number', reason: '第 1 版的这句数字对不上' },
-        { sentenceId: prepVersionSentenceId('q1', 2, 'e'), layer: 1, type: 'missing_citation', reason: '这版用的经历没有标出你资料里的出处' },
-        { sentenceId: prepVersionSentenceId('q1', 2, 'o2'), layer: 3, type: 'new_fact', reason: '第 2 版思路里多了原文没有的事' },
-      ],
     });
     await openPrep(job);
     const group = (label: string) => host.querySelector<HTMLElement>(`.prep-group[aria-label="${label}"]`)!;
-    // 墙上：标记行写几版；所有版本的待核对、要你补加起来；只有一版的题不写
-    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答3 处待核对2 处待补充');
+    // 墙上：标记行写几版；所有版本要你补的加起来；只有一版的题不写
+    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答2 处待补充');
     expect(group('技术基础').querySelector('.prep-flags')).toBeNull();
     expect(group('项目深挖').querySelector('.prep-answer, .prep-versions')).toBeNull();
 
@@ -1461,10 +1439,8 @@ describe('面试准备页', () => {
     const tabs = () => [...back().querySelectorAll<HTMLButtonElement>('.prep-version')];
     const shown = () => ({
       experience: back().querySelector('.prep-exp > p')?.textContent,
-      outline: [...back().querySelectorAll('.prep-outline li > span')].map(el => el.textContent),
+      outline: [...back().querySelectorAll('.prep-outline li')].map(el => el.textContent),
       answer: [...back().querySelectorAll('.prep-answer > p')].map(p => p.textContent).join(''),
-      blocked: [...back().querySelectorAll('.prep-blocked')].map(el => el.textContent),
-      reasons: [...back().querySelectorAll('.prep-finding > span')].map(el => el.textContent),
       fills: [...back().querySelectorAll('mark.prep-placeholder')].map(el => el.textContent),
     });
     expect(tabs().map(tab => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual([
@@ -1475,7 +1451,7 @@ describe('面试准备页', () => {
       experience: '用组内服务重构那段实习经历来讲',
       outline: ['先讲服务重构的背景', '再讲服务重构里具体做了什么'],
       answer: '服务重构的第一句。服务重构的第二句【填：效果数字】。',
-      blocked: ['服务重构的第一句。'], reasons: ['第 1 版的这句数字对不上'], fills: ['【填：效果数字】'],
+      fills: ['【填：效果数字】'],
     });
     expect(back().textContent).not.toContain('通用思路');
 
@@ -1485,18 +1461,8 @@ describe('面试准备页', () => {
       experience: '用课程项目里写部署脚本的事',
       outline: ['先讲部署脚本的背景', '再讲部署脚本里具体做了什么'],
       answer: '部署脚本的第一句。部署脚本的第二句【填：效果数字】。',
-      blocked: ['用课程项目里写部署脚本的事', '再讲部署脚本里具体做了什么'],
-      reasons: ['这版用的经历没有标出你资料里的出处', '第 2 版思路里多了原文没有的事'],
       fills: ['【填：效果数字】'],
     });
-    // 在第 2 版确认思路里那条，只放行那一条；第 1 版的照旧拦着
-    await act(async () => back().querySelector<HTMLButtonElement>('.prep-outline .prep-finding button')!.click());
-    expect((await readJobs())[0]?.confirmedFindings).toEqual([`${prepVersionSentenceId('q1', 2, 'o2')}:new_fact`]);
-    expect(shown().blocked).toEqual(['用课程项目里写部署脚本的事']);
-    expect(tabs()[1]!.getAttribute('aria-selected')).toBe('true');
-    await act(async () => tabs()[0]!.click());
-    expect(shown().blocked).toEqual(['服务重构的第一句。']);
-
     // 换到下一张再回来：回到第 1 版
     await act(async () => tabs()[1]!.click());
     await click('下一题 ›');
@@ -1511,7 +1477,7 @@ describe('面试准备页', () => {
     expect(shown().experience).toBe('用组内服务重构那段实习经历来讲');
     // 墙上的数跟着少一处
     await click('‹ 返回全部题目');
-    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答2 处待核对2 处待补充');
+    expect(group('项目深挖').querySelector('.prep-flags')?.textContent).toBe('2 版回答2 处待补充');
   });
 
   it('生成时缺 key 会提醒，NoResumeError 原样显示', async () => {

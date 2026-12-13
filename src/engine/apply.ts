@@ -4,7 +4,7 @@ import {
   generatedSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
   profileToSources, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
 } from '../contracts';
-import { checkGenerated, findQuoteSpan, type MeaningModel } from '../honesty';
+import { findQuoteSpan } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
 
 function material(profile: Profile, lang: Lang) {
@@ -40,7 +40,6 @@ function answerSentences(output: unknown, answerId: string, error: string): Sour
 }
 
 export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailoring' | 'buildOpenAnswer'> {
-  const meaningModel: MeaningModel = (request) => structuredOutput(model, request);
   return {
     async buildTailoring({ jd, profile, lang }) {
       const { resume, sources } = material(profile, lang);
@@ -67,11 +66,9 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
         }
         changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason });
       }
-      const findings = await checkGenerated(changes.flatMap((change) => change.after ? [change.after] : []),
-        { sources: [...sources, jd], targetLang: lang }, meaningModel);
       return {
         tailoring: { lang, resumeImportedAt: resume.importedAt, changes, createdAt: new Date().toISOString() },
-        findings, dropped,
+        dropped,
       };
     },
     async buildOpenAnswer({ jd, profile, lang, question, limit }) {
@@ -101,8 +98,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
         answer.compressedFrom = countByUnit(previousText, limit.unit);
         answer.sentences = answerSentences(compressed, id, error);
       }
-      const findings = await checkGenerated(answer.sentences, { sources: [...sources, jd], targetLang: lang }, meaningModel);
-      return { answer, findings };
+      return { answer };
     },
   };
 }

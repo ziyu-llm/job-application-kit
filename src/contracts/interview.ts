@@ -1,11 +1,10 @@
 // 阶段 ③ 拿到面试：收面经、面试准备包、模拟面试提示词（第 4 轮，2026-11-23 产品负责人点头）。见 docs/product.md 第 5 节。
 // 这里放数据格式、模型输出格式、「出题 / 写回答」的规则原文，以及侧边栏和管理页共用的写法。
-// 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话照样过三层诚实检查。
+// 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话要求模型不编造、标出处，写完不再检查（ADR 0007）。
 import { textLang } from './lang';
 import type { JsonSchema, Lang } from './common';
 import { generatedSentenceSchema, HONESTY_RULES } from './apply';
-import { isHttpUrl, withoutFindingPrefix, type Job } from './job';
-import type { CheckFinding } from './finding';
+import { isHttpUrl, type Job } from './job';
 import { isMatchV2, NoResumeError } from './match';
 import { profileToSources, type Profile } from './profile';
 import { advanceGroup } from './progress';
@@ -125,8 +124,8 @@ export interface InterviewQuestion {
 /** 一道题的一版参考回答（v0.2 任务单 14） */
 export interface AnswerVersion {
   /**
-   * 这版用的是哪段经历，一句中文（「用某某实习里给问卷归类那件事」）。是关于用户的话：kind = fact，必须引用用户资料，
-   * 和回答里的句子一起过诚实检查。讲不出用哪段经历的题（技术基础等）是 null。id = prepVersionSentenceId(q, 版, 'e')
+   * 这版用的是哪段经历，一句中文（「用某某实习里给问卷归类那件事」）。是关于用户的话：kind = fact，要引用用户资料。
+   * 讲不出用哪段经历的题（技术基础等）是 null。id = prepVersionSentenceId(q, 版, 'e')
    */
   experience: SourcedSentence | null;
   /** 这版的回答思路，一句一条，中文。点名这段经历里具体的事的那条是 fact，要有出处；只说讲什么的是 general。id 用 'o1'、'o2'… */
@@ -156,13 +155,13 @@ export interface InterviewPack {
   noteIds: string[];
 }
 
-/** 准备包里所有参考回答的句子 id 都以它开头，重新生成时按它清掉旧的检查结果 */
+/** 准备包里所有参考回答的句子 id 都以它开头 */
 export const PREP_SENTENCE_PREFIX = 'prep:';
 /** 任务单 14 以前的句子 id（InterviewQuestion.answer） */
 export const prepSentenceId = (questionId: string, index: number) => `${PREP_SENTENCE_PREFIX}${questionId}:${index}`;
 /**
  * 任务单 14 起每一版里的句子 id：`prep:<questionId>:v<第几版>:<哪一句>`。哪一句：e = 用的经历，o1、o2… = 回答思路，a1、a2… = 参考回答。
- * 几版之间 id 不重复，所以每一版的检查结果和「确认没问题」各管各的
+ * 几版之间 id 不重复
  */
 export const prepVersionSentenceId = (questionId: string, version: number, part: string) =>
   `${PREP_SENTENCE_PREFIX}${questionId}:v${version}:${part}`;
@@ -184,10 +183,7 @@ export function answerVersions(question: Pick<InterviewQuestion, 'id' | 'outline
   return question.versions.map((version) => (version.outline.length ? version : { ...version, outline: fallback }));
 }
 
-/** 出题那次给的、某一版没写思路时顶上的句子。种类是程序标的，不是模型标的 */
-export const isFallbackOutline = (sentenceId: string): boolean => /^prep:[^:]+:o\d+$/.test(sentenceId);
-
-/** 一版回答里所有要过诚实检查、可能被拦下的句子：用的经历、回答思路、参考回答 */
+/** 一版回答里所有的句子：用的经历、回答思路、参考回答 */
 export function versionSentences(version: AnswerVersion): SourcedSentence[] {
   return [...(version.experience ? [version.experience] : []), ...version.outline, ...version.answer];
 }
@@ -367,7 +363,7 @@ const SAME_LANG_RULE = '只用和输出同一种语言的用户资料';
 
 /**
  * 面试回答的底线：和 HONESTY_RULES 一样，只是把「只用同一种语言的资料」换成允许引用中文的深度履历
- * （深度履历只写中文，产品说明第 3 节；诚实检查这边对应 allowCrossLang）。
+ * （深度履历只写中文，产品说明第 3 节）。
  */
 export const INTERVIEW_HONESTY_RULES = [
   ...HONESTY_RULES.split('\n').filter((line) => !line.startsWith(SAME_LANG_RULE)),
@@ -420,29 +416,9 @@ export const INTERVIEW_ANSWER_RULES = [
 
 // ---------- 存进 job、读出来 ----------
 
-type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
-
-/** 生成（或重新生成）准备包以后存进 job：换掉旧的准备包和它的检查结果。不换组（没拿到面试也可以先准备） */
-export function withInterviewPack<P extends Job>(job: P, result: { interviewPack: InterviewPack; findings: CheckFinding[] }): P {
-  const next = withoutFindingPrefix(job, [PREP_SENTENCE_PREFIX]);
-  return { ...next, interviewPack: result.interviewPack, findings: [...next.findings, ...result.findings] };
-}
-
-/** 这些句子里，还没被用户确认没问题的问题 */
-function openFindings(job: FindingState, sentences: readonly SourcedSentence[]): CheckFinding[] {
-  const ids = new Set(sentences.map((sentence) => sentence.id));
-  const confirmed = new Set(job.confirmedFindings);
-  return job.findings.filter((finding) => ids.has(finding.sentenceId) && !confirmed.has(`${finding.sentenceId}:${finding.type}`));
-}
-
-/** 这道题所有版本的参考回答（连同用的经历、回答思路）里，还没被用户确认没问题的问题。卡片墙上「N 处待核对」用它 */
-export function questionFindings(job: FindingState, question: Pick<InterviewQuestion, 'id' | 'outline' | 'answer' | 'versions'>): CheckFinding[] {
-  return openFindings(job, answerVersions(question).flatMap(versionSentences));
-}
-
-/** 某一版回答里还没被用户确认没问题的问题。界面给这些句子画红色波浪线、写原因、给「确认没问题」 */
-export function versionFindings(job: FindingState, version: AnswerVersion): CheckFinding[] {
-  return openFindings(job, versionSentences(version));
+/** 生成（或重新生成）准备包以后存进 job：换掉旧的准备包。不换组（没拿到面试也可以先准备） */
+export function withInterviewPack<P extends Job>(job: P, result: { interviewPack: InterviewPack }): P {
+  return { ...job, interviewPack: result.interviewPack };
 }
 
 /** 准备包生成以后，面经加了几篇、删了几篇。都是 0 就不用提示 */
@@ -504,19 +480,6 @@ const BASIS_LINE_PREFIX: Record<QuestionBasis['kind'], string> = { interview_not
 /** 依据缩成一行小字（红线要求每道题都注明依据）：写明是哪种依据，换行和多余空白收成一个空格 */
 export function basisLine(basis: QuestionBasis): string {
   return `${BASIS_LINE_PREFIX[basis.kind]}：${basis.quote.replace(/\s+/gu, ' ').trim()}`;
-}
-
-/** 界面上已经不显示的句子标签。被拦下的原因里提到它们，用户看不懂 */
-const HIDDEN_LABEL_IN_REASON = /通用知识|承认差距|\bgeneral\b|kind\s*=|\bgap\b/iu;
-const PLAIN_REASON = '这句像在说你自己的经历，但没有出处';
-
-/**
- * 被拦下的原因在面试准备页上怎么写：参考回答不再显示「通用知识」「承认差距」这些标签，原因里也不提它们，换成直白的说法。
- * 只改显示，存着的检查结果不改（旧准备包里第 ② 层直接拦下的原因还是「这句被标成『通用知识』……」）。
- */
-export function prepFindingReason(finding: Pick<CheckFinding, 'type' | 'reason'>): string {
-  if (!HIDDEN_LABEL_IN_REASON.test(finding.reason)) return finding.reason;
-  return finding.type === 'missing_citation' ? PLAIN_REASON : '这句和资料原文对不上，请核对';
 }
 
 // ---------- 模拟面试提示词 ----------

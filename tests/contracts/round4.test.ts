@@ -3,7 +3,6 @@
 // 简历、公司、面经全部虚构。
 import { describe, expect, it } from 'vitest';
 import {
-  type CheckFinding,
   type Job,
   type InterviewPack,
   type MatchSummary,
@@ -36,7 +35,6 @@ import {
   parseBackup,
   parseManagerHash,
   prepSentenceId,
-  questionFindings,
   removeInterviewNote,
   restoreBackup,
   sourceId,
@@ -52,7 +50,7 @@ const JD_TEXT = '岗位职责\n1. 负责客服场景的意图识别模型训练�
 const job = (over: Partial<Job> = {}): Job => ({
   id: 'p1', company: '青禾智能', role: 'NLP 算法工程师', lang: 'zh',
   jd: { id: sourceId.jd('p1'), kind: 'jd', lang: 'zh', text: JD_TEXT, url: 'https://example.com/jobs/1' },
-  interviewNotes: [], stage: 'applying', createdAt: '2026-11-01T00:00:00.000Z', findings: [], confirmedFindings: [],
+  interviewNotes: [], stage: 'applying', createdAt: '2026-11-01T00:00:00.000Z',
   ...over,
 });
 const NOTE_A = '青禾智能 NLP 算法岗 一面\n1. 自我介绍\n2. 数据是怎么清洗的？去重阈值怎么定？\n3. 讲一下 LoRA 的原理';
@@ -255,30 +253,13 @@ const prep = (over: Partial<InterviewPack> = {}): InterviewPack => ({
   drillDowns: [{ projectId: 'experience.0', projectTitle: '星图科技 NLP 算法实习生', basis: { sourceId: 'resume:zh', quote: '清洗并去重 1.2 万条客服对话样本' }, chain: ['去重怎么做的？', '阈值怎么定的？', '数据量大十倍还行吗？'] }],
   ...over,
 });
-const finding = (sentenceId: string, type: CheckFinding['type'] = 'number'): CheckFinding => ({ sentenceId, layer: 2, type, reason: '数字 50,000 在引用原文里找不到' });
 
 describe('准备包存进岗位、读出来', () => {
-  it('存：换掉旧准备包和它的检查结果，别的检查结果不动，不换组', () => {
-    const old = job({
-      interviewPack: prep(),
-      findings: [finding('prep:q1:2'), finding('tailor:c1'), finding('answer:a1:1')],
-      confirmedFindings: ['prep:q1:2:number', 'tailor:c1:number'],
-    });
+  it('存：换掉旧准备包，不换组', () => {
     const fresh = prep({ createdAt: '2026-11-24T00:00:00.000Z' });
-    const after = withInterviewPack(old, { interviewPack: fresh, findings: [finding('prep:q3:1', 'new_fact')] });
+    const after = withInterviewPack(job({ interviewPack: prep() }), { interviewPack: fresh });
     expect(after.interviewPack).toBe(fresh);
-    expect(after.findings.map((f) => f.sentenceId)).toEqual(['tailor:c1', 'answer:a1:1', 'prep:q3:1']);
-    expect(after.confirmedFindings).toEqual(['tailor:c1:number']);
     expect(after.group).toBeUndefined();
-    expect(old.findings).toHaveLength(3);
-  });
-
-  it('一道题里还没确认的问题', () => {
-    const p = job({ interviewPack: prep(), findings: [finding('prep:q1:2'), finding('prep:q3:1', 'new_fact'), finding('tailor:c1')], confirmedFindings: [] });
-    const [q1, q2, q3] = p.interviewPack!.questions;
-    expect(questionFindings(p, q1!).map((f) => f.sentenceId)).toEqual(['prep:q1:2']);
-    expect(questionFindings(p, q2!)).toEqual([]);
-    expect(questionFindings({ ...p, confirmedFindings: ['prep:q3:1:new_fact'] }, q3!)).toEqual([]);
   });
 
   it('生成以后面经又加了、又删了', () => {
@@ -443,7 +424,6 @@ describe('导出 / 导入备份', () => {
     expect(edit((f) => { f.data.packs = {}; })).toContain('缺少岗位列表');
     expect(edit((f) => { delete f.data.packs[0].jd.text; })).toContain('第 1 个岗位');
     expect(edit((f) => { f.data.packs[0].interviewNotes = [{ id: 'x', kind: 'jd', lang: 'zh', text: '' }]; })).toContain('面经');
-    expect(edit((f) => { delete f.data.packs[0].confirmedFindings; })).toContain('检查结果');
     expect(edit((f) => { f.data.packs.push(f.data.packs[0]); })).toContain('第 2 个岗位和前面的重复了');
     expect(error(good())).toBeNull();
   });

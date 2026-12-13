@@ -2,7 +2,7 @@
 // 只靠框的标题猜「这个框要什么」，不去猜整张表；猜不出来就什么都不推荐，让用户自己在列表里找。
 // 推荐出来的内容也要用户点「填入」才写进去。
 import type { Lang } from './common';
-import { type Job, type OpenAnswer, afterBlocked, changeDecision, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
+import { type Job, type OpenAnswer, changeDecision, changeHasBlank, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
 import type { FocusedField } from './messages';
 import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, THOUGHT_TOPICS, thoughtLabel, type FieldSection, type FormInfoKey, type Profile, type ProfileField, type ProfileThought, type ThoughtTopic } from './profile';
 
@@ -85,7 +85,7 @@ export interface FillCandidate {
    * field = ProfileField.id（「全部获奖」合并的那条是 `award.all`）；form = FormInfoKey；answer = OpenAnswer.id；thought = ProfileThought.id
    */
   refId: string;
-  /** 只有 answer 会是 true：还有没确认的诚实检查问题，不能填，界面显示原因 */
+  /** 只有 answer 会是 true：正文里还有没补的【填：……】，不能填，界面显示原因 */
   blocked: boolean;
   /** 这次投递是英文，但这一项只有中文版（或反过来）时，拿另一种语言顶上，界面标「中文」/「英文」小标签 */
   otherLang?: Lang;
@@ -237,27 +237,26 @@ export function fillTargetLabel(key: FillTargetKey): string {
   return `${SECTION_LABELS[section]} · ${KEY_LABELS[k] ?? k}`;
 }
 
-type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'findings' | 'confirmedFindings' | 'openAnswers' | 'tailoring' | 'progress'> };
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress'> };
 
 /**
  * 填网申优先用改后句（2026-11-22 产品负责人定）：简历字段的内容里完整出现了这个岗位一条「采用」或「自己改」的原句，
  * 就换成改后的那句（建议删掉的就删掉），标 tailored，这样表格和交出去的简历对得上。
  * 只换来自简历字段（from = 'field'）、语言和改动清单一致（或中英共用）的；未决定、不采用的不换。
- * 「采用」但改后句还被拦着（只有旧清单会这样：旧规则把整份读成采用）的也不换，免得没确认的句子被填进表里。
+ * 改后的文字里还有没补的【填：……】的也不换，免得半成品被填进表里。
  * 局限：原句跨了几个字段（字段内容只是原句的一部分）时换不了，照旧给原文。
  * suggestFill 已经调过；侧边栏「在全部资料里找」那份列表自己拼的，也要过一遍这个函数。
  */
 export function withTailoredText(
   candidates: readonly FillCandidate[],
   profile: Pick<Profile, 'fields'>,
-  job: (Pick<Job, 'tailoring' | 'progress'> & Partial<Pick<Job, 'findings' | 'confirmedFindings'>>) | undefined,
+  job: Pick<Job, 'tailoring' | 'progress'> | undefined,
 ): FillCandidate[] {
   const t = job?.tailoring;
   if (!t || !job) return [...candidates];
-  const findings = { findings: job.findings ?? [], confirmedFindings: job.confirmedFindings ?? [] };
   const used = t.changes.filter((c) => {
     const d = changeDecision(job, c);
-    return c.before.trim() && (d === 'edit' || (d === 'accept' && !afterBlocked(findings, c)));
+    return c.before.trim() && (d === 'edit' || d === 'accept') && !changeHasBlank(job, c);
   });
   if (!used.length) return [...candidates];
   const langOf = new Map(profile.fields.map((f) => [f.id, f.lang]));
@@ -393,7 +392,7 @@ export function thoughtCandidate(thought: ProfileThought, lang: Lang): FillCandi
  * - First / Last name 没填时从英文姓名拆，标 derived
  * - 框只要年或月时（dateFieldPart），时间类候选拆成那一部分
  * - 这个岗位采用了的改动，原句出现在简历字段里时换成改后句（withTailoredText）
- * - 多行文本框（textarea / contenteditable）另外列出这家公司所有开放题回答，被拦下的标 blocked
+ * - 多行文本框（textarea / contenteditable）另外列出这家公司所有开放题回答，还有没补的【填：……】的标 blocked
  * 没命中任何资料时，返回的列表可能是空的；用 fillMissingMessage 告诉用户缺什么。
  */
 export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
@@ -409,7 +408,7 @@ export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
         value: openAnswerText(a),
         from: 'answer',
         refId: a.id,
-        blocked: openAnswerBlocked(ctx.job, a),
+        blocked: openAnswerBlocked(a),
       });
     }
   }

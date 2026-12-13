@@ -29,8 +29,6 @@ it('生成截图用的虚构数据', async () => {
       interviewNotes: [],
       stage: group === 'todo' ? 'collected' : 'applying',
       createdAt: `2026-11-${day}T09:00:00.000Z`,
-      findings: [],
-      confirmedFindings: [],
       group,
       ...(endReason ? { endReason } : {}),
       groupChangedAt: `2026-11-${day}T10:00:00.000Z`,

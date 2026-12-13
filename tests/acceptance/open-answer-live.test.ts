@@ -32,12 +32,11 @@ describe.skipIf(process.env.LIVE !== '1')('开放题「为什么申请」（真�
     for (const run of RUNS.filter((item) => !process.env.JD || item.jdId === process.env.JD)) {
       const fixture = loadJds().find((jd) => jd.id === run.jdId)!;
       const jd = jdSource(fixture);
-      const { answer, findings } = await engine.buildOpenAnswer({ jd, profile: personas.data, lang: jd.lang, question: run.question, limit: null });
+      const { answer } = await engine.buildOpenAnswer({ jd, profile: personas.data, lang: jd.lang, question: run.question, limit: null });
       const text = openAnswerText(answer);
       blanks.push(...openAnswerBlanks(answer));
       lines.push(`=== ${fixture.company} · ${fixture.role} · ${run.question}`, text,
-        `--- ${countByUnit(text, run.unit)} ${run.unit === 'words' ? '词' : '字'}；要问的：${openAnswerAsk(answer) ?? '没有'}；被拦 ${findings.length} 处`,
-        ...findings.map((f) => `    ${answer.sentences.find((s) => s.id === f.sentenceId)?.text} ← ${f.reason}`), '');
+        `--- ${countByUnit(text, run.unit)} ${run.unit === 'words' ? '词' : '字'}；要问的：${openAnswerAsk(answer) ?? '没有'}`, '');
     }
     lines.push(`调用 ${calls} 次，输入 ${input}、输出 ${output} tokens，约 ${((input * 4 + output * 20) / 1e6).toFixed(3)} 美元`);
     console.log(lines.join('\n'));

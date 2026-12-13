@@ -8,7 +8,7 @@ const selection = { type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 
 describe('收岗位纯逻辑', () => {
   it('从合法选择建立 collected 岗位，语言使用用户选择，出处用 sourceId.jd', () => {
     const job = jobFromSelection(selection, 'zh', 'pack1', '2026-11-19T00:00:00Z');
-    expect(job).toMatchObject({ id: 'pack1', stage: 'collected', lang: 'zh', company: '', role: '', jd: { id: sourceId.jd('pack1'), kind: 'jd', text: selection.text, lang: 'zh', url: selection.url }, findings: [], confirmedFindings: [] });
+    expect(job).toMatchObject({ id: 'pack1', stage: 'collected', lang: 'zh', company: '', role: '', jd: { id: sourceId.jd('pack1'), kind: 'jd', text: selection.text, lang: 'zh', url: selection.url } });
   });
   it.each([undefined, { ...selection, type: 'UNKNOWN' }, { ...selection, text: 12 }, { ...selection, lang: 'zh' }])('拒绝未知或不完整消息 %j', message => {
     expect(() => jobFromSelection(message, 'zh', 'p', '')).toThrow('无法识别');
@@ -19,10 +19,10 @@ describe('收岗位纯逻辑', () => {
   it('保存 engine 返回的 v2 匹配度', async () => {
     const job = jobFromSelection(selection, 'zh', 'p', '');
     const summary = matchFixture({ jdSourceId: job.jd.id });
-    const buildMatch = vi.fn(async () => ({ company: '从 JD 提取', role: '工程师', summary, findings: [] }));
+    const buildMatch = vi.fn(async () => ({ company: '从 JD 提取', role: '工程师', summary }));
     const result = await matchJob(job, eng, { buildMatch } as unknown as EngineApi);
     expect(buildMatch).toHaveBeenCalledWith({ jd: job.jd, profile: eng });
-    expect(result).toMatchObject({ company: '从 JD 提取', role: '工程师', match: summary, findings: [] });
+    expect(result).toMatchObject({ company: '从 JD 提取', role: '工程师', match: summary });
   });
   it.each([
     { company: '用户填写的公司', role: '用户填写的岗位', modelCompany: '', modelRole: '', expectedCompany: '用户填写的公司', expectedRole: '用户填写的岗位' },
@@ -33,9 +33,9 @@ describe('收岗位纯逻辑', () => {
   ])('重新匹配仅补全空名称：$company / $role', async testCase => {
     const job = { ...jobFromSelection(selection, 'zh', 'p', ''), company: testCase.company, role: testCase.role };
     const summary = matchFixture({ jdSourceId: job.jd.id });
-    const buildMatch = vi.fn(async () => ({ company: testCase.modelCompany, role: testCase.modelRole, summary, findings: [] }));
+    const buildMatch = vi.fn(async () => ({ company: testCase.modelCompany, role: testCase.modelRole, summary }));
     const result = await matchJob(job, eng, { buildMatch } as unknown as EngineApi);
-    expect(result).toMatchObject({ company: testCase.expectedCompany, role: testCase.expectedRole, match: summary, findings: [] });
+    expect(result).toMatchObject({ company: testCase.expectedCompany, role: testCase.expectedRole, match: summary });
     expect(job.company).toBe(testCase.company);
     expect(job.role).toBe(testCase.role);
   });

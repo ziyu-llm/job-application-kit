@@ -118,7 +118,6 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
           langRequirement: raw.langRequirement && containsQuote(jd.text, raw.langRequirement.quote) ? raw.langRequirement : null,
           createdAt: new Date().toISOString(),
         },
-        findings: [],
       };
     },
   };

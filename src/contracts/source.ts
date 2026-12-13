@@ -29,7 +29,7 @@ export interface Source {
   text: string;
   /** 面经、岗位描述的原文链接 */
   url?: string;
-  /** 只有 deep_notes 有：这件事是谁做的。诚实检查用它判断「角色升级」 */
+  /** 只有 deep_notes 有：这件事是谁做的。写回答时靠它分清「我做的」和「团队做的」 */
   ownership?: Ownership;
 }
 
@@ -60,7 +60,7 @@ export interface SourcedSentence {
    * fact = 关于用户的事实，必须有出处；general = 通用技术知识，不需要出处但界面要单独标出；
    * company = 关于这家公司 / 这个岗位的话（第 2 轮加，用于「为什么申请」），只能引用岗位描述，不能说用户自己；
    * gap = 承认自己没有某项经验的话（第 4 轮加，只在面试参考回答里用，例如「我没有用过 Spark」）。
-   *   「没有」找不到原文可引，所以不需要出处；但整句只能说缺什么，不能夹带做过的事（honesty 第 ② 层会查）。
+   *   「没有」找不到原文可引，所以不需要出处；但整句只能说缺什么，不能夹带做过的事。
    *   改简历和开放题的模型输出格式里没有这一种。
    */
   kind: SentenceKind;
@@ -101,7 +101,7 @@ export const sourcedSentenceSchema = {
   additionalProperties: false,
 } as const satisfies JsonSchema;
 
-/** 格式校验 + 语义校验（fact 必须有出处，除非整句只是留空）。不检查引用是否真实，那是 honesty 第 ① 层的事。 */
+/** 格式校验 + 语义校验（fact 必须有出处，除非整句只是留空）。不检查引用是否真实。 */
 export function validateSourcedSentence(value: unknown): ValidationResult {
   const errors = validateSchema(sourcedSentenceSchema, value, '$');
   if (errors.length) return result(errors);

@@ -159,16 +159,14 @@ describe('buildMatch v2', () => {
       createdAt: expect.any(String),
     });
     expect(new Date(result.summary.createdAt).toISOString()).toBe(result.summary.createdAt);
-    expect(result.findings).toEqual([]);
     expect(result.summary).not.toHaveProperty('items');
   });
 
-  it('文字不经过诚实检查，也不要求引用', async () => {
+  it('文字原样保留，不要求引用', async () => {
     const output = { ...match, overview: '我主导了服务百万用户的项目。非常适合该岗位。' };
     const { engine } = engineWith(output);
     const result = await engine.buildMatch({ jd, profile: algo });
     expect(result.summary.overview).toBe(output.overview);
-    expect(result.findings).toEqual([]);
   });
 
   it.each([

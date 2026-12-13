@@ -46,17 +46,16 @@ it('失败显示 page 错误，保留复制退路', async () => {
   await mount(); await click('填入'); expect(host.textContent).toContain('网页把值改回去了');
   expect(host.textContent).toContain('可用「复制」按钮'); await click('复制'); expect(copy).toHaveBeenCalledOnce();
 });
-it('blocked 开放题不能填或复制，确认后解除', async () => {
+it('留着【填：…】的开放题不能填或复制，补上后解除', async () => {
   target.field.tag = 'textarea'; target.field.label = '自我评价';
   const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-21');
-  job.openAnswers = [{ id: 'a', question: '自我评价', lang: 'zh', maxChars: null, createdAt: '', sentences: [{ id: 'answer:a:1', text: eng.resumes.zh!.text.slice(0, 12), kind: 'fact', citations: [], placeholder: null }] }];
-  job.findings = [{ sentenceId: 'answer:a:1', layer: 1, type: 'missing_citation', reason: '无出处' }];
-  await mount(job); expect(host.textContent).toContain('有 1 句被拦下，处理后可填入');
+  job.openAnswers = [{ id: 'a', question: '自我评价', lang: 'zh', maxChars: null, createdAt: '', sentences: [{ id: 'answer:a:1', text: `${eng.resumes.zh!.text.slice(0, 12)}【填：数字】`, kind: 'fact', citations: [], placeholder: null }] }];
+  await mount(job); expect(host.textContent).toContain('有 1 处【填：…】要你自己补');
   expect(button('填入').disabled).toBe(true); expect(button('复制').disabled).toBe(true);
   await click('填入'); await click('复制'); expect(connection.fill).not.toHaveBeenCalled(); expect(copy).not.toHaveBeenCalled();
-  job.confirmedFindings = ['answer:a:1:missing_citation']; await mount({ ...job }); expect(button('填入').disabled).toBe(false);
+  await mount({ ...job, openAnswers: [{ ...job.openAnswers[0]!, userText: '补好了' }] }); expect(button('填入').disabled).toBe(false);
   target = { ...target, field: { ...target.field, label: '其他说明', tag: 'input' } };
-  job.confirmedFindings = []; await mount({ ...job });
+  await mount({ ...job });
   expect(host.textContent).toContain('未识别该输入框');
   const search = host.querySelector('input[type=search]') as HTMLInputElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '自我评价'); search.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -232,7 +231,8 @@ it('推荐和全部资料都标出采用的改后句，撤回后恢复原句', a
   expect(host.querySelector('.fill-search .tailored')?.textContent).toBe('改过的句子');
   await mount({ ...job, tailoring: { ...job.tailoring, changes: [change] } });
   expect(host.querySelector('.candidate-value')?.textContent).toBe(before); expect(host.querySelector('.tailored')).toBeNull();
-  await mount({ ...job, findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'meaning_changed', reason: '仍被拦下' }] });
+  const unfilled = { ...change, decision: 'accept' as const, after: { ...change.after, text: `${after}【填：效果】` } };
+  await mount({ ...job, tailoring: { ...job.tailoring, changes: [unfilled] } });
   expect(host.querySelector('.candidate-value')?.textContent).toBe(before);
   expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(before);
 });

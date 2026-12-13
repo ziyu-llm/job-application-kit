@@ -12,7 +12,7 @@ export function jobFromRadar(radarJob: RadarJob, text: string, id: string, creat
   return {
     id, company: radarJob.company, role: radarJob.title, lang,
     jd: { id: sourceId.jd(id), kind: 'jd', lang, text, url: radarJob.url },
-    interviewNotes: [], stage: 'collected', createdAt, findings: [], confirmedFindings: [],
+    interviewNotes: [], stage: 'collected', createdAt, 
   };
 }
 

@@ -4,7 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { emptyRadar, type Job, type StoredData } from '../contracts';
 import { restoreManagerBackup } from '../entrypoints/manager/useManagerJobs';
 
-const job = (id: string): Job => ({ id, company: '', role: '', lang: 'zh', jd: { id: `jd:${id}`, kind: 'jd', lang: 'zh', text: id }, interviewNotes: [], stage: 'collected', createdAt: '', findings: [], confirmedFindings: [] });
+const job = (id: string): Job => ({ id, company: '', role: '', lang: 'zh', jd: { id: `jd:${id}`, kind: 'jd', lang: 'zh', text: id }, interviewNotes: [], stage: 'collected', createdAt: '' });
 async function twoPages() {
   const one = await import('./index');
   vi.resetModules();

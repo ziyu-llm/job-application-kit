@@ -45,7 +45,7 @@ beforeEach(async () => {
   await writeRadar(data());
   engine = {
     buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), scoreRadarBatch: vi.fn(),
-    buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '模型写的公司', role: '模型写的岗位', summary: matchFixture({ jdSourceId: jd.id }), findings: [] })),
+    buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '模型写的公司', role: '模型写的岗位', summary: matchFixture({ jdSourceId: jd.id }) })),
   };
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -117,7 +117,7 @@ describe('收进来', () => {
 
   it('连点两下只收一个、只调一次模型；生成的时候说一声，离开这一页也照样存上', async () => {
     let finish!: () => void;
-    vi.mocked(engine.buildMatch).mockImplementation(({ jd }) => new Promise(ok => { finish = () => ok({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id }), findings: [] }); }));
+    vi.mocked(engine.buildMatch).mockImplementation(({ jd }) => new Promise(ok => { finish = () => ok({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id }) }); }));
     await render();
     const collect = button('收进来');
     await act(async () => { collect.click(); collect.click(); });

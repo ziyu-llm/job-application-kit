@@ -25,7 +25,7 @@ beforeEach(async () => {
   target = { tabId: 42, frameId: 7, field: { url: 'https://example.com/form', fieldToken: 'token', label: '自我评价', placeholder: '', name: 'self', tag: 'textarea', inputType: null, maxLength: null, options: null } };
   job = { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位描述', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p1', '2026-11-21'), stage: 'applying' };
   connection = { request: vi.fn(), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
-  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn<EngineApi['buildOpenAnswer']>(async input => ({ answer: answer({ question: input.question, limit: input.limit }), findings: [] })) };
+  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn<EngineApi['buildOpenAnswer']>(async input => ({ answer: answer({ question: input.question, limit: input.limit }) })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -64,32 +64,28 @@ it.each([
   const card = host.querySelector('.answer-card')!; expect(card.querySelector('.answer-count')?.textContent).toContain(expected);
   if (words) { expect(card.querySelector('.note.warn')?.textContent).toBe('超出 2 词，建议手动修改'); expect(button('填入', card).disabled).toBe(false); await click('填入', card); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'token', value); }
 });
-it('未放行句子波浪线与原因，填入/复制禁用；确认所有问题后才放行', async () => {
-  job.openAnswers = [answer()]; job.findings = [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 2, reason: '多出了技能' }, { sentenceId: 'answer:a1:1', type: 'meaning_changed', layer: 3, reason: '意思变了' }];
-  await mount(); const card = () => host.querySelector('.answer-card')!;
-  expect(card().textContent).toContain('有 1 句被拦下，处理后可填入'); expect(card().querySelector('.blocked-sentence')?.textContent).toBe(text);
-  expect(card().textContent).toContain('未通过诚实检查。多出了技能'); expect(button('填入', card()).disabled).toBe(true); expect(button('复制', card()).disabled).toBe(true);
-  await click('填入', card()); await click('复制', card()); expect(connection.fill).not.toHaveBeenCalled(); expect(copied).not.toHaveBeenCalled();
-  await click('确认没问题', card()); expect(button('填入', card()).disabled).toBe(true); await click('确认没问题', card());
-  expect(button('填入', card()).disabled).toBe(false); expect(card().querySelector('.blocked-sentence')).toBeNull();
-  await click('填入', card()); await click('复制', card()); expect(connection.fill).toHaveBeenCalledOnce(); expect(copied).toHaveBeenLastCalledWith(text);
+it('以前被诚实检查拦下的旧回答：不显示原因，直接能填入和复制', async () => {
+  const old = { ...job, openAnswers: [answer()], findings: [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 3, reason: '多出了技能' }], confirmedFindings: [] };
+  job = old; await mount(); const card = host.querySelector('.answer-card')!;
+  expect(card.textContent).not.toMatch(/拦下|诚实检查|多出了技能|确认没问题/);
+  await click('填入', card); await click('复制', card); expect(connection.fill).toHaveBeenCalledOnce(); expect(copied).toHaveBeenLastCalledWith(text);
 });
-it('手改整段直接放行，计数更新；删除连同 findings 和确认记录一起删除', async () => {
-  job.openAnswers = [answer()]; job.findings = [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 2, reason: '多出了技能' }, { sentenceId: 'tailor:c1', type: 'new_fact', layer: 2, reason: '保留其他内容' }];
-  job.confirmedFindings = ['answer:a1:2:number']; await mount(); const card = () => host.querySelector('.answer-card')!;
+it('手改整段，计数更新；删除后不留', async () => {
+  job.openAnswers = [answer()];
+  await mount(); const card = () => host.querySelector('.answer-card')!;
   await click('修改', card()); await input('修改内容', '我自己写'); await click('保存修改', card());
   expect(card().textContent).toContain('已手动修改'); expect(card().querySelector('.answer-text')?.textContent).toBe('我自己写'); expect(card().querySelector('.answer-count')?.textContent).toContain('4 字');
-  expect(button('填入', card()).disabled).toBe(false); expect(card().querySelector('.blocked-sentence')).toBeNull(); expect(engine.buildOpenAnswer).not.toHaveBeenCalled();
+  expect(button('填入', card()).disabled).toBe(false); expect(engine.buildOpenAnswer).not.toHaveBeenCalled();
   await click('删除', card()); const saved = (await readJobs())[0]!;
-  expect(saved.openAnswers).toEqual([]); expect(saved.findings.map(f => f.sentenceId)).toEqual(['tailor:c1']); expect(saved.confirmedFindings).toEqual([]);
+  expect(saved.openAnswers).toEqual([]);
 });
-it('手动添加从题目读限制，保存到默认收起的 N 道回答；同题重新生成替换旧问题', async () => {
+it('手动添加从题目读限制，保存到默认收起的 N 道回答；同题重新生成替换旧回答', async () => {
   target!.field.tag = 'input'; target!.field.label = '姓名';
-  job.openAnswers = [answer({ question: '为什么申请（200 字）' })]; job.findings = [{ sentenceId: 'answer:a1:1', type: 'new_fact', layer: 2, reason: '旧问题' }];
+  job.openAnswers = [answer({ question: '为什么申请（200 字）' })];
   await mount(); await click('＋ 手动添加开放题'); await input('题目', '为什么申请（200 字）');
   expect(host.querySelector('.question-shortcuts')).toBeNull(); await click('生成回答');
   expect(engine.buildOpenAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ question: '为什么申请（200 字）', limit: { max: 200, unit: 'chars' } }));
-  const saved = (await readJobs())[0]!; expect(saved.openAnswers).toHaveLength(1); expect(saved.findings).toEqual([]);
+  const saved = (await readJobs())[0]!; expect(saved.openAnswers).toHaveLength(1);
   const details = host.querySelector('.saved-answers') as HTMLDetailsElement; expect(details.open).toBe(false); expect(details.querySelector('summary')?.textContent).toBe('已生成的回答 · 1 道');
 });
 it('缺简历和模型错误都不交出半成品；原有回答仍保留', async () => {

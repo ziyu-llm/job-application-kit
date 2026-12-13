@@ -4,7 +4,6 @@ import {
   OPEN_ANSWER_COMPRESS_RULES, countByUnit, openAnswerText,
   MissingResumeError, tailoringOutputSchema, openAnswerOutputSchema, profileToSources,
 } from '../contracts';
-import { MEANING_CHECK_SYSTEM, meaningCheckSchema } from '../honesty';
 import { algo } from '../../tests/fixtures/personas/algo';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
 import { createEngine } from './index';
@@ -27,14 +26,13 @@ const response = (value: unknown): ModelResponse => ({
 });
 
 function fakeEngine(output: unknown) {
-  const model = vi.fn(async (request: ModelRequest) => response(request.schema === meaningCheckSchema ? { problems: [] } : output));
+  const model = vi.fn(async (_request: ModelRequest) => response(output));
   return { engine: createEngine({ apiKey: '' }, { model }), model };
 }
 
 function compressingEngine(first: unknown, compressed: unknown) {
   let generationCalls = 0;
-  const model = vi.fn(async (request: ModelRequest) => {
-    if (request.schema === meaningCheckSchema) return response({ problems: [] });
+  const model = vi.fn(async (_request: ModelRequest) => {
     generationCalls++;
     return response(generationCalls === 1 ? first : compressed);
   });
@@ -52,7 +50,6 @@ describe('buildTailoring', () => {
       { ...change, id: 'c2', after: { ...fact(), id: 'tailor:c2' } },
     ]);
     expect(result.dropped).toBe(0);
-    expect(result.findings).toEqual([]);
     expect(new Date(result.tailoring.createdAt).toISOString()).toBe(result.tailoring.createdAt);
     expect(model.mock.calls[0]![0].schema).toBe(tailoringOutputSchema);
     expect(model.mock.calls[0]![0].system).toContain(HONESTY_RULES);
@@ -71,32 +68,18 @@ describe('buildTailoring', () => {
     const result = await engine.buildTailoring(input);
     expect(result.dropped).toBe(5);
     expect(result.tailoring.changes).toEqual([{ ...change, id: 'c1', after: null }]);
-    expect(result.findings).toEqual([]);
     expect(model).toHaveBeenCalledOnce();
   });
 
-  it('sourceId 不存在仍保留句子，由第一层标红', async () => {
+  it('sourceId 不存在仍保留句子；只调用一次模型，不再检查', async () => {
     const after = { ...fact(), citations: [{ sourceId: 'missing-source', quote: name }] };
     const { engine, model } = fakeEngine({ changes: [{ ...change, after }] });
     const result = await engine.buildTailoring(input);
     expect(result.dropped).toBe(0);
     expect(result.tailoring.changes[0]!.after).toEqual({ ...after, id: 'tailor:c1' });
-    expect(result.findings).toContainEqual(expect.objectContaining({ sentenceId: 'tailor:c1', layer: 1, type: 'fake_quote' }));
     expect(model).toHaveBeenCalledOnce();
   });
 
-  it('多个有效句子合并成一次第③层调用，返回其 findings', async () => {
-    const { engine, model } = fakeEngine({ changes: [change, { ...change, before: school, after: fact(school) }] });
-    model.mockImplementation(async (request) => response(request.schema === meaningCheckSchema ? {
-      problems: [{ sentenceId: 'tailor:c2', type: 'meaning_changed', reason: '意思和原文不符。' }],
-    } : { changes: [change, { ...change, before: school, after: fact(school) }] }));
-    const result = await engine.buildTailoring(input);
-    expect(model).toHaveBeenCalledTimes(2);
-    expect(model.mock.calls[1]![0].system).toBe(MEANING_CHECK_SYSTEM);
-    expect(JSON.parse(model.mock.calls[1]![0].prompt).sentences.map((item: { sentenceId: string }) => item.sentenceId))
-      .toEqual(['tailor:c1', 'tailor:c2']);
-    expect(result.findings).toEqual([{ sentenceId: 'tailor:c2', layer: 3, type: 'meaning_changed', reason: '意思和原文不符。' }]);
-  });
 });
 
 describe('buildOpenAnswer', () => {
@@ -121,7 +104,7 @@ describe('buildOpenAnswer', () => {
     expect(OPEN_ANSWER_HONESTY_RULES.split('\n')).toHaveLength(HONESTY_RULES.split('\n').length);
   });
 
-  it('没超限时只生成一次再检查，保留题目、limit 和句子 id', async () => {
+  it('没超限时只调用一次，保留题目、limit 和句子 id', async () => {
     const { engine, model } = fakeEngine({ sentences: [fact(), fact(school)] });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit: { max: 100, unit: 'chars' } });
     expect(result.answer).toMatchObject({ question: answerInput.question, lang: 'zh', limit: { max: 100, unit: 'chars' } });
@@ -134,11 +117,9 @@ describe('buildOpenAnswer', () => {
     expect(model.mock.calls[0]![0].schema).toBe(openAnswerOutputSchema);
     expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
     expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_RULES);
-    expect(model.mock.calls.filter(([request]) => request.schema === meaningCheckSchema)).toHaveLength(1);
-    expect(model).toHaveBeenCalledTimes(2);
+    expect(model).toHaveBeenCalledOnce();
     expect(result.answer).not.toHaveProperty('compressedFrom');
     expect(result.answer).not.toHaveProperty('maxChars');
-    expect(result.findings).toEqual([]);
     expect(new Date(result.answer.createdAt).toISOString()).toBe(result.answer.createdAt);
   });
 
@@ -154,38 +135,26 @@ describe('buildOpenAnswer', () => {
     expect(first.answer.id).not.toBe(second.answer.id);
   });
 
-  it('无效单句丢掉，未知 sourceId 的句子保留并标红', async () => {
+  it('无效单句丢掉，未知 sourceId 的句子保留', async () => {
     const unknown = { ...fact(), citations: [{ sourceId: 'missing-source', quote: name }] };
     const { engine } = fakeEngine({ sentences: [null, { ...fact(), text: ' ' }, { ...fact(), citations: 'bad' }, unknown, fact()] });
     const result = await engine.buildOpenAnswer(answerInput);
     expect(result.answer.sentences.map((sentence) => sentence.id)).toEqual([
       `answer:${result.answer.id}:1`, `answer:${result.answer.id}:2`,
     ]);
-    expect(result.findings).toContainEqual(expect.objectContaining({ sentenceId: result.answer.sentences[0]!.id, layer: 1 }));
   });
 
-  it('关于公司的句子可引用 JD，检查上下文包含 JD', async () => {
-    const company = { text: '岗位描述', kind: 'company', citations: [{ sourceId: jd.id, quote: '岗位描述' }], placeholder: null };
-    const { engine, model } = fakeEngine({ sentences: [company] });
-    const result = await engine.buildOpenAnswer(answerInput);
-    expect(result.findings).toEqual([]);
-    expect(model).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(model.mock.calls[1]![0].prompt).sentences[0].evidence[0])
-      .toMatchObject({ sourceId: jd.id, sourceKind: 'jd', quote: '岗位描述' });
-  });
-
-  it('limit=null 时即使有长句也不压缩，只生成和检查', async () => {
+  it('limit=null 时即使有长句也不压缩，只调用一次', async () => {
     const { engine, model } = fakeEngine({ sentences: [fact(schoolLine)] });
     const result = await engine.buildOpenAnswer(answerInput);
     expect(result.answer.sentences[0]!.text).toBe(schoolLine);
     expect(result.answer.limit).toBeNull();
     expect(result.answer).not.toHaveProperty('compressedFrom');
-    expect(model).toHaveBeenCalledTimes(2);
-    expect(model.mock.calls[1]![0].schema).toBe(meaningCheckSchema);
+    expect(model).toHaveBeenCalledOnce();
     expect(JSON.parse(model.mock.calls[0]![0].prompt)).not.toHaveProperty('limit');
   });
 
-  it('超限只压缩一次，带原句和出处，检查和 findings 只针对压缩版', async () => {
+  it('超限只压缩一次，带原句和出处，最后只留压缩版', async () => {
     const missing = { ...fact(), citations: [] };
     const previous = [missing, fact(school)];
     const limit = { max: school.length, unit: 'chars' as const };
@@ -193,7 +162,7 @@ describe('buildOpenAnswer', () => {
       sentences: [null, { ...fact(), text: ' ' }, fact(school)],
     });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit });
-    expect(model).toHaveBeenCalledTimes(3);
+    expect(model).toHaveBeenCalledTimes(2);
     expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
     expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_COMPRESS_RULES);
     expect(model.mock.calls[1]![0].system).toContain('回答用中文写');
@@ -206,9 +175,6 @@ describe('buildOpenAnswer', () => {
     expect(prompt.sources).toEqual(JSON.parse(model.mock.calls[0]![0].prompt).sources);
     expect(result.answer.compressedFrom).toBe(countByUnit(previous.map((s) => s.text).join(''), limit.unit));
     expect(result.answer.sentences).toEqual([{ ...fact(school), id: `answer:${result.answer.id}:1` }]);
-    expect(result.findings).toEqual([]);
-    expect(model.mock.calls[2]![0].schema).toBe(meaningCheckSchema);
-    expect(JSON.parse(model.mock.calls[2]![0].prompt).sentences.map((s: { text: string }) => s.text)).toEqual([school]);
   });
 
   it('压缩后仍然超限也返回，不再压缩第二次', async () => {
@@ -216,7 +182,7 @@ describe('buildOpenAnswer', () => {
     const result = await engine.buildOpenAnswer({ ...answerInput, limit: { max: 1, unit: 'chars' } });
     expect(openAnswerText(result.answer)).toBe(school);
     expect(result.answer.compressedFrom).toBe(Array.from(schoolLine).length);
-    expect(model).toHaveBeenCalledTimes(3);
+    expect(model).toHaveBeenCalledTimes(2);
   });
 
   it.each([1, 2])('words 按空白分词，上限为 %s 时正确判断压缩', async (max) => {
@@ -226,7 +192,7 @@ describe('buildOpenAnswer', () => {
     const compressed = { ...original, text: shortName, citations: [{ sourceId: 'resume:en', quote: shortName }] };
     const { engine, model } = compressingEngine({ sentences: [original] }, { sentences: [compressed] });
     const result = await engine.buildOpenAnswer({ ...answerInput, lang: 'en', limit: { max, unit: 'words' } });
-    expect(model).toHaveBeenCalledTimes(max === 1 ? 3 : 2);
+    expect(model).toHaveBeenCalledTimes(max === 1 ? 2 : 1);
     if (max === 1) {
       expect(result.answer.compressedFrom).toBe(2);
       expect(openAnswerText(result.answer)).toBe(shortName);
@@ -256,40 +222,18 @@ describe('buildOpenAnswer', () => {
 describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边界', (method) => {
   const generation = method === 'buildTailoring' ? { changes: [change] } : { sentences: [fact()] };
 
-  // v0.2 起（任务单 02）：第 ② 层只怀疑，连同怀疑交给第 ③ 层，拦不拦由 ③ 定
-  it.each(['fact', 'company'] as const)('%s 句没有引用仍保留，第②层的怀疑交给第③层，③ 判成立才拦，不计入 dropped', async (kind) => {
+  it.each(['fact', 'company'] as const)('%s 句没有引用仍保留，不计入 dropped；写完直接交出去，不再检查（ADR 0007）', async (kind) => {
     const missing = { ...fact(), kind, citations: [] };
-    const output = method === 'buildTailoring' ? { changes: [{ ...change, after: missing }] } : { sentences: [missing] };
-    const { engine, model } = fakeEngine(output);
-    const confirm = (id: string) => ({ problems: [{ sentenceId: id, type: 'missing_citation', reason: '这句没有出处。' }] });
-    model.mockImplementation(async (request) => {
-      if (request.schema !== meaningCheckSchema) return response(output);
-      return response(confirm(JSON.parse(request.prompt).sentences[0].sentenceId));
-    });
+    const { engine, model } = fakeEngine(method === 'buildTailoring' ? { changes: [{ ...change, after: missing }] } : { sentences: [missing] });
     const result = await engine[method](answerInput);
-    const id = 'tailoring' in result ? 'tailor:c1' : `answer:${result.answer.id}:1`;
     if ('tailoring' in result) {
       expect(result.dropped).toBe(0);
-      expect(result.tailoring.changes).toHaveLength(1);
-      expect(result.tailoring.changes[0]!.after).toEqual({ ...missing, id });
+      expect(result.tailoring.changes.map((item) => item.after)).toEqual([{ ...missing, id: 'tailor:c1' }]);
     } else {
-      expect(result.answer.sentences).toEqual([{ ...missing, id }]);
+      expect(result.answer.sentences).toEqual([{ ...missing, id: `answer:${result.answer.id}:1` }]);
     }
-    expect(model).toHaveBeenCalledTimes(2);
-    const [item] = JSON.parse(model.mock.calls[1]![0].prompt).sentences;
-    expect(item).toMatchObject({ sentenceId: id, evidence: [], suspicions: [expect.objectContaining({ type: 'missing_citation' })] });
-    expect(result.findings).toEqual([{ sentenceId: id, layer: 3, type: 'missing_citation', reason: '这句没有出处。' }]);
-  });
-
-  it('第②层怀疑、第③层判没问题的句子不拦', async () => {
-    const upgraded = { text: '意图分类模型的优化由我主导。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '参与' }], placeholder: null };
-    const output = method === 'buildTailoring' ? { changes: [{ ...change, after: upgraded }] } : { sentences: [upgraded] };
-    const { engine, model } = fakeEngine(output);
-    const result = await engine[method](answerInput);
-    expect(model).toHaveBeenCalledTimes(2);
-    const [item] = JSON.parse(model.mock.calls[1]![0].prompt).sentences;
-    expect(item.suspicions.map((x: { type: string }) => x.type)).toContain('role_upgrade');
-    expect(result.findings).toEqual([]);
+    expect(model).toHaveBeenCalledOnce();
+    expect(result).not.toHaveProperty('findings');
   });
 
   it.each(['zh', 'en'] as const)('只发送 %s 的简历、字段（含未确认）、shared、form 和想法；排除深度履历', async (lang) => {
@@ -328,21 +272,5 @@ describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边�
     const model = vi.fn(async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{bad' }] }));
     const engine = createEngine({ apiKey: '' }, { model });
     await expect(engine[method](answerInput)).rejects.toThrow(method === 'buildTailoring' ? '改动清单格式不正确' : '开放题回答格式不正确');
-  });
-
-  it('第③层调用失败时整个函数抛错', async () => {
-    const { engine, model } = fakeEngine(generation);
-    model.mockImplementation(async (request) => {
-      if (request.schema === meaningCheckSchema) throw new Error('语义检查调用失败');
-      return response(generation);
-    });
-    await expect(engine[method](answerInput)).rejects.toThrow('语义检查调用失败');
-    expect(model).toHaveBeenCalledTimes(2);
-  });
-
-  it('第③层返回格式不对也不能返回生成结果', async () => {
-    const { engine, model } = fakeEngine(generation);
-    model.mockImplementation(async (request) => response(request.schema === meaningCheckSchema ? { problems: 'bad' } : generation));
-    await expect(engine[method](answerInput)).rejects.toThrow('诚实检查没有完成');
   });
 });

@@ -2,11 +2,11 @@ import {
   answerExperienceSchema, answerVersionSchema, INTERVIEW_ANSWER_BATCH, INTERVIEW_ANSWER_RULES, INTERVIEW_HONESTY_RULES,
   INTERVIEW_MAX_QUESTIONS, INTERVIEW_MAX_VERSIONS, INTERVIEW_QUESTION_RULES, MULTI_VERSION_TYPES,
   interviewAnswersOutputSchema, interviewProjects, interviewQuestionsOutputSchema,
-  answerVersions, interviewSentenceSchema, isFallbackOutline, interviewSources, prepVersionSentenceId, USER_SOURCE_KINDS, validateSchema, versionSentences,
-  type AnswerVersion, type CheckFinding, type Citation, type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
+  interviewSentenceSchema, interviewSources, prepVersionSentenceId, validateSchema,
+  type AnswerVersion, type Citation, type DrillDown, type EngineApi, type InterviewQuestion, type JsonSchema,
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
-import { checkGenerated, findQuoteSpan, normalize, type MeaningModel } from '../honesty';
+import { findQuoteSpan, normalize } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
 
 const FORMAT_ERROR = 'Claude 返回的面试准备包格式不正确，请重试';
@@ -182,24 +182,7 @@ async function answerBatch(
   });
 }
 
-/**
- * 用的经历必须引用用户自己的资料（任务单 14）。一条都没有（没标出处、只引了岗位描述）的，直接按编造拦下，不送检查：
- * 这一行说的就是「用你的哪段经历」，没出处就等于编了一段经历。引了但原文对不上的，交给诚实检查第 ① 层照常拦。
- */
-function unsourcedExperiences(questions: InterviewQuestion[], sources: Source[]): CheckFinding[] {
-  const userIds = new Set(sources.filter((source) => USER_SOURCE_KINDS.includes(source.kind)).map(({ id }) => id));
-  return questions.flatMap((question) => (question.versions ?? []).flatMap(({ experience }) =>
-    experience && !experience.citations.some(({ sourceId }) => userIds.has(sourceId))
-      ? [{ sentenceId: experience.id, layer: 1 as const, type: 'missing_citation' as const, reason: '这版用的经历没有标出你资料里的出处' }]
-      : []));
-}
-
 export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildInterviewPack'> {
-  const meaningModel: MeaningModel = async (request) => {
-    const output = await structuredOutput(model, request, FORMAT_ERROR);
-    if (validateSchema(request.schema, output).length) throw new Error(FORMAT_ERROR);
-    return output;
-  };
   return {
     async buildInterviewPack({ jd, notes, gaps, profile, lang }) {
       const { resumeLang, sources } = interviewSources(profile, lang);
@@ -219,20 +202,9 @@ export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildI
         batches.push(answerBatch(model, material, drafted.slice(start, start + INTERVIEW_ANSWER_BATCH)));
       }
       const questions = (await Promise.all(batches)).flat();
-      const unsourced = unsourcedExperiences(questions, sources);
-      const blocked = new Set(unsourced.map(({ sentenceId }) => sentenceId));
-      // 所有题、所有版本的句子合在一起，第 ③ 层仍只调 1 次
-      // 用 answerVersions 取：界面上显示什么就检查什么，包括没写思路时顶上的那份（几版共用，按 id 只查一次）
-      const shown = new Map(questions.flatMap((question) => answerVersions(question).flatMap(versionSentences)).map((sentence) => [sentence.id, sentence]));
-      const sentences = [...shown.values()].filter(({ id }) => !blocked.has(id));
-      const findings = sentences.length
-        ? [...unsourced, ...await checkGenerated(sentences,
-          { sources: [...sources, jd], targetLang: lang, allowCrossLang: true, interviewAnswer: true,
-            unlabeled: new Set(sentences.map(({ id }) => id).filter(isFallbackOutline)) }, meaningModel)]
-        : unsourced;
       return {
         interviewPack: { lang, questions, drillDowns, noteIds: notes.map(({ id }) => id), createdAt: new Date().toISOString() },
-        findings, dropped,
+        dropped,
       };
     },
   };

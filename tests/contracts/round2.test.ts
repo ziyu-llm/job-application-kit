@@ -1,16 +1,12 @@
-// 第 2 轮交接单：网申常用资料、改动清单 / 开放题的拼接和拦截、输出格式、点框填推荐、新消息格式。
+// 第 2 轮交接单：网申常用资料、改动清单 / 开放题的拼接、输出格式、点框填推荐、新消息格式。
 import { describe, expect, it } from 'vitest';
 import {
-  type CheckFinding,
-  type Job,
   type FocusedField,
   type OpenAnswer,
   type Profile,
   type SourcedSentence,
   type TailoringChange,
-  afterBlocked,
   countChars,
-  findingKey,
   isExtensionMessage,
   lowExperienceScore,
   matchFillTargets,
@@ -32,8 +28,6 @@ import {
 const sentence = (id: string, text: string, kind: SourcedSentence['kind'] = 'fact'): SourcedSentence => ({
   id, text, kind, citations: [{ sourceId: 'resume:zh', quote: text }], placeholder: null,
 });
-const finding = (sentenceId: string): CheckFinding => ({ sentenceId, layer: 3, type: 'role_upgrade', reason: 'x' });
-type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
 
 describe('网申常用资料', () => {
   const base: Profile = { resumes: {}, fields: [], thoughts: [], deepNotes: [] };
@@ -56,7 +50,7 @@ describe('关于公司的句子（company）', () => {
     const s = { ...sentence('a', '这个岗位负责模型评测', 'company'), citations: [] };
     expect(validateSourcedSentence(s).ok).toBe(false);
   });
-  it('有引用就合格（引用是不是岗位描述由 honesty 查）', () => {
+  it('有引用就合格', () => {
     expect(validateSourcedSentence(sentence('a', '这个岗位负责模型评测', 'company')).ok).toBe(true);
   });
 });
@@ -83,14 +77,6 @@ describe('改动清单', () => {
     expect(decidedResumeText(resume, accepted([stale]))).toBe(resume);
   });
 
-  it('改后句有未确认的问题就拦下；确认放行、建议删除都不拦', () => {
-    const job: FindingState = { findings: [finding('tailor:c1'), finding('tailor:c3')], confirmedFindings: [] };
-    expect(afterBlocked(job, changes[0]!)).toBe(true);
-    expect(afterBlocked(job, changes[1]!)).toBe(false);
-    const confirmed = { ...job, confirmedFindings: [findingKey(finding('tailor:c1'))] };
-    expect(afterBlocked(confirmed, changes[0]!)).toBe(false);
-  });
-
   it('模型输出格式：after 可以是 null（建议删除）', () => {
     const ok = { changes: [{ before: '负责周报整理。', after: null, reason: '无关' }] };
     expect(validateSchema(tailoringOutputSchema, ok)).toEqual([]);
@@ -111,19 +97,11 @@ describe('开放题', () => {
     expect(openAnswerText({ ...answer, userText: '自己写的' })).toBe('自己写的');
   });
 
-  it('整段里任何一句有未确认的问题都不能用；用户改过就放行', () => {
-    const job: FindingState = { findings: [finding('answer:a1:1')], confirmedFindings: [] };
-    expect(openAnswerBlocked(job, answer)).toBe(true);
-    expect(openAnswerBlocked(job, { ...answer, userText: '改过' })).toBe(false);
-    expect(openAnswerBlocked({ findings: [finding('answer:zz:0')], confirmedFindings: [] }, answer)).toBe(false);
-  });
-
   it('用户补的一句接在最后；整句只有【填：】的不进正文，变成要问用户的话', () => {
-    const open: FindingState = { findings: [finding('answer:a1:2')], confirmedFindings: [] };
     const old = { ...answer, sentences: [...answer.sentences, sentence('answer:a1:2', '【填：why this museum】')] };
     expect(openAnswerText(old)).toBe('I build data tools. I like evals.');
     expect(openAnswerAsk(old)).toBe('why this museum');
-    expect(openAnswerBlocked(open, old)).toBe(false);
+    expect(openAnswerBlocked(old)).toBe(false);
     expect(openAnswerText({ ...old, userAddition: ' I grew up nearby. ' })).toBe('I build data tools. I like evals. I grew up nearby.');
     expect(openAnswerAsk({ ...answer, ask: '你为什么想来？' })).toBe('你为什么想来？');
     expect(openAnswerAsk(answer)).toBeNull();
@@ -131,13 +109,12 @@ describe('开放题', () => {
   });
 
   it('正文里还留着【填：】就不能用，用户手改留下的也一样；空的也不能用', () => {
-    const open: FindingState = { findings: [], confirmedFindings: [] };
     const mixed = { ...answer, sentences: [sentence('answer:a1:0', 'I cut the runtime by 【填：how much】.')] };
     expect(openAnswerBlanks(mixed)).toEqual(['【填：how much】']);
-    expect(openAnswerBlocked(open, mixed)).toBe(true);
-    expect(openAnswerBlocked(open, { ...mixed, userText: 'I cut the runtime by【填:多少】.' })).toBe(true);
-    expect(openAnswerBlocked(open, { ...mixed, userText: 'I cut the runtime by half.' })).toBe(false);
-    expect(openAnswerBlocked(open, { ...answer, sentences: [sentence('answer:a1:0', '【填：why】')] })).toBe(true);
+    expect(openAnswerBlocked(mixed)).toBe(true);
+    expect(openAnswerBlocked({ ...mixed, userText: 'I cut the runtime by【填:多少】.' })).toBe(true);
+    expect(openAnswerBlocked({ ...mixed, userText: 'I cut the runtime by half.' })).toBe(false);
+    expect(openAnswerBlocked({ ...answer, sentences: [sentence('answer:a1:0', '【填：why】')] })).toBe(true);
   });
 
   it('字数按字符算，汉字和字母都算 1', () => {
@@ -185,7 +162,7 @@ describe('点框填', () => {
     expect(matchFillTargets(field('Mobile / Tel'))).toEqual(['basic.phone']);
   });
 
-  it('不看确认，语言对得上的优先；多段教育每段一条；多行框列出开放题并标出被拦下的', () => {
+  it('不看确认，语言对得上的优先；多段教育每段一条；多行框列出开放题并标出还留着【填：】的', () => {
     const profile: Profile = {
       resumes: {}, thoughts: [], deepNotes: [], formInfo: { hukou: '上海市' },
       fields: [
@@ -199,8 +176,8 @@ describe('点框填', () => {
     expect(suggestFill(field('School'), { profile, lang: 'en' }).map((c) => c.value)).toEqual(['A Univ']);
     expect(suggestFill(field('户口所在地'), { profile, lang: 'en' }).map((c) => c.value)).toEqual(['上海市']);
 
-    const answer: OpenAnswer = { id: 'a1', question: '为什么申请', lang: 'zh', maxChars: null, createdAt: '', sentences: [sentence('answer:a1:0', '因为…')] };
-    const job = { openAnswers: [answer], findings: [finding('answer:a1:0')], confirmedFindings: [] };
+    const answer: OpenAnswer = { id: 'a1', question: '为什么申请', lang: 'zh', maxChars: null, createdAt: '', sentences: [sentence('answer:a1:0', '因为【填：原因】')] };
+    const job = { openAnswers: [answer] };
     const out = suggestFill(field('请简述申请理由', { tag: 'textarea' }), { profile, lang: 'zh', job });
     expect(out).toEqual([expect.objectContaining({ from: 'answer', refId: 'a1', blocked: true })]);
     expect(suggestFill(field('请简述申请理由'), { profile, lang: 'zh', job })).toEqual([]);

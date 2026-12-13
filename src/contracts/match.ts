@@ -1,7 +1,7 @@
 // 阶段 ① 收岗位：匹配度。见 docs/product.md 第 5 节。
 // 2026-11-20 改版（v2）：从「逐条对照命中 / 缺口」改成「4 个维度打分 + 一段总评 + 优势 / 差距 + 一句建议」。
 // 打分交给模型（照 MATCH_RUBRIC 的评分尺）；总分和结论档由程序算，不让模型给。
-// 匹配度只给用户自己看、不进投递材料，所以文字直接由模型写，不要求出处、不过诚实检查（见 docs/product.md 第 2 节）。
+// 匹配度只给用户自己看、不进投递材料，所以文字直接由模型写，不要求出处（见 docs/product.md 第 2 节）。
 import { type JsonSchema, type Lang, type ValidationResult, result, validateSchema } from './common';
 
 // ---------- 维度和评分尺 ----------

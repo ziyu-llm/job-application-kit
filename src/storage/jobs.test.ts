@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Job } from '../contracts';
 import { findDuplicateJob } from './jobs';
 
-const job: Job = { id: 'old', company: '', role: '', lang: 'zh', jd: { id: 'jd:old', kind: 'jd', lang: 'zh', url: 'https://example.com/job', text: '熟悉 React 和 TypeScript' }, stage: 'collected', createdAt: '', interviewNotes: [], findings: [], confirmedFindings: [] };
+const job: Job = { id: 'old', company: '', role: '', lang: 'zh', jd: { id: 'jd:old', kind: 'jd', lang: 'zh', url: 'https://example.com/job', text: '熟悉 React 和 TypeScript' }, stage: 'collected', createdAt: '', interviewNotes: [] };
 it.each([
   { name: '同 URL 同文', url: job.jd.url, text: job.jd.text, duplicate: true },
   { name: '统一全半角空白', url: job.jd.url, text: '熟悉　Ｒｅａｃｔ\n和  TypeScript', duplicate: true },

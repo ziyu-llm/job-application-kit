@@ -20,7 +20,7 @@ function job(over: Partial<Job> = {}): Job {
   return {
     id: 'p1', company: '阿里巴巴', role: 'AI数据工程师', lang: 'zh',
     jd: { id: 'jd:p1', kind: 'jd', lang: 'zh', text: '岗位描述', url: 'https://talent.example.com/job/123' },
-    interviewNotes: [], stage: 'collected', createdAt: '', findings: [], confirmedFindings: [],
+    interviewNotes: [], stage: 'collected', createdAt: '',
     ...over,
   };
 }

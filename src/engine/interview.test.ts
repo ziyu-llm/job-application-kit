@@ -56,24 +56,3 @@ it('即使另一批的题没有回答，也不能用串到本批的答案补上'
   expect(interviewPack.questions[0]?.versions).toBeUndefined();
   expect(interviewPack.questions[5]?.versions).toEqual([{ experience: null, outline: [], answer: [{ ...general, id: 'prep:q6:v1:a1' }] }]);
 });
-
-it.each([
-  { stop_reason: 'end_turn', content: [{ type: 'text', text: '{' }] },
-  reply({ problems: '不是列表' }),
-])('第 ③ 层输出无法解析或格式不符时，抛统一错误并丢弃整包', async (invalid) => {
-  const model = vi.fn(async (request: ModelRequest) => {
-    if (request.schema.properties?.questions) return reply({ questions: [question], drillDowns: [] });
-    if (request.schema.properties?.answers) {
-      return reply({ answers: [{ questionId: 'q1', versions: [{ experience: null, outline: [], sentences: [{
-        text: '我搭建了标注数据清洗流程。',
-        kind: 'fact',
-        citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }],
-        placeholder: null,
-      }] }] }] });
-    }
-    return invalid;
-  });
-  await expect(createEngine({ apiKey: '' }, { model }).buildInterviewPack(input))
-    .rejects.toThrow('Claude 返回的面试准备包格式不正确，请重试');
-  expect(model).toHaveBeenCalledTimes(3);
-});

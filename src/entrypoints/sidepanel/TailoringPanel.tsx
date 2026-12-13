@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { browser } from 'wxt/browser';
 import {
-  MissingResumeError, STORAGE_KEYS, canAccept, canCopyDecidedText, CHANGE_DECISION_LABELS, changeDecision, changeNeedsAction,
-  changeLocationLabel, decidedResumeText, decisionCounts, findingKey, managerHash, mapChangesToFields, setChangeDecision, sourceId, tailoringStale, unresolvedFindings,
-  visibleChanges, withoutBullet, withTailoring, type ChangeDecision, type CheckFinding, type Job, type EngineApi,
+  MissingResumeError, PLACEHOLDER_PATTERN, STORAGE_KEYS, CHANGE_DECISION_LABELS, changeDecision, changeHasBlank,
+  changeLocationLabel, decidedResumeText, decisionCounts, managerHash, mapChangesToFields, setChangeDecision, sourceId, tailoringStale,
+  visibleChanges, withoutBullet, withTailoring, type ChangeDecision, type Job, type EngineApi,
   type EngineOptions, type Lang, type Profile,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
@@ -59,18 +59,17 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
     if (profile && index > length) onIndexChange(length);
     if (profile) onVisibleCount?.(length);
   }, [index, length, onIndexChange, onVisibleCount, profile]);
-  const change = changes[at]; const blockedCount = changes.filter(item => changeNeedsAction(job, item)).length;
+  const change = changes[at]; const blankCount = changes.filter(item => changeHasBlank(job, item)).length;
   const location = change && profile && tailoring
     ? changeLocationLabel(profile, tailoring.lang, mapChangesToFields(profile, tailoring.lang, [change]), change.id)
     : null;
   const decision = change ? changeDecision(job, change) : null;
   const counts = decisionCounts(job, resume?.text ?? '');
-  const canCopyFull = !!resume && canCopyDecidedText(job, resume.text);
   const fullText = resume && tailoring ? decidedResumeText(resume.text, { ...job, tailoring: { ...tailoring, changes } }) : '';
   const missing = profile && !profile.resumes[lang] ? new MissingResumeError(lang).message : '';
-  const findings = change?.after && decision !== 'edit' ? unresolvedFindings(job, [change.after.id]) : [];
   const isDelete = change?.after === null && decision !== 'edit';
   const proposed = decision === 'edit' ? change?.userText ?? '' : change?.after?.text ?? '';
+  const hasBlank = !!proposed.match(PLACEHOLDER_PATTERN);
   async function copy(text: string) { await run(async () => { await navigator.clipboard.writeText(text); setNotice('已复制。'); }); }
   function requireCurrentChange(current: Job) {
     const active = current.tailoring?.changes.find(item => item.id === change?.id);
@@ -81,14 +80,7 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
     return run(() => onSave(current => {
       const active = requireCurrentChange(current);
       const next = choice === changeDecision(current, active) ? null : choice;
-      if (next === 'accept' && !canAccept(current, active)) throw new Error('请先处理这条改动的检查结果。');
       return setChangeDecision(current, active.id, next, userText);
-    }));
-  }
-  async function confirm(finding: CheckFinding) {
-    await run(() => onSave(current => {
-      requireCurrentChange(current);
-      return { ...current, confirmedFindings: [...new Set([...current.confirmedFindings, findingKey(finding)])] };
     }));
   }
   function openManager() {
@@ -101,30 +93,28 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
     {!tailoring ? <section className="paper step-paper"><h2>先改简历</h2><p>根据岗位描述给出修改建议，所有内容均来自你的资料。</p>{picker}</section> : <>
       {stale && <div role="status" className="note warn"><p>简历已更新，与原文不符的改动已移除。</p><button className="link" onClick={() => void generate()}>重新生成清单</button></div>}
       <div className="pager"><h2>{change ? <>改动 <span className="num">{at + 1}</span><small> / {length}</small></> : '改后全文'}</h2><button className="ghost sm sq" aria-label="上一条" disabled={at === 0} onClick={() => onIndexChange(at - 1)}>‹</button><button className="ghost sm sq" aria-label="下一条" disabled={at === length} onClick={() => onIndexChange(at + 1)}>›</button></div>
-      <nav className="dots" aria-label="改动卡片">{[...changes, null].map((item, position) => <button key={item?.id ?? 'full'} aria-label={item ? `第 ${position + 1} 条改动` : '改后全文'} title={item ? withoutBullet(item.before) : undefined} aria-current={position === at ? 'true' : undefined} className={`${position === at ? 'on' : ''}${item && changeNeedsAction(job, item) ? ' red' : ''}${!item ? ' last' : ''}`} onClick={() => onIndexChange(position)}>{item ? `${position + 1}${changeNeedsAction(job, item) ? '!' : ''}` : '全文'}</button>)}</nav>
-      {change && blockedCount > 0 && <p className="error">有 {blockedCount} 句被拦下，请点击红色编号处理</p>}
+      <nav className="dots" aria-label="改动卡片">{[...changes, null].map((item, position) => <button key={item?.id ?? 'full'} aria-label={item ? `第 ${position + 1} 条改动` : '改后全文'} title={item ? withoutBullet(item.before) : undefined} aria-current={position === at ? 'true' : undefined} className={`${position === at ? 'on' : ''}${!item ? ' last' : ''}`} onClick={() => onIndexChange(position)}>{item ? position + 1 : '全文'}</button>)}</nav>
       {profile && !resume && <p className="error">{new MissingResumeError(tailoring.lang).message}</p>}
       {profile && !length && resume && <p>{stale ? '当前简历里找不到这些原句，请重新生成清单。' : '没有需要改的地方'}</p>}
-      {change ? <article className={`paper change${findings.length ? ' blocked' : ''}`} key={change.id}>
+      {change ? <article className={"paper change"} key={change.id}>
         {location && <p className="change-location">{location}</p>}
         {decision && <span className="tag">{CHANGE_DECISION_LABELS[decision]}</span>}
-        {findings.length > 0 && <span className="tag red">被拦下</span>}{decision === 'edit' && <span className="tag">已手动修改</span>}
-        {decision !== 'edit' && !findings.length && change.after && job.findings.some(f => f.sentenceId === change.after!.id) && <span className="tag">已确认没问题</span>}
+        {decision === 'edit' && <span className="tag">已手动修改</span>}
         {change.after?.kind === 'general' && <span className="tag">通用知识</span>}{change.after?.kind === 'company' && <span className="tag">关于公司（引用岗位描述）</span>}
         <p className="before"><del>{withoutBullet(change.before)}</del></p>
         <p className="after">{isDelete ? '建议删掉这一句' : <ChangedText before={withoutBullet(change.before)} text={withoutBullet(proposed)} />}</p>
-        {findings.map(finding => <div className="note bad" key={findingKey(finding)}><p><b>未通过诚实检查。</b>{finding.reason}</p><p>如内容属实，请点「确认没问题」；否则不采用或自行修改。</p><button onClick={() => void confirm(finding)}>确认没问题</button></div>)}
+        {hasBlank && <p className="cap">【填：…】要你自己补，交简历前记得补上或删掉。</p>}
         <p className="lbl">为什么这样改</p><p className="reason">{change.reason}</p>
         <details className="sources" key={`sources:${change.id}`}><summary>出处 {change.after?.citations.length ?? 1} 条</summary>{(change.after?.citations ?? [{ sourceId: sourceId.resume(tailoring.lang), quote: change.before }]).map((citation, i) => <p key={i}><b>{sourceLabel(citation.sourceId)}</b>「{citation.quote}」</p>)}</details>
         <div className="btns">
-          <button className="ghost sm" disabled={decision !== 'accept' && !canAccept(job, change)} aria-pressed={decision === 'accept'} onClick={() => void decide('accept')}>采用</button>
+          <button className="ghost sm" aria-pressed={decision === 'accept'} onClick={() => void decide('accept')}>采用</button>
           <button className="ghost sm" aria-pressed={decision === 'reject'} onClick={() => void decide('reject')}>不采用</button>
           <ManualEdit text={change.userText ?? (change.after?.text || change.before)} selected={decision === 'edit'} onUndo={() => void decide('edit')} onSave={userText => decide('edit', userText)} />
-          {!isDelete && <button className="link" disabled={decision !== 'edit' && !canAccept(job, change)} onClick={() => void copy(proposed)}>复制这一句</button>}
+          {!isDelete && <button className="link" onClick={() => void copy(proposed)}>复制这一句</button>}
         </div>
       </article> : <div className="full">
-        <div className="full-top"><p>采用 {counts.accepted} 条，不采用 {counts.rejected} 条，{counts.undecided} 条未决定。</p><button className="ghost sm" disabled={!canCopyFull} onClick={() => { if (canCopyFull) void copy(fullText); }}>复制改后全文</button></div>
-        {blockedCount > 0 && <p className="error">有 {blockedCount} 句被拦下，处理后可复制改后全文。</p>}
+        <div className="full-top"><p>采用 {counts.accepted} 条，不采用 {counts.rejected} 条，{counts.undecided} 条未决定。</p><button className="ghost sm" disabled={!resume} onClick={() => void copy(fullText)}>复制改后全文</button></div>
+        {blankCount > 0 && <p className="cap">有 {blankCount} 条改动里还有【填：…】，交简历前记得补上或删掉。</p>}
         {resume && <pre className="paper" data-testid="tailored-text"><HighlightText text={fullText} /></pre>}
       </div>}
       <div className="regenerate"><button className="link" onClick={() => setShowLanguage(!showLanguage)}>换一种语言重新生成</button>{showLanguage && <>{picker}<button onClick={() => void generate()}>重新生成改动清单</button></>}</div>

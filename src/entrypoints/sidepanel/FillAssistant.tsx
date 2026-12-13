@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, limitOverBy, countByUnit, thoughtCandidate, parseLimitText, findingKey, withTailoredText, type AnswerLimit, type CheckFinding, type FillCandidate, type FillTargetKey, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
+import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, limitOverBy, countByUnit, thoughtCandidate, parseLimitText, withTailoredText, type AnswerLimit, type FillCandidate, type FillTargetKey, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { getEngine } from '../../storage/engine-client';
 import { withOpenAnswer, withoutOpenAnswer } from './apply-model';
@@ -13,7 +13,7 @@ export function allFillCandidates(profile: Profile, lang: Lang, job?: Job): Fill
     ...profile.fields.filter(f => f.value.trim()).map(f => ({ label: `${fillTargetLabel(`${f.section}.${f.key}` as FillTargetKey)} · 第 ${f.index + 1} 条`, value: f.value, from: 'field' as const, refId: f.id, blocked: false, ...(f.lang !== lang && f.lang !== 'shared' ? { otherLang: f.lang } : {}) })),
     ...FORM_INFO_KEYS.flatMap(key => { const value = profile.formInfo?.[key]?.trim(); return value ? [{ label: FORM_INFO_LABELS[key].label, value, from: 'form' as const, refId: key, blocked: false }] : []; }),
     ...profile.thoughts.filter(t => t.text.trim()).map(t => { const c = thoughtCandidate(t, lang); return { ...c, label: `我写的开放题：${c.label}` }; }),
-    ...(job?.openAnswers ?? []).map(a => ({ label: `开放题：${a.question}`, value: openAnswerText(a), from: 'answer' as const, refId: a.id, blocked: openAnswerBlocked(job!, a), ...(a.lang !== lang ? { otherLang: a.lang } : {}) })),
+    ...(job?.openAnswers ?? []).map(a => ({ label: `开放题：${a.question}`, value: openAnswerText(a), from: 'answer' as const, refId: a.id, blocked: openAnswerBlocked(a), ...(a.lang !== lang ? { otherLang: a.lang } : {}) })),
   ];
   return candidates.sort((a, b) => Number(!!a.otherLang) - Number(!!b.otherLang));
 }
@@ -96,17 +96,16 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
   const missingMessage = profile && !suggestions.length ? fillMissingMessage(field, { profile, lang, job }) : null;
   const searching = browse || (!suggestions.length && !multi);
   const found = profile && searching ? withTailoredText(allFillCandidates(profile, lang, job), profile, job).filter(c => c.value.trim() && `${c.label} ${c.value} ${c.original ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
-  const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: job ? openAnswerBlocked(job, a) : true });
+  const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: openAnswerBlocked(a) });
   function row(c: FillCandidate) {
     const own = c.from === 'thought'; const unit = limit?.unit ?? (own && (c.otherLang ?? lang) === 'en' ? 'words' : 'chars'); const unitText = unit === 'words' ? '词' : '字';
     const detail = own ? `${countByUnit(c.value, unit)} ${unitText}${limit ? `，网申限 ${limit.max} ${unitText}` : ''}` : candidateDetail(c, profile, lang);
     const over = own ? limitOverBy(c.value, limit) : 0;
-    return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{over > 0 && <p className="note warn">超出 {over} {unitText}，建议精简后再填入</p>}{c.derived && <p className="candidate-detail">由英文姓名拆分，请核对</p>}{c.blocked && <p className="error">回答中有待确认的问题</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}<button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button></div></article>;
+    return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{over > 0 && <p className="note warn">超出 {over} {unitText}，建议精简后再填入</p>}{c.derived && <p className="candidate-detail">由英文姓名拆分，请核对</p>}{c.blocked && <p className="error">回答里还有【填：…】没补</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}<button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button></div></article>;
   }
   function answerCard(a: OpenAnswer, fillable: boolean, showQuestion = true) {
     if (!job) return null;
-    return <AnswerCard key={a.id} answer={a} job={job} busy={busy} editable={!!onSave} showQuestion={showQuestion} fillable={fillable} failed={failed.includes(`answer:${a.id}`)} onFill={() => void fill(candidate(a))} onCopy={() => void copy(candidate(a))}
-      onConfirm={(f: CheckFinding) => { if (onSave) void run(() => onSave(current => ({ ...current, confirmedFindings: [...new Set([...current.confirmedFindings, findingKey(f)])] }))); }}
+    return <AnswerCard key={a.id} answer={a} busy={busy} editable={!!onSave} showQuestion={showQuestion} fillable={fillable} failed={failed.includes(`answer:${a.id}`)} onFill={() => void fill(candidate(a))} onCopy={() => void copy(candidate(a))}
       onEdit={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userText: text } : old) }))) : Promise.resolve(false)}
       onAdd={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userAddition: text } : old) }))) : Promise.resolve(false)}
       onDelete={() => { if (onSave) void run(() => onSave(current => withoutOpenAnswer(current, a))); }} />;

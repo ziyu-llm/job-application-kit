@@ -16,7 +16,6 @@
 .sidebar .answer-card,.sidebar .add-question { border-radius:var(--radius); padding:18px; background:var(--paper); box-shadow:var(--shadow); margin:14px 0; }
 .sidebar .answer-card > * + * { margin-top:12px; } .sidebar .answer-card h3 { font-size:14px; }
 .sidebar .answer-text { white-space:pre-wrap; font-size:15px; line-height:1.75; overflow-wrap:anywhere; }
-.sidebar .blocked-sentence { text-decoration:underline wavy var(--t-red); text-underline-offset:4px; }
 .sidebar .answer-card .note.bad button { margin-top:8px; }
 .sidebar .saved-answers { margin-top:18px; font-size:13px; }
 

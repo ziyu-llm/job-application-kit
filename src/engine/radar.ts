@@ -1,5 +1,5 @@
 // 岗位雷达打分（v0.2 任务单 09）：一批新岗位合成一次模型调用。见 docs/product.md 第 6 节「模型怎么判断」、docs/tech.md 第 8 节「打分」。
-// 打分结果只给用户自己看、不进投递材料，所以不过诚实检查；摘要只要求概括岗位描述（写在提示词里）。
+// 打分结果只给用户自己看、不进投递材料；摘要只要求概括岗位描述（写在提示词里）。
 import { parseRadarScores, radarBatchProblem, radarScoreOutputSchema, textLang, type EngineApi, type Lang } from '../contracts';
 import type { ModelCall } from './model';
 import { matchResume, RUBRIC_LINES, RUBRIC_TEXT } from './rubric';

@@ -33,7 +33,7 @@ beforeEach(async () => {
   selection = { type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'en', confidence: 'high' } };
   language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
   connection = { request: vi.fn(async message => message.type === 'GET_PAGE_LANG' ? language : selection), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
-  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }), findings: [] })) };
+  engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }) })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
@@ -74,7 +74,7 @@ describe('侧边栏交互', () => {
       lang: 'en', resumeImportedAt: eng.resumes.en!.importedAt, createdAt: '2026-11-21', changes: [
         { id: 'c1', before: eng.resumes.en!.text.slice(0, 10), after: null, reason: '删掉无关内容' },
       ],
-    }, findings: [], dropped: 0 });
+    }, dropped: 0 });
     await mount(); await click('收进来'); await click('我要投'); await click('生成改动清单');
     const saved = (await readJobs())[0]!;
     expect(saved.stage).toBe('applying'); expect(saved.tailoring?.changes).toHaveLength(1);
@@ -254,7 +254,7 @@ describe('侧边栏交互', () => {
   ])('要求 $label 简历有冲突时显示提醒，切换后只保存不调用模型', async ({ lang, required, label, quote }) => {
     selection = { ...(selection as object), lang: { lang, confidence: 'high' }, text: quote };
     const summary = matchFixture({ langRequirement: { lang: required, quote } });
-    vi.mocked(engine.buildMatch).mockResolvedValueOnce({ company: '', role: '', summary, findings: [] });
+    vi.mocked(engine.buildMatch).mockResolvedValueOnce({ company: '', role: '', summary });
     await mount(); await click('收进来');
     expect(host.querySelector('.match-language-reminder')?.textContent).toContain(`岗位描述提到需要${label}简历：「${quote}」`);
     vi.mocked(engine.buildMatch).mockClear(); engineFactory.mockClear();
@@ -266,7 +266,7 @@ describe('侧边栏交互', () => {
     expect(engine.buildMatch).not.toHaveBeenCalled(); expect(engineFactory).not.toHaveBeenCalled();
   });
   it.each([null, undefined, { lang: 'en' as const, quote: 'Please submit an English resume.' }])('没有冲突时不显示提醒 %j', async langRequirement => {
-    vi.mocked(engine.buildMatch).mockResolvedValueOnce({ company: '', role: '', summary: matchFixture({ langRequirement }), findings: [] });
+    vi.mocked(engine.buildMatch).mockResolvedValueOnce({ company: '', role: '', summary: matchFixture({ langRequirement }) });
     await mount(); await click('收进来');
     expect(host.querySelector('.match-language-reminder')).toBeNull();
     expect([...host.querySelectorAll('button')].some(b => b.textContent?.startsWith('改用'))).toBe(false);

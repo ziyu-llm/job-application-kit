@@ -99,7 +99,7 @@ const mixed = (): RadarData => ({
   lastCheck: { at: new Date(2026, 11, 10, 9, 12).toISOString(), companies: [{ company: 'NVIDIA', status: 'ok', found: 2 }, { company: 'Intel', status: 'ok', found: 3 }] },
 });
 const idsOf = (data: RadarData, filter?: 'all' | RadarCategory) => radarPageView(data, TODAY, 1, { filter }).sections.flatMap(s => s.rows.map(r => r.job.id));
-const collected = (url: string): Job => ({ id: 'x', company: 'c', role: 'r', lang: 'en', jd: { id: sourceId.jd('x'), kind: 'jd', lang: 'en', text: '虚构', url }, interviewNotes: [], stage: 'collected', createdAt: '2026-12-10T00:00:00Z', findings: [], confirmedFindings: [] });
+const collected = (url: string): Job => ({ id: 'x', company: 'c', role: 'r', lang: 'en', jd: { id: sourceId.jd('x'), kind: 'jd', lang: 'en', text: '虚构', url }, interviewNotes: [], stage: 'collected', createdAt: '2026-12-10T00:00:00Z' });
 
 describe('按类别筛', () => {
   it('个数只数显示出来的；筛了只换着看，段落个数跟着变，数据没动；切回全部都在', () => {

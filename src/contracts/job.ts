@@ -2,14 +2,13 @@
 // 阶段 ② 的类型第 2 轮定稿（2026-11-21）；第 3 轮（2026-11-22）加了「我的投递」四组（progress.ts）和每条改动的决定。
 // 阶段 ③（面经、面试准备包）第 4 轮定稿（2026-11-23），类型和写法都在 interview.ts。
 import type { Lang } from './common';
-import type { CheckFinding } from './finding';
 import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
 import type { EndReason, JobGroup } from './progress';
 import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentence } from './source';
 
 // ---------- 阶段 ② 我要投（第 2 轮，2026-11-21 定稿） ----------
-// 句子 id 约定（engine 生成，ui 按前缀替换旧的 findings）：
+// 句子 id 约定（engine 生成）：
 //   改动清单 `tailor:<changeId>`；开放题 `answer:<answerId>:<序号>`
 
 /** 改动清单里的一条：简历原句 → 改后句 + 理由 */
@@ -19,10 +18,10 @@ export interface TailoringChange {
   before: string;
   /** 改后的句子，id = `tailor:<id>`；null = 建议删掉这句 */
   after: SourcedSentence | null;
-  /** 为什么这么改（给用户看，中文，不过诚实检查） */
+  /** 为什么这么改（给用户看，中文） */
   reason: string;
   /**
-   * 用户手改后的文字。decision = 'edit' 时以它为准：不再检查，界面标「已手动修改」（2026-11-21 产品负责人定）。
+   * 用户手改后的文字。decision = 'edit' 时以它为准，界面标「已手动修改」（2026-11-21 产品负责人定）。
    * 撤回「自己改」以后它还留着（下次点「自己改」时预先填好），但不再用到完整文本里。
    */
   userText?: string;
@@ -70,9 +69,9 @@ export interface OpenAnswer {
   sentences: SourcedSentence[];
   /** 资料里没有、要用户自己补的一件事（一句中文问话），界面单独给一个框，可以不填。没有 = 不用补，或者 2026-12-12 前生成的 */
   ask?: string;
-  /** 用户对 ask 的回答，接在回答最后。是用户自己写的，不检查 */
+  /** 用户对 ask 的回答，接在回答最后。是用户自己写的 */
   userAddition?: string;
-  /** 用户手改后的整段文字（已经包含 userAddition）。有它就以它为准，不再检查 */
+  /** 用户手改后的整段文字（已经包含 userAddition）。有它就以它为准 */
   userText?: string;
   createdAt: string;
 }
@@ -133,20 +132,12 @@ export interface Job {
   tailoring?: TailoringResult;
   openAnswers?: OpenAnswer[];
   interviewPack?: InterviewPack;
-  /** 当前所有生成内容的诚实检查结果 */
-  findings: CheckFinding[];
-  /** 用户点了「确认没问题」的 finding，格式 `${sentenceId}:${type}` */
-  confirmedFindings: string[];
   /** 第 3 轮：「我的投递」里在哪一组。旧数据没有，一律用 groupOf 读，用 advanceGroup / setGroup 写 */
   group?: JobGroup;
   /** group = 'ended' 时必有：没通过 / 拿到 offer / 不投了 */
   endReason?: EndReason;
   /** 最近一次换组（自动或手动）的时间 */
   groupChangedAt?: string;
-}
-
-export function findingKey(f: Pick<CheckFinding, 'sentenceId' | 'type'>) {
-  return `${f.sentenceId}:${f.type}`;
 }
 
 // ---------- 投递链接和进度 ----------
@@ -203,16 +194,8 @@ export function currentJobStep(job: Pick<Job, 'stage' | 'progress'>): JobStep {
   return 'fill';
 }
 
-// ---------- 阶段 ②：拦截和拼接 ----------
-
-type FindingState = Pick<Job, 'findings' | 'confirmedFindings'>;
-
-/** 这些句子上还没被用户确认没问题的问题。空数组 = 可以复制 / 填入 */
-export function unresolvedFindings(job: FindingState, sentenceIds: readonly string[]): CheckFinding[] {
-  const ids = new Set(sentenceIds);
-  const confirmed = new Set(job.confirmedFindings);
-  return job.findings.filter((f) => ids.has(f.sentenceId) && !confirmed.has(findingKey(f)));
-}
+// ---------- 阶段 ②：拼接 ----------
+// 2026-12-12 起不再做诚实检查（ADR 0007）。以前存的岗位里还带着 findings、confirmedFindings 两项，读的时候不看，存着的数据不改（ADR 0005）。
 
 /**
  * 会交出去的句子：整句只有【填：……】的不算，那是要用户补的内容（见 openAnswerAsk）。
@@ -234,11 +217,9 @@ export function openAnswerBlanks(answer: OpenAnswer): string[] {
   return openAnswerText(answer).match(PLACEHOLDER_PATTERN) ?? [];
 }
 
-/** 这道开放题回答不能复制 / 填入：是空的、还有没补的【填：……】，或者（没手改过时）有句子的问题没确认 */
-export function openAnswerBlocked(job: FindingState, answer: OpenAnswer): boolean {
-  if (!openAnswerText(answer).trim() || openAnswerBlanks(answer).length) return true;
-  if (answer.userText !== undefined) return false;
-  return unresolvedFindings(job, openAnswerSentences(answer).map((s) => s.id)).length > 0;
+/** 这道开放题回答不能复制 / 填入：是空的，或者还有没补的【填：……】 */
+export function openAnswerBlocked(answer: OpenAnswer): boolean {
+  return !openAnswerText(answer).trim() || openAnswerBlanks(answer).length > 0;
 }
 
 /** 一段句子拼成文字：中文直接连，英文用空格连 */
@@ -260,7 +241,6 @@ export function countChars(text: string): number {
 // ---------- 第 3 轮：每条改动的决定（2026-11-22 产品负责人定，docs/product.md 第 5 节） ----------
 
 type DecisionState = Pick<Job, 'tailoring' | 'progress'>;
-type FullState = DecisionState & FindingState;
 
 /**
  * 这条改动现在的决定，null = 还未决定。
@@ -277,30 +257,19 @@ export function changeDecision(job: DecisionState, change: TailoringChange): Cha
   return progressOf(job).resume === 'done' ? 'accept' : null;
 }
 
-/** 改后句（不是删除建议）还有没确认没问题的诚实检查问题 */
-export function afterBlocked(job: FindingState, change: TailoringChange): boolean {
-  return change.after !== null && unresolvedFindings(job, [change.after.id]).length > 0;
-}
-
 /**
- * 这条改动被拦下、还没处理：改后句有没确认的问题，并且决定不是「不采用」或「自己改」（未决定也算没处理）。
- * 有这样的改动时不能复制改后全文。处理办法：不采用、自己改，或者确认没问题以后再采用。
+ * 这条改动已经采用或自己改了，但用进简历的文字里还有没补的【填：……】。
+ * 只提醒，不拦采用和复制（简历是用户拿到 Word 里接着改的）；填网申时不用它，免得半成品直接进表。
  */
-export function changeNeedsAction(job: FullState, change: TailoringChange): boolean {
+export function changeHasBlank(job: DecisionState, change: TailoringChange): boolean {
   const d = changeDecision(job, change);
-  return afterBlocked(job, change) && d !== 'reject' && d !== 'edit';
-}
-
-/** 能不能点「采用」：改后句被拦下时，要先确认没问题 */
-export function canAccept(job: FindingState, change: TailoringChange): boolean {
-  return !afterBlocked(job, change);
+  return (d === 'accept' || d === 'edit') && !!decidedChangeText(job, change).match(PLACEHOLDER_PATTERN);
 }
 
 /**
  * 改一条改动的决定，返回新的 job（不改原对象）。decision = null 是撤回（「再点一次已选的可以反悔」）。
  * 'edit' 必须带 userText；其他决定不动已有的 userText。
  * 旧清单上第一次做决定时，先按 changeDecision 把每条的决定都写下来，再设 perChange，免得新旧规则混在一起。
- * 不检查 canAccept，界面自己先拦。
  */
 export function setChangeDecision<P extends DecisionState>(job: P, changeId: string, decision: ChangeDecision | null, userText?: string): P {
   const t = job.tailoring;
@@ -368,32 +337,14 @@ export function decisionCounts(job: DecisionState, resumeText?: string): { accep
   return out;
 }
 
-/** 能不能复制改后全文：没有被拦下还没处理的改动。传 resumeText 时只看找得到原句的 */
-export function canCopyDecidedText(job: FullState, resumeText?: string): boolean {
-  const t = job.tailoring;
-  if (!t) return false;
-  const list = resumeText === undefined ? t.changes : visibleChanges(t, resumeText);
-  return !list.some((c) => changeNeedsAction(job, c));
-}
-
 // ---------- 第 3 轮：两边共用的写法（侧边栏和管理页都调这些，别各写一份） ----------
 
-/** 把这一 job 里某些前缀的 findings 和确认记录去掉（重新生成时用） */
-export function withoutFindingPrefix<P extends FindingState>(job: P, prefixes: readonly string[]): P {
-  return {
-    ...job,
-    findings: job.findings.filter((f) => !prefixes.some((p) => f.sentenceId.startsWith(p))),
-    confirmedFindings: job.confirmedFindings.filter((key) => !prefixes.some((p) => key.startsWith(p))),
-  };
-}
-
 /**
- * 生成（或重新生成）改动清单以后存进 job：换掉旧清单和它的 findings，新清单标 perChange（每条都还未决定）。
+ * 生成（或重新生成）改动清单以后存进 job：换掉旧清单，新清单标 perChange（每条都还未决定）。
  * 第 2 轮这段在 sidepanel/apply-model.ts，第 3 轮挪到这里给管理页的改简历页共用。
  */
-export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult; findings: CheckFinding[] }): P {
-  const next = withoutFindingPrefix(job, ['tailor:']);
-  return { ...next, tailoring: { ...result.tailoring, perChange: true }, findings: [...next.findings, ...result.findings] };
+export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult }): P {
+  return { ...job, tailoring: { ...result.tailoring, perChange: true } };
 }
 
 /** 点了「我要投」（或在管理页点了「改简历」，2026-11-22 定）：解锁后面几步。已经点过的原样返回 */

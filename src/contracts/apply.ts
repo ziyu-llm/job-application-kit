@@ -1,6 +1,6 @@
 // 阶段 ② 我要投：改动清单、开放题。见 docs/product.md 第 5 节、docs/tech.md 第 4 节。
 // 这里放模型输出格式和「写作规则」原文。规则由 engine 原样放进提示词，改这里就是改规则。
-// 生成以后照样要过三层诚实检查（src/honesty 的 checkGenerated），规则只能让模型少编，不能代替检查。
+// 2026-12-12 起写完不再做诚实检查（ADR 0007），不编造就靠这里的规则，所以规则不能删、不能放松。
 import { type JsonSchema, type Lang } from './common';
 import type { MatchSummary } from './match';
 import { citationSchema } from './source';

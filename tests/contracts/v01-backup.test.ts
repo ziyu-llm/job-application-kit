@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { answerVersions, changeDecision, groupOf, makeBackup, parseBackup, prepDeck, prepGroups, progressOf, questionFindings, type Job } from '../../src/contracts';
+import { answerVersions, changeDecision, groupOf, makeBackup, parseBackup, prepDeck, prepGroups, progressOf, type Job } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readJobs, readProfile } from '../../src/storage';
 
@@ -46,7 +46,8 @@ describe('导入 v0.1 的备份', () => {
     expect(decisions(byId(jobs, 'p-submitted'))).toEqual(['accept', 'reject', 'edit']);
     expect(byId(jobs, 'p-submitted').tailoring!.changes[2]!.userText).toBe('平均排队时间由 40 分钟缩短至 15 分钟');
     expect(decisions(byId(jobs, 'p-legacy'))).toEqual(['accept', 'edit']);
-    expect(byId(jobs, 'p-submitted').confirmedFindings).toEqual(['tailor:c1:meaning_changed']);
+    // v0.1 存的诚实检查结果不再用（ADR 0007），但存着的数据不改
+    expect(byId(jobs, 'p-submitted')).toHaveProperty('confirmedFindings', ['tailor:c1:meaning_changed']);
   });
 
   it('面试准备包原样读出来', async () => {
@@ -75,8 +76,6 @@ describe('导入 v0.1 的备份', () => {
       expect(versions[0]!.experience).toBeNull();
       expect(versions[0]!.answer).toBe(question.answer);
       expect(versions[0]!.outline.map(line => line.text)).toEqual(question.outline);
-      expect(questionFindings(job, question).map(f => f.sentenceId)).toEqual(
-        job.findings.filter(f => question.answer.some(s => s.id === f.sentenceId) && !job.confirmedFindings.includes(`${f.sentenceId}:${f.type}`)).map(f => f.sentenceId));
     }
     expect(await readJobs()).toEqual(raw.data.packs);
   });
@@ -90,5 +89,11 @@ describe('导入 v0.1 的备份', () => {
     expect(Object.keys(again.data).sort()).toEqual(['packs', 'profile', 'radar', 'settings']);
     expect(again.data.packs).toEqual(v01.data.packs);
     expect(Object.keys(await fakeBrowser.storage.local.get()).sort()).toEqual(['packs', 'profile']);
+  });
+
+  it('没有诚实检查结果的备份（2026-12-12 起）照样能导入', () => {
+    const now = JSON.parse(text);
+    for (const job of now.data.packs) { delete job.findings; delete job.confirmedFindings; }
+    expect(parseBackup(JSON.stringify(now)).ok).toBe(true);
   });
 });

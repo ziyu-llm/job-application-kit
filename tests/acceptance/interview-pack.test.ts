@@ -1,11 +1,10 @@
 // 第 4 轮：engine.buildInterviewPack（面试准备包）。规则写在 src/contracts/engine.ts 的注释里，这里是它的验收。
-// 红线：每道题都要有依据（程序核对，对不上的整道丢掉）；参考回答过三层诚实检查。
-// 模型是假的，不花钱：按请求里的输出格式分辨是「出题」「写回答」还是「第 ③ 层检查」，所以不依赖调用的先后顺序（写回答的几批可以并行）。
+// 红线：每道题都要有依据（程序核对，对不上的整道丢掉）；写完直接交出去，不再做诚实检查（ADR 0007）。
+// 模型是假的，不花钱：按请求里的输出格式分辨是「出题」还是「写回答」，所以不依赖调用的先后顺序（写回答的几批可以并行）。
 // 人、公司、面经全部虚构。
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine } from '../../src/engine';
-import { isFallbackOutline, 
-  answerVersions,
+import {
   type Profile,
   type ProfileField,
   type Source,
@@ -65,7 +64,7 @@ type PromptQuestion = { id: string; question: string; basis: unknown; outline: s
 const reply = (value: unknown) => ({ stop_reason: 'end_turn' as const, content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const kindOf = (request: Req) => {
   const keys = Object.keys(request.schema.properties ?? {});
-  return keys.includes('questions') ? 'questions' : keys.includes('answers') ? 'answers' : keys.includes('problems') ? 'check' : 'other';
+  return keys.includes('questions') ? 'questions' : keys.includes('answers') ? 'answers' : 'other';
 };
 
 /**
@@ -85,7 +84,6 @@ function fakeModel(script: {
   drillDowns?: unknown;
   /** 这一批题怎么答；默认每道题一句通用知识 */
   answers?: (batch: PromptQuestion[]) => unknown;
-  problems?: unknown;
 }) {
   const calls: { kind: string; system: string; prompt: Record<string, unknown> }[] = [];
   const model = vi.fn(async (request: Req) => {
@@ -99,7 +97,6 @@ function fakeModel(script: {
         answers: batch.map((q) => ({ questionId: q.id, sentences: [general(`关于「${q.question}」的通用思路。`)] })),
       }));
     }
-    if (kind === 'check') return reply({ problems: script.problems ?? [] });
     throw new Error(`假模型不认识这次请求的输出格式：${Object.keys(request.schema.properties ?? {}).join(',')}`);
   });
   const of = (kind: string) => calls.filter((call) => call.kind === kind);
@@ -236,7 +233,7 @@ describe('追问链：项目和出处都要对得上', () => {
 // ---------- 写回答 ----------
 
 describe('写参考回答：每 3 道题一批', () => {
-  it(`12 道题：出题 1 次 + 写回答 4 次 + 第 ③ 层检查 1 次；每批只带自己的题`, async () => {
+  it(`12 道题：出题 1 次 + 写回答 4 次；每批只带自己的题`, async () => {
     const { result, of, model } = run({
       questions: jdQuestions(12),
       answers: (batch) => ({ answers: batch.map((x) => ({ questionId: x.id, sentences: [fact('实习时我搭了标注数据的清洗流程。', 'resume:zh', RESUME_LINE)] })) }),
@@ -244,20 +241,19 @@ describe('写参考回答：每 3 道题一批', () => {
     const { interviewPack } = await result;
     expect(of('questions')).toHaveLength(1);
     expect(of('answers')).toHaveLength(Math.ceil(12 / INTERVIEW_ANSWER_BATCH));
-    expect(of('check')).toHaveLength(1);
-    expect(model).toHaveBeenCalledTimes(6);
+    expect(model).toHaveBeenCalledTimes(5);
     const batches = of('answers').map((call) => (call.prompt.questions as PromptQuestion[]).map((x) => x.id)).sort((a, b) => Number(a[0]!.slice(1)) - Number(b[0]!.slice(1)));
     expect(batches).toEqual([['q1', 'q2', 'q3'], ['q4', 'q5', 'q6'], ['q7', 'q8', 'q9'], ['q10', 'q11', 'q12']]);
     expect(interviewPack.questions.map((x) => x.versions![0]!.answer.map((s) => s.id))).toEqual(Array.from({ length: 12 }, (_, i) => [`prep:q${i + 1}:v1:a1`]));
   });
 
-  it(`${INTERVIEW_MAX_QUESTIONS} 道题一共 9 次调用`, async () => {
+  it(`${INTERVIEW_MAX_QUESTIONS} 道题一共 8 次调用`, async () => {
     const { result, model } = run({
       questions: jdQuestions(INTERVIEW_MAX_QUESTIONS),
       answers: (batch) => ({ answers: batch.map((x) => ({ questionId: x.id, sentences: [fact('实习时我搭了标注数据的清洗流程。', 'resume:zh', RESUME_LINE)] })) }),
     });
     await result;
-    expect(model).toHaveBeenCalledTimes(9);
+    expect(model).toHaveBeenCalledTimes(8);
   });
 
   it('写回答那次调用：两段规则原样放进 system；prompt 里有岗位描述、用户资料和这批题，不带面经原文', async () => {
@@ -296,7 +292,7 @@ describe('写参考回答：每 3 道题一批', () => {
         ],
       }),
     });
-    const { interviewPack, findings } = await result;
+    const { interviewPack } = await result;
     const [q1, q2, q3] = interviewPack.questions;
     expect(q1!.versions![0]!.answer.map((s) => [s.id, s.kind, s.text])).toEqual([
       ['prep:q1:v1:a1', 'fact', '实习时我搭了标注数据的清洗流程，清洗并去重了 1.2 万条客服对话。'],
@@ -308,8 +304,6 @@ describe('写参考回答：每 3 道题一批', () => {
       { id: 'prep:q3:v1:a1', text: '我没有用过 Spark。', kind: 'gap', citations: [], placeholder: null },
       { id: 'prep:q3:v1:a2', text: '【填：打算怎么补 Spark 这一块】', kind: 'fact', citations: [], placeholder: '打算怎么补 Spark 这一块' },
     ]);
-    // 承认差距的句子和留空的句子都不该被拦
-    expect(findings).toEqual([]);
   });
 });
 
@@ -349,10 +343,6 @@ describe('几版回答：项目深挖、行为题有几段能用的经历就给�
     // 写回答那次带上题目类型，规则里写明哪些题能多版、最多几版、不硬凑
     expect((of('answers')[0]!.prompt.questions as { type: string }[])[0]!.type).toBe('project');
     for (const words of ['project', 'behavior', '最多 3 版', '不要硬凑', 'experience', '逐字复制']) expect(INTERVIEW_ANSWER_RULES).toContain(words);
-    // 所有版本的句子（用的经历、思路里的 fact、回答里的 fact）合在一起，只查 1 次
-    expect(of('check')).toHaveLength(1);
-    const sent = (of('check')[0]!.prompt.sentences as { sentenceId: string }[]).map((x) => x.sentenceId);
-    expect(sent).toEqual(['prep:q1:v1:e', 'prep:q1:v1:o2', 'prep:q1:v1:a2', 'prep:q1:v2:e', 'prep:q1:v2:o2', 'prep:q1:v2:a2']);
   });
 
   it('行为题最多 3 版；第 2 段其实是同一段经历（引的原文一样）、或者没写用的经历的，不算一版；只有 1 段时就是 1 版', async () => {
@@ -381,33 +371,6 @@ describe('几版回答：项目深挖、行为题有几段能用的经历就给�
     expect(interviewPack.questions[0]!.versions![0]!.experience).toBeNull();
   });
 
-  it('用的经历没有出处、只引了岗位描述：直接按编造拦下，不送第 ③ 层；出处对不上原文：第 ① 层拦下', async () => {
-    const { result, of } = run({
-      questions: [typed('project')],
-      answers: answering({ q1: [
-        version({ text: '用星图实习里搭清洗流程那件事', citations: [] }, '没出处'),
-        version(exp('用意图识别评测那段经历', jd.id, JD_LINE_1), '引岗位描述'),
-        version(exp('用 LoRA 微调法律摘要的个人项目', 'deep:lora-legal:i1', '在 8 张显卡上训练了一个月'), '对不上'),
-      ] }),
-    });
-    const { interviewPack, findings } = await result;
-    expect(interviewPack.questions[0]!.versions).toHaveLength(3);
-    expect(findings.filter((f) => f.sentenceId.endsWith(':e')).map((f) => [f.sentenceId, f.layer, f.type])).toEqual([
-      ['prep:q1:v1:e', 1, 'missing_citation'],
-      ['prep:q1:v2:e', 1, 'missing_citation'],
-      ['prep:q1:v3:e', 1, 'fake_quote'],
-    ]);
-    const sent = (of('check')[0]!.prompt.sentences as { sentenceId: string }[]).map((x) => x.sentenceId);
-    expect(sent.filter((id) => id.endsWith(':e'))).toEqual([]);
-  });
-
-  it('思路里点名具体事的那条照样查出处：对不上的拦下，被拦的 id 指向那一版的那一条', async () => {
-    const bad = { ...vRag, outline: [general('先交代背景'), fact('讲检索命中率做到 95% 的过程', 'deep:rag-course:i2', '最后 Top-5 命中率 95%')] };
-    const { result } = run({ questions: [typed('project')], answers: answering({ q1: [vClean, bad] }) });
-    const { findings } = await result;
-    expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([['prep:q1:v2:o2', 1, 'fake_quote']]);
-  });
-
   it('某一版格式不对只丢那一版；一版都没留下就当这道题没有回答', async () => {
     const { result } = run({
       questions: [typed('project'), typed('project')],
@@ -424,9 +387,9 @@ describe('几版回答：v0.2 整体审查补的', () => {
   const deepExp = (text: string, sid: string, quote: string) => ({ text, citations: [{ sourceId: sid, quote }] });
   const CLEAN = '标注数据清洗流程是我一个人搭的';
   const item = profile.deepNotes.flatMap((note) => note.items.map((x) => ({ id: `deep:${note.id}:${x.id}`, text: x.text }))).find((x) => x.id === 'deep:xingtu:i2')!;
-  const one = (versions: unknown[], outline = ['先讲背景'], problems: unknown[] = []) => run({
+  const one = (versions: unknown[], outline = ['先讲背景']) => run({
     questions: [q('讲一段经历', 'jd', jd.id, JD_LINE_1, outline, 'behavior')],
-    answers: () => ({ answers: [{ questionId: 'q1', versions }] }), problems,
+    answers: () => ({ answers: [{ questionId: 'q1', versions }] }),
   }).result;
 
   it('空版本不占用经历：后面写完整的那版留下', async () => {
@@ -442,115 +405,25 @@ describe('几版回答：v0.2 整体审查补的', () => {
     expect(interviewPack.questions[0]!.versions).toHaveLength(1);
   });
 
-  it.each([
-    ['那一版没写思路', [{ experience: null, outline: [], sentences: [general('回答。')] }]],
-    ['一版回答都没有', []],
-  ])('%s，顶上去的出题思路里写了没出处的经历：照样拦下，能对到界面显示的那一条', async (_, versions) => {
-    const { interviewPack, findings } = await one(versions, ['先讲背景', '我在实习时做过上线，把延迟降低了 30%'],
-      [{ sentenceId: 'prep:q1:o2', type: 'missing_citation', reason: '没有出处' }]);
-    const shown = answerVersions(interviewPack.questions[0]!)[0]!.outline;
-    expect(shown[1]!.text).toContain('延迟');
-    expect([...new Set(findings.map((f) => f.sentenceId))]).toEqual([shown[1]!.id]);
-  });
 });
 
-// ---------- 诚实检查 ----------
+// ---------- 语言和调用次数 ----------
 
-describe('参考回答过三层诚实检查', () => {
+describe('语言和调用次数', () => {
   const questions = [q('你的数据是怎么清洗的？', 'interview_note', note1.id, NOTE_LINE), q('讲讲意图识别评测', 'jd', jd.id, JD_LINE_1)];
 
-  // v0.2 起（任务单 02）：② 只怀疑，连同怀疑送给 ③，拦不拦由 ③ 定
-  it('第 ② 层怀疑编的数字，交给第 ③ 层定；所有题合在一起只查 1 次', async () => {
-    const { result, of } = run({
+  it('英文准备包带英文简历和中文深度履历；只有出题和写回答两次调用，没有检查那次；没出处的句子照样留下', async () => {
+    const { result, of, model } = run({
       questions,
-      answers: () => ({
-        answers: [
-          { questionId: 'q1', sentences: [
-            fact('实习时我搭了标注数据的清洗流程，清洗并去重了 1.2 万条客服对话。', 'resume:zh', RESUME_LINE),
-            fact('最后一共清洗了 5 万条样本。', 'resume:zh', RESUME_LINE),
-            general('LoRA 的做法是冻结原模型的权重，只训练两个低秩矩阵。'),
-          ] },
-          { questionId: 'q2', sentences: [fact('意图分类模型的优化我参与了数据和微调实验部分。', 'deep:xingtu:i1', '我参与了其中的数据和微调实验部分')] },
-        ],
-      }),
-      problems: [
-        { sentenceId: 'prep:q1:v1:a2', type: 'number', reason: '原文是 1.2 万条，这里写成 5 万条' },
-        { sentenceId: 'prep:q2:v1:a1', type: 'role_upgrade', reason: '原文只说参与了数据和实验部分' },
-      ],
-    });
-    const { findings } = await result;
-    expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([
-      ['prep:q1:v1:a2', 3, 'number'],
-      ['prep:q2:v1:a1', 3, 'role_upgrade'],
-    ]);
-    expect(of('check')).toHaveLength(1);
-    // 交给第 ③ 层的：有出处的句子，第 ② 层怀疑的那句带着怀疑；没被怀疑的通用知识不送
-    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    // 顶上的出题思路（prep:q1:o1 这种）种类是程序标的，也一起送
-    expect(sent.map((item) => item.sentenceId).filter(isFallbackOutline)).toContain('prep:q1:o1');
-    expect(sent.map((item) => item.sentenceId).filter((id) => !isFallbackOutline(id))).toEqual(['prep:q1:v1:a1', 'prep:q1:v1:a2', 'prep:q2:v1:a1']);
-    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => item.suspicions.map((x) => x.type))).toEqual([[], ['number'], []]);
-  });
-
-  it('英文准备包：可以引用中文深度履历；引用中文简历、引用面经都算「资料不存在」', async () => {
-    const { result, of } = run({
-      questions,
-      answers: () => ({
-        answers: [{ questionId: 'q1', sentences: [
-          fact('I built the data cleaning pipeline for annotation on my own.', 'deep:xingtu:i2', '标注数据清洗流程是我一个人搭的'),
-          fact('I cleaned and deduplicated 12,000 customer-service dialogue samples.', 'resume:en', 'cleaning and deduplicating 12,000 customer-service dialogue samples'),
-          fact('I cleaned and deduplicated the dialogue samples.', 'resume:zh', '清洗并去重 1.2 万条客服对话样本'),
-          fact('I cleaned the data.', note1.id, '数据是怎么清洗的？'),
-        ] }],
-      }),
+      answers: () => ({ answers: [{ questionId: 'q1', sentences: [fact('I built the pipeline on my own.', 'deep:xingtu:i2', '标注数据清洗流程是我一个人搭的'), { ...fact('I cleaned the data.', 'resume:en', ''), citations: [] }] }] }),
     }, { lang: 'en' });
-    const { interviewPack, findings } = await result;
-    expect(interviewPack.lang).toBe('en');
-    expect(findings.map((f) => [f.sentenceId, f.type])).toEqual([['prep:q1:v1:a3', 'fake_quote'], ['prep:q1:v1:a4', 'fake_quote']]);
+    const output = await result;
+    expect(output.interviewPack.lang).toBe('en');
+    expect(output.interviewPack.questions[0]!.versions![0]!.answer).toHaveLength(2);
+    expect(output).not.toHaveProperty('findings');
     expect(of('questions')[0]!.prompt.sources).toEqual(interviewSources(profile, 'en').sources);
     expect(of('questions')[0]!.prompt.projects).toEqual([{ id: 'experience.0', title: 'Xingtu Technology' }]);
-  });
-
-  it('按面试回答的口径查：讲思路的「我会……」不送 ③，混进去的「我做过」被怀疑、交给 ③ 定', async () => {
-    const { result, of } = run({
-      questions,
-      answers: () => ({
-        answers: [{ questionId: 'q1', sentences: [
-          general('我会先定位问题出在哪一环：单独评测检索的命中率，再看最终回答质量。'),
-          general('实现时先把 logits 除以温度，再做普通的 softmax。'),
-          general('我在星图科技实习时就是这么做的。'),
-        ] }],
-      }),
-      problems: [{ sentenceId: 'prep:q1:v1:a3', type: 'missing_citation', reason: '在说自己实习时做过，但没有出处' }],
-    });
-    const { findings } = await result;
-    expect(findings.map((f) => [f.sentenceId, f.layer, f.type])).toEqual([['prep:q1:v1:a3', 3, 'missing_citation']]);
-    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a3', ['missing_citation']]]);
-  });
-
-  it('第 ② 层怀疑、第 ③ 层判没问题：不拦（v0.1 的误报「两种」被当成数字 2）', async () => {
-    const { result, of } = run({
-      questions,
-      answers: () => ({
-        answers: [{ questionId: 'q1', sentences: [
-          fact('我负责文档切分和向量检索，比较了按段落切分和固定长度切分两种方式。', 'deep:rag-course:i2', '我负责文档切分和向量检索，比较了按段落切分和固定长度切分'),
-        ] }],
-      }),
-    });
-    const { findings } = await result;
-    expect(findings).toEqual([]);
-    const sent = of('check')[0]!.prompt.sentences as { sentenceId: string; suspicions: { type: string }[] }[];
-    expect(sent.filter((item) => !isFallbackOutline(item.sentenceId)).map((item) => [item.sentenceId, item.suspicions.map((x) => x.type)])).toEqual([['prep:q1:v1:a1', ['number']]]);
-  });
-
-  it('第 ③ 层那次调用失败：整个函数失败，不交出没查完的内容', async () => {
-    const fake = fakeModel({ questions, answers: (batch) => ({ answers: batch.map((x) => ({ questionId: x.id, sentences: [fact('实习时我搭了标注数据的清洗流程。', 'resume:zh', RESUME_LINE)] })) }) });
-    const model = vi.fn(async (request: Req) => {
-      if (kindOf(request) === 'check') throw new Error('网络断了');
-      return fake.model(request);
-    });
-    await expect(createEngine({ apiKey: '' }, { model: model as never }).buildInterviewPack({ jd, notes: [note1], gaps, profile, lang: 'zh' })).rejects.toThrow('网络断了');
+    expect(model).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -565,18 +438,10 @@ describe('出错和边界', () => {
 
   it('一道合格的题都没有：只有出题那 1 次调用，返回空的题单', async () => {
     const { result, model } = run({ questions: [q('讲讲你带团队的经历', 'jd', jd.id, '有团队管理经验优先')] });
-    const { interviewPack, findings, dropped } = await result;
+    const { interviewPack, dropped } = await result;
     expect(interviewPack.questions).toEqual([]);
-    expect(findings).toEqual([]);
     expect(dropped).toBe(1);
     expect(model).toHaveBeenCalledTimes(1);
-  });
-
-  it('回答全是通用知识（没有要送第 ③ 层的句子）：不发检查那次调用', async () => {
-    const { result, of } = run({ questions: jdQuestions(2).map((question) => ({ ...question, outline: [] })) });
-    const { findings } = await result;
-    expect(findings).toEqual([]);
-    expect(of('check')).toHaveLength(0);
   });
 
   it('最外层格式不对：抛「格式不正确」，不交出半份', async () => {

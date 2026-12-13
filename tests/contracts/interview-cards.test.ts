@@ -2,8 +2,8 @@
 // 内容全是虚构的。
 import { describe, expect, it } from 'vitest';
 import {
-  basisLine, prepDeck, prepFindingReason, prepGroups, questionGroup, PREP_GROUP_LABELS, QUESTION_TYPE_LABELS, QUESTION_TYPES,
-  type CheckFinding, type InterviewPack, type InterviewQuestion,
+  basisLine, prepDeck, prepGroups, questionGroup, PREP_GROUP_LABELS, QUESTION_TYPE_LABELS, QUESTION_TYPES,
+  type InterviewPack, type InterviewQuestion,
 } from '../../src/contracts';
 
 const question = (id: string, extra: Partial<InterviewQuestion> = {}): InterviewQuestion => ({
@@ -69,19 +69,5 @@ describe('依据缩成一行', () => {
     expect(basisLine({ kind: 'interview_note', sourceId: 'interview:p1:n1', quote: '一面\n  讲一下 LoRA' })).toBe('出自面经：一面 讲一下 LoRA');
     expect(basisLine({ kind: 'jd', sourceId: 'jd:p1', quote: '负责对话模型的训练' })).toBe('岗位描述写了：负责对话模型的训练');
     expect(basisLine(gapBasis)).toBe('差距：没有线上部署经验');
-  });
-});
-
-describe('被拦下的原因说人话', () => {
-  const finding = (reason: string, type: CheckFinding['type'] = 'missing_citation'): CheckFinding => ({ sentenceId: 'prep:q1:1', layer: 2, type, reason });
-
-  it('原因里提到「通用知识」「承认差距」这些界面上已经不显示的标签：换成直白的说法', () => {
-    expect(prepFindingReason(finding('这句被标成「通用知识」，但在说你做过的事，需要出处'))).toBe('这句像在说你自己的经历，但没有出处');
-    expect(prepFindingReason(finding('「承认差距」的句子里夹带了别的内容；做过的事要另起一句并标出处'))).toBe('这句像在说你自己的经历，但没有出处');
-    expect(prepFindingReason(finding('kind = general 的句子夹带了经历', 'meaning_changed'))).not.toMatch(/通用知识|general|承认差距/);
-  });
-
-  it('别的原因原样显示', () => {
-    expect(prepFindingReason(finding('数字 2 在引用原文里找不到', 'number'))).toBe('数字 2 在引用原文里找不到');
   });
 });

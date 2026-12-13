@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
-  canAccept, canCopyDecidedText, CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeNeedsAction, decidedChangeText, decidedResumeText,
-  decisionCounts, fieldSegments, findingKey, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, profileToSources, sectionHeadings,
-  setChangeDecision, tailoringStale, unresolvedFindings, visibleChanges, withApplyStarted, withResumeStep, withTailoring, withoutBullet,
-  type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type EngineApi, type EngineOptions, type Lang, type Profile, type SourceKind, type TailoringChange,
+  CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeHasBlank, decidedChangeText, decidedResumeText,
+  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, profileToSources, sectionHeadings,
+  setChangeDecision, tailoringStale, visibleChanges, withApplyStarted, withResumeStep, withTailoring, withoutBullet,
+  type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type EngineApi, type EngineOptions, type Lang, type Profile, type Source, type SourceKind, type TailoringChange,
 } from '../../contracts';
+import { containsQuote } from '../../honesty';
 import { readProfile, readSettings } from '../../storage';
 import { ResumeEntryContent, ResumeFieldContent, ResumeSections, resumeEntries } from './ResumePaper';
 import { updateJobs } from '../../storage';
@@ -39,8 +40,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   const position = selected ? list.indexOf(selected) : 0;
   const stale = tailoring && tailoringStale(tailoring, resume);
   const counts = decisionCounts(job, text);
-  const blocked = list.filter(change => changeNeedsAction(job, change)).length;
-  const mayCopy = !!resume && canCopyDecidedText(job, text);
+  const blankCount = list.filter(change => changeHasBlank(job, change)).length;
   const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
   const jobId = job.id;
   const entries = resumeEntries(profile, resumeLang);
@@ -54,7 +54,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     byField.set(spot.fieldId, fieldSpots);
   }
   const changeIndex = new Map(list.map((change, index) => [change.id, index]));
-  const sourceNames = new Map([...profileToSources(profile), job.jd, ...job.interviewNotes].map(source => [source.id, SOURCE_NAMES[source.kind]]));
+  const sources = new Map([...profileToSources(profile), job.jd, ...job.interviewNotes].map(source => [source.id, source]));
 
   useEffect(() => {
     void updateJobs([jobId], withApplyStarted).catch(() => setError('没能保存投递进度，请重新打开改简历页。'));
@@ -75,8 +75,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     const change = index === undefined ? undefined : list[index];
     if (!change || index === undefined) return original;
     const decision = changeDecision(job, change);
-    const blocked = changeNeedsAction(job, change);
-    return <span role="button" tabIndex={0} className="revision-mark" data-state={blocked ? 'blocked' : decision ?? 'pending'}
+    return <span role="button" tabIndex={0} className="revision-mark" data-state={decision ?? 'pending'}
       aria-pressed={selected?.id === id} aria-label={`查看第 ${index + 1} 条改动`}
       ref={mark => { if (mark) marks.current.set(id, mark); else marks.current.delete(id); }}
       onKeyDown={event => {
@@ -89,7 +88,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
         if (window.matchMedia('(max-width: 1100px)').matches) rail.current?.scrollIntoView?.({ block: 'start' });
       }}>
       <span className="revision-number">{index + 1}</span>
-      {decision && !blocked ? <span className="revision-decided">{withoutBullet(decidedChangeText(job, change)) || '已删掉'}</span>
+      {decision ? <span className="revision-decided">{withoutBullet(decidedChangeText(job, change)) || '已删掉'}</span>
         : <><del>{original}</del>{change.after ? <ins>{withoutBullet(change.after.text)}</ins> : <span className="revision-cut">建议删掉</span>}</>}
     </span>;
   }
@@ -123,7 +122,6 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   function decide(change: TailoringChange, decision: ChangeDecision, userText?: string) {
     return changeLatest(change, (latest, current) => {
       const next = userText === undefined && changeDecision(latest, current) === decision ? null : decision;
-      if (next === 'accept' && !canAccept(latest, current)) throw new Error('请先点「确认没问题」，再采用这条改动。');
       return setChangeDecision(latest, current.id, next, userText);
     });
   }
@@ -135,7 +133,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   }
   function copy() {
     return run(async () => {
-      if (!mayCopy || !tailoring) return;
+      if (!resume || !tailoring) return;
       await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
       setNotice('已复制改后全文。');
     });
@@ -154,9 +152,9 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           <span><b>{counts.accepted}</b> 采用</span><span><b>{counts.rejected}</b> 不采用</span><span><b>{counts.undecided}</b> 未决定</span>
         </div>
         <div className="btns"><button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button>
-          <button type="button" className="secondary" disabled={busy || !mayCopy} onClick={copy}>复制改后全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
+          <button type="button" className="secondary" disabled={busy || !resume} onClick={copy}>复制改后全文</button><button type="button" disabled={busy} onClick={() => finish('done')}>改完了</button>
         </div>
-        {blocked > 0 && <p className="caption">有 {blocked} 句被拦下，处理后可复制改后全文。</p>}
+        {blankCount > 0 && <p className="caption">有 {blankCount} 条改动里还有【填：…】，交简历前记得补上或删掉。</p>}
       </div>}
     </header>
     {lowScore !== null && !tailoring && <p className="paper note">{lowExperienceMessage(lowScore)}</p>}
@@ -188,20 +186,16 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
           <button type="button" className="link" disabled={busy} onClick={() => finish('skipped')}>跳过，不改简历</button></div>
         </section> : selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} job={job} change={selected} index={position} count={list.length} busy={busy}
           location={changeLocationLabel(profile, resumeLang, changeMap, selected.id)}
-          sourceNames={sourceNames}
+          sources={sources}
           onPrevious={position > 0 ? () => select(list[position - 1]!, true) : undefined}
           onNext={position + 1 < list.length ? () => select(list[position + 1]!, true) : undefined}
           onDecision={(decision, userText) => decide(selected, decision, userText)}
-          onAllow={() => changeLatest(selected, (latest, current) => ({
-            ...latest, confirmedFindings: [...new Set([...latest.confirmedFindings, ...unresolvedFindings(latest, current.after ? [current.after.id] : []).map(findingKey)])],
-          }))}
         /> : <section className="paper revision-card"><h2>{stale ? '当前简历里找不到这些原句，请重新生成清单' : '没有需要改的地方'}</h2></section>}
         {list.length > 0 && <ol className="revision-list" aria-label="全部改动">{list.map((change, index) => {
           const decision = changeDecision(job, change);
-          const blocked = changeNeedsAction(job, change);
           return <li key={change.id}><button type="button" className="link" aria-current={selected?.id === change.id ? 'true' : undefined} onClick={() => select(change, true)}>
-            <span className="revision-number" data-blocked={blocked}>{index + 1}</span><span>{withoutBullet(change.before)}</span>
-            <small>{blocked ? '被拦下' : decision ? CHANGE_DECISION_LABELS[decision] : '未决定'}</small>
+            <span className="revision-number">{index + 1}</span><span>{withoutBullet(change.before)}</span>
+            <small>{decision ? CHANGE_DECISION_LABELS[decision] : '未决定'}</small>
           </button></li>;
         })}</ol>}
         {tailoring && <details className="regenerate"><summary>重新生成或换一种语言</summary>{languagePicker}<button type="button" className="secondary" disabled={busy} onClick={() => generate()}>重新生成</button></details>}
@@ -210,30 +204,32 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   </main>;
 }
 
-function RevisionDecision({ job, change, index, count, location, sourceNames, busy, onPrevious, onNext, onDecision, onAllow }: {
+function RevisionDecision({ job, change, index, count, location, sources, busy, onPrevious, onNext, onDecision }: {
   job: Job; change: TailoringChange; index: number; count: number; location: string | null; busy: boolean;
-  sourceNames: ReadonlyMap<string, string>;
-  onPrevious?: () => void; onNext?: () => void; onDecision: (decision: ChangeDecision, userText?: string) => Promise<void>; onAllow: () => Promise<void>;
+  sources: ReadonlyMap<string, Source>;
+  onPrevious?: () => void; onNext?: () => void; onDecision: (decision: ChangeDecision, userText?: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const decision = changeDecision(job, change);
-  const findings = change.after ? unresolvedFindings(job, [change.after.id]) : [];
-  const blocked = changeNeedsAction(job, change);
+  const hasBlank = !!(decision === 'edit' ? change.userText : change.after?.text)?.match(PLACEHOLDER_PATTERN);
+  /** 出处以前靠诚实检查核对；现在（ADR 0007）只显示真能在原文里找到的，免得给出一条假出处 */
+  const citations = (change.after?.citations ?? []).flatMap(({ sourceId, quote }) => {
+    const source = sources.get(sourceId);
+    return source && containsQuote(source.text, quote) ? [{ name: SOURCE_NAMES[source.kind], quote }] : [];
+  });
   return <section className="paper revision-card">
     <header><h2>第 {index + 1} 条 <small>共 {count} 条</small></h2><div className="btns"><button className="sm secondary" aria-label="上一条改动" disabled={!onPrevious} onClick={onPrevious}>‹</button><button className="sm secondary" aria-label="下一条改动" disabled={!onNext} onClick={onNext}>›</button></div></header>
     {location && <p className="revision-location">{location}</p>}<p>{change.reason}</p>
     {change.after?.kind === 'general' && <p className="caption">通用知识</p>}
     {change.after?.kind === 'company' && <p className="caption">关于公司（引用岗位描述）</p>}
-    {change.after?.citations.length ? <div className="revision-sources">{change.after.citations.map((citation, citationIndex) =>
-      <p key={citationIndex}>出处：{sourceNames.get(citation.sourceId) ?? '未找到原文'}「{citation.quote}」</p>,
+    {citations.length ? <div className="revision-sources">{citations.map((citation, citationIndex) =>
+      <p key={citationIndex}>出处：{citation.name}「{citation.quote}」</p>,
     )}</div> : !change.after ? <p className="revision-sources">出处：简历原文「{change.before}」</p>
-      : change.after.kind !== 'general' && <p className="caption">这句没有提供出处。</p>}
-    {blocked && <div className="note error"><strong>这句被拦下了</strong>{findings.map(finding => <p key={findingKey(finding)}>{finding.reason}</p>)}
-      <button type="button" className="secondary sm" disabled={busy} onClick={onAllow}>确认没问题</button>
-    </div>}
+      : change.after.kind !== 'general' && <p className="caption">这句没找到出处，用之前请核对。</p>}
+    {hasBlank && <p className="caption">【填：…】要你自己补，交简历前记得补上或删掉。</p>}
     {decision === 'edit' && <p className="caption">已手动修改。</p>}
     <div className="btns">
-      <button type="button" className="secondary" aria-pressed={decision === 'accept'} disabled={busy || (decision !== 'accept' && !canAccept(job, change))} onClick={() => onDecision('accept')}>采用</button>
+      <button type="button" className="secondary" aria-pressed={decision === 'accept'} disabled={busy} onClick={() => onDecision('accept')}>采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'reject'} disabled={busy} onClick={() => onDecision('reject')}>不采用</button>
       <button type="button" className="secondary" aria-pressed={decision === 'edit'} disabled={busy} onClick={() => decision === 'edit' ? onDecision('edit') : setDraft(change.userText ?? change.after?.text ?? change.before)}>自己改</button>
     </div>
