@@ -35,7 +35,7 @@ export type PageMessage =
   | { type: 'SELECTION_CAPTURED'; text: string; url: string; pageTitle: string; lang: PageLang }
   /**
    * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
-   * jobLike（任务单 06）：页面上有没有至少 2 个岗位描述常见的小标题，侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
+   * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
    */
   | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean }
   /** 第 2 轮：用户点中了一个可以填的框 */
