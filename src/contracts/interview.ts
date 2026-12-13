@@ -3,12 +3,12 @@
 // 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话要求模型不编造、标出处，写完不再检查（ADR 0007）。
 import { textLang } from './lang';
 import type { JsonSchema, Lang } from './common';
-import { generatedSentenceSchema, HONESTY_RULES } from './apply';
+import { generatedSentenceSchema, HONESTY_RULES, SUGGESTION_RULE, suggestionsSchema } from './apply';
 import { isHttpUrl, type Job } from './job';
 import { isMatchV2, NoResumeError } from './match';
 import { profileToSources, type Profile } from './profile';
 import { advanceGroup } from './progress';
-import { citationSchema, type Citation, type SentenceKind, type Source, type SourcedSentence, sourceId } from './source';
+import { citationSchema, type Citation, type SentenceKind, type Source, type SourcedSentence, sourceId, wholePlaceholder } from './source';
 
 // ---------- 面经 ----------
 
@@ -67,7 +67,7 @@ export function removeInterviewNote<P extends Pick<Job, 'interviewNotes'>>(job: 
 /** 最多几道题 */
 export const INTERVIEW_MAX_QUESTIONS = 20;
 /** 参考回答一次调用写几道题（一次全写会超出模型单次输出的长度上限） */
-export const INTERVIEW_ANSWER_BATCH = 3; // 任务单 14 起一道题最多 3 版，5 道一批实测输出到 12337 tokens（上限 16000），2026-12-10 改成 3 道
+export const INTERVIEW_ANSWER_BATCH = 3; // 任务单 14 起一道题最多 3 版，5 道一批实测输出到 12337 tokens，2026-12-10 改成 3 道。2026-12-13 回答写得更完整以后 3 道到过 15286，上限改成 32000（model.ts）
 
 /**
  * 一道题的依据。三种：
@@ -109,7 +109,7 @@ export interface InterviewQuestion {
   outline: string[];
   /**
    * v0.1 和任务单 14 以前生成的参考回答，按句拆开，id = `prep:<questionId>:<序号>`（序号从 1 开始）。
-   * fact 句必须有出处，取不到的地方留【填：……】；general、company、gap 句界面按 ANSWER_KIND_LABELS 单独标出来。
+   * fact 句必须有出处，取不到的地方以前留【填：……】（2026-12-13 起不留了，见 AnswerVersion.suggestions）；general、company、gap 句界面按 ANSWER_KIND_LABELS 单独标出来。
    * 任务单 14 起新生成的回答放在 versions 里，这里是空数组。读的时候一律用 answerVersions()，不要直接读这两个字段
    */
   answer: SourcedSentence[];
@@ -130,8 +130,10 @@ export interface AnswerVersion {
   experience: SourcedSentence | null;
   /** 这版的回答思路，一句一条，中文。点名这段经历里具体的事的那条是 fact，要有出处；只说讲什么的是 general。id 用 'o1'、'o2'… */
   outline: SourcedSentence[];
-  /** 这版的参考回答，规矩和 InterviewQuestion.answer 一样。id 用 'a1'、'a2'… */
+  /** 这版的参考回答：完整的一段话，能直接讲。id 用 'a1'、'a2'… */
   answer: SourcedSentence[];
+  /** 「可自行补充」：资料里没有、补上会更好的内容，中文（2026-12-13）。以前生成的没有这一项，读的时候见 answerVersions */
+  suggestions?: string[];
 }
 
 /** 一个项目（或一段实习）的 3 层深挖追问 */
@@ -174,13 +176,24 @@ export const MULTI_VERSION_TYPES: readonly QuestionType[] = ['project', 'behavio
 /**
  * 读一道题的几版回答。新准备包用 versions；旧准备包（没有 versions）把 outline + answer 当成一版，用的经历是 null，存着的数据不改（ADR 0005）。
  * 某一版没写回答思路时，用出题那次给的思路顶上。
+ * 2026-12-13 前生成的回答会把要补的内容写成【填：……】：整句都是的，读的时候挪到「可自行补充」；夹在句子中间的没法拆，照原样显示。
  */
 export function answerVersions(question: Pick<InterviewQuestion, 'id' | 'outline' | 'answer' | 'versions'>): AnswerVersion[] {
   const fallback = question.outline.map((text, position): SourcedSentence => ({
     id: `${PREP_SENTENCE_PREFIX}${question.id}:o${position + 1}`, text, kind: 'general', citations: [], placeholder: null,
   }));
-  if (!question.versions?.length) return [{ experience: null, outline: fallback, answer: question.answer }];
-  return question.versions.map((version) => (version.outline.length ? version : { ...version, outline: fallback }));
+  const saved: AnswerVersion[] = question.versions?.length ? question.versions : [{ experience: null, outline: fallback, answer: question.answer }];
+  return saved.map((version) => {
+    const isBlank = (sentence: SourcedSentence) => wholePlaceholder(sentence.text) !== null;
+    const blanks = [...version.outline, ...version.answer].flatMap((sentence) => wholePlaceholder(sentence.text) || []);
+    const outline = version.outline.filter((sentence) => !isBlank(sentence));
+    return {
+      ...version,
+      outline: outline.length ? outline : fallback,
+      answer: version.answer.filter((sentence) => !isBlank(sentence)),
+      suggestions: [...new Set([...(version.suggestions ?? []), ...blanks])],
+    };
+  });
 }
 
 /** 一版回答里所有的句子：用的经历、回答思路、参考回答 */
@@ -325,10 +338,11 @@ export const answerVersionSchema = {
       anyOf: [answerExperienceSchema, { type: 'null' }],
       description: '这版用的经历；讲不出用哪段经历的题（多数技术基础题）填 null；多版时每一版都要填',
     },
-    outline: { type: 'array', description: '这一版的回答思路，2-5 条，中文，每条一句，按讲的顺序', items: interviewSentenceSchema },
+    outline: { type: 'array', description: '这一版的回答思路，中文，按讲的顺序，几条和长短看情况', items: interviewSentenceSchema },
     sentences: { type: 'array', description: '这一版的参考回答按句拆开，每句单独标出处', items: interviewSentenceSchema },
+    suggestions: suggestionsSchema,
   },
-  required: ['experience', 'outline', 'sentences'],
+  required: ['experience', 'outline', 'sentences', 'suggestions'],
   additionalProperties: false,
 } as const satisfies JsonSchema;
 
@@ -400,17 +414,18 @@ export const INTERVIEW_ANSWER_RULES = [
     + 'type 是 basics、gap 的题只给 1 版。最合适的经历放第 1 版。',
   'experience：这版用的是哪段经历，一句中文，例如「用某某实习里给问卷归类那件事」。它是关于用户的话，citations 至少一条，从用户资料里逐字复制这段经历的一句。'
     + '多版时每一版都要填；讲不出用哪段经历的题（多数技术基础题）填 null。',
-  'outline：这一版的回答思路，2-5 条，一律用中文，每条一句，按讲的顺序。questions 里给的 outline 是通用的思路，每版在它的基础上结合这段经历来写：'
+  'outline：这一版的回答思路，一律用中文，按讲的顺序。几条、每条多长你看情况定，要让用户看懂这一步讲什么、为什么这么讲，不要只写几个字的标题。questions 里给的 outline 是通用的思路，每版在它的基础上结合这段经历来写：'
     + '可以点名这段经历里具体的事（做了什么、遇到什么问题、怎么判断效果），点名具体事的那条 kind 用 fact 并标出处；只说讲什么、不涉及具体事实的（「先交代背景」）kind 用 general。',
   'sentences：这一版的参考回答，按句拆开，每句单独标 kind 和出处。下面的规矩对 sentences 和 outline 都适用。',
-  '关于用户自己的话（做过什么、用过什么、结果是多少）kind 用 fact，只能从用户资料里取。资料里取不到、但这道题需要的内容，写成【填：要补什么】，不要自己编。',
+  '关于用户自己的话（做过什么、用过什么、结果是多少）kind 用 fact，只能从用户资料里取。资料里取不到的不要编，也不要留空。',
   '技术原理、概念解释、通用做法，以及「我会怎么做」这类打算和思路（「我会先定位问题出在哪一环」），kind 用 general，不需要出处。',
   'general 句里不能出现用户做过的事（「我做过」「我在某某实习时」「I built」「in my project」）：那是 fact，要单独一句并标出处。',
   '关于这家公司和这个岗位的话，kind 用 company，只能引用岗位描述。',
   '承认用户没有某项经验的话（例如「我没有用过 Spark」「这一块我还没做过」），kind 用 gap，不需要出处。gap 句只说缺什么，一句说完，不要用「但是」「不过」接别的内容。',
-  '留空的句子尽量只写【填：……】，要补的内容（包括技能名）写在括号里面，括号外面不要再带岗位描述里的技能词。',
-  '按这一版 outline 的顺序写。每版 3-8 句，说人话，能直接讲出来，不要写成书面报告。',
-  '依据是 gap 的题：先用一句 gap 句如实承认没有这段经历；再另起一句讲用户资料里最接近的经历（fact，标出处）；打算怎么补，资料里没有就写成【填：打算怎么补】。不要把没做过的说成做过。',
+  '参考回答必须是一段完整的话，用户照着念就能答完这道题：资料里有的事实讲清楚；缺细节的地方换成资料里有的内容，或者讲通用做法、「我会怎么做」（general），不要断在半路，也不要在回答里提「资料里没有」。',
+  SUGGESTION_RULE,
+  '按这一版 outline 的顺序写。长短看题目，一般讲 1-2 分钟；说人话，能直接讲出来，不要写成书面报告。',
+  '依据是 gap 的题：先用一句 gap 句如实承认没有这段经历；再另起一句讲用户资料里最接近的经历（fact，标出处）；再说如果入职会怎么补上（general，说合理的学习做法，不要说成已经在学）。不要把没做过的说成做过。',
   '回答用 lang 这种语言写。',
 ].join('\n');
 

@@ -15,15 +15,21 @@ export interface ModelResponse {
 }
 export type ModelCall = (request: ModelRequest) => Promise<ModelResponse>;
 
+/**
+ * 单次输出上限（思考也算在里面）。2026-12-13 从 16000 调到 32000：3 道面试题一批实测写到 15286，再长整份题库就会失败。
+ * 上限这么高时 SDK 要求用流式（stream）接收，否则直接报错；收完整条再往下走，用起来和以前一样。
+ */
+const MAX_TOKENS = 32000;
+
 export function createClaudeModel(options: EngineOptions): ModelCall {
   let client: Anthropic | undefined;
   return async (request) => {
     if (!options.apiKey.trim()) throw new Error('请先在管理页填写 Claude API key');
     client ??= new Anthropic({ apiKey: options.apiKey, dangerouslyAllowBrowser: true });
     try {
-      return await client.messages.create({
+      return await client.messages.stream({
         model: MODEL,
-        max_tokens: 16000,
+        max_tokens: MAX_TOKENS,
         thinking: { type: 'adaptive' },
         output_config: {
           effort: EFFORT,
@@ -31,7 +37,7 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
         },
         system: request.system,
         messages: [{ role: 'user', content: request.prompt }],
-      });
+      }).finalMessage();
     } catch (error) {
       // Do not surface SDK request details: these can contain the key or resume.
       if (error instanceof Anthropic.AuthenticationError) {

@@ -40,19 +40,19 @@ it('英文面试缺英文简历时用中文简历和项目，出题语言仍是�
 });
 
 it('即使另一批的题没有回答，也不能用串到本批的答案补上', async () => {
-  const general = { text: '可以用留出的数据评测。', kind: 'general', citations: [], placeholder: null };
+  const general = { text: '可以用留出的数据评测。', kind: 'general', citations: [] };
   const model = vi.fn(async (request: ModelRequest) => {
     if (request.schema.properties?.questions) {
       return reply({ questions: Array.from({ length: 6 }, () => question), drillDowns: [] });
     }
     const { questions } = JSON.parse(request.prompt) as { questions: { id: string }[] };
     return reply({ answers: questions.some(({ id }) => id === 'q6') ? [
-      { questionId: 'q1', versions: [{ experience: null, outline: [], sentences: [general] }] },
-      { questionId: 'q6', versions: [{ experience: null, outline: [], sentences: [general] }] },
+      { questionId: 'q1', versions: [{ experience: null, outline: [], sentences: [general], suggestions: [] }] },
+      { questionId: 'q6', versions: [{ experience: null, outline: [], sentences: [general], suggestions: [] }] },
     ] : [] });
   });
   const { interviewPack } = await createEngine({ apiKey: '' }, { model }).buildInterviewPack(input);
   expect(interviewPack.questions[0]).toMatchObject({ id: 'q1', answer: [] });
   expect(interviewPack.questions[0]?.versions).toBeUndefined();
-  expect(interviewPack.questions[5]?.versions).toEqual([{ experience: null, outline: [], answer: [{ ...general, id: 'prep:q6:v1:a1' }] }]);
+  expect(interviewPack.questions[5]?.versions).toEqual([{ experience: null, outline: [], answer: [{ ...general, placeholder: null, id: 'prep:q6:v1:a1' }], suggestions: [] }]);
 });

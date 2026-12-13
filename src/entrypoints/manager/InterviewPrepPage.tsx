@@ -26,7 +26,7 @@ function shortTime(iso: string) {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? '' : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-/** 留给用户自己补的【填：……】绿底高亮 */
+/** 以前生成的回答里夹在句子中间的【填：……】绿底高亮 */
 function withPlaceholders(text: string) {
   let offset = 0;
   const parts = [...text.matchAll(PLACEHOLDER_PATTERN)].map(match => {
@@ -170,6 +170,9 @@ function Flashcards({ cards, scope, index, startFlipped, lang, onMove, onExit }:
       <section><h4>参考回答</h4>
         <Answer sentences={shown.answer} lang={lang} />
       </section>
+      {!!shown.suggestions?.length && <section className="suggestions" aria-label="可自行补充"><h4>可自行补充</h4>
+        <ul>{shown.suggestions.map(line => <li key={line}>{line}</li>)}</ul>
+      </section>}
       <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>翻回题目</button></p>
     </article>;
   }

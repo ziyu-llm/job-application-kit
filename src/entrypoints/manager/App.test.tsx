@@ -1101,8 +1101,9 @@ describe('第 3 轮：管理页改简历', () => {
   it('改后句留着【填：…】只提醒、照样能采用；引用在原文里找不到就不当出处显示', async () => {
     const [first, ...rest] = tailoringFixture.changes;
     const after = { ...first!.after!, text: `${first!.after!.text}【填：效果】`, citations: [{ sourceId: 'resume:zh', quote: '原文里没有的一句话' }] };
-    await openTailor(jobFixture('blank', { tailoring: { ...tailoringFixture, changes: [{ ...first!, after }, ...rest] } }));
+    await openTailor(jobFixture('blank', { tailoring: { ...tailoringFixture, changes: [{ ...first!, after, suggestions: ['补一个量化结果，更有说服力。'] }, ...rest] } }));
     expect(button('采用').disabled).toBe(false);
+    expect(host.querySelector('.revision-card .suggestions')?.textContent).toBe('可自行补充补一个量化结果，更有说服力。');
     expect(host.querySelector('.revision-card')?.textContent).toContain('【填：…】要你自己补');
     expect(host.querySelector('.revision-card')?.textContent).toContain('这句没找到出处，用之前请核对。');
     expect(host.querySelector('.revision-card')?.textContent).not.toContain('原文里没有的一句话');

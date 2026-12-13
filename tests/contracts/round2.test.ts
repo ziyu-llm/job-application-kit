@@ -78,9 +78,9 @@ describe('改动清单', () => {
   });
 
   it('模型输出格式：after 可以是 null（建议删除）', () => {
-    const ok = { changes: [{ before: '负责周报整理。', after: null, reason: '无关' }] };
+    const ok = { changes: [{ before: '负责周报整理。', after: null, reason: '无关', suggestions: [] }] };
     expect(validateSchema(tailoringOutputSchema, ok)).toEqual([]);
-    const withId = { changes: [{ before: 'a', after: { ...sentence('x', 'b') }, reason: 'r' }] };
+    const withId = { changes: [{ before: 'a', after: { ...sentence('x', 'b') }, reason: 'r', suggestions: [] }] };
     expect(validateSchema(tailoringOutputSchema, withId)).not.toEqual([]);
   });
 });
@@ -122,7 +122,7 @@ describe('开放题', () => {
   });
 
   it('模型输出格式', () => {
-    const ok = { sentences: [{ text: 'a', kind: 'company', citations: [], placeholder: null }], ask: null };
+    const ok = { sentences: [{ text: 'a', kind: 'company', citations: [] }], ask: null };
     expect(validateSchema(openAnswerOutputSchema, ok)).toEqual([]);
   });
 });

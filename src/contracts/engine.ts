@@ -45,6 +45,7 @@ export interface EngineApi {
   // - 资料只用 lang 这种语言的：resume:<lang>、已确认字段（含 shared 和网申常用资料）、这种语言的想法；再加岗位描述。
   //   不用深度履历（它只用于面试准备）。lang 这种语言没有简历：抛 MissingResumeError，不调用模型。
   // - 提示词里原样放 apply.ts 的 HONESTY_RULES 和各自的规则（TAILORING_RULES / OPEN_ANSWER_RULES）。
+  // - 句子里不留空；资料里没有、补上会更好的内容放进 suggestions（开放题是 ask），界面单独显示（2026-12-13）。
   // - 写完直接交出去，不再做诚实检查（2026-12-12 产品负责人定，ADR 0007）。
   // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，改简历页显示出处时再核对）只丢那一条。
 
@@ -99,7 +100,7 @@ export interface EngineApi {
    *    system 里原样放 INTERVIEW_HONESTY_RULES 和 INTERVIEW_ANSWER_RULES，
    *    prompt = JSON.stringify({ lang, jd, sources, questions })，questions 只有这一批，每项是 { id, question, type, basis, outline }；
    *    schema = interviewAnswersOutputSchema。这一步不带面经原文（面经不是用户的资料，不能当出处）。
-   *    v0.2 任务单 14 起每道题输出几版回答（versions），每版 = 用的经历 + 这版的思路 + 这版的回答，存进 InterviewQuestion.versions，answer 留空数组：
+   *    v0.2 任务单 14 起每道题输出几版回答（versions），每版 = 用的经历 + 这版的思路 + 这版的回答 + 可自行补充（suggestions），存进 InterviewQuestion.versions，answer 留空数组：
    *    - 只有 MULTI_VERSION_TYPES（项目深挖、行为题）留最多 INTERVIEW_MAX_VERSIONS 版，别的类型只留第 1 版；
    *    - 第 2 版起必须写了用的经历，而且不是前面留下来的某一版用过的经历（引的原文一样，或者引了深度履历里的同一条，都算同一段），否则丢掉那一版、不占号；
    *    - 用的经历一律存成 kind = fact、placeholder = null 的句子；思路和回答的句子格式按 interviewSentenceSchema（比改简历多一种 kind：gap = 承认差距）；
@@ -108,7 +109,7 @@ export interface EngineApi {
    *    同一道题出现两次只用第一次；某道题一版都没留下时没有 versions 字段（界面显示「这道题没有生成参考回答」）。
    *    一道合格的题都没有时，第 2 步不调用。
    *
-   * 任何一次调用失败、或某次输出的最外层格式不对：整个函数抛错（格式不对抛「Claude 返回的面试准备包格式不正确，请重试」），不交出半份。
+   * 任何一次调用失败、或某次输出的最外层格式不对：整个函数抛错（格式不对抛「Claude 返回的模拟面试题库格式不正确，请重试」），不交出半份。
    * 返回的 interviewPack.noteIds = notes 每一篇的 id；createdAt = 现在。
    */
   buildInterviewPack(input: { jd: Source; notes: Source[]; gaps: string[]; profile: Profile; lang: Lang }): Promise<{

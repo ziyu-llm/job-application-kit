@@ -61,6 +61,14 @@ it('以前被诚实检查拦下的旧改动：不标红、不显示原因，直�
   await click('采用'); expect(button('采用').getAttribute('aria-pressed')).toBe('true');
   await click('改后全文'); expect(button('复制改后全文').disabled).toBe(false);
 });
+it('「可自行补充」单独列出，不进复制的文字；不采用时不显示；旧清单没有这一项', async () => {
+  const list = result(); list.changes[0]!.suggestions = ['补一个量化结果。'];
+  job.tailoring = { ...list, perChange: true }; await mount();
+  expect(host.querySelector('.suggestions')?.textContent).toBe('补一个量化结果。');
+  await click('复制这一句'); expect(copy).toHaveBeenLastCalledWith(expect.not.stringContaining('量化结果'));
+  await click('不采用'); expect(host.querySelector('.suggestions')).toBeNull();
+  await click('第 2 条改动'); expect(host.textContent).not.toContain('可自行补充');
+});
 it('改后句留着【填：…】：只提醒，照样能采用和复制；自己改补上后提醒消失，撤回后文字还在；最后按钮写完成进度', async () => {
   job.tailoring = { ...result(), perChange: true }; await mount();
   await click('第 2 条改动'); expect(host.textContent).toContain('【填：…】要你自己补'); expect(button('复制这一句').disabled).toBe(false);

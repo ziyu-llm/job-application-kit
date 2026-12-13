@@ -58,7 +58,7 @@ const RESUME_LINE = '负责搭建标注数据清洗流程，清洗并去重 1.2 
 
 type Req = { system: string; prompt: string; schema: { properties?: Record<string, unknown> } };
 type RawQuestion = { question: string; type: string; basis: { kind: string; sourceId: string | null; quote: string }; outline: string[] };
-type RawSentence = { text: string; kind: string; citations: { sourceId: string; quote: string }[]; placeholder: string | null };
+type RawSentence = { text: string; kind: string; citations: { sourceId: string; quote: string }[] };
 type PromptQuestion = { id: string; question: string; basis: unknown; outline: string[] };
 
 const reply = (value: unknown) => ({ stop_reason: 'end_turn' as const, content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
@@ -75,7 +75,7 @@ function oneVersion(output: unknown): unknown {
   const answers = (output as { answers?: unknown })?.answers;
   if (!Array.isArray(answers)) return output;
   return { answers: answers.map((item: Record<string, unknown>) => ('sentences' in item && !('versions' in item)
-    ? { questionId: item.questionId, versions: [{ experience: null, outline: [], sentences: item.sentences }] }
+    ? { questionId: item.questionId, versions: [{ experience: null, outline: [], sentences: item.sentences, suggestions: item.suggestions ?? [] }] }
     : item)) };
 }
 
@@ -113,8 +113,8 @@ const run = (script: Parameters<typeof fakeModel>[0], input: Partial<{ notes: So
 
 const q = (question: string, kind: string, sid: string | null, quote: string, outline: string[] = ['先讲背景', '再讲做法'], type = kind === 'gap' ? 'gap' : 'basics'): RawQuestion =>
   ({ question, type, basis: { kind, sourceId: sid, quote }, outline });
-const fact = (text: string, sid: string, quote: string): RawSentence => ({ text, kind: 'fact', citations: [{ sourceId: sid, quote }], placeholder: null });
-const general = (text: string): RawSentence => ({ text, kind: 'general', citations: [], placeholder: null });
+const fact = (text: string, sid: string, quote: string): RawSentence => ({ text, kind: 'fact', citations: [{ sourceId: sid, quote }] });
+const general = (text: string): RawSentence => ({ text, kind: 'general', citations: [] });
 const jdQuestions = (n: number) => Array.from({ length: n }, (_, i) => q(`第 ${i + 1} 题：讲讲意图识别的评测`, 'jd', jd.id, JD_LINE_1));
 
 // ---------- 出题：每道题都要有依据 ----------
@@ -279,16 +279,16 @@ describe('写参考回答：每 3 道题一批', () => {
         answers: [
           { questionId: 'q1', sentences: [
             fact('实习时我搭了标注数据的清洗流程，清洗并去重了 1.2 万条客服对话。', 'resume:zh', RESUME_LINE),
-            { text: '这句没有 kind', citations: [], placeholder: null },
+            { text: '这句没有 kind', citations: [] },
             { ...general('   ') },
             general('去重常用编辑距离或向量相似度。'),
           ] },
           { questionId: 'q9', sentences: [general('不认识的题。')] },
           { questionId: 'q1', sentences: [general('重复的一份，不用。')] },
           { questionId: 'q3', sentences: [
-            { text: '我没有用过 Spark。', kind: 'gap', citations: [], placeholder: null },
-            { text: '【填：打算怎么补 Spark 这一块】', kind: 'fact', citations: [], placeholder: '打算怎么补 Spark 这一块' },
-          ] },
+            { text: '我没有用过 Spark。', kind: 'gap', citations: [] },
+            general('入职后我会先从现有的任务脚本学起。'),
+          ], suggestions: [' 如果已经在学 Spark，说一下学到哪一步。 ', ''] },
         ],
       }),
     });
@@ -302,8 +302,11 @@ describe('写参考回答：每 3 道题一批', () => {
     expect(q2!.answer).toEqual([]);
     expect(q3!.versions![0]!.answer).toEqual([
       { id: 'prep:q3:v1:a1', text: '我没有用过 Spark。', kind: 'gap', citations: [], placeholder: null },
-      { id: 'prep:q3:v1:a2', text: '【填：打算怎么补 Spark 这一块】', kind: 'fact', citations: [], placeholder: '打算怎么补 Spark 这一块' },
+      { id: 'prep:q3:v1:a2', text: '入职后我会先从现有的任务脚本学起。', kind: 'general', citations: [], placeholder: null },
     ]);
+    // 要补的内容和回答分开存，空的去掉
+    expect(q3!.versions![0]!.suggestions).toEqual(['如果已经在学 Spark，说一下学到哪一步。']);
+    expect(q1!.versions![0]!.suggestions).toEqual([]);
   });
 });
 
@@ -318,6 +321,7 @@ describe('几版回答：项目深挖、行为题有几段能用的经历就给�
     experience,
     outline: [general('先交代背景'), fact(`讲${label}里具体做了什么`, 'resume:zh', RESUME_LINE)],
     sentences: [general(`${label}的第一句。`), fact(`${label}的第二句。`, 'resume:zh', RESUME_LINE)],
+    suggestions: [],
   });
   const vClean = version(exp('用星图实习里搭清洗流程那件事', 'deep:xingtu:i2', CLEAN), '清洗');
   const vRag = version(exp('用 RAG 课程助手里做检索那部分', 'deep:rag-course:i2', RAG), '检索');
@@ -374,7 +378,7 @@ describe('几版回答：项目深挖、行为题有几段能用的经历就给�
   it('某一版格式不对只丢那一版；一版都没留下就当这道题没有回答', async () => {
     const { result } = run({
       questions: [typed('project'), typed('project')],
-      answers: answering({ q1: [{ experience: null, sentences: [] }, vRag], q2: [{ experience: null, outline: [], sentences: [] }] }),
+      answers: answering({ q1: [{ experience: null, sentences: [] }, vRag], q2: [{ experience: null, outline: [], sentences: [], suggestions: [] }] }),
     });
     const { interviewPack } = await result;
     expect(interviewPack.questions[0]!.versions!.map((v) => v.experience?.text)).toEqual(['用 RAG 课程助手里做检索那部分']);
@@ -394,13 +398,13 @@ describe('几版回答：v0.2 整体审查补的', () => {
 
   it('空版本不占用经历：后面写完整的那版留下', async () => {
     const experience = deepExp('搭清洗流程那件事', 'deep:xingtu:i2', CLEAN);
-    const { interviewPack } = await one([{ experience, outline: [], sentences: [] }, { experience, outline: [general('先交代背景')], sentences: [general('完整的回答。')] }]);
+    const { interviewPack } = await one([{ experience, outline: [], sentences: [], suggestions: [] }, { experience, outline: [general('先交代背景')], sentences: [general('完整的回答。')], suggestions: [] }]);
     expect(interviewPack.questions[0]!.versions!.map((v) => v.answer.map((s) => s.text))).toEqual([['完整的回答。']]);
   });
 
   it('两版引了深度履历同一条里的两句话：是同一件事，只留一版', async () => {
     const other = item.text.replace(CLEAN, '').split(/[，。；]/).map((x) => x.trim()).find((x) => x.length > 4)!;
-    const full = (quote: string) => ({ experience: deepExp('清洗那件事', item.id, quote), outline: [general('先交代背景')], sentences: [general('回答。')] });
+    const full = (quote: string) => ({ experience: deepExp('清洗那件事', item.id, quote), outline: [general('先交代背景')], sentences: [general('回答。')], suggestions: [] });
     const { interviewPack } = await one([full(CLEAN), full(other)]);
     expect(interviewPack.questions[0]!.versions).toHaveLength(1);
   });

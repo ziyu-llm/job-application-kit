@@ -16,7 +16,7 @@ vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
       static APIConnectionError = actual.APIConnectionError;
       static APIError = actual.APIError;
       constructor(options: unknown) { sdk.construct(options); }
-      messages = { create: sdk.create };
+      messages = { stream: (payload: unknown) => ({ finalMessage: () => sdk.create(payload) }) };
     },
   };
 });

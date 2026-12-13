@@ -105,6 +105,7 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
         <p className="after">{isDelete ? '建议删掉这一句' : <ChangedText before={withoutBullet(change.before)} text={withoutBullet(proposed)} />}</p>
         {hasBlank && <p className="cap">【填：…】要你自己补，交简历前记得补上或删掉。</p>}
         <p className="lbl">为什么这样改</p><p className="reason">{change.reason}</p>
+        {decision !== 'reject' && !!change.suggestions?.length && <><p className="lbl">可自行补充</p><ul className="suggestions">{change.suggestions.map(line => <li key={line}>{line}</li>)}</ul></>}
         <details className="sources" key={`sources:${change.id}`}><summary>出处 {change.after?.citations.length ?? 1} 条</summary>{(change.after?.citations ?? [{ sourceId: sourceId.resume(tailoring.lang), quote: change.before }]).map((citation, i) => <p key={i}><b>{sourceLabel(citation.sourceId)}</b>「{citation.quote}」</p>)}</details>
         <div className="btns">
           <button className="ghost sm" aria-pressed={decision === 'accept'} onClick={() => void decide('accept')}>采用</button>

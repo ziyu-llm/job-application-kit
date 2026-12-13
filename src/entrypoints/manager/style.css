@@ -262,6 +262,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .revision-card h2 small { color: var(--muted); font: var(--t-xs) var(--sans); }
 .revision-card .note { margin: 0; }
 .revision-sources { color: var(--muted); font-size: 13px; line-height: 1.7; }
+/* 可自行补充：改简历的卡片、抽认卡回答面共用 */
+.suggestions ul { padding-inline-start: 1.2em; color: var(--ink2); display: grid; gap: 8px; line-height: 1.75; }
+.revision-card .suggestions h3 { font: 400 var(--t-xs) var(--sans); color: var(--accent-text); margin-bottom: 6px; }
 .revision-location { color: var(--accent-text); font-size: 13px; }
 .revision-edit textarea { margin-bottom: 10px; }
 .revision-list { list-style: none; padding: 0; }

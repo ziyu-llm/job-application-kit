@@ -7,6 +7,7 @@ import {
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
 import { findQuoteSpan, normalize } from '../honesty';
+import { trimmed } from './apply';
 import { structuredOutput, type ModelCall } from './model';
 
 const FORMAT_ERROR = 'Claude 返回的模拟面试题库格式不正确，请重试';
@@ -71,7 +72,7 @@ function parseQuestions(
     if (questions.length < INTERVIEW_MAX_QUESTIONS) {
       questions.push({
         id: `q${questions.length + 1}`, question, type: raw.type, basis,
-        outline: raw.outline.map((line) => line.trim()).filter(Boolean),
+        outline: trimmed(raw.outline),
       });
     }
   }
@@ -104,9 +105,9 @@ function parseSentences(values: unknown[], id: (index: number) => string): Sourc
   const out: SourcedSentence[] = [];
   for (const value of values) {
     if (validateSchema(interviewSentenceSchema, value).length) continue;
-    const sentence = value as Omit<SourcedSentence, 'id'>;
+    const sentence = value as Omit<SourcedSentence, 'id' | 'placeholder'>;
     if (!sentence.text.trim()) continue;
-    out.push({ ...sentence, id: id(out.length + 1) });
+    out.push({ ...sentence, placeholder: null, id: id(out.length + 1) });
   }
   return out;
 }
@@ -133,7 +134,7 @@ function parseVersions(questionId: string, type: InterviewQuestion['type'], valu
   for (const value of values) {
     if (versions.length >= max) break;
     if (validateSchema(itemEnvelope, value).length) continue;
-    const raw = value as { experience: unknown; outline: unknown[]; sentences: unknown[] };
+    const raw = value as { experience: unknown; outline: unknown[]; sentences: unknown[]; suggestions: unknown[] };
     const n = versions.length + 1;
     let experience: SourcedSentence | null = null;
     if (raw.experience !== null && !validateSchema(answerExperienceSchema, raw.experience).length) {
@@ -148,7 +149,7 @@ function parseVersions(questionId: string, type: InterviewQuestion['type'], valu
     const outline = parseSentences(raw.outline, (i) => prepVersionSentenceId(questionId, n, `o${i}`));
     const answer = parseSentences(raw.sentences, (i) => prepVersionSentenceId(questionId, n, `a${i}`));
     if (!outline.length && !answer.length) continue;
-    versions.push({ experience, outline, answer });
+    versions.push({ experience, outline, answer, suggestions: trimmed(raw.suggestions.filter((line): line is string => typeof line === 'string')) });
     // 留下来的版本才算用过这段经历：空的版本丢掉以后，不能再挡住后面写完整的那版
     if (used) usedExperiences.push(used);
   }

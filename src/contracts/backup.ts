@@ -127,7 +127,8 @@ function packOk(v: unknown): boolean {
   return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
     isObject(q) && isText(q.id) && isText(q.question) && basisOk(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
     && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
-      isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)))));
+      isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)
+      && (version.suggestions === undefined || (Array.isArray(version.suggestions) && version.suggestions.every(isText)))))));
 }
 
 function jobProblem(v: unknown): string | null {

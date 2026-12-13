@@ -20,6 +20,8 @@ export interface TailoringChange {
   after: SourcedSentence | null;
   /** 为什么这么改（给用户看，中文） */
   reason: string;
+  /** 「可自行补充」：资料里没有、补上会更好的内容，中文（2026-12-13）。以前生成的没有这一项 */
+  suggestions?: string[];
   /**
    * 用户手改后的文字。decision = 'edit' 时以它为准，界面标「已手动修改」（2026-11-21 产品负责人定）。
    * 撤回「自己改」以后它还留着（下次点「自己改」时预先填好），但不再用到完整文本里。

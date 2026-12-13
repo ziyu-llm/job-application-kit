@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  type Profile, type SourcedSentence, HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_HONESTY_RULES, OPEN_ANSWER_RULES,
+  type Profile, type SourcedSentence, HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES,
   OPEN_ANSWER_COMPRESS_RULES, countByUnit, openAnswerText,
   MissingResumeError, tailoringOutputSchema, openAnswerOutputSchema, profileToSources,
 } from '../contracts';
@@ -15,10 +15,10 @@ const answerInput = { ...input, question: '自我评价', limit: null };
 const name = algo.fields.find((field) => field.id === 'zh.basic.0.name')!.value;
 const school = algo.fields.find((field) => field.id === 'zh.education.0.school')!.value;
 const schoolLine = algo.resumes.zh!.text.split('\n').find((line) => line.startsWith(school))!;
-const fact = (text = name): Omit<SourcedSentence, 'id'> => ({
-  text, kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: text }], placeholder: null,
+const fact = (text = name): Omit<SourcedSentence, 'id' | 'placeholder'> => ({
+  text, kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: text }],
 });
-const change = { before: name, after: fact(), reason: '让内容更明确。' };
+const change = { before: name, after: fact(), reason: '让内容更明确。', suggestions: [] as string[] };
 // 开放题的输出多一项 ask，测试里没写就当 null
 const withAsk = (value: unknown) => value && typeof value === 'object' && 'sentences' in value ? { ask: null, ...value } : value;
 const response = (value: unknown): ModelResponse => ({
@@ -46,14 +46,23 @@ describe('buildTailoring', () => {
     const result = await engine.buildTailoring(input);
     expect(result.tailoring).toMatchObject({ lang: 'zh', resumeImportedAt: algo.resumes.zh!.importedAt });
     expect(result.tailoring.changes).toEqual([
-      { ...change, id: 'c1', before: schoolLine, after: { ...fact(school), id: 'tailor:c1' } },
-      { ...change, id: 'c2', after: { ...fact(), id: 'tailor:c2' } },
+      { ...change, id: 'c1', before: schoolLine, after: { ...fact(school), placeholder: null, id: 'tailor:c1' } },
+      { ...change, id: 'c2', after: { ...fact(), placeholder: null, id: 'tailor:c2' } },
     ]);
     expect(result.dropped).toBe(0);
     expect(new Date(result.tailoring.createdAt).toISOString()).toBe(result.tailoring.createdAt);
     expect(model.mock.calls[0]![0].schema).toBe(tailoringOutputSchema);
     expect(model.mock.calls[0]![0].system).toContain(HONESTY_RULES);
     expect(model.mock.calls[0]![0].system).toContain(TAILORING_RULES);
+  });
+
+  it('「可自行补充」和改后的句子分开存，去掉空的', async () => {
+    const { engine, model } = fakeEngine({ changes: [{ ...change, suggestions: [' 补一个量化结果。 ', ' '] }] });
+    const result = await engine.buildTailoring(input);
+    expect(result.tailoring.changes[0]!.suggestions).toEqual(['补一个量化结果。']);
+    expect(result.tailoring.changes[0]!.after!.text).toBe(name);
+    expect(model.mock.calls[0]![0].system).toContain('可自行补充');
+    expect(model.mock.calls[0]![0].system).not.toContain('写成【填：');
   });
 
   it('丢掉定位不到、schema 不合格或空文本的条目并计数，保留 after=null 的删除建议', async () => {
@@ -76,7 +85,7 @@ describe('buildTailoring', () => {
     const { engine, model } = fakeEngine({ changes: [{ ...change, after }] });
     const result = await engine.buildTailoring(input);
     expect(result.dropped).toBe(0);
-    expect(result.tailoring.changes[0]!.after).toEqual({ ...after, id: 'tailor:c1' });
+    expect(result.tailoring.changes[0]!.after).toEqual({ ...after, placeholder: null, id: 'tailor:c1' });
     expect(model).toHaveBeenCalledOnce();
   });
 
@@ -94,14 +103,13 @@ describe('buildOpenAnswer', () => {
     expect(openAnswerText(short.answer)).toBe(school);
   });
 
-  it('提示词：没限制时写短；不让模型在句子里留【填】；改简历的规则不变', async () => {
+  it('提示词：没限制时写短；不让模型在句子里留空', async () => {
     const { engine, model } = fakeEngine({ sentences: [fact()] });
     await engine.buildOpenAnswer(answerInput);
     const system = model.mock.calls[0]![0].system;
     expect(system).toContain('英文 100-150 个单词，中文 200-250 字');
+    expect(system).toContain('不要在句子里留空');
     expect(system).not.toContain('写成【填：');
-    expect(HONESTY_RULES).toContain('写成【填：');
-    expect(OPEN_ANSWER_HONESTY_RULES.split('\n')).toHaveLength(HONESTY_RULES.split('\n').length);
   });
 
   it('没超限时只调用一次，保留题目、limit 和句子 id', async () => {
@@ -110,12 +118,12 @@ describe('buildOpenAnswer', () => {
     expect(result.answer).toMatchObject({ question: answerInput.question, lang: 'zh', limit: { max: 100, unit: 'chars' } });
     expect(result.answer.id).toBeTruthy();
     expect(result.answer.sentences).toEqual([
-      { ...fact(), id: `answer:${result.answer.id}:1` },
-      { ...fact(school), id: `answer:${result.answer.id}:2` },
+      { ...fact(), placeholder: null, id: `answer:${result.answer.id}:1` },
+      { ...fact(school), placeholder: null, id: `answer:${result.answer.id}:2` },
     ]);
     expect(JSON.parse(model.mock.calls[0]![0].prompt)).toMatchObject({ question: answerInput.question, limit: { max: 100, unit: 'chars' } });
     expect(model.mock.calls[0]![0].schema).toBe(openAnswerOutputSchema);
-    expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
+    expect(model.mock.calls[0]![0].system).toContain(HONESTY_RULES);
     expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_RULES);
     expect(model).toHaveBeenCalledOnce();
     expect(result.answer).not.toHaveProperty('compressedFrom');
@@ -163,7 +171,7 @@ describe('buildOpenAnswer', () => {
     });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit });
     expect(model).toHaveBeenCalledTimes(2);
-    expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
+    expect(model.mock.calls[1]![0].system).toContain(HONESTY_RULES);
     expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_COMPRESS_RULES);
     expect(model.mock.calls[1]![0].system).toContain('回答用中文写');
     expect(model.mock.calls[1]![0].schema).toBe(openAnswerOutputSchema);
@@ -174,7 +182,7 @@ describe('buildOpenAnswer', () => {
     });
     expect(prompt.sources).toEqual(JSON.parse(model.mock.calls[0]![0].prompt).sources);
     expect(result.answer.compressedFrom).toBe(countByUnit(previous.map((s) => s.text).join(''), limit.unit));
-    expect(result.answer.sentences).toEqual([{ ...fact(school), id: `answer:${result.answer.id}:1` }]);
+    expect(result.answer.sentences).toEqual([{ ...fact(school), placeholder: null, id: `answer:${result.answer.id}:1` }]);
   });
 
   it('压缩后仍然超限也返回，不再压缩第二次', async () => {
@@ -228,9 +236,9 @@ describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边�
     const result = await engine[method](answerInput);
     if ('tailoring' in result) {
       expect(result.dropped).toBe(0);
-      expect(result.tailoring.changes.map((item) => item.after)).toEqual([{ ...missing, id: 'tailor:c1' }]);
+      expect(result.tailoring.changes.map((item) => item.after)).toEqual([{ ...missing, placeholder: null, id: 'tailor:c1' }]);
     } else {
-      expect(result.answer.sentences).toEqual([{ ...missing, id: `answer:${result.answer.id}:1` }]);
+      expect(result.answer.sentences).toEqual([{ ...missing, placeholder: null, id: `answer:${result.answer.id}:1` }]);
     }
     expect(model).toHaveBeenCalledOnce();
     expect(result).not.toHaveProperty('findings');

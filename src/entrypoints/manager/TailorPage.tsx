@@ -226,6 +226,8 @@ function RevisionDecision({ job, change, index, count, location, sources, busy, 
       <p key={citationIndex}>出处：{citation.name}「{citation.quote}」</p>,
     )}</div> : !change.after ? <p className="revision-sources">出处：简历原文「{change.before}」</p>
       : change.after.kind !== 'general' && <p className="caption">这句没找到出处，用之前请核对。</p>}
+    {decision !== 'reject' && !!change.suggestions?.length && <div className="suggestions"><h3>可自行补充</h3>
+      <ul>{change.suggestions.map(line => <li key={line}>{line}</li>)}</ul></div>}
     {hasBlank && <p className="caption">【填：…】要你自己补，交简历前记得补上或删掉。</p>}
     {decision === 'edit' && <p className="caption">已手动修改。</p>}
     <div className="btns">

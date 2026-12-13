@@ -1,11 +1,14 @@
 import {
   type EngineApi, type JsonSchema, type Lang, type Profile, type SourcedSentence, type TailoringChange, type OpenAnswer,
-  HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_HONESTY_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
+  HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
   generatedSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
   profileToSources, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
 } from '../contracts';
 import { findQuoteSpan } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
+
+/** 去掉首尾空白和空的 */
+export const trimmed = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean);
 
 function material(profile: Profile, lang: Lang) {
   const resume = profile.resumes[lang];
@@ -26,7 +29,7 @@ function entries(output: unknown, schema: JsonSchema, key: string, error: string
 
 function sentence(value: unknown, id: string): SourcedSentence | null {
   if (validateSchema(generatedSentenceSchema, value).length) return null;
-  const result = { ...(value as Omit<SourcedSentence, 'id'>), id };
+  const result = { ...(value as Omit<SourcedSentence, 'id' | 'placeholder'>), placeholder: null, id };
   return result.text.trim() ? result : null;
 }
 
@@ -56,7 +59,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
           dropped++;
           continue;
         }
-        const raw = candidate as { before: string; after: unknown; reason: string };
+        const raw = candidate as { before: string; after: unknown; reason: string; suggestions: string[] };
         const span = findQuoteSpan(resume.text, raw.before);
         const id = `c${changes.length + 1}`;
         const after = raw.after === null ? null : sentence(raw.after, `tailor:${id}`);
@@ -64,7 +67,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
           dropped++;
           continue;
         }
-        changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason });
+        changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason, suggestions: trimmed(raw.suggestions) });
       }
       return {
         tailoring: { lang, resumeImportedAt: resume.importedAt, changes, createdAt: new Date().toISOString() },
@@ -75,7 +78,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       const { sources } = material(profile, lang);
       const error = 'Claude 返回的开放题回答格式不正确，请重试';
       const output = await structuredOutput(model, {
-        system: `${OPEN_ANSWER_HONESTY_RULES}\n\n${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
+        system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
         prompt: JSON.stringify({ lang, jd, sources, question, ...(limit !== null ? { limit } : {}) }),
         schema: openAnswerOutputSchema,
       }, error);
@@ -88,7 +91,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       const previousText = openAnswerText(answer);
       if (limit && limitOverBy(previousText, limit) > 0) {
         const compressed = await structuredOutput(model, {
-          system: `${OPEN_ANSWER_HONESTY_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
+          system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
           prompt: JSON.stringify({
             lang, jd, sources, question, limit,
             previous: answer.sentences.map(({ text, kind, citations }) => ({ text, kind, citations })),

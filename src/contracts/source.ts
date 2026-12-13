@@ -66,11 +66,11 @@ export interface SourcedSentence {
   kind: SentenceKind;
   /** fact 至少 1 条；company 至少 1 条且全部来自岗位描述；general 和 gap 可以是空的 */
   citations: Citation[];
-  /** 找不到出处时留的空，例如【填：数据来源】。没有就是 null */
+  /** 2026-12-13 前生成的内容：找不到出处时留的空，例如【填：数据来源】。现在不再留空，一律是 null */
   placeholder: string | null;
 }
 
-/** 留空的写法：text 里出现【填：……】 */
+/** 留空的写法：text 里出现【填：……】。现在只有以前生成的、或用户手改留下的内容里会有 */
 export const PLACEHOLDER_PATTERN = /【填[:：][^】]*】/g;
 
 /** 整句只有留空时，返回空里写的内容；句子里还有别的话就是 null */

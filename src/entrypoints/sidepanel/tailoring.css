@@ -19,6 +19,7 @@
 .sidebar .note.bad > * + * { margin-top: 8px; }
 .sidebar .note.bad button { color: var(--accent-text); background: var(--paper); border-color: var(--border); }
 .sidebar .reason { font-size: 13px; }
+.sidebar .change .suggestions { font-size: 13px; line-height: 1.7; padding-inline-start: 1.2em; display: grid; gap: 6px; }
 .sidebar .sources { margin-top: 12px; font-size: var(--t-xs); color: var(--muted); }
 .sidebar .sources p { margin-top: 8px; color: var(--ink2); }
 .sidebar .sources b { font-weight: 500; margin-right: 6px; }

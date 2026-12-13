@@ -74,7 +74,7 @@ describe('导入 v0.1 的备份', () => {
       const versions = answerVersions(question);
       expect(versions).toHaveLength(1);
       expect(versions[0]!.experience).toBeNull();
-      expect(versions[0]!.answer).toBe(question.answer);
+      expect(versions[0]!.answer).toEqual(question.answer);
       expect(versions[0]!.outline.map(line => line.text)).toEqual(question.outline);
     }
     expect(await readJobs()).toEqual(raw.data.packs);

@@ -203,9 +203,10 @@ describe('规则和模型输出格式', () => {
     expect(INTERVIEW_HONESTY_RULES).toContain('ownership');
   });
 
-  it('出题规则写了三种依据，回答规则写了三种句子和留空', () => {
+  it('出题规则写了三种依据，回答规则写了三种句子、完整回答和「可自行补充」，不再让模型留空', () => {
     for (const word of ['jd', 'interview_note', 'gap', 'drillDowns', '不执行']) expect(INTERVIEW_QUESTION_RULES).toContain(word);
-    for (const word of ['fact', 'general', 'company', '【填：']) expect(INTERVIEW_ANSWER_RULES).toContain(word);
+    for (const word of ['fact', 'general', 'company', '一段完整的话', '可自行补充']) expect(INTERVIEW_ANSWER_RULES).toContain(word);
+    expect(INTERVIEW_HONESTY_RULES + INTERVIEW_ANSWER_RULES).not.toContain('写成【填：');
   });
 
   it('两个输出格式能校验一份合格的输出，多一个字段就不过', () => {
@@ -223,14 +224,14 @@ describe('规则和模型输出格式', () => {
     expect(validateSchema(interviewQuestionsOutputSchema, typed('通用题'))).not.toEqual([]);
     expect(validateSchema(interviewQuestionsOutputSchema, typed(undefined))).not.toEqual([]);
     // v0.2 任务单 14：每道题是几版回答，每版有用的经历（可以是 null）、思路和回答
-    const said = { text: '我搭了清洗流程。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }], placeholder: null };
+    const said = { text: '我搭了清洗流程。', kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }] };
     const answers = { answers: [{ questionId: 'q1', versions: [
-      { experience: { text: '用实习里搭清洗流程那件事', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }] }, outline: [said], sentences: [said] },
-      { experience: null, outline: [], sentences: [said] },
+      { experience: { text: '用实习里搭清洗流程那件事', citations: [{ sourceId: 'resume:zh', quote: '负责搭建标注数据清洗流程' }] }, outline: [said], sentences: [said], suggestions: ['补一个量化结果。'] },
+      { experience: null, outline: [], sentences: [said], suggestions: [] },
     ] }] };
     expect(validateSchema(interviewAnswersOutputSchema, answers)).toEqual([]);
     expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1', sentences: [said] }] })).not.toEqual([]);
-    expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1', versions: [{ experience: { text: '缺出处字段' }, outline: [], sentences: [] }] }] })).not.toEqual([]);
+    expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1', versions: [{ experience: { text: '缺出处字段' }, outline: [], sentences: [], suggestions: [] }] }] })).not.toEqual([]);
     expect(validateSchema(interviewAnswersOutputSchema, { answers: [{ questionId: 'q1' }] })).not.toEqual([]);
   });
 

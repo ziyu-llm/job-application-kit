@@ -5,7 +5,7 @@
 // E2E_PACK_OUT 给了就把每份准备包存成 <目录>/<run>.pack.json（拿来做截图用的演示数据；放 private/，不进仓库）。
 // v0.2 任务单 14 起每道题可能有几版回答，输出里按版列出用的经历、思路和回答，并记下输入 token 数算钱。
 // E2E_RUNS 不写就两份都跑：zh = 中文岗位 + 2 篇面经 + 2 条差距；en = 英文岗位，不收面经（只靠岗位描述和差距出题）。
-// 同时记下每次调用的输出 token 数，看离 16000 的上限还有多远。key 从 .env 读，不打印。
+// 同时记下每次调用的输出 token 数，看离 32000 的上限还有多远。key 从 .env 读，不打印。
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -102,7 +102,7 @@ describe.skipIf(!live)('第 4 轮端到端实测（真实调用模型）', () =>
     const input = usage.reduce((n, u) => n + u.input, 0);
     const output = usage.reduce((n, u) => n + u.output, 0);
     say(`模型调用 ${usage.length} 次；输入共 ${input}、输出共 ${output} tokens（按 docs/tech.md 的每百万输入 4 美元、输出 20 美元约 ${((input * 4 + output * 20) / 1e6).toFixed(2)} 美元）；`
-      + `单次输出最多 ${Math.max(...usage.map((u) => u.output))} tokens（上限 16000）；依据对不上 ${badBasis} 道`);
+      + `单次输出最多 ${Math.max(...usage.map((u) => u.output))} tokens（上限 32000）；依据对不上 ${badBasis} 道`);
     const out = lines.join('\n');
     if (process.env.E2E_OUT) writeFileSync(process.env.E2E_OUT, out);
     console.log(out);

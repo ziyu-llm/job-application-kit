@@ -39,6 +39,20 @@ describe('读几版回答', () => {
     expect(versions[1]!.outline.map(line => line.text)).toEqual(['先讲背景', '再讲做法']);
   });
 
+  it('以前生成的【填：……】：整句都是的挪到「可自行补充」，夹在句子中间的照原样留着；存着的数据不改', () => {
+    const v1 = { ...version(1, '实习'), answer: [
+      sentence('a1', '我和三个团队对过指标。'), sentence('a2', '【填：每个团队最看重什么】', { placeholder: '每个团队最看重什么' }), sentence('a3', '效率提升了【填：多少】。'),
+    ] };
+    const old = question({ versions: [v1] });
+    const before = structuredClone(old);
+    const [shown] = answerVersions(old);
+    expect(shown!.answer.map(s => s.id)).toEqual(['a1', 'a3']);
+    expect(shown!.suggestions).toEqual(['每个团队最看重什么']);
+    expect(old).toEqual(before);
+    const fresh = answerVersions(question({ versions: [{ ...version(1, '实习'), suggestions: ['讲一个具体例子。'] }] }));
+    expect(fresh[0]!.suggestions).toEqual(['讲一个具体例子。']);
+  });
+
   it('一版里所有的句子：用的经历、思路、回答，按这个顺序', () => {
     expect(versionSentences(version(2, '实习')).map(s => s.id)).toEqual(['prep:q1:v2:e', 'prep:q1:v2:o1', 'prep:q1:v2:a1', 'prep:q1:v2:a2']);
   });
