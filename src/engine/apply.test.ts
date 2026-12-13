@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  type Profile, type SourcedSentence, HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES,
+  type Profile, type SourcedSentence, HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_HONESTY_RULES, OPEN_ANSWER_RULES,
   OPEN_ANSWER_COMPRESS_RULES, countByUnit, openAnswerText,
   MissingResumeError, tailoringOutputSchema, openAnswerOutputSchema, profileToSources,
 } from '../contracts';
@@ -20,8 +20,10 @@ const fact = (text = name): Omit<SourcedSentence, 'id'> => ({
   text, kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: text }], placeholder: null,
 });
 const change = { before: name, after: fact(), reason: '让内容更明确。' };
+// 开放题的输出多一项 ask，测试里没写就当 null
+const withAsk = (value: unknown) => value && typeof value === 'object' && 'sentences' in value ? { ask: null, ...value } : value;
 const response = (value: unknown): ModelResponse => ({
-  stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(value) }],
+  stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(withAsk(value)) }],
 });
 
 function fakeEngine(output: unknown) {
@@ -98,6 +100,27 @@ describe('buildTailoring', () => {
 });
 
 describe('buildOpenAnswer', () => {
+  it('要用户补的内容单独放在 ask，不进正文；没有就不存；压缩时沿用第一次的', async () => {
+    const asking = { sentences: [fact(schoolLine)], ask: ' 你为什么想去这家公司？ ' };
+    const result = await fakeEngine(asking).engine.buildOpenAnswer(answerInput);
+    expect(result.answer.ask).toBe('你为什么想去这家公司？');
+    expect(openAnswerText(result.answer)).toBe(schoolLine);
+    expect((await fakeEngine({ sentences: [fact()] }).engine.buildOpenAnswer(answerInput)).answer).not.toHaveProperty('ask');
+    const short = await compressingEngine(asking, { sentences: [fact(school)] }).engine.buildOpenAnswer({ ...answerInput, limit: { max: school.length, unit: 'chars' } });
+    expect(short.answer.ask).toBe('你为什么想去这家公司？');
+    expect(openAnswerText(short.answer)).toBe(school);
+  });
+
+  it('提示词：没限制时写短；不让模型在句子里留【填】；改简历的规则不变', async () => {
+    const { engine, model } = fakeEngine({ sentences: [fact()] });
+    await engine.buildOpenAnswer(answerInput);
+    const system = model.mock.calls[0]![0].system;
+    expect(system).toContain('英文 100-150 个单词，中文 200-250 字');
+    expect(system).not.toContain('写成【填：');
+    expect(HONESTY_RULES).toContain('写成【填：');
+    expect(OPEN_ANSWER_HONESTY_RULES.split('\n')).toHaveLength(HONESTY_RULES.split('\n').length);
+  });
+
   it('没超限时只生成一次再检查，保留题目、limit 和句子 id', async () => {
     const { engine, model } = fakeEngine({ sentences: [fact(), fact(school)] });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit: { max: 100, unit: 'chars' } });
@@ -109,7 +132,7 @@ describe('buildOpenAnswer', () => {
     ]);
     expect(JSON.parse(model.mock.calls[0]![0].prompt)).toMatchObject({ question: answerInput.question, limit: { max: 100, unit: 'chars' } });
     expect(model.mock.calls[0]![0].schema).toBe(openAnswerOutputSchema);
-    expect(model.mock.calls[0]![0].system).toContain(HONESTY_RULES);
+    expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
     expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_RULES);
     expect(model.mock.calls.filter(([request]) => request.schema === meaningCheckSchema)).toHaveLength(1);
     expect(model).toHaveBeenCalledTimes(2);
@@ -171,7 +194,7 @@ describe('buildOpenAnswer', () => {
     });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit });
     expect(model).toHaveBeenCalledTimes(3);
-    expect(model.mock.calls[1]![0].system).toContain(HONESTY_RULES);
+    expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_HONESTY_RULES);
     expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_COMPRESS_RULES);
     expect(model.mock.calls[1]![0].system).toContain('回答用中文写');
     expect(model.mock.calls[1]![0].schema).toBe(openAnswerOutputSchema);

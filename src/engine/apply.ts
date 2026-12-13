@@ -1,6 +1,6 @@
 import {
   type EngineApi, type JsonSchema, type Lang, type Profile, type SourcedSentence, type TailoringChange, type OpenAnswer,
-  HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
+  HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_HONESTY_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
   generatedSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
   profileToSources, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
 } from '../contracts';
@@ -78,7 +78,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       const { sources } = material(profile, lang);
       const error = 'Claude 返回的开放题回答格式不正确，请重试';
       const output = await structuredOutput(model, {
-        system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
+        system: `${OPEN_ANSWER_HONESTY_RULES}\n\n${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
         prompt: JSON.stringify({ lang, jd, sources, question, ...(limit !== null ? { limit } : {}) }),
         schema: openAnswerOutputSchema,
       }, error);
@@ -86,10 +86,12 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       const answer: OpenAnswer = {
         id, question, lang, limit, sentences: answerSentences(output, id, error), createdAt: new Date().toISOString(),
       };
+      const ask = (output as { ask: string | null }).ask?.trim();
+      if (ask) answer.ask = ask;
       const previousText = openAnswerText(answer);
       if (limit && limitOverBy(previousText, limit) > 0) {
         const compressed = await structuredOutput(model, {
-          system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
+          system: `${OPEN_ANSWER_HONESTY_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
           prompt: JSON.stringify({
             lang, jd, sources, question, limit,
             previous: answer.sentences.map(({ text, kind, citations }) => ({ text, kind, citations })),

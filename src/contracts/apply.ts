@@ -86,9 +86,13 @@ export const tailoringOutputSchema = {
 export const openAnswerOutputSchema = {
   type: 'object',
   properties: {
-    sentences: { type: 'array', description: '回答按句拆开，每句单独标出处', items: generatedSentenceSchema },
+    sentences: { type: 'array', description: '回答按句拆开，每句单独标出处。不放需要用户补的内容', items: generatedSentenceSchema },
+    ask: {
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+      description: '资料里没有、但补上会让回答更好的一件个人内容，写成问用户的一句中文；没有就是 null',
+    },
   },
-  required: ['sentences'],
+  required: ['sentences', 'ask'],
   additionalProperties: false,
 } as const satisfies JsonSchema;
 
@@ -112,13 +116,23 @@ export const TAILORING_RULES = [
   '改动控制在 3-10 条，宁少勿滥；简历本来就写得合适的地方不要动。',
 ].join('\n');
 
+/**
+ * 开放题用的诚实规则：和 HONESTY_RULES 一样，只是不在句子里留【填：……】（2026-12-12 产品负责人定）。
+ * 回答是直接填进网申表的，留空混在正文里看不懂，还可能原样交出去；要补的东西放进 ask，界面单独问。
+ */
+export const OPEN_ANSWER_HONESTY_RULES = HONESTY_RULES.split('\n')
+  .map((line) => line.includes('【填：') ? '资料里找不到的内容不要写进句子，也不要写【填：……】这种留空，placeholder 一律是 null，不要自己编。' : line)
+  .join('\n');
+
 export const OPEN_ANSWER_RULES = [
   '任务：替用户回答网申表上的一道开放题。',
   '只从提供的用户资料里挑选和重组内容，不新增经历。',
   '自我介绍类：先一句说现在是谁、做什么方向，再给一到两个最有说服力、带具体结果的例子（数字只能用资料里有的）。',
-  '「为什么申请」类：把岗位描述里的具体要求和用户真实做过的事对应起来；关于公司和岗位的句子 kind 用 company，只能引用岗位描述，不要夸公司、不要写岗位描述里没有的公司信息。',
+  '「为什么申请」类：先说这个岗位和用户做过的事最对得上的一点，再用一到两段最贴合的经历说明。只挑岗位描述里最看重的一两点，不要逐条对照要求，不要把简历从头讲一遍。不替用户说动机和感受（被吸引、一直很喜欢、很有热情），除非用户自己写的想法里有。关于公司和岗位的句子 kind 用 company，只能引用岗位描述，不要夸公司、不要写岗位描述里没有的公司信息。',
+  '没有字数限制（没给 limit）时写短：英文 100-150 个单词，中文 200-250 字。',
   '有字数限制（limit）时，整段不要超过 limit.max：unit 为 chars 按字符数算（汉字、字母、空格都算 1），words 按英文单词数算。',
   '用户自己写的想法（profile_thought）可以引用，用来回答动机、方向类问题。',
+  'ask：题目问到、资料里却没有的个人内容（例如为什么偏偏想去这家公司），写成问用户的一句中文，例如「你为什么想去某某公司？」。最多问一件事；资料里已经有了、或者不需要补，就是 null。用户可能不补，所以 sentences 没有它也要完整通顺，不要在句子里提到还缺什么。',
 ].join('\n');
 
 /** 开放题第一次生成超了限制时，压缩那一次调用的规则（engine 原样放进提示词，和 HONESTY_RULES 一起） */
@@ -127,4 +141,5 @@ export const OPEN_ANSWER_COMPRESS_RULES = [
   '只删减、合并、换更短的说法，不加新内容；保留最能回答题目的部分。',
   '每句仍然要标出处，citations 从上一版和资料里沿用，quote 照样从资料原文逐字复制。',
   '数字、技能、角色（参与 / 负责）不能因为压缩而改变。',
+  'ask 写 null。',
 ].join('\n');

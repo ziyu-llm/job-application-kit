@@ -16,6 +16,8 @@ import {
   matchFillTargets,
   matchSelectOption,
   MissingResumeError,
+  openAnswerAsk,
+  openAnswerBlanks,
   openAnswerBlocked,
   openAnswerOutputSchema,
   openAnswerText,
@@ -116,12 +118,34 @@ describe('开放题', () => {
     expect(openAnswerBlocked({ findings: [finding('answer:zz:0')], confirmedFindings: [] }, answer)).toBe(false);
   });
 
+  it('用户补的一句接在最后；整句只有【填：】的不进正文，变成要问用户的话', () => {
+    const open: FindingState = { findings: [finding('answer:a1:2')], confirmedFindings: [] };
+    const old = { ...answer, sentences: [...answer.sentences, sentence('answer:a1:2', '【填：why this museum】')] };
+    expect(openAnswerText(old)).toBe('I build data tools. I like evals.');
+    expect(openAnswerAsk(old)).toBe('why this museum');
+    expect(openAnswerBlocked(open, old)).toBe(false);
+    expect(openAnswerText({ ...old, userAddition: ' I grew up nearby. ' })).toBe('I build data tools. I like evals. I grew up nearby.');
+    expect(openAnswerAsk({ ...answer, ask: '你为什么想来？' })).toBe('你为什么想来？');
+    expect(openAnswerAsk(answer)).toBeNull();
+    expect(openAnswerAsk({ ...old, userText: '改过' })).toBeNull();
+  });
+
+  it('正文里还留着【填：】就不能用，用户手改留下的也一样；空的也不能用', () => {
+    const open: FindingState = { findings: [], confirmedFindings: [] };
+    const mixed = { ...answer, sentences: [sentence('answer:a1:0', 'I cut the runtime by 【填：how much】.')] };
+    expect(openAnswerBlanks(mixed)).toEqual(['【填：how much】']);
+    expect(openAnswerBlocked(open, mixed)).toBe(true);
+    expect(openAnswerBlocked(open, { ...mixed, userText: 'I cut the runtime by【填:多少】.' })).toBe(true);
+    expect(openAnswerBlocked(open, { ...mixed, userText: 'I cut the runtime by half.' })).toBe(false);
+    expect(openAnswerBlocked(open, { ...answer, sentences: [sentence('answer:a1:0', '【填：why】')] })).toBe(true);
+  });
+
   it('字数按字符算，汉字和字母都算 1', () => {
     expect(countChars('我做 AI')).toBe(5);
   });
 
   it('模型输出格式', () => {
-    const ok = { sentences: [{ text: 'a', kind: 'company', citations: [], placeholder: null }] };
+    const ok = { sentences: [{ text: 'a', kind: 'company', citations: [], placeholder: null }], ask: null };
     expect(validateSchema(openAnswerOutputSchema, ok)).toEqual([]);
   });
 });

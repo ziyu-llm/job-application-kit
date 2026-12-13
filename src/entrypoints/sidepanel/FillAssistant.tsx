@@ -108,6 +108,7 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
     return <AnswerCard key={a.id} answer={a} job={job} busy={busy} editable={!!onSave} showQuestion={showQuestion} fillable={fillable} failed={failed.includes(`answer:${a.id}`)} onFill={() => void fill(candidate(a))} onCopy={() => void copy(candidate(a))}
       onConfirm={(f: CheckFinding) => { if (onSave) void run(() => onSave(current => ({ ...current, confirmedFindings: [...new Set([...current.confirmedFindings, findingKey(f)])] }))); }}
       onEdit={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userText: text } : old) }))) : Promise.resolve(false)}
+      onAdd={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userAddition: text } : old) }))) : Promise.resolve(false)}
       onDelete={() => { if (onSave) void run(() => onSave(current => withoutOpenAnswer(current, a))); }} />;
   }
   const option = field.tag === 'select' && suggestions[0] ? matchCandidateOption(field.options ?? [], suggestions[0]) : null;

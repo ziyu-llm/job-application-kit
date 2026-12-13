@@ -6,7 +6,7 @@ import type { CheckFinding } from './finding';
 import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
 import type { EndReason, JobGroup } from './progress';
-import type { Source, SourcedSentence } from './source';
+import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentence } from './source';
 
 // ---------- 阶段 ② 我要投（第 2 轮，2026-11-21 定稿） ----------
 // 句子 id 约定（engine 生成，ui 按前缀替换旧的 findings）：
@@ -68,7 +68,11 @@ export interface OpenAnswer {
   compressedFrom?: number;
   /** id = `answer:<answerId>:<序号>` */
   sentences: SourcedSentence[];
-  /** 用户手改后的整段文字。有它就以它为准，不再检查 */
+  /** 资料里没有、要用户自己补的一件事（一句中文问话），界面单独给一个框，可以不填。没有 = 不用补，或者 2026-12-12 前生成的 */
+  ask?: string;
+  /** 用户对 ask 的回答，接在回答最后。是用户自己写的，不检查 */
+  userAddition?: string;
+  /** 用户手改后的整段文字（已经包含 userAddition）。有它就以它为准，不再检查 */
   userText?: string;
   createdAt: string;
 }
@@ -210,10 +214,31 @@ export function unresolvedFindings(job: FindingState, sentenceIds: readonly stri
   return job.findings.filter((f) => ids.has(f.sentenceId) && !confirmed.has(findingKey(f)));
 }
 
-/** 这道开放题回答能不能复制 / 填入：用户改过 → 能；否则整段里任何一句有未确认的问题都不能 */
+/**
+ * 会交出去的句子：整句只有【填：……】的不算，那是要用户补的内容（见 openAnswerAsk）。
+ * 2026-12-12 前生成的回答会把它写成最后一句，读的时候这样拆开，存着的数据不改（ADR 0005）。
+ */
+export function openAnswerSentences(answer: Pick<OpenAnswer, 'sentences'>): SourcedSentence[] {
+  return answer.sentences.filter((s) => wholePlaceholder(s.text) === null);
+}
+
+/** 要问用户补什么；手改过整段的不再问 */
+export function openAnswerAsk(answer: OpenAnswer): string | null {
+  if (answer.userText !== undefined) return null;
+  const old = answer.sentences.map((s) => wholePlaceholder(s.text)).filter((text) => !!text).join('；');
+  return answer.ask?.trim() || old || null;
+}
+
+/** 正文里还没补的【填：……】。不管是生成的还是用户手改留下的，都不能原样交出去 */
+export function openAnswerBlanks(answer: OpenAnswer): string[] {
+  return openAnswerText(answer).match(PLACEHOLDER_PATTERN) ?? [];
+}
+
+/** 这道开放题回答不能复制 / 填入：是空的、还有没补的【填：……】，或者（没手改过时）有句子的问题没确认 */
 export function openAnswerBlocked(job: FindingState, answer: OpenAnswer): boolean {
+  if (!openAnswerText(answer).trim() || openAnswerBlanks(answer).length) return true;
   if (answer.userText !== undefined) return false;
-  return unresolvedFindings(job, answer.sentences.map((s) => s.id)).length > 0;
+  return unresolvedFindings(job, openAnswerSentences(answer).map((s) => s.id)).length > 0;
 }
 
 /** 一段句子拼成文字：中文直接连，英文用空格连 */
@@ -222,7 +247,9 @@ export function joinSentences(sentences: readonly SourcedSentence[], lang: Lang)
 }
 
 export function openAnswerText(answer: OpenAnswer): string {
-  return answer.userText ?? joinSentences(answer.sentences, answer.lang);
+  if (answer.userText !== undefined) return answer.userText;
+  return [joinSentences(openAnswerSentences(answer), answer.lang), answer.userAddition?.trim() ?? '']
+    .filter(Boolean).join(answer.lang === 'zh' ? '' : ' ');
 }
 
 /** 字数：按字符算（一个汉字、一个字母、一个空格都算 1） */

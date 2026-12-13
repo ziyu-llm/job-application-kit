@@ -97,3 +97,25 @@ it('缺简历和模型错误都不交出半成品；原有回答仍保留', asyn
   await act(async () => { await writeProfile(eng); }); vi.mocked(engine.buildOpenAnswer).mockRejectedValueOnce(new Error('检查调用失败'));
   await click('为这道题生成回答'); expect(host.textContent).toContain('检查调用失败'); expect((await readJobs())[0]?.openAnswers).toBeUndefined();
 });
+it('英文回答没有字数限制时也按词数', async () => {
+  const value = eng.resumes.en!.text.split(/\s+/).slice(0, 4).join(' ');
+  job.openAnswers = [answer({ question: 'Why us?', lang: 'en', sentences: [{ ...answer().sentences[0]!, text: value }] })];
+  await mount(); expect(host.querySelector('.answer-count')?.textContent).toBe('4 词');
+});
+it('要补的内容单独问，不填也能填入；填了接在最后，能去掉', async () => {
+  job.openAnswers = [answer({ ask: '你为什么想来这家公司？' })]; await mount(); const card = () => host.querySelector('.answer-card')!;
+  expect(card().querySelector('.answer-text')?.textContent).toBe(text); expect(card().querySelector('.answer-ask')?.textContent).toContain('你为什么想来这家公司？');
+  expect(button('填入', card()).disabled).toBe(false); expect([...card().querySelectorAll('button')].some(b => b.textContent === '加进回答')).toBe(false);
+  await input('想补充一句吗？（可不填）', '我从小用你们的产品。'); await click('加进回答', card());
+  expect(card().querySelector('.answer-text')?.textContent).toBe(`${text}我从小用你们的产品。`);
+  await click('填入', card()); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'token', `${text}我从小用你们的产品。`);
+  await input('想补充一句吗？（可不填）', ''); await click('从回答中去掉', card()); expect(card().querySelector('.answer-text')?.textContent).toBe(text);
+});
+it('正文里还有【填：】时标出来，填入和复制都点不了；手改补上才放行', async () => {
+  const sentence = { ...answer().sentences[0]!, text: `${text}【填：结果】`, placeholder: '结果' };
+  job.openAnswers = [answer({ sentences: [sentence] })]; await mount(); const card = () => host.querySelector('.answer-card')!;
+  expect(card().querySelector('.answer-blank')?.textContent).toBe('【填：结果】'); expect(card().textContent).toContain('有 1 处【填：…】要你自己补');
+  expect(button('填入', card()).disabled).toBe(true); expect(button('复制', card()).disabled).toBe(true);
+  await click('修改', card()); await input('修改内容', text); await click('保存修改', card());
+  expect(card().querySelector('.answer-blank')).toBeNull(); expect(button('填入', card()).disabled).toBe(false);
+});

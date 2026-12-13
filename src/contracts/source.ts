@@ -73,6 +73,11 @@ export interface SourcedSentence {
 /** 留空的写法：text 里出现【填：……】 */
 export const PLACEHOLDER_PATTERN = /【填[:：][^】]*】/g;
 
+/** 整句只有留空时，返回空里写的内容；句子里还有别的话就是 null */
+export function wholePlaceholder(text: string): string | null {
+  return text.trim().match(/^【填[:：]([^】]*)】[\s。.]*$/)?.[1]?.trim() ?? null;
+}
+
 export const citationSchema = {
   type: 'object',
   properties: {

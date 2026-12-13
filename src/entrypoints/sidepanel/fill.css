@@ -25,3 +25,6 @@
 
 .sidebar .candidate-language { display:inline-block; margin-left:6px; padding:0 6px; background:var(--wash); border-radius:5px; font-size:var(--t-xs); color:var(--ink2); }
 .sidebar .candidate-language.tailored { background:var(--accent-soft); color:var(--accent-text); }
+.sidebar .answer-blank { background:var(--accent-soft); color:inherit; border-radius:4px; padding:0 2px; }
+.sidebar .answer-ask { border-top:1px solid var(--line); padding-top:12px; } .sidebar .answer-ask label { font-size:13px; }
+.sidebar .answer-ask-question { display:block; margin:4px 0 8px; font-size:14px; } .sidebar .answer-ask button { margin-top:8px; font-size:13px; padding:5px 14px; }
