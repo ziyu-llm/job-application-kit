@@ -1,5 +1,4 @@
 // 比较前统一文字：部首字形、全角 / 半角、大小写、引号、破折号，去掉所有空白。
-import { PLACEHOLDER_PATTERN } from '../contracts';
 import { foldCjkRadicals } from './cjk-radicals';
 
 export function normalize(s: string): string {
@@ -41,9 +40,4 @@ export function findQuoteSpan(sourceText: string, quote: string): { start: numbe
   const lastFrom = from[at + q.length - 1]!;
   const end = lastFrom + Array.from(sourceText.slice(lastFrom))[0]!.length;
   return { start, end };
-}
-
-/** 去掉【填：……】留空，留空里的字不参与规则检查 */
-export function stripPlaceholders(text: string): string {
-  return text.replace(PLACEHOLDER_PATTERN, ' ');
 }

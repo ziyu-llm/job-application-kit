@@ -19,7 +19,7 @@ export interface EngineApi {
 
   /**
    * 从简历拆出网申字段，拆出来就能用，不用等用户确认（confirmed 已废弃，带不带都行，读的地方不看）。
-   * value 必须能在简历原文里找到（honesty 的 checkProfileField 会检查），找不到的字段丢掉。
+   * value 必须能在简历原文里找到（honesty 的 fieldFoundInResume 会检查），找不到的字段丢掉。
    */
   splitFields(resume: ResumeDoc): Promise<ProfileField[]>;
 

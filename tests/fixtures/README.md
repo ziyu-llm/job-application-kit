@@ -3,7 +3,7 @@
 | 位置 | 内容 |
 |---|---|
 | `personas/{algo,eng,data}.ts` | 3 份虚构应届生资料（偏算法 / 工程 / 数据）：中英文简历原文、确认过的字段、想法、中文深度履历。人名、学校、公司都是编的 |
-| `personas/pivot.ts` | 第 4 份虚构应届生资料（2026-12-10 任务单 11 加）：数据科学硕士转做 AI，投外企在华的全职岗。中英文简历、字段、想法、中文深度履历（三种「我做的 / 我参与的 / 团队做的」都有）、17 项网申常用资料全填。每一句从头写，人名、学校、公司都是编的。**演示数据（`npm run shot` 灌进插件的数据，见 `scripts/shot/make-seed.ts`）用的就是它**；编造样例和盲测题不用它。`pivot.test.ts` 检查资料齐全、字段引用逐字在简历里、和另外 3 个人物不撞 |
+| `personas/pivot.ts` | 第 4 份虚构应届生资料（2026-12-10 任务单 11 加）：数据科学硕士转做 AI，投外企在华的全职岗。中英文简历、字段、想法、中文深度履历（三种「我做的 / 我参与的 / 团队做的」都有）、17 项网申常用资料全填。每一句从头写，人名、学校、公司都是编的。**演示数据（`npm run shot` 灌进插件的数据，见 `scripts/shot/make-seed.ts`）用的就是它**。`pivot.test.ts` 检查资料齐全、字段引用逐字在简历里、和另外 3 个人物不撞 |
 | `resumes/*.docx`、`resumes/*.pdf` | 同一份简历原文生成的 Word 和 PDF，给 engine 测试「读 Word / PDF」用。原文以 `personas/*.ts` 为准 |
 | `resumes/wrap.{zh,en}.pdf` | 会折行的虚构简历（林晓），用同名 `.html` 在 Chrome 里打印成 PDF：两端对齐的长句折行、一行被拉宽、日期靠右、画出来的圆点和打出来的「•」。给 `tests/acceptance/pdf-reflow.test.ts` 用（2026-11-23 加，真简历读出来句子断开） |
 | `resumes/dash.{zh,en}.pdf` | 照产品负责人插件截图猜的排版做的虚构简历（后来量了真 PDF，真排版不是这样，见下一行；这几份留着防退步）（内容全是编的）：手打「- 」续行顶格、「学校 \| 专业 \| 学历 日期」一行、一行「相关课程：」恰好写满、下一行「荣誉奖项：」。2026-11-23 第二轮加。`dash-asym{1,2}.zh.pdf` 是同一份改了左右页边距（20/15mm、15/22mm） |
@@ -11,9 +11,8 @@
 | `resumes/expected/*.docx.txt` | 原来 6 份 Word 测试简历应该读出来的样子：字和原来一样，去掉空行和多余空白 |
 | `resumes/expected/*.pdf.txt` | 6 份不折行的 PDF 在 2026-11-23 改读法之前读出来的文字，用来确认改读法后它们一字不变 |
 | `resumes/scanned-like.pdf` | 一页几乎没有文字的 PDF，模拟扫描件，应该报错 |
-| `jds/jd-0*.json` | 5 份虚构岗位描述（2026-12-10 任务单 03 换掉了原来从公开招聘页复制的真实岗位描述）：公司、职责、要求都是编的，链接是 `jobs.example.com` 的假链接。保留了原来的用途：jd-01 中文工程（AI 应用）、jd-02 中文算法（NLP，写了 LoRA、RLHF、HuggingFace、知识图谱）、jd-03 中文数据（写了 Flink、流批处理）、jd-04 英文数据科学（A/B tests）、jd-05 英文工程（C++、CUDA、JAX、vLLM、NCCL，所有虚构简历都没有）。都没写要哪种语言的简历。编造样例和盲测题逐字引用了其中几句，改句子要跟着改引用 |
+| `jds/jd-0*.json` | 5 份虚构岗位描述（2026-12-10 任务单 03 换掉了原来从公开招聘页复制的真实岗位描述）：公司、职责、要求都是编的，链接是 `jobs.example.com` 的假链接。保留了原来的用途：jd-01 中文工程（AI 应用）、jd-02 中文算法（NLP，写了 LoRA、RLHF、HuggingFace、知识图谱）、jd-03 中文数据（写了 Flink、流批处理）、jd-04 英文数据科学（A/B tests）、jd-05 英文工程（C++、CUDA、JAX、vLLM、NCCL，所有虚构简历都没有）。都没写要哪种语言的简历。 |
 | `interview-notes.ts` | 虚构面经 |
-| `fabrications/cases.ts` | 编造样例：10 处编造（5 种各 2 处）+ 至少 20 句正常改写。用 `tests/acceptance/honesty-scoreboard.test.ts` 记分 |
 | `backups/v0.1.backup.json` | v0.1 格式的备份（虚构的 4 个岗位：已投递、第 3 轮前的旧数据、面试中带准备包、已结束），给 `tests/contracts/v01-backup.test.ts` 确认旧备份照样能导入。2026-12-10 用 `v0.1` 标签的代码（`git archive v0.1`）跑一个生成脚本导出，不要手改；格式以后变了也不重新生成，它就是用来守住旧格式的 |
 | `radar/workday.ts` | Workday 招聘接口（NVIDIA、Intel 都用）回复的样子，给岗位雷达的测试用（`src/radar/workday.test.ts`）。字段名、facet 结构、「Posted N Days Ago」写法照 2026-12-10 在插件里实测的回复；岗位名、岗位号、facet id、数量全是编的。接口回复里本来就没有招聘人等个人信息 |
 | `radar/apple.ts` | Apple 招聘页（`jobs.apple.com/zh-cn/search`）的样子，给岗位雷达的测试用（`src/radar/apple.test.ts`、`run.test.ts`，任务单 08）。网页里嵌 JSON 的写法、字段名、团队代码（学生岗 `STDNT`）、GMT 发布时间照 2026-12-10 实测的网页；岗位名、岗位号、摘要全是编的。「CN-高级经理」「CN-经理」「CN-Store Leader」是 Apple 零售店真实用的通用岗位名（不是个人信息），用来测管理层规则 |

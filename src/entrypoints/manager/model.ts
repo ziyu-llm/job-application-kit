@@ -1,5 +1,5 @@
 import { type Profile, type ProfileField, type ResumeDoc, validateProfileField } from '../../contracts';
-import { checkProfileField } from '../../honesty';
+import { fieldFoundInResume } from '../../honesty';
 
 export function replaceResume(profile: Profile, resume: ResumeDoc): Profile {
   return {
@@ -12,7 +12,7 @@ export function replaceResume(profile: Profile, resume: ResumeDoc): Profile {
 export function replaceFields(profile: Profile, resume: ResumeDoc, fields: ProfileField[]): Profile {
   const accepted = fields.filter(f =>
     (f.lang === resume.lang || f.lang === 'shared') && validateProfileField(f).ok &&
-    checkProfileField(f, resume.text).length === 0,
+    fieldFoundInResume(f, resume.text),
   ).map(({ userEdited: _ignored, ...field }) => field);
   const ids = new Set(accepted.map(f => f.id));
   return { ...profile, fields: [
@@ -22,7 +22,7 @@ export function replaceFields(profile: Profile, resume: ResumeDoc, fields: Profi
 export function fieldProblems(profile: Profile, field: ProfileField): string[] {
   const resumes = field.lang === 'shared' ? Object.values(profile.resumes) : [profile.resumes[field.lang]];
   const existing = resumes.filter((r): r is ResumeDoc => !!r);
-  if (existing.some(r => checkProfileField(field, r.text).length === 0)) return [];
+  if (existing.some(r => fieldFoundInResume(field, r.text))) return [];
   return ['内容或出处在简历原文中找不到，请核对。'];
 }
 export const maskApiKey = (key: string) => `${key.slice(0, 7)}****`;

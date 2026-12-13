@@ -1,7 +1,6 @@
 // 交接单总入口。其他模块统一从 'src/contracts' 引入。
 export * from './common';
 export * from './source';
-export * from './finding';
 export * from './profile';
 export * from './match';
 export * from './job';

@@ -1,18 +1,5 @@
-// 2026-12-12 起三个功能写完不再检查（ADR 0007）。产品里还在用的只有 containsQuote / findQuoteSpan / normalize / foldCjkRadicals / checkProfileField；其余是停用的三层诚实检查。
-export { type CheckContext, checkSentence, checkSentences, checkProfileField } from './check';
-export {
-  type MeaningCheckItem,
-  type Suspicion,
-  type MeaningModel,
-  MEANING_CHECK_SYSTEM,
-  MEANING_FINDING_TYPES,
-  checkGenerated,
-  isBlocking,
-  meaningCheckItems,
-  meaningCheckPrompt,
-  meaningCheckSchema,
-  meaningFindings,
-} from './meaning';
+// 在原文里找引用：比较前统一写法，判断在不在、在哪一段。纯代码，不调模型。
+// 以前的三层诚实检查 2026-12-12 起不用，代码已删（ADR 0007）。
 export { normalize, containsQuote, findQuoteSpan } from './normalize';
-export { extractNumbers } from './numbers';
+export { fieldFoundInResume } from './profile-field';
 export { foldCjkRadicals } from './cjk-radicals';

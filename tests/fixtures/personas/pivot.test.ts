@@ -1,7 +1,7 @@
 // 第 4 个虚构人物（数据科学硕士转 AI，演示数据用）资料齐全、自洽，和另外 3 个人物不撞。
 import { describe, expect, it } from 'vitest';
 import { FORM_INFO_KEYS, validateProfileField } from '../../../src/contracts';
-import { checkProfileField } from '../../../src/honesty/check';
+import { fieldFoundInResume } from '../../../src/honesty';
 import { personas } from '../load';
 import { pivot } from './pivot';
 
@@ -16,7 +16,7 @@ describe('第 4 个虚构人物：数据科学转 AI', () => {
     for (const f of pivot.fields) {
       expect(validateProfileField(f).errors, f.id).toEqual([]);
       const langs = f.lang === 'shared' ? (['zh', 'en'] as const) : [f.lang];
-      const found = langs.some((l) => checkProfileField(f, pivot.resumes[l]!.text).length === 0);
+      const found = langs.some((l) => fieldFoundInResume(f, pivot.resumes[l]!.text));
       expect(found, `${f.id} 的引用在简历里找不到`).toBe(true);
     }
     for (const lang of ['zh', 'en'] as const) {

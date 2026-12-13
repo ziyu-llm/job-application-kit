@@ -4,7 +4,7 @@ import {
   matchOutputSchema, validateProfileField, validateSchema,
   sortDimensions, validateDimensionScores, withoutBullet,
 } from '../contracts';
-import { checkProfileField, containsQuote, findQuoteSpan } from '../honesty';
+import { containsQuote, fieldFoundInResume, findQuoteSpan } from '../honesty';
 import { extractResumeText } from './resume';
 import { createClaudeModel, structuredOutput, type ModelCall } from './model';
 import { createApplyEngine } from './apply';
@@ -72,7 +72,7 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
           if (!original) continue;
           Object.assign(field, original);
         }
-        if (!validateProfileField(field).ok || checkProfileField(field, resume.text).length) continue;
+        if (!validateProfileField(field).ok || !fieldFoundInResume(field, resume.text)) continue;
         if (!containsQuote(field.quote, field.value) || ids.has(field.id)) continue;
         ids.add(field.id);
         fields.push(field);

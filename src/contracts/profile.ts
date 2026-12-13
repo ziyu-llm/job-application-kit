@@ -42,7 +42,7 @@ export interface ProfileField {
   quote: string;
   /**
    * 已废弃（第 2 轮反馈，2026-11-21 产品负责人定）：不再需要逐个确认，拆出来的字段直接能用，读的地方一律不看它。
-   * 拆字段时已核对过 value 逐字来自简历原文（checkProfileField），用户手改的就是用户本人的话，所以不影响「不准编造」。
+   * 拆字段时已核对过 value 逐字来自简历原文（fieldFoundInResume），用户手改的就是用户本人的话，所以不影响「不准编造」。
    * 旧数据里会有这一项，保留为可选，不用清理。
    */
   confirmed?: boolean;

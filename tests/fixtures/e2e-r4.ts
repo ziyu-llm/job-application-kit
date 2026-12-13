@@ -1,5 +1,5 @@
 // 第 4 轮端到端实测用的资料：虚构简历（algo，补了实习和项目标题）+ 虚构岗位（青禾智能，从 v0.1 起就是编的）+ 虚构面经。
-// 从 tests/acceptance/e2e-r4-live.test.ts 挪出来（v0.2 任务单 04），考题 1 的记分脚本（round4-replay-live）也要用同一份资料重过检查。
+// 给 tests/acceptance/e2e-r4-live.test.ts 用。
 import { type Lang, type Profile, type ProfileField, type Source, sourceId } from '../../src/contracts';
 import { interviewNotes } from './interview-notes';
 import { algo } from './personas/algo';
