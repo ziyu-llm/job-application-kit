@@ -198,7 +198,7 @@ describe('损坏的开放题、面试准备包：整份拒绝，不等导入以�
     const set = (versions: unknown) => broken(d => { d.packs.find(p => p.interviewPack)!.interviewPack!.questions[0]!.versions = versions; });
     expect(set([{ experience: null, outline: [], answer: [] }]).ok).toBe(true);
     for (const bad of [[null], [{ experience: null, outline: [null], answer: [] }], 'x']) {
-      expect(set(bad)).toMatchObject({ ok: false, error: expect.stringContaining('面试准备包不完整') });
+      expect(set(bad)).toMatchObject({ ok: false, error: expect.stringContaining('模拟面试题库不完整') });
     }
   });
 });

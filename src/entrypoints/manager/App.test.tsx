@@ -1158,7 +1158,11 @@ describe('面试准备页', () => {
   it('粘贴与删除面经走共用存储，表单错误原样显示并更新篇数', async () => {
     await openPrep(jobFixture('notes'));
     expect(host.querySelector('.mg-side')).toBeNull();
-    // 一篇都没收时，收面经的框直接摊开
+    // 面经可以不加：一篇都没收时框也收着，标「可选」，生成按钮照样能点
+    expect(host.querySelector('.prep-note-form')).toBeNull();
+    expect(host.querySelector('.prep-strip h2')?.textContent).toBe('面经（可选）');
+    expect(button('生成模拟面试题库').disabled).toBe(false);
+    await click('＋ 加一篇');
     expect(host.querySelector('.prep-note-form')?.textContent).toContain('已收 0 篇，最多 10 篇');
     await click('保存面经');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('先选中或粘贴面经文字');
@@ -1225,9 +1229,9 @@ describe('面试准备页', () => {
     expect(host.querySelector('.prep-strip')?.textContent).not.toContain('模型调用');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('复制模拟面试提示词');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('进入练习模式');
-    await click('生成面试准备包');
-    expect(button('正在生成面试准备包…').disabled).toBe(true);
-    await click('正在生成面试准备包…');
+    await click('生成模拟面试题库');
+    expect(button('正在生成模拟面试题库…').disabled).toBe(true);
+    await click('正在生成模拟面试题库…');
     expect(engine.buildInterviewPack).toHaveBeenCalledExactlyOnceWith({ jd: job.jd, notes: [note], gaps: match.gaps, profile: eng, lang: 'en' });
     await act(async () => generation.resolve(result));
     const saved = (await readJobs())[0]!;
@@ -1291,7 +1295,7 @@ describe('面试准备页', () => {
     const replacement = { ...result, dropped: 0, interviewPack: { ...result.interviewPack, noteIds: changed.interviewNotes.map(entry => entry.id), questions: [], drillDowns: [], createdAt: '2026-11-23T01:00:00Z' } };
     vi.mocked(engine.buildInterviewPack).mockResolvedValueOnce(replacement);
     await click('重新生成');
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('覆盖当前面试准备包'));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('覆盖当前题库'));
     expect(engine.buildInterviewPack).toHaveBeenLastCalledWith(expect.objectContaining({ notes: changed.interviewNotes }));
     expect((await readJobs())[0]?.interviewPack).toEqual(replacement.interviewPack);
     expect(host.querySelector('.prep-note-change')).toBeNull();
@@ -1482,13 +1486,13 @@ describe('面试准备页', () => {
 
   it('生成时缺 key 会提醒，NoResumeError 原样显示', async () => {
     await openPrep(jobFixture('no-resume'), { resumes: {}, fields: [], thoughts: [], deepNotes: [] });
-    await click('生成面试准备包');
+    await click('生成模拟面试题库');
     expect(host.querySelector('[role=alert]')?.textContent).toBe('请先在管理页填写 API key。');
     expect(engine.buildInterviewPack).not.toHaveBeenCalled();
     const problem = new NoResumeError();
     vi.mocked(engine.buildInterviewPack).mockRejectedValueOnce(problem);
     await writeSettings({ apiKey: 'fixture-interview-only' });
-    await click('生成面试准备包');
+    await click('生成模拟面试题库');
     expect(host.querySelector('[role=alert]')?.textContent).toBe(problem.message);
     expect((await readJobs())[0]?.interviewPack).toBeUndefined();
   });

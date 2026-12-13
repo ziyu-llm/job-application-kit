@@ -204,7 +204,8 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
   const fullDeck = prep ? prepDeck(prep, 'all') : [];
   const deck = prep && view.mode === 'flash' ? prepDeck(prep, view.scope) : [];
   const flash = view.mode === 'flash' && deck.length > 0 ? { scope: view.scope, index: Math.min(view.index, deck.length - 1) } : null;
-  const showForm = adding || job.interviewNotes.length === 0;
+  /** 面经可以不加：一篇都没有时也先收起来，别让人以为必须先填 */
+  const hasNotes = job.interviewNotes.length > 0;
 
   async function run(work: () => Promise<void>, task: 'generate' | 'other' = 'other') {
     if (inFlight.current) return;
@@ -222,7 +223,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
 
   function generate() {
     if (inFlight.current) return;
-    if (prep && !window.confirm('重新生成将覆盖当前面试准备包，是否继续？')) return;
+    if (prep && !window.confirm('重新生成将覆盖当前题库，是否继续？')) return;
     return run(async () => {
       const settings = await readSettings();
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
@@ -231,7 +232,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
       });
       await updateJobs([job.id], current => withInterviewPack(current, result));
       setView({ mode: 'wall' });
-      setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题缺少依据，已移除` : '面试准备包已生成。');
+      setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题缺少依据，已移除` : '模拟面试题库已生成。');
     }, 'generate');
   }
 
@@ -257,8 +258,8 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
     <section className="paper prep-strip" aria-label="面经和生成">
       <div className="prep-notes">
         <div className="prep-note-row">
-          <h2>面经</h2>
-          {job.interviewNotes.length > 0 && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
+          <h2>面经{!hasNotes && <small className="caption">（可选）</small>}</h2>
+          {hasNotes && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
             <span>{noteTitle(note)}</span>
             <span className="prep-note-acts">
               {note.url && isHttpUrl(note.url) && <a href={note.url.trim()} target="_blank" rel="noreferrer" aria-label={`打开原文：${noteTitle(note)}`}>原文</a>}
@@ -267,10 +268,10 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
               }}>删除</button>
             </span>
           </li>)}</ul>}
-          {job.interviewNotes.length > 0 && <button type="button" className="link prep-add-note" aria-expanded={showForm} onClick={() => setAdding(!adding)}>
-            {adding ? '收起' : '＋ 加一篇'}</button>}
+          <button type="button" className="link prep-add-note" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+            {adding ? '收起' : '＋ 加一篇'}</button>
         </div>
-        {showForm && <form className="prep-note-form" onSubmit={event => {
+        {adding && <form className="prep-note-form" onSubmit={event => {
           event.preventDefault();
           void run(async () => {
             const noteId = crypto.randomUUID();
@@ -292,7 +293,7 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
           : prep ? `${prep.questions.length} 道题 · ${prep.drillDowns.length} 条项目追问 · 生成于 ${shortTime(prep.createdAt)}`
             : ''}</span>
         <button type="button" className={prep ? 'secondary sm' : undefined} disabled={!!busy} onClick={generate}>
-          {busy === 'generate' ? '正在生成面试准备包…' : prep ? '重新生成' : '生成面试准备包'}</button>
+          {busy === 'generate' ? '正在生成模拟面试题库…' : prep ? '重新生成' : '生成模拟面试题库'}</button>
       </div>
     </section>
     {(changes.added > 0 || changes.removed > 0) && <p className="note prep-note-change" role="status">

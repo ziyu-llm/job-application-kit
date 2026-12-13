@@ -8,7 +8,7 @@ export function InterviewPanel({ job, disabled, onCollect, onRemove }: {
   const changes = [added ? `加了 ${added} 篇` : '', removed ? `删了 ${removed} 篇` : ''].filter(Boolean).join('、');
   return <>
     <section className="paper step-paper" aria-label="面经">
-      <h2>面经</h2>
+      <h2>面经{interviewNotes.length === 0 && <span className="cap">（可选）</span>}</h2>
       <p>在网页上选中面经文字，再点击下方按钮。</p>
       <button disabled={disabled} onClick={onCollect}>收进面经</button>
       <p className="cap">已收 {interviewNotes.length} 篇</p>
@@ -23,9 +23,9 @@ export function InterviewPanel({ job, disabled, onCollect, onRemove }: {
         </li>;
       })}</ul>}
     </section>
-    <section className="paper step-paper" aria-label="面试准备包">
+    <section className="paper step-paper" aria-label="模拟面试题库">
       <h2>面试准备</h2>
-      <p>{interviewPack ? `准备包：${interviewPack.questions.length} 道题` : '到管理页生成面试准备包'}</p>
+      <p>{interviewPack ? `题库：${interviewPack.questions.length} 道题` : '到管理页生成模拟面试题库'}</p>
       {changes && <p className="note">之后又{changes}面经，重新生成后生效。</p>}
     </section>
   </>;

@@ -141,7 +141,7 @@ function jobProblem(v: unknown): string | null {
     const problem = sourceProblem(note, 'interview_note');
     if (problem) return `有一篇面经${problem}`;
   }
-  if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的面试准备包不完整';
+  if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的模拟面试题库不完整';
   return null;
 }
 

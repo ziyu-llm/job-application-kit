@@ -9,7 +9,7 @@ import {
 import { findQuoteSpan, normalize } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
 
-const FORMAT_ERROR = 'Claude 返回的面试准备包格式不正确，请重试';
+const FORMAT_ERROR = 'Claude 返回的模拟面试题库格式不正确，请重试';
 const ANSWER_ITEM_SCHEMA = interviewAnswersOutputSchema.properties.answers.items;
 
 type PromptQuestion = Omit<InterviewQuestion, 'answer'>;

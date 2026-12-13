@@ -445,7 +445,7 @@ describe('出错和边界', () => {
   });
 
   it('最外层格式不对：抛「格式不正确」，不交出半份', async () => {
-    const message = 'Claude 返回的面试准备包格式不正确，请重试';
+    const message = 'Claude 返回的模拟面试题库格式不正确，请重试';
     await expect(run({ questions: '不是列表' }).result).rejects.toThrow(message);
     await expect(run({ questions: jdQuestions(1), drillDowns: '不是列表' }).result).rejects.toThrow(message);
     await expect(run({ questions: jdQuestions(1), answers: () => ({ answers: '不是列表' }) }).result).rejects.toThrow(message);
