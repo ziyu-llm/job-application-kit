@@ -27,7 +27,7 @@ function ThoughtItem({ thought, onEdit, onDelete }: { thought: ProfileThought; o
       <label className="cell"><span>语言</span><select aria-label="语言" value={thought.lang} onChange={event => onEdit({ lang: event.target.value as Lang })}><option value="zh">中文</option><option value="en">英文</option></select></label>
       {showTitle && <label className="cell wide"><span>题目</span><input aria-label="题目" value={thought.title} onChange={event => onEdit({ title: event.target.value })} /></label>}
       <label className="cell wide"><span>答案</span><textarea aria-label="答案" rows={6} value={thought.text} onChange={event => onEdit({ text: event.target.value })} /><small>{count}</small></label>
-    </div><button type="button" className="secondary sm" onClick={onDelete}>删除这道题</button>
+    </div><button type="button" className="secondary sm" onClick={onDelete}>删除</button>
   </details>;
 }
 

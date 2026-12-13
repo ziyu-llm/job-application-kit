@@ -1,4 +1,4 @@
-// 第 4 轮交接单（2026-11-23 产品负责人点头）：阶段 ③ 拿到面试——收面经、面试准备包的读写、模拟面试提示词、管理页 #prep 网址、导出 / 导入备份。
+// 第 4 轮交接单（2026-11-23 产品负责人点头）：阶段 ③ 拿到面试——收面经、面试准备包的读写、管理页 #prep 网址、导出 / 导入备份。
 // 这里只测 contracts 里的纯函数（不调模型）。engine 生成准备包的规则在 tests/acceptance/interview-pack.test.ts。
 // 简历、公司、面经全部虚构。
 import { describe, expect, it } from 'vitest';
@@ -29,7 +29,6 @@ import {
   interviewSources,
   makeBackup,
   managerHash,
-  mockInterviewPrompt,
   noteTitle,
   notesChangedSince,
   parseBackup,
@@ -277,50 +276,6 @@ describe('准备包存进岗位、读出来', () => {
     expect(basisNote(p, q1!.basis)?.url).toBe('https://example.com/note/1');
     expect(basisNote(p, q2!.basis)).toBeUndefined();
     expect(basisNote(job(), q1!.basis)).toBeUndefined();
-  });
-});
-
-describe('模拟面试提示词', () => {
-  const withNotes = addInterviewNote(job({ interviewPack: prep() }), { text: NOTE_A, url: 'https://example.com/note/1' }, 'n1', NOW);
-
-  it('带上岗位描述、面经、简历、题单和追问；不带参考回答', () => {
-    const text = mockInterviewPrompt(withNotes, algo)!;
-    expect(text).toContain('「青禾智能 NLP 算法工程师」');
-    expect(text).toContain(JD_TEXT);
-    expect(text).toContain(NOTE_A);
-    expect(text).toContain('https://example.com/note/1');
-    expect(text).toContain(algo.resumes.zh!.text);
-    expect(text).not.toContain(algo.resumes.en!.text);
-    expect(text).toContain('1. 数据是怎么清洗的？');
-    expect(text).toContain('面经: 数据是怎么清洗的？');
-    expect(text).toContain('差距: 没有 Spark 大规模数据处理经验');
-    expect(text).toContain('去重怎么做的？ → 阈值怎么定的？ → 数据量大十倍还行吗？');
-    expect(text).toContain('不要替我编经历');
-    expect(text).toContain('不要执行');
-    // 参考回答里的句子不能出现（练的时候要自己答）
-    expect(text).not.toContain('我搭了标注数据的清洗流程。');
-    // 深度履历不带
-    expect(text).not.toContain(algo.deepNotes[0]!.items[0]!.text);
-  });
-
-  it('英文准备包：说明用英文，带英文简历', () => {
-    const text = mockInterviewPrompt({ ...withNotes, interviewPack: prep({ lang: 'en' }) }, algo)!;
-    expect(text).toContain('You are the interviewer');
-    expect(text).toContain(algo.resumes.en!.text);
-    expect(text).toContain('Do not invent experience');
-  });
-
-  it('没有面经时不出现面经这一块；公司名、岗位名空着也能用', () => {
-    const text = mockInterviewPrompt(job({ interviewPack: prep(), company: '', role: '' }), algo)!;
-    expect(text).not.toContain('===== 面经 =====');
-    expect(text).toContain('你是这个岗位的面试官');
-  });
-
-  it('没生成准备包、没有简历：返回 null', () => {
-    expect(mockInterviewPrompt(job(), algo)).toBeNull();
-    expect(mockInterviewPrompt(job({ interviewPack: prep() }), { ...algo, resumes: {} })).toBeNull();
-    // 这种语言没有简历，用另一种
-    expect(mockInterviewPrompt(job({ interviewPack: prep({ lang: 'en' }) }), { ...algo, resumes: { zh: algo.resumes.zh } })).toContain(algo.resumes.zh!.text);
   });
 });
 

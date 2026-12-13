@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  ANSWER_KIND_LABELS, answerVersions, BASIS_LABELS, INTERVIEW_MAX_QUESTIONS, interviewSources, mockInterviewPrompt,
+  ANSWER_KIND_LABELS, answerVersions, BASIS_LABELS, INTERVIEW_MAX_QUESTIONS, interviewSources,
   type SourcedSentence,
 } from '../../src/contracts';
 import { createEngine } from '../../src/engine';
@@ -93,8 +93,6 @@ describe.skipIf(!live)('第 4 轮端到端实测（真实调用模型）', () =>
         mkdirSync(process.env.E2E_PACK_OUT, { recursive: true });
         writeFileSync(`${process.env.E2E_PACK_OUT}/${name}.pack.json`, JSON.stringify({ jd: run.jd, notes: run.notes, gaps: run.gaps, interviewPack: prep, dropped }, null, 2));
       }
-      const prompt = mockInterviewPrompt({ company: '青禾智能', role: run.lang === 'zh' ? 'NLP 算法工程师' : 'Machine Learning Engineer, NLP', jd: run.jd, interviewNotes: run.notes, interviewPack: prep }, profile);
-      say(`--- 模拟面试提示词：${prompt?.length ?? 0} 字`);
       say();
       expect(prep.questions.length, '至少出了几道题').toBeGreaterThan(0);
       expect(prep.questions.length).toBeLessThanOrEqual(INTERVIEW_MAX_QUESTIONS);

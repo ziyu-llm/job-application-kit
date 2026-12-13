@@ -13,7 +13,7 @@ import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import {
   addInterviewNote, backupSummary, changeDecision, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
-  managerHash, mockInterviewPrompt, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
+  managerHash, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
   setChangeDecision, sourceId, STORAGE_KEYS, summaryText,
   type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult,
 } from '../../contracts';
@@ -237,7 +237,7 @@ describe('管理页交互', () => {
     expect(profile.thoughts[0]).toMatchObject({ lang: 'en', topic: 'other', title: eng.thoughts[1]!.title, text: eng.thoughts[1]!.text });
     expect(profile.deepNotes[0]?.techStack).toEqual(['Go', 'Redis', 'Docker']);
     expect(profile.deepNotes[0]?.items[0]).toMatchObject({ ownership: 'team', text: eng.deepNotes[0]!.items[0]!.text });
-    await click('删除这件事'); await click('删除项目 / 实习'); await panel('开放题'); await click('删除这道题');
+    await click('删除这件事'); await click('删除项目 / 实习'); await panel('开放题'); await click('删除');
     expect((await readProfile()).thoughts).toEqual([]); expect((await readProfile()).deepNotes).toEqual([]);
   });
   it('岗位列表按时间倒序，打开后只读查看 JD 和 v2 匹配度', async () => {
@@ -1193,7 +1193,7 @@ describe('面试准备页', () => {
     expect(host.querySelector('.prep-note-form')?.textContent).toContain('已收 0 篇，最多 10 篇');
   });
 
-  it('生成以后按类型摆成卡片墙：依据一行、不放回答思路、参考回答默认收起且不带标签和出处；仍可复制模拟面试提示词', async () => {
+  it('生成以后按类型摆成卡片墙：依据一行、不放回答思路、参考回答默认收起且不带标签和出处', async () => {
     const match = matchFixture({ gaps: ['暂缺流处理经历'] });
     const base = jobFixture('练习/英文', { lang: 'zh', tailoring: { ...tailoringFixture, lang: 'en' }, match });
     const job = { ...addInterviewNote(base, { text: 'Backend interview\nDescribe a deployment you worked on.', url: 'https://example.com/backend' }, 'basis'), group: 'submitted' as const };
@@ -1228,7 +1228,6 @@ describe('面试准备页', () => {
     await writeSettings({ apiKey: 'fixture-interview-only' });
     await openPrep(job);
     expect(host.querySelector('.prep-strip')?.textContent).not.toContain('模型调用');
-    expect(host.querySelector('.prep-page')?.textContent).not.toContain('复制模拟面试提示词');
     expect(host.querySelector('.prep-page')?.textContent).not.toContain('进入练习模式');
     await click('生成模拟面试题库');
     expect(button('正在生成模拟面试题库…').disabled).toBe(true);
@@ -1280,10 +1279,6 @@ describe('面试准备页', () => {
     expect(wall()[2]!.querySelector('h3')?.textContent).toBe(history.title);
     expect([...wall()[2]!.querySelectorAll('li')].map(el => el.textContent)).toEqual(result.interviewPack.drillDowns[0]!.chain);
 
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-    await click('复制模拟面试提示词');
-    expect(write).toHaveBeenCalledWith(mockInterviewPrompt(saved, eng));
-    expect(host.querySelector('[role=status]')?.textContent).toBe('模拟面试提示词已复制。');
     // 模拟侧边栏替换了收录的面经。依据照旧显示引句，生成时使用最新列表。
     const latest = (await readJobs())[0]!;
     const changed = addInterviewNote<Job>({ ...latest, interviewNotes: [] }, { text: '另一篇：问了 HTTP 缓存。' }, 'external');

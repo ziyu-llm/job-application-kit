@@ -1,9 +1,9 @@
-// v0.2 任务单 14：参考回答按不同经历给几版。读法（旧准备包当一版）、模拟面试提示词不带回答。
+// v0.2 任务单 14：参考回答按不同经历给几版。读法（旧准备包当一版）。
 // 内容全是虚构的。
 import { describe, expect, it } from 'vitest';
 import {
-  answerVersions, mockInterviewPrompt, prepVersionSentenceId, versionSentences,
-  type AnswerVersion, type InterviewQuestion, type Profile, type SourcedSentence,
+  answerVersions, prepVersionSentenceId, versionSentences,
+  type AnswerVersion, type InterviewQuestion, type SourcedSentence,
 } from '../../src/contracts';
 
 const sentence = (id: string, text: string, extra: Partial<SourcedSentence> = {}): SourcedSentence =>
@@ -56,15 +56,4 @@ describe('读几版回答', () => {
   it('一版里所有的句子：用的经历、思路、回答，按这个顺序', () => {
     expect(versionSentences(version(2, '实习')).map(s => s.id)).toEqual(['prep:q1:v2:e', 'prep:q1:v2:o1', 'prep:q1:v2:a1', 'prep:q1:v2:a2']);
   });
-});
-
-it('模拟面试提示词照旧不带参考回答：几版的经历、思路、回答都不在里面', () => {
-  const q = question({ versions: [version(1, '实习'), version(2, '课程项目')] });
-  const profile = { resumes: { zh: { text: '虚构简历：实习、课程项目。' } }, fields: [], thoughts: [], deepNotes: [] } as unknown as Profile;
-  const prompt = mockInterviewPrompt({
-    company: '某公司', role: '数据分析', jd: { id: 'jd:p1', kind: 'jd', lang: 'zh', text: '负责数据分析' }, interviewNotes: [],
-    interviewPack: { lang: 'zh', questions: [q], drillDowns: [], noteIds: [], createdAt: '2026-12-10T00:00:00Z' },
-  }, profile)!;
-  expect(prompt).toContain('讲一段你最有收获的经历');
-  for (const text of ['用实习那件事', '先讲实习的背景', '实习的第一句', '课程项目的第二句']) expect(prompt).not.toContain(text);
 });

@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
   addInterviewNote, answerVersions, basisLine, DRILL_GROUP_LABEL, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
-  mockInterviewPrompt, notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepGroups,
+  notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepGroups,
   removeInterviewNote, versionSentences, withInterviewPack,
   type AnswerVersion, type DrillDown, type EngineApi, type EngineOptions, type InterviewQuestion, type Job, type Lang, type PrepCard,
-  type PrepDeckScope, type Profile, type SourcedSentence,
+  type PrepDeckScope, type SourcedSentence,
 } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { updateJobs } from '../../storage';
 
 interface Props {
   job: Job;
-  profile: Profile;
   engineFactory: (options: EngineOptions) => EngineApi;
   onBack: () => void;
 }
@@ -191,7 +190,7 @@ function Flashcards({ cards, scope, index, startFlipped, lang, onMove, onExit }:
   </section>;
 }
 
-export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props) {
+export function InterviewPrepPage({ job, engineFactory, onBack }: Props) {
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
@@ -202,7 +201,6 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
   const inFlight = useRef(false);
   const prep = job.interviewPack;
   const changes = notesChangedSince(job);
-  const mockPrompt = mockInterviewPrompt(job, profile);
   const groups = prep ? prepGroups(prep) : [];
   const fullDeck = prep ? prepDeck(prep, 'all') : [];
   const deck = prep && view.mode === 'flash' ? prepDeck(prep, view.scope) : [];
@@ -249,10 +247,6 @@ export function InterviewPrepPage({ job, profile, engineFactory, onBack }: Props
     <header className="tailor-head">
       <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
       <div className="prep-head-btns">
-        {mockPrompt && <button type="button" className="secondary" disabled={!!busy} onClick={() => run(async () => {
-          await navigator.clipboard.writeText(mockPrompt);
-          setNotice('模拟面试提示词已复制。');
-        })}>复制模拟面试提示词</button>}
         {!flash && fullDeck.length > 0 && <button type="button" onClick={() => setView({ mode: 'flash', scope: 'all', index: 0 })}>进入练习模式 ›</button>}
       </div>
     </header>
