@@ -165,3 +165,11 @@ it('简历换过时只显示仍找得到的改动，全文照样能复制', asyn
   expect(host.querySelector('.change')?.textContent).toContain('补充说明');
   await click('改后全文'); expect(button('复制改后全文').disabled).toBe(false);
 });
+it('出处只列真能在原文里找到的；一条都找不到就提醒核对，和管理页一致', async () => {
+  const made = result(); made.changes[0]!.after!.citations.push({ sourceId: 'resume:zh', quote: '简历里没有的一句话' });
+  made.changes[1]!.after = { ...made.changes[1]!.after!, kind: 'fact', citations: [{ sourceId: 'resume:zh', quote: '简历里没有的一句话' }] };
+  job = { ...job, tailoring: made }; await mount();
+  expect(host.querySelector('.sources summary')?.textContent).toBe('出处 1 条'); expect(host.textContent).not.toContain('简历里没有的一句话'); expect(host.textContent).not.toContain('没找到出处');
+  await click('第 2 条改动'); expect(host.querySelector('.sources')).toBeNull(); expect(host.textContent).toContain('这句没找到出处，用之前请核对。');
+  await click('第 3 条改动'); expect(host.querySelector('.sources summary')?.textContent).toBe('出处 1 条');
+});

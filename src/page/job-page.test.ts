@@ -82,6 +82,10 @@ Ways to stand out from the crowd:
 • You have published a small open dataset`);
   });
 
+  it('中文：编号后面不空格，也认得出是要求', () => {
+    expect(jobPageSignals('1、我们希望你熟悉数据分析\n本科及以上学历\n三年以上工作经验')).toEqual(['requirement', 'experience', 'degree']);
+  });
+
   it('英文：带表情的标题、正文里的年限和薪资也算数', () => {
     const text = `🧠 You will...
 Turn messy classroom logs into clean tables

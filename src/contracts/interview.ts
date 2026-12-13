@@ -185,11 +185,11 @@ export function answerVersions(question: Pick<InterviewQuestion, 'id' | 'outline
   const saved: AnswerVersion[] = question.versions?.length ? question.versions : [{ experience: null, outline: fallback, answer: question.answer }];
   return saved.map((version) => {
     const isBlank = (sentence: SourcedSentence) => wholePlaceholder(sentence.text) !== null;
-    const blanks = [...version.outline, ...version.answer].flatMap((sentence) => wholePlaceholder(sentence.text) || []);
-    const outline = version.outline.filter((sentence) => !isBlank(sentence));
+    const lines = version.outline.some((sentence) => !isBlank(sentence)) ? version.outline : [...version.outline, ...fallback];
+    const blanks = [...lines, ...version.answer].flatMap((sentence) => wholePlaceholder(sentence.text) || []);
     return {
       ...version,
-      outline: outline.length ? outline : fallback,
+      outline: lines.filter((sentence) => !isBlank(sentence)),
       answer: version.answer.filter((sentence) => !isBlank(sentence)),
       suggestions: [...new Set([...(version.suggestions ?? []), ...blanks])],
     };
@@ -425,7 +425,8 @@ export const INTERVIEW_ANSWER_RULES = [
   '参考回答必须是一段完整的话，用户照着念就能答完这道题：资料里有的事实讲清楚；缺细节的地方换成资料里有的内容，或者讲通用做法、「我会怎么做」（general），不要断在半路，也不要在回答里提「资料里没有」。',
   SUGGESTION_RULE,
   '按这一版 outline 的顺序写。长短看题目，一般讲 1-2 分钟；说人话，能直接讲出来，不要写成书面报告。',
-  '依据是 gap 的题：先用一句 gap 句如实承认没有这段经历；再另起一句讲用户资料里最接近的经历（fact，标出处）；再说如果入职会怎么补上（general，说合理的学习做法，不要说成已经在学）。不要把没做过的说成做过。',
+  '依据是 gap 的题：先用一句 gap 句如实承认没有这段经历；再另起一句讲用户资料里最接近的经历（fact，标出处）；再说如果入职会怎么补上（general，说合理的学习做法，不要说成已经在学）。不要把没做过的说成做过。'
+    + '差距多半是因为简历里没写，不代表用户一定没做过：在 suggestions 里提醒一句，如果其实做过，就把开头那句换成真实经历。',
   '回答用 lang 这种语言写。',
 ].join('\n');
 

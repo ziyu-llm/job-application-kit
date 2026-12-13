@@ -5,7 +5,7 @@ import {
   setChangeDecision, tailoringStale, visibleChanges, withApplyStarted, withResumeStep, withTailoring, withoutBullet,
   type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type EngineApi, type EngineOptions, type Lang, type Profile, type Source, type SourceKind, type TailoringChange,
 } from '../../contracts';
-import { containsQuote } from '../../honesty';
+import { foundCitations } from '../../honesty';
 import { readProfile, readSettings } from '../../storage';
 import { ResumeEntryContent, ResumeFieldContent, ResumeSections, resumeEntries } from './ResumePaper';
 import { updateJobs } from '../../storage';
@@ -212,11 +212,7 @@ function RevisionDecision({ job, change, index, count, location, sources, busy, 
   const [draft, setDraft] = useState<string | null>(null);
   const decision = changeDecision(job, change);
   const hasBlank = !!(decision === 'edit' ? change.userText : change.after?.text)?.match(PLACEHOLDER_PATTERN);
-  /** 出处以前靠诚实检查核对；现在（ADR 0007）只显示真能在原文里找到的，免得给出一条假出处 */
-  const citations = (change.after?.citations ?? []).flatMap(({ sourceId, quote }) => {
-    const source = sources.get(sourceId);
-    return source && containsQuote(source.text, quote) ? [{ name: SOURCE_NAMES[source.kind], quote }] : [];
-  });
+  const citations = foundCitations(change.after?.citations ?? [], sources).map(({ source, quote }) => ({ name: SOURCE_NAMES[source.kind], quote }));
   return <section className="paper revision-card">
     <header><h2>第 {index + 1} 条 <small>共 {count} 条</small></h2><div className="btns"><button className="sm secondary" aria-label="上一条改动" disabled={!onPrevious} onClick={onPrevious}>‹</button><button className="sm secondary" aria-label="下一条改动" disabled={!onNext} onClick={onNext}>›</button></div></header>
     {location && <p className="revision-location">{location}</p>}<p>{change.reason}</p>

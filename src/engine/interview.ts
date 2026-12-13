@@ -7,7 +7,7 @@ import {
   type QuestionBasis, type Source, type SourcedSentence,
 } from '../contracts';
 import { findQuoteSpan, normalize } from '../honesty';
-import { trimmed } from './apply';
+import { suggestionLines, trimmed } from './apply';
 import { structuredOutput, type ModelCall } from './model';
 
 const FORMAT_ERROR = 'Claude 返回的模拟面试题库格式不正确，请重试';
@@ -128,13 +128,14 @@ const sameExperience = (a: string[], b: string[]) => a.join('\n') === b.join('\n
  */
 function parseVersions(questionId: string, type: InterviewQuestion['type'], values: unknown[], deepIds: ReadonlySet<string>): AnswerVersion[] {
   const max = type && MULTI_VERSION_TYPES.includes(type) ? INTERVIEW_MAX_VERSIONS : 1;
-  const itemEnvelope = envelope(answerVersionSchema);
+  // suggestions 漏写了不影响这一版（suggestionLines 当没有）
+  const itemEnvelope: JsonSchema = { ...envelope(answerVersionSchema), required: answerVersionSchema.required.filter((key) => key !== 'suggestions') };
   const versions: AnswerVersion[] = [];
   const usedExperiences: string[][] = [];
   for (const value of values) {
     if (versions.length >= max) break;
     if (validateSchema(itemEnvelope, value).length) continue;
-    const raw = value as { experience: unknown; outline: unknown[]; sentences: unknown[]; suggestions: unknown[] };
+    const raw = value as { experience: unknown; outline: unknown[]; sentences: unknown[]; suggestions?: unknown };
     const n = versions.length + 1;
     let experience: SourcedSentence | null = null;
     if (raw.experience !== null && !validateSchema(answerExperienceSchema, raw.experience).length) {
@@ -149,7 +150,7 @@ function parseVersions(questionId: string, type: InterviewQuestion['type'], valu
     const outline = parseSentences(raw.outline, (i) => prepVersionSentenceId(questionId, n, `o${i}`));
     const answer = parseSentences(raw.sentences, (i) => prepVersionSentenceId(questionId, n, `a${i}`));
     if (!outline.length && !answer.length) continue;
-    versions.push({ experience, outline, answer, suggestions: trimmed(raw.suggestions.filter((line): line is string => typeof line === 'string')) });
+    versions.push({ experience, outline, answer, suggestions: suggestionLines(raw.suggestions) });
     // 留下来的版本才算用过这段经历：空的版本丢掉以后，不能再挡住后面写完整的那版
     if (used) usedExperiences.push(used);
   }
@@ -203,6 +204,8 @@ export function createInterviewEngine(model: ModelCall): Pick<EngineApi, 'buildI
         batches.push(answerBatch(model, material, drafted.slice(start, start + INTERVIEW_ANSWER_BATCH)));
       }
       const questions = (await Promise.all(batches)).flat();
+      // 一道题的回答都没有：报错，不拿没有回答的题库换掉用户原来的
+      if (questions.length && !questions.some((question) => question.versions?.length)) throw new Error(FORMAT_ERROR);
       return {
         interviewPack: { lang, questions, drillDowns, noteIds: notes.map(({ id }) => id), createdAt: new Date().toISOString() },
         dropped,

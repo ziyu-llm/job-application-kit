@@ -115,3 +115,15 @@ it('正文里还有【填：】时标出来，填入和复制都点不了；手�
   await click('修改', card()); await input('修改内容', text); await click('保存修改', card());
   expect(card().querySelector('.answer-blank')).toBeNull(); expect(button('填入', card()).disabled).toBe(false);
 });
+it.each([{ userAddition: '我自己补的一句。' }, { userText: '我自己改的整段。' }])('同题再生成：旧回答里有用户自己写的内容，先拦住，不花钱也不覆盖 %o', async own => {
+  const old = answer({ question: '为什么申请', ask: '为什么？', ...own }); job.openAnswers = [old];
+  await mount(); await click('＋ 手动添加开放题'); await input('题目', ' 为什么申请 '); await click('生成回答');
+  expect(engine.buildOpenAnswer).not.toHaveBeenCalled(); expect(host.textContent).toContain('里面有你自己写的内容');
+  expect((await readJobs())[0]!.openAnswers).toEqual([old]);
+});
+it('同一道回答显示两张卡：在一张里补了一句，另一张跟着更新，不会冒出「从回答中去掉」', async () => {
+  job.openAnswers = [answer({ ask: '你为什么想来？' })]; await mount(); const cards = () => [...host.querySelectorAll('.answer-card')];
+  expect(cards()).toHaveLength(2); await input('想补充一句吗？（可不填）', '我补的一句。'); await click('加进回答', cards()[0]!);
+  expect(cards().map(card => card.querySelector('.answer-ask textarea')).map(box => (box as HTMLTextAreaElement).value)).toEqual(['我补的一句。', '我补的一句。']);
+  expect([...host.querySelectorAll('button')].filter(b => b.textContent === '从回答中去掉')).toHaveLength(0);
+});

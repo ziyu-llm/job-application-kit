@@ -194,6 +194,16 @@ describe('损坏的开放题、面试准备包：整份拒绝，不等导入以�
       expect(broken(d => { d.profile.thoughts = [bad]; })).toEqual({ ok: false, error: '备份文件不完整：有开放题不完整' });
     }
   });
+  it('改动清单、开放题回答里的文字坏了；后来加的几项没有也照样能导入', () => {
+    const set = (extra: object) => broken(d => { Object.assign(d.packs[0]!, extra); });
+    const change = { id: 'c1', before: '虚构原句', after: null, reason: '虚构理由' };
+    const answer = { id: 'a1', question: '虚构题目', lang: 'zh', sentences: [], createdAt: '2026-12-13' };
+    const list = (c: object) => ({ tailoring: { lang: 'zh', resumeImportedAt: '', createdAt: '', changes: [c] } });
+    expect(set({ ...list(change), openAnswers: [answer] }).ok).toBe(true);
+    expect(set({ ...list({ ...change, suggestions: ['补一个例子'] }), openAnswers: [{ ...answer, ask: '为什么？', userAddition: '因为' }] }).ok).toBe(true);
+    expect(set(list({ ...change, suggestions: '不是列表' }))).toMatchObject({ ok: false, error: expect.stringContaining('改动清单不完整') });
+    expect(set({ openAnswers: [{ ...answer, ask: 42 }] })).toMatchObject({ ok: false, error: expect.stringContaining('开放题回答不完整') });
+  });
   it('面试题的几版回答坏了', () => {
     const set = (versions: unknown) => broken(d => { d.packs.find(p => p.interviewPack)!.interviewPack!.questions[0]!.versions = versions; });
     expect(set([{ experience: null, outline: [], answer: [] }]).ok).toBe(true);

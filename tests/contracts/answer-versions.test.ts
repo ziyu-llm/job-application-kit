@@ -53,6 +53,12 @@ describe('读几版回答', () => {
     expect(fresh[0]!.suggestions).toEqual(['讲一个具体例子。']);
   });
 
+  it('旧题的思路整条都是【填：……】：只出现在「可自行补充」，不会又回到思路里', () => {
+    const [shown] = answerVersions(question({ type: undefined, outline: ['【填：补一个项目例子】'], answer: [sentence('a1', '旧的回答。')] }));
+    expect(shown!.outline).toEqual([]);
+    expect(shown!.suggestions).toEqual(['补一个项目例子']);
+  });
+
   it('一版里所有的句子：用的经历、思路、回答，按这个顺序', () => {
     expect(versionSentences(version(2, '实习')).map(s => s.id)).toEqual(['prep:q1:v2:e', 'prep:q1:v2:o1', 'prep:q1:v2:a1', 'prep:q1:v2:a2']);
   });

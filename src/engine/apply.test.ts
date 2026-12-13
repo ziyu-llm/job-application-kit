@@ -65,6 +65,18 @@ describe('buildTailoring', () => {
     expect(model.mock.calls[0]![0].system).not.toContain('写成【填：');
   });
 
+  it('模型漏写「可自行补充」：改动照样留下', async () => {
+    const { suggestions: _omitted, ...rest } = change;
+    const result = await fakeEngine({ changes: [rest] }).engine.buildTailoring(input);
+    expect(result.dropped).toBe(0);
+    expect(result.tailoring.changes[0]!.suggestions).toEqual([]);
+  });
+
+  it('给了改动但一条都用不了：报错，不拿空清单换掉原来的；本来就没有要改的照样算成功', async () => {
+    await expect(fakeEngine({ changes: [{ ...change, before: '简历原文没有这句话' }] }).engine.buildTailoring(input)).rejects.toThrow('没有保存');
+    expect((await fakeEngine({ changes: [] }).engine.buildTailoring(input)).tailoring.changes).toEqual([]);
+  });
+
   it('丢掉定位不到、schema 不合格或空文本的条目并计数，保留 after=null 的删除建议', async () => {
     const { engine, model } = fakeEngine({ changes: [
       { ...change, before: '简历原文没有这句话' },

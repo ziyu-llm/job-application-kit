@@ -16,7 +16,7 @@ vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
       static APIConnectionError = actual.APIConnectionError;
       static APIError = actual.APIError;
       constructor(options: unknown) { sdk.construct(options); }
-      messages = { stream: (payload: unknown) => ({ finalMessage: () => sdk.create(payload) }) };
+      messages = { stream: (payload: unknown, options: unknown) => ({ finalMessage: () => sdk.create(payload, options) }) };
     },
   };
 });
@@ -51,6 +51,22 @@ describe('Claude 调用层：SDK 完全模拟，不发送网络请求', () => {
     sdk.create.mockRejectedValue(new Error('sensitive request details'));
     await expect(createClaudeModel({ apiKey: 'test-only-placeholder' })(request))
       .rejects.toThrow('Claude 调用失败，请检查 API key、网络和额度后重试');
+  });
+
+  it('收到一半断住：15 分钟后取消请求并说清楚，不会一直等', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal!: AbortSignal;
+      sdk.create.mockImplementation((_payload: unknown, options: { signal: AbortSignal }) => new Promise((_, reject) => {
+        signal = options.signal; signal.addEventListener('abort', () => reject(new Error('aborted')));
+      }));
+      const failed = expect(createClaudeModel({ apiKey: 'test-only-placeholder' })(request)).rejects.toThrow('超过 15 分钟没有写完');
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+      expect(signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await failed;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it.each([

@@ -69,7 +69,7 @@ export type JobSignal = keyof typeof HEADING_SIGNALS | keyof typeof TEXT_SIGNALS
 export function jobPageSignals(text: string): JobSignal[] {
   const body = text.replace(/[’‘]/g, "'").toLowerCase();
   // 行首的编号、符号、表情都去掉，只留短行
-  const headings = body.split(/\r?\n/).map((line) => line.replace(/^(?:\d+\s*[、.．)）])?[^\p{L}\p{N}]+/u, ''))
+  const headings = body.split(/\r?\n/).map((line) => line.trim().replace(LEAD, '').replace(/^[^\p{L}\p{N}]+/u, ''))
     .filter((line) => line && line.length <= MAX_HEADING).join('\n');
   const hits = (signals: Record<string, RegExp>, from: string) => Object.keys(signals).filter((key) => signals[key]!.test(from));
   return [...hits(HEADING_SIGNALS, headings), ...hits(TEXT_SIGNALS, body)] as JobSignal[];

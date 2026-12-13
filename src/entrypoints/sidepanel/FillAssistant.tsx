@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, limitOverBy, countByUnit, thoughtCandidate, parseLimitText, withTailoredText, type AnswerLimit, type FillCandidate, type FillTargetKey, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { getEngine } from '../../storage/engine-client';
-import { withOpenAnswer, withoutOpenAnswer } from './apply-model';
+import { hasOwnWriting, withOpenAnswer, withoutOpenAnswer } from './apply-model';
 import { AnswerCard } from './AnswerCard';
 import type { FocusedTarget, PanelConnection } from './connection';
 import './fill.css';
@@ -54,6 +54,7 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
   async function generate(question: string, limit: AnswerLimit | null, manual = false) {
     if (!job || !onSave) return;
     await run(async () => {
+      if (hasOwnWriting(job, question, lang)) throw new Error('这道题已有回答，里面有你自己写的内容，重新生成会丢掉。确定要重写，请先在「已生成的回答」里删除原来那条。');
       const [p, settings] = await Promise.all([readProfile(), readSettings()]); setProfile(p);
       if (!p.resumes[lang]) throw new MissingResumeError(lang);
       if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');

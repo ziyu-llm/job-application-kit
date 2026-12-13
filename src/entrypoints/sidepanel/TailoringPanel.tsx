@@ -2,10 +2,11 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import { browser } from 'wxt/browser';
 import {
   MissingResumeError, PLACEHOLDER_PATTERN, STORAGE_KEYS, CHANGE_DECISION_LABELS, changeDecision, changeHasBlank,
-  changeLocationLabel, decidedResumeText, decisionCounts, managerHash, mapChangesToFields, setChangeDecision, sourceId, tailoringStale,
+  changeLocationLabel, decidedResumeText, decisionCounts, managerHash, mapChangesToFields, profileToSources, setChangeDecision, sourceId, tailoringStale,
   visibleChanges, withoutBullet, withTailoring, type ChangeDecision, type Job, type EngineApi,
   type EngineOptions, type Lang, type Profile,
 } from '../../contracts';
+import { foundCitations } from '../../honesty';
 import { readProfile, readSettings } from '../../storage';
 import { ChangedText, HighlightText } from './ChangedText';
 import './tailoring.css';
@@ -67,6 +68,9 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
   const counts = decisionCounts(job, resume?.text ?? '');
   const fullText = resume && tailoring ? decidedResumeText(resume.text, { ...job, tailoring: { ...tailoring, changes } }) : '';
   const missing = profile && !profile.resumes[lang] ? new MissingResumeError(lang).message : '';
+  const citations = !change || !tailoring || !profile ? [] : change.after
+    ? foundCitations(change.after.citations, new Map([...profileToSources(profile), job.jd].map(source => [source.id, source]))).map(({ source, quote }) => ({ sourceId: source.id, quote }))
+    : [{ sourceId: sourceId.resume(tailoring.lang), quote: change.before }];
   const isDelete = change?.after === null && decision !== 'edit';
   const proposed = decision === 'edit' ? change?.userText ?? '' : change?.after?.text ?? '';
   const hasBlank = !!proposed.match(PLACEHOLDER_PATTERN);
@@ -106,7 +110,8 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
         {hasBlank && <p className="cap">【填：…】要你自己补，交简历前记得补上或删掉。</p>}
         <p className="lbl">为什么这样改</p><p className="reason">{change.reason}</p>
         {decision !== 'reject' && !!change.suggestions?.length && <><p className="lbl">可自行补充</p><ul className="suggestions">{change.suggestions.map(line => <li key={line}>{line}</li>)}</ul></>}
-        <details className="sources" key={`sources:${change.id}`}><summary>出处 {change.after?.citations.length ?? 1} 条</summary>{(change.after?.citations ?? [{ sourceId: sourceId.resume(tailoring.lang), quote: change.before }]).map((citation, i) => <p key={i}><b>{sourceLabel(citation.sourceId)}</b>「{citation.quote}」</p>)}</details>
+        {citations.length === 0 && change.after?.kind !== 'general' && <p className="cap">这句没找到出处，用之前请核对。</p>}
+        {citations.length > 0 && <details className="sources" key={`sources:${change.id}`}><summary>出处 {citations.length} 条</summary>{citations.map((citation, i) => <p key={i}><b>{sourceLabel(citation.sourceId)}</b>「{citation.quote}」</p>)}</details>}
         <div className="btns">
           <button className="ghost sm" aria-pressed={decision === 'accept'} onClick={() => void decide('accept')}>采用</button>
           <button className="ghost sm" aria-pressed={decision === 'reject'} onClick={() => void decide('reject')}>不采用</button>

@@ -20,12 +20,19 @@ export type ModelCall = (request: ModelRequest) => Promise<ModelResponse>;
  * 上限这么高时 SDK 要求用流式（stream）接收，否则直接报错；收完整条再往下走，用起来和以前一样。
  */
 const MAX_TOKENS = 32000;
+/**
+ * 一次调用最多等这么久。SDK 自己的超时只管到「开始收」为止，收到一半断住会一直等，页面就一直显示「正在生成」。
+ * 写满 32000 大约要 10 分钟，所以留 15 分钟。
+ */
+const TIMEOUT_MS = 15 * 60_000;
 
 export function createClaudeModel(options: EngineOptions): ModelCall {
   let client: Anthropic | undefined;
   return async (request) => {
     if (!options.apiKey.trim()) throw new Error('请先在管理页填写 Claude API key');
     client ??= new Anthropic({ apiKey: options.apiKey, dangerouslyAllowBrowser: true });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       return await client.messages.stream({
         model: MODEL,
@@ -37,8 +44,9 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
         },
         system: request.system,
         messages: [{ role: 'user', content: request.prompt }],
-      }).finalMessage();
+      }, { signal: controller.signal }).finalMessage();
     } catch (error) {
+      if (controller.signal.aborted) throw new Error('Claude 超过 15 分钟没有写完，已停止。请检查网络后重试');
       // Do not surface SDK request details: these can contain the key or resume.
       if (error instanceof Anthropic.AuthenticationError) {
         throw new Error('Claude API key 不正确，请在管理页检查或重新填写');
@@ -56,6 +64,8 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
         throw new Error(`Claude API 请求失败（状态码：${error.status ?? '未知'}），请稍后重试`);
       }
       throw new Error('Claude 调用失败，请检查 API key、网络和额度后重试');
+    } finally {
+      clearTimeout(timer);
     }
   };
 }

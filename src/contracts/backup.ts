@@ -122,13 +122,21 @@ const drillOk = (d: unknown): boolean => isObject(d) && isText(d.projectId) && i
   && Array.isArray(d.chain) && d.chain.every(isText);
 const sentencesOk = (v: unknown): boolean => Array.isArray(v) && v.every(sentenceOk);
 
+const optional = (v: unknown, ok: (value: unknown) => boolean): boolean => v === undefined || ok(v);
+const textsOk = (v: unknown): boolean => Array.isArray(v) && v.every(isText);
+/** 改动清单和开放题：打开岗位就会读，坏一处那一页出不来。带 ? 的是后来加的，旧备份没有 */
+const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && Array.isArray(v.changes) && v.changes.every((c) =>
+  isObject(c) && isText(c.id) && isText(c.before) && isText(c.reason) && (c.after === null || sentenceOk(c.after)) && optional(c.suggestions, textsOk) && optional(c.userText, isText));
+const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isText(a.question) && isLang(a.lang) && sentencesOk(a.sentences)
+  && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);
+
 /** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
 function packOk(v: unknown): boolean {
   return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
     isObject(q) && isText(q.id) && isText(q.question) && basisOk(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
     && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
       isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)
-      && (version.suggestions === undefined || (Array.isArray(version.suggestions) && version.suggestions.every(isText)))))));
+      && optional(version.suggestions, textsOk)))));
 }
 
 function jobProblem(v: unknown): string | null {
@@ -142,6 +150,8 @@ function jobProblem(v: unknown): string | null {
     const problem = sourceProblem(note, 'interview_note');
     if (problem) return `有一篇面经${problem}`;
   }
+  if (!optional(v.tailoring, tailoringOk)) return '的改动清单不完整';
+  if (!optional(v.openAnswers, (list) => Array.isArray(list) && list.every(openAnswerOk))) return '有开放题回答不完整';
   if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的模拟面试题库不完整';
   return null;
 }

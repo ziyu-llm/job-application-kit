@@ -18,6 +18,12 @@ function material(profile: Profile, lang: Lang) {
   return { resume, sources };
 }
 
+/** 「可自行补充」只是建议：模型漏写或写坏了当没有，不能因此丢掉正文 */
+export const suggestionLines = (value: unknown): string[] =>
+  trimmed(Array.isArray(value) ? value.filter((line): line is string => typeof line === 'string') : []);
+const withSuggestions = (value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
+  ? { ...value, suggestions: suggestionLines((value as { suggestions?: unknown }).suggestions) } : value;
+
 /** Check the envelope while letting each bad entry be discarded independently. */
 function entries(output: unknown, schema: JsonSchema, key: string, error: string): unknown[] {
   const envelope: JsonSchema = {
@@ -54,7 +60,7 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       }, error);
       const changes: TailoringChange[] = [];
       let dropped = 0;
-      for (const candidate of entries(output, tailoringOutputSchema, 'changes', error)) {
+      for (const candidate of entries(output, tailoringOutputSchema, 'changes', error).map(withSuggestions)) {
         if (validateSchema(tailoringOutputSchema.properties.changes.items, candidate).length) {
           dropped++;
           continue;
@@ -67,8 +73,10 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
           dropped++;
           continue;
         }
-        changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason, suggestions: trimmed(raw.suggestions) });
+        changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason, suggestions: raw.suggestions });
       }
+      // 模型给了改动、却一条都用不了：报错，不拿一份空清单换掉用户原来的
+      if (dropped > 0 && !changes.length) throw new Error('这次生成的改动都和简历原文对不上，没有保存，请重试');
       return {
         tailoring: { lang, resumeImportedAt: resume.importedAt, changes, createdAt: new Date().toISOString() },
         dropped,
