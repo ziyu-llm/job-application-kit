@@ -275,7 +275,7 @@ export const interviewQuestionsOutputSchema = {
             required: ['kind', 'sourceId', 'quote'],
             additionalProperties: false,
           },
-          outline: { type: 'array', items: { type: 'string' }, description: '回答思路，2-5 条，中文，按讲的顺序' },
+          outline: { type: 'array', items: { type: 'string' }, description: '回答思路，中文，按讲的顺序，几条看题目' },
         },
         required: ['question', 'type', 'basis', 'outline'],
         additionalProperties: false,
@@ -399,7 +399,7 @@ export const INTERVIEW_QUESTION_RULES = [
   '- behavior（行为题）：自我介绍、为什么投这个岗位、合作冲突、压力、职业规划这类题。',
   '- gap（你的短板）：针对用户缺的东西发问，通常依据是 gaps 里的一条差距。',
   '题目里不要替用户编经历：可以问「讲讲你简历里的某个项目」，不要在题目里写用户资料里没有的事。',
-  'outline 是回答思路：讲哪几个点、按什么顺序，2-5 条，一律用中文写。只写「讲什么」，不写具体的事实和数字（那些在下一步的参考回答里，由资料决定）。',
+  'outline 是回答思路：讲哪几个点、按什么顺序，一律用中文写。几条由题目决定，简单的题少写，复杂的题多写，不要每道题都凑成一样的条数。只写「讲什么」，不写具体的事实和数字（那些在下一步的参考回答里，由资料决定）。',
   'drillDowns：projects 里的每个项目最多一条。sourceId 和 quote 指向用户资料里这个项目的一句话（逐字复制），chain 是恰好 3 个问题：'
     + '第 1 层问这句话里做了什么，第 2 层追问为什么这么做或具体怎么做的，第 3 层问换一个条件（数据量大十倍、没有这个工具）还成不成立。projects 为空就输出空数组。',
   '题目和追问用 lang 这种语言写。',
@@ -414,7 +414,7 @@ export const INTERVIEW_ANSWER_RULES = [
     + 'type 是 basics、gap 的题只给 1 版。最合适的经历放第 1 版。',
   'experience：这版用的是哪段经历，一句中文，例如「用某某实习里给问卷归类那件事」。它是关于用户的话，citations 至少一条，从用户资料里逐字复制这段经历的一句。'
     + '多版时每一版都要填；讲不出用哪段经历的题（多数技术基础题）填 null。',
-  'outline：这一版的回答思路，一律用中文，按讲的顺序。几条、每条多长你看情况定，要让用户看懂这一步讲什么、为什么这么讲，不要只写几个字的标题。questions 里给的 outline 是通用的思路，每版在它的基础上结合这段经历来写：'
+  'outline：这一版的回答思路，一律用中文，按讲的顺序。几条、每条多长由这道题和这段经历决定，不要每道题都凑成一样的条数；要让用户看懂这一步讲什么、为什么这么讲，不要只写几个字的标题。questions 里给的 outline 是通用的思路，只作参考，每版结合这段经历重新组织，条数和顺序不用跟它一样：'
     + '可以点名这段经历里具体的事（做了什么、遇到什么问题、怎么判断效果），点名具体事的那条 kind 用 fact 并标出处；只说讲什么、不涉及具体事实的（「先交代背景」）kind 用 general。',
   'sentences：这一版的参考回答，按句拆开，每句单独标 kind 和出处。下面的规矩对 sentences 和 outline 都适用。',
   '关于用户自己的话（做过什么、用过什么、结果是多少）kind 用 fact，只能从用户资料里取。资料里取不到的不要编，也不要留空。',
