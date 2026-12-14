@@ -43,9 +43,8 @@ export type PageMessage =
   /**
    * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
    * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
-   * formLike（v0.3）：这一页有两个以上认得出的资料框，像网申表，首页把「自动填写这一页」放最上面
    */
-  | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean; formLike?: boolean }
+  | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean }
   /** 第 2 轮：用户点中了一个可以填的框 */
   | ({ type: 'FIELD_FOCUSED' } & FocusedField)
   /**
@@ -105,7 +104,7 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
     case 'SELECTION_CAPTURED':
       return typeof m.text === 'string' && typeof m.url === 'string' && typeof m.pageTitle === 'string' && isPageLang(m.lang);
     case 'PAGE_LANG':
-      return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean') && (m.formLike === undefined || typeof m.formLike === 'boolean');
+      return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean');
     case 'FILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof m.value === 'string';
     case 'FIELD_FOCUSED':

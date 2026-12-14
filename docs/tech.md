@@ -85,6 +85,7 @@ interface CompanyPack {
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处由我们自己的代码去原文里找：改简历页只显示找得到的（见 ADR 0006、0007）。
 
 **自动填写（v0.3）**：侧边栏指挥，网页只干活。`sidepanel/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
+- **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`sidepanel/form-watch.ts` 在侧边栏开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
 - **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
 - **城市下拉框会有重名**：Greenhouse 搜 Shanghai 会同时出中国的和美国北卡的。中国大城市只在中国的选项里找；资料写了州、省、国家的要都对得上；还是不唯一就留空。选项显示「Loading」时最多等 8 秒。

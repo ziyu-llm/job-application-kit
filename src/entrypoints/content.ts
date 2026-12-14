@@ -1,5 +1,5 @@
 import { createFieldController, trackFields } from '../page/fields';
-import { fieldTitle, isExtensionMessage, strictTargets, type PageMessage } from '../contracts';
+import { isExtensionMessage, type PageMessage } from '../contracts';
 import { createAutofill } from '../page/autofill';
 import { handleMessage } from '../page/messages';
 
@@ -10,7 +10,6 @@ export default defineContentScript({
   main(ctx) {
     const fields = createFieldController(document);
     const autofill = createAutofill(document);
-    const formLike = () => autofill.scan().fields.filter(f => strictTargets(fieldTitle(f)).targets.length).length >= 2;
     // 脚本停下有两种情况：插件重新加载了（browser.runtime 已经被 Chrome 拿走），或者同一个插件又放了一份新的进来。
     // 所以停下时不能再碰 browser.runtime：各个回调自己看 ctx.isInvalid，停了就不做事。
     const stopTracking = trackFields(document, fields, message => ctx.isInvalid || autofill.isBusy() ? undefined : browser.runtime.sendMessage(message));
@@ -24,7 +23,7 @@ export default defineContentScript({
         if (later) { void later.then(sendResponse, () => sendResponse({ type: 'FILL_RESULT', ok: false })); return true; }
       }
       const response = handleMessage(msg, document, window, fields);
-      if (response !== null) sendResponse(response.type === 'PAGE_LANG' ? { ...response, formLike: formLike() } : response);
+      if (response !== null) sendResponse(response);
     };
     browser.runtime.onMessage.addListener(listener);
 

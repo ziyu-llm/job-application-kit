@@ -56,18 +56,62 @@ describe('侧边栏交互', () => {
     await act(async () => focus(null)); expect(assistant()).toBeNull();
     expect([...host.querySelectorAll('button')].some(b => b.textContent === '＋ 手动添加开放题')).toBe(false);
   });
-  it('没收过的网申页，首页只有一张自动填写的卡片；填完只说已填好', async () => {
-    language = { ...(language as object), jobLike: false, formLike: true } as typeof language;
-    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://example.com/apply', status: 'complete' }] as never);
-    const field = { fieldToken: 'a', label: 'Email', placeholder: '', name: '', tag: 'input' as const, inputType: 'email', maxLength: null, options: null, value: '', section: null, block: 0 };
-    vi.mocked(connection.ask).mockImplementation(async (_tab, _frame, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: { fields: [field], adders: [] } } : { type: 'FILL_RESULT', ok: true });
-    await mount();
-    expect(host.querySelector('.home')!.firstElementChild!.getAttribute('aria-label')).toBe('自动填写');
-    await click('自动填写这一页');
-    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect(host.querySelector('[aria-label="自动填写"]')!.textContent).toBe('你正在看的网页已填好，请检查后再提交再填一次');
-    expect([...host.querySelectorAll('button')].some(b => b.textContent === '收进来')).toBe(false);
-    expect(vi.mocked(connection.ask).mock.calls.filter(([, , m]) => m.type === 'AUTOFILL_FIELD')).toHaveLength(1);
+  describe('认出网申页', () => {
+    type Box = { fieldToken: string; label: string; value?: string };
+    /** 假网页：每个 frame 里有哪些框，填进去的会留下 */
+    let pages: Record<number, Box[]>;
+    const card = () => host.querySelector('[aria-label="自动填写"]');
+    /** 等侧边栏自己再看一次网页（每秒一次） */
+    const nextLook = () => act(async () => { await new Promise(r => setTimeout(r, 1_100)); });
+    const settle = () => act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    const fills = () => vi.mocked(connection.ask).mock.calls.filter(([, , m]) => m.type === 'AUTOFILL_FIELD').length;
+    beforeEach(() => {
+      language = { ...(language as object), jobLike: false } as typeof language;
+      vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://example.com/apply', status: 'complete' }] as never);
+      pages = { 0: [{ fieldToken: 'a', label: 'Email' }, { fieldToken: 'b', label: 'Full Name' }] };
+      vi.mocked(connection.frames).mockImplementation(async () => Object.keys(pages).map(Number));
+      vi.mocked(connection.ask).mockImplementation(async (_tab, frame, m) => {
+        const boxes = pages[frame]; if (!boxes) return null;
+        if (m.type === 'SCAN_FORM') return { type: 'FORM_SCANNED', scan: { adders: [], fields: boxes.map(b => ({ placeholder: '', name: '', tag: 'input' as const, inputType: 'text', maxLength: null, options: null, section: null, block: 0, ...b, value: b.value ?? '' })) } };
+        if (m.type === 'AUTOFILL_FIELD') boxes.find(b => b.fieldToken === m.fieldToken)!.value = m.value.value;
+        return { type: 'FILL_RESULT', ok: true };
+      });
+    });
+    it('没收过的网申页，首页只有一张自动填写的卡片；填完只说已填好', async () => {
+      await mount(); await settle();
+      expect(host.querySelector('.home')!.firstElementChild).toBe(card());
+      await click('自动填写这一页'); await settle();
+      expect(card()!.textContent).toBe('你正在看的网页已填好，请检查后再提交再填一次');
+      expect([...host.querySelectorAll('button')].some(b => b.textContent === '收进来')).toBe(false);
+      expect(fills()).toBe(2);
+    });
+    it('翻到下一页，网址没变、框换了：自己回到「这一页可以自动填写」，再点就填新的一页', async () => {
+      await writeProfile({ ...eng, formInfo: { linkedin: 'https://www.linkedin.com/in/example' } });
+      await mount(); await settle(); await click('自动填写这一页'); await settle();
+      await nextLook(); expect(card()!.textContent).toContain('已填好');
+      pages[0] = [{ fieldToken: 'c', label: 'Phone' }, { fieldToken: 'd', label: 'LinkedIn' }];
+      await nextLook(); expect(card()!.textContent).toContain('这一页可以自动填写');
+      await click('自动填写这一页'); await settle();
+      expect(card()!.textContent).toContain('已填好'); expect(pages[0]![1]!.value).toBe('https://www.linkedin.com/in/example');
+    });
+    it('翻到一个能填的框都没有的页：照实说，不再显示上一页的「已填好」', async () => {
+      await mount(); await settle(); await click('自动填写这一页'); await settle();
+      pages[0] = [{ fieldToken: 'c', label: 'Why do you want to join us?' }];
+      await nextLook(); expect(card()!.textContent).toBe('你正在看的网页正在读取网页…');
+      await nextLook(); await nextLook(); await nextLook();
+      expect(card()!.textContent).toBe('你正在看的网页没有可自动填写的框');
+    });
+    it('填完后自己改、清空某一格，不会变回没填的样子', async () => {
+      await mount(); await settle(); await click('自动填写这一页'); await settle();
+      pages[0]![0]!.value = ''; await nextLook();
+      expect(card()!.textContent).toContain('已填好');
+    });
+    it('表单在网页里的小框里、过一会儿才出来，也放到最上面；订阅邮件的小框不算', async () => {
+      pages = { 0: [], 3: [{ fieldToken: 'n', label: 'Email' }] };
+      await mount(); await nextLook(); expect(card()).toBeNull();
+      pages[3] = [{ fieldToken: 'a', label: 'Email' }, { fieldToken: 'b', label: 'Full Name' }];
+      await nextLook(); expect(host.querySelector('.home')!.firstElementChild).toBe(card());
+    });
   });
   it('成功填入才累计，底部显示当前公司已填 N 个框', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map(f => ({ ...f, confirmed: true })) });
