@@ -65,8 +65,17 @@ export const WORKED_BEFORE_OPTIONS = ['没有', '有'] as const;
 export const TRANSFER_OPTIONS = ['接受', '不接受'] as const;
 /** 外语掌握程度。括号里是欧标等级，有的表用它问（A1～C2） */
 export const LANGUAGE_LEVEL_OPTIONS = ['一般（B1）', '良好（B2）', '熟练（C1）', '精通（C2）', '母语'] as const;
-const LEVELS: [own: RegExp, option: RegExp][] = [[/^一般/, /^(一般|基础|入门|初级)|^B1/i], [/^良好/, /^(良好|中级)|^B2/i], [/^熟练/, /^(熟练|流利|高级)|^C1/i], [/^精通/, /^精通|^C2/i], [/^母语/, /母语|native/i]];
-export const languageLevel = (value: string): RegExp => LEVELS.find(([own]) => own.test(value))?.[1] ?? /$^/;
+// 飞书按场合问（入门、日常会话、商务会话、无障碍沟通、母语），拿不准时往低里对
+const LEVELS: [own: RegExp, option: RegExp, occasion: RegExp][] = [
+  [/^一般/, /^(一般|基础|入门|初级)|^B1/i, /^日常(会话|沟通|交流)/], [/^良好/, /^(良好|中级)|^B2/i, /^日常(会话|沟通|交流)/], [/^熟练/, /^(熟练|流利|高级)|^C1/i, /^商务(会话|沟通|交流)/],
+  [/^精通/, /^精通|^C2/i, /^无障碍/], [/^母语/, /母语|native/i, /母语|native/i],
+];
+/** 选项里哪些算这个程度。options 里按场合问时用场合那套说法 */
+export function languageLevel(value: string, options: readonly string[]): string[] {
+  const row = LEVELS.find(([own]) => own.test(value)); if (!row) return [];
+  const byOccasion = options.some((o) => /^(日常|商务)(会话|沟通|交流)/.test(o.trim()));
+  return options.filter((o) => row[byOccasion ? 2 : 1].test(o.trim()));
+}
 
 const bareCity = (s: string) => s.trim().replace(/(市|地区|自治州|盟)$/, '');
 /** 「江苏南通」「江苏省南通市」「南通市」→ 省和市。只写了城市又不在大城市表里的，认不出省，返回 null */

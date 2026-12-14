@@ -125,11 +125,11 @@ process.exit(code);
 
 /** 网页上看得见的框现在各是什么内容。故意不用插件自己的读法，免得插件看错了这里也跟着错 */
 function SNAPSHOT() {
-  return `[...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search]), textarea, select, button[aria-haspopup=listbox]')].filter((e) => e.getClientRects().length && !e.closest('[aria-hidden=true]')).map((e, i) => {
+  return `[...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search]:not([role=combobox])), textarea, select, button[aria-haspopup=listbox], div[role=combobox], div[class*=picker][class$=month-label]')].filter((e) => e.getClientRects().length && !e.closest('[aria-hidden=true]') && !e.matches('[class*=hidden-input], [style*="z-index: -1000"]') && !(e.matches('div') && [...e.querySelectorAll('input')].some((i) => i.getClientRects().length))).map((e, i) => {
     const moka = e.closest('[class*=apply-field-]')?.querySelector('[class*=title-]')?.innerText;
-    const label = (moka && (moka + ' · ' + e.placeholder) || e.labels?.[0]?.innerText || e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby'))?.innerText || e.placeholder || e.name || '?').replace(/\\s+/g, ' ').slice(0, 60);
-    let value = e.tagName === 'SELECT' ? e.selectedOptions[0]?.text ?? '' : e.tagName === 'BUTTON' ? e.innerText : e.value;
-    if (!value) value = (e.closest('[class*=Select-container]')?.querySelector('[class*=display-value]') ?? e.closest('.el-select')?.querySelector('.el-select__placeholder:not(.is-transparent)'))?.innerText ?? '';
+    const label = (moka && (moka + ' · ' + e.placeholder) || e.labels?.[0]?.innerText || e.closest('[class*=form-item]:has(label), .ud-formily-item:has(label)')?.querySelector('label')?.innerText || e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby'))?.innerText || e.placeholder || e.name || '?').replace(/\\s+/g, ' ').slice(0, 60);
+    let value = e.tagName === 'SELECT' ? e.selectedOptions[0]?.text ?? '' : e.matches('button, div') ? e.innerText.replace(/^(请选择|YYYY.?MM)$/, '') : e.value;
+    if (!value) value = e.closest('.ud__select')?.querySelector('.ud__select__selector__selectItem')?.innerText ?? (e.closest('[class*=Select-container]')?.querySelector('[class*=display-value]') ?? e.closest('.el-select')?.querySelector('.el-select__placeholder:not(.is-transparent)'))?.innerText ?? '';
     if (!value && e.getAttribute('role') === 'combobox') value = e.closest('[class*=control]')?.querySelector('[class*=single]')?.innerText ?? '';
     return { key: e.id || label + i, label, value };
   })`;

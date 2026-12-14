@@ -1,7 +1,7 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
 // 上传框只认交简历的那个，文件由侧边栏给。这里只会点这几种东西：网站自己画的下拉框和日历、它弹出来的选项（和弹窗里的「确认」「添加学校全称」）、单选题里的一项、「目前在职」、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, jobSource, normalizeTitle, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, searchText, splitChinaPlace, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
-import { compact, fieldLabel, fieldToken, pickerEdge, pickerOf, textWithoutErrors, visible, wrappingLabel } from './fields';
+import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, jobSource, normalizeTitle, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, searchText, splitChinaPlace, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+import { compact, dateTextPair, fieldLabel, fieldToken, isDateText, pickerEdge, pickerOf, shownText, textWithoutErrors, titleBefore, visible, wrappingLabel } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
 const ok: FillResult = { type: 'FILL_RESULT', ok: true };
@@ -16,11 +16,13 @@ const RANGE_END = /^(请选择)?(开始|结束|起始|截止)(时间|日期|月�
 const TEXT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'month']);
 /** Workday 的搜索框：选中的内容显示成小标签，选项只画看得见的几个 */
 const PROMPT = '[data-uxi-widget-type="selectinput"]';
-const FIELDS = 'input, textarea, select, [role="combobox"], button[aria-haspopup="listbox"]';
+const FIELDS = 'input, textarea, select, [role="combobox"], button[aria-haspopup="listbox"], [class*="picker" i]';
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, legend, [role="heading"]';
 /** 中文网站常用 div 当小标题；只有认得出是哪一块经历的才算 */
 const SOFT_HEADINGS = '[class*="title" i], [class*="header" i], [class*="heading" i]';
-const BUTTONS = 'button, [role="button"], a';
+const REAL_BUTTONS = 'button, [role="button"], a';
+/** 有的网站用 div 画「添加」（飞书），只有字整个就是「添加」的才算，见 isButton */
+const BUTTONS = `${REAL_BUTTONS}, [class*="add" i], [class*="btn" i]`;
 const OPTIONS = '[role="option"], .ant-select-item-option, .el-select-dropdown__item';
 /** 下拉框还没选时显示的字 */
 const EMPTY_CHOICE = /^(select( one| an option)?|choose( one)?|please select|start typing|search|请选择|请输入|-+)?[\s.…]*$/i;
@@ -98,7 +100,8 @@ export function createAutofill(doc: Document) {
       const kind = node.matches(FIELDS) ? controlKind(node) : null;
       if (kind) {
         if (!seen(node) || node.closest('[aria-hidden="true"]') || inLogin(node)) continue;
-        let { label, own } = titleOf(node, kind);
+        const pair = dateTextPair(node); let { label, own } = pair ? { label: titleBefore(pair.box), own: true } : titleOf(node, kind);
+        if (pair && pair.both.length === 2) label = pair.both[0] === node ? '开始时间' : '结束时间';
         const hint = (node.getAttribute('placeholder') ?? '').trim(); const range = pickerOf(node)?.querySelectorAll('input').length === 2;
         if (range && RANGE_END.test(hint)) { label = /结束|截止|end/i.test(hint) ? '结束时间' : '开始时间'; own = true; }
         else if (range && own && strictTargets(label).targets.length === 0) { label = pickerOf(node)!.querySelector('input') === node ? '开始时间' : '结束时间'; }
@@ -119,8 +122,8 @@ export function createAutofill(doc: Document) {
         if (doubtful && leader) shared.set(leader, [...(shared.get(leader) ?? [leader]), field]); else leader = own ? null : field;
         continue;
       }
-      if (node.matches(FIELDS) && !node.matches(BUTTONS)) continue;
-      if (node.matches(BUTTONS)) {
+      if (node.matches(FIELDS) && !isButton(node)) continue;
+      if (isButton(node)) {
         const about = adderSection(node, at(node));
         if (!about && !at(node) && adderSection(node, 'education')) unnamed.push(node);
         if (about && seen(node)) { const token = tokenOf(node); adders.set(token, node); result.adders.push({ token, section: about }); }
@@ -132,10 +135,9 @@ export function createAutofill(doc: Document) {
       const kindOfBlock = classifyHeading(text) ?? classifyHeading(full);
       if (!text || !seen(node) || node.querySelector('input, textarea, select')) continue;
       if (!node.matches(HEADINGS) && !kindOfBlock) continue;
-      // 有的网站把「学校」「公司」这种框的标题也写成小标题
-      const title = strictTargets(text);
-      if (title.targets.length || title.part) continue;
-      const box = scopeOf(node);
+      // 有的网站把「学校」「公司」这种框的标题也写成小标题。「获奖」「自我评价」两种都可能：那一块里有「添加」的是小标题
+      const title = strictTargets(text); const box = scopeOf(node, kindOfBlock);
+      if ((title.targets.length || title.part) && !(kindOfBlock && box && Array.from(box.querySelectorAll<HTMLElement>(BUTTONS)).some((b) => adderSection(b, kindOfBlock) === kindOfBlock))) continue;
       // 「证明人」这种只是一格的标题，不是另起一块：后面的框还属于原来那块
       if (kindOfBlock === 'person' && !node.matches(HEADINGS) && box && Array.from(box.querySelectorAll<HTMLElement>(FIELDS)).filter((e) => controlKind(e)).length === 1) continue;
       section = kindOfBlock; scope = box; block++;
@@ -161,9 +163,9 @@ export function createAutofill(doc: Document) {
   }
 
   /** 小标题管到哪：往外找到第一个装着框或「添加」按钮的盒子 */
-  function scopeOf(heading: Element): Element | null {
+  function scopeOf(heading: Element, kind: FormSection | null): Element | null {
     for (let box = heading.parentElement; box; box = box.parentElement) {
-      if (Array.from(box.querySelectorAll<HTMLElement>(FIELDS)).some((e) => controlKind(e)) || Array.from(box.querySelectorAll<HTMLElement>(BUTTONS)).some((b) => adderSection(b, classifyHeading(compact(heading.textContent ?? ''))))) return box;
+      if (Array.from(box.querySelectorAll<HTMLElement>(FIELDS)).some((e) => controlKind(e)) || Array.from(box.querySelectorAll<HTMLElement>(BUTTONS)).some((b) => adderSection(b, kind))) return box;
     }
     return null;
   }
@@ -223,7 +225,7 @@ export function createAutofill(doc: Document) {
     const before = new Set(visibleOptions());
     const picker = pickerOf(element) ?? element;
     // 起止两格共用一个日历：填完开始就关掉，网站会当成没选完、整个清空，所以留着给结束那格接着选
-    const pair = picker.querySelectorAll('input'); const keepOpen = pair.length === 2 && pair[0] === element;
+    const pair: ArrayLike<HTMLElement> = dateTextPair(element)?.both ?? picker.querySelectorAll('input'); const keepOpen = pair.length === 2 && pair[0] === element;
     // 填结束那格时，开始那格打开的日历还在，里面的字也要算
     const shown = new Set(shownTexts().filter((e) => !(pair.length === 2 && pair[1] === element && isFloating(e, element))));
     const current = currentValue(element, 'combobox');
@@ -245,6 +247,19 @@ export function createAutofill(doc: Document) {
       const picked = pickAutoOption(texts, value);
       return picked === null ? null : { option: list[texts.indexOf(picked)]!, text: picked };
     };
+    /** 长列表只画看得见的几项：从头滚到尾收齐，有唯一对得上的再滚回去 */
+    const scrollTo = async (): Promise<{ option: HTMLElement; text: string } | null> => {
+      let list = options()[0]?.parentElement ?? null;
+      while (list && list !== doc.body && !(list.clientHeight > 0 && list.scrollHeight > list.clientHeight + 4 && /auto|scroll|hidden/.test(doc.defaultView!.getComputedStyle(list).overflowY))) list = list.contains(element) ? null : list.parentElement;
+      // 太长的（学校、城市）等下面打字去搜
+      if (!list || list === doc.body || list.contains(element) || list.scrollHeight > list.clientHeight * 15) return null;
+      const texts = new Set<string>(); const step = Math.max(40, list.clientHeight - 60);
+      const walk = async (look: () => boolean) => { for (let top = 0; ; top += step) { list!.scrollTop = top; await sleep(60); if (look()) return true; if (top + list!.clientHeight >= list!.scrollHeight) return false; } };
+      await walk(() => { options().forEach((o) => texts.add(textOf(o))); return false; });
+      const text = pickAutoOption([...texts], value); if (text === null) { list.scrollTop = 0; return null; }
+      const option = () => options().find((o) => textOf(o) === text);
+      return await walk(() => !!option()) ? { option: option()!, text } : null;
+    };
     // 网页没有焦点时，input.focus() 不会发出事件，有的下拉框就不展开，所以自己补发一个
     input?.focus(); focus(input ?? element); press(element);
     const listed = await waitFor(() => options().length > 0, 800);
@@ -263,7 +278,7 @@ export function createAutofill(doc: Document) {
         return good ? ok : fail('没有对得上的日期或地点');
       }
     }
-    let found = find();
+    let found = find() ?? (listed ? await scrollTo() : null);
     if (!found && input && !input.readOnly && value.value.length <= 80) {
       setValue(input, searchText(value));
       // 有些选项是边打字边从网上查的，查完之前先显示「Loading」
@@ -318,7 +333,25 @@ export function createAutofill(doc: Document) {
   }
   /** 日历：先点到年，再点月，再点日。要具体到哪一天、资料里没有，就不填 */
   async function pickDate(raw: string, texts: () => HTMLElement[], written: () => boolean): Promise<boolean> {
-    const ym = parseYearMonth(raw); if (!ym || ym.month === null) return false;
+    const isNumber = (t: Element) => /^\d{1,2}$/.test(textOf(t));
+    // 「至今」是日历里的一项
+    if (!parseYearMonth(raw) && ONGOING.test(raw)) { const now = texts().filter((t) => /^(至今|present|now)$/i.test(textOf(t))).at(-1); if (!now) return false; press(now); return waitFor(written, 800); }
+    const ym = parseYearMonth(raw); if (!ym) return false;
+    // 年、月两列并排（飞书）：起止两格各有一个弹层，上一个还没收完时等一等
+    const columns = () => { const all = texts(); const years = all.filter((t) => YEAR_TEXT.test(textOf(t))); const months = all.filter(isNumber); return years.length >= 6 && months.length >= 12 && months.every((t) => Number(textOf(t)) >= 1 && Number(textOf(t)) <= 12) ? { years, months } : null; };
+    if (columns()) {
+      if (ym.month === null || !await waitFor(() => columns()?.months.length === 12, 1500)) return false;
+      const year = columns()!.years.find((t) => Number(textOf(t).match(/\d{4}/)![0]) === ym.year); if (!year) return false;
+      press(year); await sleep(80);
+      const month = columns()?.months.find((t) => Number(textOf(t)) === ym.month); if (!month) return false;
+      press(month); return waitFor(written, 800);
+    }
+    // 只有年份：一打开就是年份、点完就写好的才算
+    if (ym.month === null) {
+      const year = texts().find((t) => YEAR_TEXT.test(textOf(t)) && Number(textOf(t).match(/\d{4}/)![0]) === ym.year);
+      if (!year || texts().filter((t) => YEAR_TEXT.test(textOf(t))).length < 6) return false;
+      press(year); return waitFor(written, 800);
+    }
     const day = raw.match(FULL_DATE)?.[0].match(/(\d{1,2})$/)?.[1];
     // 一打开就是日子的日历：资料里没有日子就一下都不点，有的网站点到月份就先写上 1 号（Element）
     if (!day && texts().filter((t) => /^\d{1,2}$/.test(textOf(t))).length >= 28) return false;
@@ -326,7 +359,9 @@ export function createAutofill(doc: Document) {
     for (let step = 0; step < 24; step++) {
       const all = texts(); if (!all.length) return yearDone && monthDone; // 选完自己关掉了
       const before = all.map(textOf).join('|'); const moved = () => waitFor(() => texts().map(textOf).join('|') !== before, 800);
-      const years = all.filter((t) => YEAR_TEXT.test(textOf(t))); const months = all.filter((t) => MONTH_TEXT.test(textOf(t)));
+      const years = all.filter((t) => YEAR_TEXT.test(textOf(t))); const bare = all.filter(isNumber);
+      // 有的日历月份只写 01～12，没有「月」字（飞书新版）
+      const months = years.length && bare.length === 12 && bare.every((t, i) => Number(textOf(t)) === i + 1) ? bare : all.filter((t) => MONTH_TEXT.test(textOf(t)));
       const yearOf = (t: Element) => Number(textOf(t).match(/\d{4}/)![0]);
       if (years.length >= 6) {
         const hit = years.find((t) => yearOf(t) === ym.year && !t.closest('[class*="disabled" i]'));
@@ -360,8 +395,12 @@ export function createAutofill(doc: Document) {
   }
   /** 日历顶上翻页的箭头：写着年份那一行里最左和最右的图标 */
   function arrowsOf(header: HTMLElement): { prev?: HTMLElement; next?: HTMLElement } {
+    let caret: HTMLElement | undefined;
     for (let row = header.parentElement, i = 0; row && i < 5; row = row.parentElement, i++) {
       const icons = Array.from(row.querySelectorAll<HTMLElement>('button, [class*="icon" i], [class*="arrow" i], svg')).filter((e) => !e.contains(header) && !e.parentElement?.closest('button'));
+      // 紧挨着年份的小三角是「展开年份」，不是翻页
+      if (icons.length === 1 && header.compareDocumentPosition(icons[0]!) & 4) caret = icons[0];
+      if (icons.length >= 3 && icons[0] === caret) icons.shift();
       if (icons.length >= 2) return { prev: icons[0], next: icons.at(-1) };
     }
     return {};
@@ -631,11 +670,12 @@ function controlKind(element: HTMLElement): ScannedField['tag'] | null {
   if (element.matches('textarea')) return control.readOnly ? null : 'textarea';
   const custom = element.matches(PROMPT) || element.getAttribute('role') === 'combobox' || element.getAttribute('aria-haspopup') === 'listbox' || !!element.closest('.el-select') || (element.matches('input') && !!pickerOf(element));
   if (element.matches('input')) {
-    if (custom && control.type === 'text') return 'combobox';
+    if (custom && (control.type === 'text' || control.type === 'search')) return 'combobox';
     return !control.readOnly && TEXT_TYPES.has(control.type) ? 'input' : null;
   }
   // 外面一层和里面的 input 都标了 combobox 时，只算里面那个
-  return custom && !element.querySelector('input:not([type="hidden"]), select, textarea') ? 'combobox' : null;
+  // 旧版 Ant Design 把搜索用的 input 藏在里面，点开才显示
+  return (custom && !Array.from(element.querySelectorAll('input:not([type="hidden"]), select, textarea')).some(visible)) || isDateText(element) ? 'combobox' : null;
 }
 
 /** 登录、收验证码的小窗，不是网申表：框不多，里面有密码或验证码 */
@@ -682,7 +722,8 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
   if (kind === 'file') { const input = element as HTMLInputElement; return input.files?.[0]?.name ?? (showsFile(plainText(fileBox(input))) ? '已上传' : ''); }
   if (element.matches(PROMPT)) return pickedItems(element).join(', ');
   if (kind !== 'combobox') return (element as HTMLInputElement).value;
-  if (!element.matches('input')) { const text = compact(element.textContent ?? ''); return EMPTY_CHOICE.test(text) ? '' : text; }
+  if (isDateText(element)) { const text = compact(element.textContent ?? ''); return /YYYY|MM/.test(text) ? '' : text; }
+  if (!element.matches('input')) { const text = element.matches('button') ? compact(element.textContent ?? '') : shownText(element); return EMPTY_CHOICE.test(text) ? '' : text; }
   const typed = (element as HTMLInputElement).value.trim();
   if (typed) return typed;
   // 选中的内容常常不在 input 里，而是画在它旁边。往外看两三层，碰到标题或别的框就停
@@ -697,9 +738,17 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
   return EMPTY_CHOICE.test(text) ? '' : text;
 }
 
+/** 按钮，或者用 div、span 画的「添加」。一层套一层都写着「添加」时只算最里面那个：点它，外面几层都收得到 */
+function isButton(element: HTMLElement): boolean {
+  if (element.matches(REAL_BUTTONS)) return true;
+  if (!element.matches(BUTTONS) || element.closest(REAL_BUTTONS) || element.querySelector('input, textarea, select')) return false;
+  const text = compact(element.textContent ?? '');
+  return text.length <= 24 && ADD_TEXT.test(text.normalize('NFKC')) && !Array.from(element.querySelectorAll<HTMLElement>('*')).some((e) => (e.matches(BUTTONS)) && compact(e.textContent ?? '') === text);
+}
 /** 这是「＋ 添加」一段经历的按钮吗，是哪一类。认得要严：在表单里会触发提交的按钮、带提交 / 保存字样的都不算 */
 export function adderSection(element: HTMLElement, around: FormSection | null): FormSection | null {
   const button = element as HTMLButtonElement;
+  if (!isButton(element)) return null;
   if (button.disabled || element.getAttribute('aria-disabled') === 'true' || element.getAttribute('aria-haspopup')) return null;
   if (element.matches('a') && !/^(#.*|javascript:.*)?$/i.test(element.getAttribute('href') ?? '')) return null;
   if (element.matches('button') && button.type === 'submit' && button.form) return null;

@@ -38,7 +38,10 @@ export function pickerOf(element: HTMLElement): HTMLElement | null {
 /** 这个组件最外面那一层。再往外就是标题了 */
 export function pickerEdge(element: HTMLElement): HTMLElement | null {
   let edge = pickerOf(element);
-  for (let box = edge?.parentElement; box && PICKER.test(box.getAttribute('class') ?? '') && box.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1; box = box.parentElement) edge = box;
+  for (let box = edge?.parentElement; box && PICKER.test(box.getAttribute('class') ?? '') && box.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1; box = box.parentElement) {
+    if (Array.from(box.querySelectorAll('label, legend')).some((l) => !edge!.contains(l))) break; // 标题也装在里面了
+    edge = box;
+  }
   return edge;
 }
 /** 套在下拉框里的 label 装的是选中的内容（Moka），不是标题 */
@@ -74,11 +77,33 @@ export function fieldLabel(element: HTMLElement): string {
     .map(id => doc.getElementById(id)?.textContent ?? '').join(' ');
   if (compact(referenced)) return compact(referenced);
   // 选中的内容常常画在下拉框里、input 的前面，所以先从整个下拉框外面找标题
-  const picker = pickerOf(element);
+  const picker = pickerEdge(element);
   return (picker && titleBefore(picker)) || titleBefore(element);
 }
 
-function titleBefore(element: HTMLElement): string {
+/** 不是输入框、只显示「YYYY-MM」的时间（飞书的起止月份）：点它才弹出年月 */
+const DATE_TEXT = /^(YYYY|(19|20|21)\d{2})\s*[-./年]\s*(MM|\d{1,2})\s*月?$/;
+const NOW_TEXT = /^(至今|present|now)$/i;
+export function isDateText(element: Element): boolean {
+  if (element.matches('input, textarea, select, button') || !element.matches('[class*="picker" i]') || element.querySelector('input, textarea, select')) return false;
+  const text = compact(element.textContent ?? ''); if (text.length > 12) return false;
+  const parent = element.parentElement; if (!parent || compact(parent.textContent ?? '') === text) return DATE_TEXT.test(text) && !parent?.matches('[class*="picker" i]');
+  return DATE_TEXT.test(text) || (NOW_TEXT.test(text) && Array.from(parent.children).some((e) => e !== element && DATE_TEXT.test(compact(e.textContent ?? ''))));
+}
+/** 这个时间所在的组件，和里面的一格或两格（开始、结束） */
+export function dateTextPair(element: Element): { box: HTMLElement; both: HTMLElement[] } | null {
+  if (!isDateText(element)) return null;
+  const parent = element.parentElement!; const both = Array.from(parent.children).filter(isDateText) as HTMLElement[];
+  return { box: both.length > 1 ? parent : (element as HTMLElement), both };
+}
+/** 看得见的字 */
+export const shownText = (element: Element) => {
+  const walker = element.ownerDocument.createTreeWalker(element, 4); const texts: string[] = [];
+  while (walker.nextNode()) if (walker.currentNode.parentElement && visible(walker.currentNode.parentElement)) texts.push(walker.currentNode.textContent ?? '');
+  return compact(texts.join(''));
+};
+
+export function titleBefore(element: HTMLElement): string {
   // Search the preceding siblings of this field and up to three enclosing groups.
   // 组件库常常套七八层，再往外就只认 class 写明是标题的，而且里面最多是一道题的几个框（起止年月 + 至今）
   for (let node: Element | null = element, depth = 0; node && depth < 10; node = node.parentElement, depth++) {

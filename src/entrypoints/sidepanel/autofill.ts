@@ -12,8 +12,9 @@ export interface AutofillRun {
 /** 简历没传上的原因：前几种见 AutofillPlan；failed 传了但网站没收下 */
 export type ResumeProblem = NonNullable<AutofillPlan['resumeProblem']> | 'failed';
 export interface AutofillResult { filled: number; missing: FormInfoKey[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang }
+const ADDING: Partial<Record<AutofillPlan['adds'][number]['section'], string>> = { website: '添加一个网址', social: '添加一个社交账号', works: '添加作品', language: '添加一门语言', self: '添加自我评价', award: '添加一个奖项' };
 /** 一个 frame 最多扫几遍：加一段、填一格都可能让网页冒出新的框；设上限免得和网页互相追着跑 */
-const MAX_ROUNDS = 24;
+const MAX_ROUNDS = 48;
 
 /**
  * 把一个标签页里拿得准的框都填上，返回填了几格，以及这一页问到、资料里还没有的几项。
@@ -24,7 +25,7 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
   let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
   const result = (): AutofillResult => ({ filled, missing: [...missing], ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
   for (const frameId of await connection.frames(tabId)) {
-    const failed = new Set<string>(); const stuck = new Set<string>();
+    const failed = new Set<string>(); const stuck = new Set<string>(); const added = new Map<string, number>();
     const scan = async (): Promise<FormScan | null> => {
       const answer = await connection.ask(tabId, frameId, { type: 'SCAN_FORM' });
       return answer?.type === 'FORM_SCANNED' ? answer.scan : null;
@@ -34,11 +35,13 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       const plan = planAutofill(form, { profile, lang, job });
       plan.missing.forEach((key) => missing.add(key));
       const upload = plan.uploads.find((u) => !failed.has(u.fieldToken));
+      // 上次点完「添加」，没地方放的一条也没少：新冒出来的框认不出，再点只会加出一堆空行
+      for (const a of plan.adds) if (a.left >= (added.get(a.section) ?? Infinity)) stuck.add(a.section);
       const add = plan.adds.find((a) => !stuck.has(a.section));
       if (add && !upload?.parses) {
-        onProgress?.({ label: add.section === 'website' ? '添加一个网址' : '添加一段经历', filled, total: Math.max(total, filled + plan.fills.length) });
+        onProgress?.({ label: ADDING[add.section] ?? '添加一段经历', filled, total: Math.max(total, filled + plan.fills.length) });
         const answer = await connection.ask(tabId, frameId, { type: 'ADD_ENTRY', token: add.token });
-        if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section);
+        if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section); else added.set(add.section, add.left);
         continue;
       }
       let todo = plan.fills.filter((f) => !failed.has(keyOf(f)));

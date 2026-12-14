@@ -99,3 +99,81 @@ it('校验冒出来的红字不是标题，也不是填好的内容', async () =
   await run();
   expect([now('g'), val('l'), val('e'), val('n')]).toEqual(['女', '英语', expect.stringContaining('@'), '许若澜']);
 });
+
+// 2026-12-14 飞书招聘：整张表一开始只有几格，「添加」是 div 画的，起止月份连 input 都没有，下拉框的 input 藏着
+it('飞书：div 画的「添加」、年月两列并排的起止时间、input 藏起来的下拉框', async () => {
+  const period = (id: string) => `<div class="item-label">起止时间</div><div id="${id}" class="date-picker period">${['YYYY-MM', 'YYYY-MM'].map((t) => `<div class="date-picker-label"><span>${t}</span></div>`).join('<div class="line"></div>')}</div>`;
+  const picker = (id: string, withNow: boolean) => {
+    const labels = [...document.querySelectorAll<HTMLElement>(`#${id} .date-picker-label`)];
+    labels.forEach((label, i) => label.addEventListener('click', (e) => {
+      e.stopPropagation(); document.querySelectorAll('.pop').forEach((x) => x.remove());
+      const pop = document.createElement('div'); pop.className = 'pop'; pop.style.position = 'absolute'; let year = '';
+      const years = [...(i && withNow ? ['至今'] : []), ...Array.from({ length: 12 }, (_, k) => String(2030 - k))];
+      pop.innerHTML = [years, Array.from({ length: 12 }, (_, k) => String(k + 1).padStart(2, '0'))].map((col) => `<div>${col.map((t) => `<div>${t}</div>`).join('')}</div>`).join('');
+      pop.addEventListener('click', (ev) => { ev.stopPropagation(); const t = (ev.target as Element).textContent!; if (t.length === 4) { year = t; return; } label.firstElementChild!.textContent = t === '至今' ? t : `${year}-${t}`; pop.remove(); if (!i) labels[1]!.click(); });
+      document.body.append(pop);
+    }));
+  };
+  const degree = (id: string) => `<div class="item-label">学历</div><div id="${id}" class="x-select"><div role="combobox"><div class="hint">请选择</div><div style="display:none"><input></div></div></div>`;
+  const block = (title: string, id: string) => `<div class="section" id="${id}"><div class="section-title"><p>${title}</p></div><div class="list"></div><div class="addMore"><i></i><span class="addMore-add">添加</span></div></div>`;
+  document.body.innerHTML = `<div><div class="item-label">姓名</div><input id="n"></div>${block('教育经历', 'edu')}${block('项目经历', 'pro')}<div class="section"><div class="section-title"><p>证书</p></div><div class="addMore" id="other"><span class="addMore-add">添加</span></div></div>`;
+  const other = vi.fn(); document.getElementById('other')!.addEventListener('click', other);
+  const wireAdd = (id: string, body: (n: number) => string, ready: (n: number) => void) => { let n = 0; document.querySelector(`#${id} .addMore`)!.addEventListener('click', () => { n++; document.querySelector(`#${id} .list`)!.insertAdjacentHTML('beforeend', `<div>${body(n)}</div>`); ready(n); }); };
+  wireAdd('edu', (n) => `<div><div class="item-label">学校</div><input id="s${n}"></div><div>${degree(`d${n}`)}</div><div>${period(`e${n}`)}</div>`, (n) => {
+    picker(`e${n}`, true);
+    const box = document.querySelector<HTMLElement>(`#d${n} [role=combobox]`)!;
+    box.addEventListener('click', () => { if (document.querySelector('.menu')) return; const menu = document.createElement('ul'); menu.className = 'menu'; menu.innerHTML = ['博士', '硕士', '本科'].map((t) => `<li role="option">${t}</li>`).join(''); menu.addEventListener('click', (ev) => { box.querySelector<HTMLElement>('.hint')!.style.display = 'none'; box.insertAdjacentHTML('afterbegin', `<div>${(ev.target as Element).textContent}</div>`); menu.remove(); }); document.body.append(menu); });
+  });
+  wireAdd('pro', (n) => `<div><div class="item-label">项目名称</div><input id="p${n}"></div><div>${period(`t${n}`)}</div>`, (n) => picker(`t${n}`, true));
+  const profile = { ...pivot, fields: pivot.fields.map((x) => (x.lang === 'zh' && x.section === 'project' && x.index === 0 && x.key === 'end' ? { ...x, value: '至今' } : x)) };
+  await run(profile);
+  const text = (id: string) => [...document.querySelectorAll(`#${id} .date-picker-label`)].map((e) => e.textContent);
+  expect([val('n'), val('s1'), val('s2'), document.getElementById('s3')]).toEqual(['许若澜', expect.any(String), expect.any(String), null]);
+  expect([text('e1'), text('e2')]).toEqual([['2025-09', '2027-06'], ['2021-09', '2025-06']]);
+  expect([1, 2].map((n) => document.querySelector(`#d${n} [role=combobox] > div`)!.textContent)).toEqual(['硕士', '本科']);
+  expect(text('t1')[1]).toBe('至今');
+  expect(other).not.toHaveBeenCalled();
+  expect(await run(profile)).toMatchObject({ filled: 0 });
+}, 20_000);
+
+// 2026-12-14 飞书新版表单：下拉框是只读的搜索框，选中的字排在它前面；日历上月份只写 01～12；长列表只画看得见的几项
+it('飞书新版：选好后的字不当成标题，月份没有「月」字也会点，选项要往下滚才有', async () => {
+  const select = (title: string, id: string) => `<div class="item"><div class="item-label"><label>${title}</label></div><div><div class="ud__select" id="${id}"><div class="ud__select__selector"><div class="ud__select__selector__content"><div class="ud__select__selector__search"><input type="search" role="combobox" readonly></div></div><div class="ud__select__arrow"><svg></svg></div></div></div></div></div>`;
+  const text = (title: string, id: string) => `<div class="item"><div class="item-label"><label>${title}</label></div><div><label class="wrap"><input id="${id}"></label></div></div>`;
+  const month = (id: string) => `<div class="x-range-picker-input"><label class="wrap"><input id="${id}"></label><i class="icon"></i></div>`;
+  const wire = (id: string, options: string[]) => {
+    const box = document.getElementById(id)!;
+    box.addEventListener('click', () => {
+      if (document.querySelector('.menu')) return;
+      const menu = document.createElement('div'); menu.className = 'menu'; menu.style.overflowY = 'hidden';
+      // 一次只画 3 项
+      const draw = () => { const from = Math.round(menu.scrollTop / 30); menu.innerHTML = options.slice(from, from + 3).map((t) => `<div><span>${t}</span></div>`).join(''); };
+      let top = 0; Object.defineProperties(menu, { clientHeight: { value: 90 }, scrollHeight: { value: options.length * 30 }, scrollTop: { get: () => top, set: (v: number) => { top = Math.min(v, options.length * 30 - 90); draw(); } } });
+      draw(); menu.addEventListener('click', (e) => { box.querySelector('.ud__select__selector__content')!.insertAdjacentHTML('afterbegin', `<div class="ud__select__selector__selectItem">${(e.target as Element).textContent}</div>`); menu.remove(); });
+      document.body.append(menu);
+    });
+  };
+  const calendar = (id: string) => document.getElementById(id)!.addEventListener('click', () => {
+    const pop = document.createElement('div'); pop.style.position = 'absolute'; let year = 2026; document.querySelectorAll('.cal').forEach((c) => c.remove()); pop.className = 'cal';
+    const draw = (years: boolean) => { pop.innerHTML = `<div><div><span class="head">${year}</span><button><svg></svg></button></div><button><svg></svg></button><button><svg></svg></button></div>${(years ? Array.from({ length: 20 }, (_, k) => String(2020 + k)) : Array.from({ length: 12 }, (_, k) => String(k + 1).padStart(2, '0'))).map((t) => `<div><b>${t}</b></div>`).join('')}`; };
+    draw(false); pop.addEventListener('click', (e) => { e.stopPropagation(); const t = e.target as Element; if (t.matches('.head')) return draw(true); if (!t.matches('b')) return; if (t.textContent!.length === 4) { year = Number(t.textContent); return draw(false); } (document.getElementById(id) as HTMLInputElement).value = `${year}-${t.textContent}`; pop.remove(); });
+    document.body.append(pop);
+  });
+  document.body.innerHTML = `<div class="block"><div class="block-title"><p>教育经历</p></div>${text('学校名称', 's')}${select('学历', 'd')}<div class="item"><div class="item-label"><label>起止时间</label></div><div class="period">${month('from')}<i>-</i>${month('to')}</div></div></div>
+    <div class="block"><div class="block-title"><p>社交账号</p></div><div id="rows"></div><button type="button" id="more">添加</button></div>`;
+  wire('d', ['博士', 'MBA', '大专', '高中', '本科', '硕士']); calendar('from'); calendar('to');
+  let n = 0; document.getElementById('more')!.addEventListener('click', () => { n++; document.getElementById('rows')!.insertAdjacentHTML('beforeend', `<div>${select('社交平台', `p${n}`)}${text('URL / ID', `u${n}`)}</div>`); wire(`p${n}`, ['微博', '知乎', 'Github', '领英']); });
+  const profile = { ...pivot, fields: [...pivot.fields.filter((x) => x.key !== 'github' && x.key !== 'website'), { ...pivot.fields.find((x) => x.lang === 'zh' && x.section === 'basic')!, key: 'github', value: 'github.com/example-ruolan' }] };
+  await run(profile);
+  const picked = (id: string) => [...document.querySelectorAll(`#${id} .ud__select__selector__selectItem`)].map((e) => e.textContent);
+  expect([picked('d'), val('from'), val('to')]).toEqual([['硕士'], '2025-09', '2027-06']);
+  expect([picked('p1'), val('u1'), picked('p2'), document.getElementById('p3')]).toEqual([['Github'], 'https://github.com/example-ruolan', ['领英'], null]);
+}, 20_000);
+
+it('点了「添加」，新冒出来的框认不出：只加一次，别的照样填', async () => {
+  document.body.innerHTML = `<div><label>姓名</label><input id="n"></div><div><h3>实习经历</h3><div id="list"></div><button type="button" id="more">添加</button></div>`;
+  const more = vi.fn(() => document.getElementById('list')!.insertAdjacentHTML('beforeend', '<div><span>暗号</span><input></div>'));
+  document.getElementById('more')!.addEventListener('click', more);
+  await run(pivot);
+  expect(more).toHaveBeenCalledTimes(1); expect(val('n')).toBe('许若澜');
+}, 20_000);

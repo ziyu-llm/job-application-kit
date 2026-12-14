@@ -63,7 +63,7 @@ describe('好几段经历', () => {
   });
   it('空格不够就要点添加；都放下了不再加', () => {
     const add = [{ token: 'add', section: 'experience' as const }];
-    expect(plan([], 'en', add).adds).toEqual([{ token: 'add', section: 'experience' }]);
+    expect(plan([], 'en', add).adds).toEqual([{ token: 'add', section: 'experience', left: 2 }]);
     expect(plan(at('experience', 1, job), 'en', add).adds).toHaveLength(1);
     const full = [...at('experience', 1, [['Company', { value: 'Muchuan Consulting' }]]), ...at('experience', 2, ['Company'])];
     const p = plan(full, 'en', add);
@@ -248,4 +248,38 @@ describe('中文网申', () => {
     [['接受', '不接受'], 'form.acceptTransfer', '是', '接受'],
     [['接受', '不接受'], 'form.acceptTransfer', '否', '不接受'],
   ])('%j 里选 %s=%s → %s', (options, target, value, want) => expect(pickAutoOption(options, { target, value } as Parameters<typeof pickAutoOption>[1])).toBe(want));
+});
+
+describe('点了「添加」才出现框的几块（飞书）', () => {
+  const basic = (key: string, value: string) => ({ id: `shared.basic.0.${key}`, section: 'basic' as const, index: 0, key, lang: 'shared' as const, value, quote: value });
+  const own = {
+    ...pivot, formInfo: { ...pivot.formInfo, linkedin: 'https://linkedin.example.com/in/ruolan-xu', language: '英语', languageLevel: '熟练（C1）' },
+    fields: [...pivot.fields.filter((x) => !['github', 'website'].includes(x.key)), basic('github', 'github.example.com/ruolan-xu')],
+    thoughts: [{ id: 't', topic: 'self_evaluation' as const, title: '', text: '先把问题问清楚再动手。', lang: 'zh' as const }],
+  };
+  const add = (section: FormSection) => ({ token: section, section });
+  const adds = (profile: typeof pivot, fields: ScannedField[] = [], lang: 'zh' | 'en' = 'zh') => plan(fields, lang, [add('social'), add('works'), add('self'), add('language')], profile).adds.map((a) => a.section);
+  it('资料里有才点；英文表不加语言', () => {
+    expect(adds(own as typeof pivot)).toEqual(['social', 'self', 'language']);
+    expect(adds({ ...own, formInfo: {}, fields: own.fields.filter((x) => x.key !== 'github'), thoughts: [] } as typeof pivot)).toEqual([]);
+    expect(adds(own as typeof pivot, [], 'en')).not.toContain('language');
+  });
+  it('社交账号：先选平台，选上了才写链接，写完才加下一行', () => {
+    const row = (platform: string, link: string) => at('social', 1, [['社交平台', { tag: 'combobox', value: platform }], ['URL / ID', { value: link }]]);
+    const go = (platform: string, link: string) => { const p = plan(row(platform, link), 'zh', [add('social')], own as typeof pivot); return [p.got, p.adds.length]; };
+    expect(go('', '')).toEqual([[['社交平台', 'GitHub']], 0]);
+    expect(go('Github', '')).toEqual([[['URL / ID', 'https://github.example.com/ruolan-xu']], 0]);
+    expect(go('Github', 'https://github.example.com/ruolan-xu')).toEqual([[], 1]);
+    // 用户自己写的别的平台不动
+    expect(go('微信', '')).toEqual([[], 0]);
+    expect(pickAutoOption(['微信', '领英', 'Github', '个人网站'], { target: 'basic.socialPlatform', value: 'GitHub' })).toBe('Github');
+  });
+  it('掌握程度按场合问时往低里对', () => {
+    const level = (value: string) => pickAutoOption(['入门', '日常会话', '商务会话', '无障碍沟通', '母语'], { target: 'form.languageLevel', value });
+    expect(['一般', '良好', '熟练', '精通', '母语'].map(level)).toEqual(['日常会话', '日常会话', '商务会话', '无障碍沟通', '母语']);
+  });
+  it('「语言」只在语言能力那一块里认', () => {
+    expect(plan([f('语言', { tag: 'combobox' })], 'zh', [], own as typeof pivot).got).toEqual([]);
+    expect(plan(at('language', 1, [['语言', { tag: 'combobox' }]]), 'zh', [], own as typeof pivot).got).toEqual([['语言', '英语']]);
+  });
 });
