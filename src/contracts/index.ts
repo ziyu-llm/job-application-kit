@@ -17,3 +17,4 @@ export * from './interview';
 export * from './backup';
 export * from './radar';
 export * from './lang';
+export * from './places';

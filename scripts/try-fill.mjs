@@ -64,13 +64,18 @@ try {
     const before = await page.eval(SNAPSHOT());
     // 侧边栏在这里是普通标签页，问「当前标签页」会问到它自己：让它以为当前是网申页
     const panel = await cdp.open(`chrome-extension://${id}/sidepanel.html`, null, `{ const all = chrome.tabs.query.bind(chrome.tabs); chrome.tabs.query = (q, done) => { const p = q?.active ? chrome.tabs.get(${tabId}).then((t) => [t]) : all(q); return done ? void p.then(done) : p; }; }`);
+    const shot = async (name) => writeFileSync(join(opt.out, `${i + 1}-sidebar-${name}.png`), Buffer.from((await panel.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await panel.send('Emulation.setDeviceMetricsOverride', { width: 400, height: 900, deviceScaleFactor: 2, mobile: false });
     for (let round = 0; round < (opt.again ? 2 : 1); round++) {
       const name = round ? '再填一次' : '自动填写这一页';
       if (!await panel.until(`[...document.querySelectorAll('button')].some((b) => b.textContent === ${JSON.stringify(name)} && !b.disabled)`, 15000)) throw new Error(`侧边栏没有「${name}」：${await panel.eval('document.body.innerText')}`);
+      if (!round) await shot('1-ready');
       const start = Date.now();
       await panel.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)}).click()`);
+      if (!round) { await sleep(700); await shot('2-filling'); }
       const done = await panel.until("[...document.querySelectorAll('button')].some((b) => b.textContent === '再填一次')", 120000);
-      console.log(`${round ? '第二次' : '第一次'}：${done ? `${((Date.now() - start) / 1000).toFixed(1)} 秒` : '超时'}，侧边栏显示「${await panel.eval("document.querySelector('.autofill h2, .autofill .error')?.textContent")}」`);
+      console.log(`${round ? '第二次' : '第一次'}：${done ? `${((Date.now() - start) / 1000).toFixed(1)} 秒` : '超时'}，侧边栏显示「${await panel.eval("document.querySelector('.autofill div')?.textContent")}」`);
+      if (!round) await shot('3-done');
       const after = await page.eval(SNAPSHOT());
       const lines = after.map((f) => `${f.value ? (before.find((b) => b.key === f.key)?.value === f.value ? '原有' : '填了') : '空着'}  ${f.label}${f.value ? ` = ${f.value.replace(/\n/g, '⏎').slice(0, 70)}` : ''}`);
       console.log(lines.join('\n'));
@@ -78,8 +83,6 @@ try {
     const file = join(opt.out, `${i + 1}-${new URL(url).hostname}.png`);
     const { cssContentSize: size } = await page.send('Page.getLayoutMetrics');
     writeFileSync(file, Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(size.height, 6000), scale: 1 } })).data, 'base64'));
-    await panel.send('Emulation.setDeviceMetricsOverride', { width: 400, height: 900, deviceScaleFactor: 2, mobile: false });
-    writeFileSync(file.replace('.png', '-sidebar.png'), Buffer.from((await panel.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     console.log(`拦下的请求：${blocked.length ? [...new Set(blocked)].join('；') : '无'}\n网页地址没变：${(await page.eval('location.href')).split(/[?#]/)[0] === url.split(/[?#]/)[0]}\n截图：${file}`);
     await panel.close(); await page.close();
   }

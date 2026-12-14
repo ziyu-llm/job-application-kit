@@ -17,8 +17,9 @@ describe('标题要整个对得上', () => {
   it.each([
     ['First Name*', 'form.firstName'], ['Legal Name', 'basic.name'], ['Email Address (required)', 'basic.email'], ['LinkedIn Profile URL', 'form.linkedin'],
     ['Phone', 'basic.phone'], ['Location (City)*', 'basic.city'], ['请输入您的手机号', 'basic.phone'], ['真实姓名：', 'basic.name'], ['毕业院校', 'education.school'], ['Website', 'basic.website'],
+    ['Country*', 'form.country'], ['Country Phone Code*', 'basic.phoneCode'], ['Phone Device Type*', 'basic.phoneType'], ['Province or City', 'form.province'], ['How Did You Hear About Us?*', 'form.jobSource'], ['Have you previously worked for NVIDIA as an employee or contractor?*', 'form.workedBefore'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toEqual([target]));
-  it.each(['Other Website', 'Company URL', 'Phone Device Type', 'Location', 'Current company', '公司电话', '父亲姓名', 'Reference name', 'User name', 'Are you open to relocation to our city?', 'Email me about new jobs', '(Optional) Personal Preferences', 'Country'])(
+  it.each(['Other Website', 'Company URL', 'Location', 'Current company', '公司电话', '父亲姓名', 'Reference name', 'User name', 'Are you open to relocation to our city?', 'Email me about new jobs', '(Optional) Personal Preferences', 'Have you ever worked for a government agency?'])(
     '%s 不填', (label) => expect(strictTargets(label).targets).toEqual([]));
   it('年、月分开的框', () => {
     expect(strictTargets('Start Date Month')).toMatchObject({ part: 'month' });
@@ -29,15 +30,15 @@ describe('标题要整个对得上', () => {
 describe('基本信息', () => {
   it('有答案的填，没有的、开放题、已有内容的不动', () => {
     const { got } = plan([f('First Name*'), f('Last Name*'), f('Email*', { value: 'old@example.com' }), f('Phone'), f('Country'), f('Why do you want to join us?', { tag: 'textarea' })]);
-    expect(got).toEqual([['First Name*', 'Ruolan'], ['Last Name*', 'Xu'], ['Phone', expect.stringContaining('136')]]);
+    expect(got).toEqual([['First Name*', 'Ruolan'], ['Last Name*', 'Xu'], ['Phone', expect.stringContaining('136')], ['Country', 'China']]);
   });
-  it('名和姓没填时不拿英文姓名拆出来的顶上', () => {
+  it('名和姓没填时，用英文简历的姓名拆', () => {
     const profile = { ...pivot, formInfo: { ...pivot.formInfo, firstName: '', lastName: '' } };
-    expect(plan([f('First Name'), f('Last Name')], 'en', [], profile).got).toEqual([]);
+    expect(plan([f('First Name'), f('Last Name')], 'en', [], profile).got).toEqual([['First Name', 'Ruolan'], ['Last Name', 'Xu']]);
   });
   it('英文表不填中文，也不拿中文版顶上', () => {
     const profile = { ...pivot, fields: pivot.fields.filter((x) => x.lang !== 'en') };
-    expect(plan([f('Full name'), f('Gender'), f('Expected salary')], 'en', [], profile).got).toEqual([]);
+    expect(plan([f('Full name'), f('Gender'), f('Expected salary'), f('First name')], 'en', [], { ...profile, formInfo: { ...profile.formInfo, firstName: '' } }).got).toEqual([]);
   });
   it('紧急联系人、推荐人的框不填本人的', () => {
     expect(plan([f('姓名', { section: 'person' }), f('手机', { section: 'person' })], 'zh').got).toEqual([]);
@@ -132,4 +133,47 @@ describe('区号单独一格时，号码框不带区号', () => {
   it.each([['+86 136-0000-8192', '13600008192'], ['+8613600008192', '13600008192'], ['(+86) 136 0000 8192', '13600008192'], ['0086-13600008192', '13600008192'], ['136-0000-8192', '13600008192'], ['+1 (212) 555-0100', '2125550100']])('%s → %s', (value, want) => expect(phone(value)).toBe(want));
   it('认不出区号到哪里为止就留空', () => expect(phone('+999 13600008192')).toBeUndefined());
   it('没有单独的区号格时，原样填', () => expect(phone('+86 136-0000-8192', 'Email')).toBe('+86 136-0000-8192'));
+});
+
+describe('Workday 第 1 页', () => {
+  const box = (label: string, value: string, extra: Partial<ScannedField> = {}) => f(label, { tag: 'combobox', value, preset: true, ...extra });
+  const person = (city: string, info: object = {}) => ({ ...pivot, formInfo: { ...pivot.formInfo, country: '', province: '', ...info }, fields: pivot.fields.map((x) => (x.section === 'basic' && x.key === 'city' && x.lang === 'en' ? { ...x, value: city } : x)) });
+  it('网站预先选好的美国和 +1，按资料换成中国；用户碰过的不换', () => {
+    const fields = [box('Country*', 'United States of America'), box('Country Phone Code*', 'United States of America (+1)'), f('Phone Number*')];
+    expect(plan(fields).fills.map((x) => [x.value, !!x.replace])).toEqual([['China', true], ['+86', true], ['13600008192', false]]);
+    expect(plan(fields.map((x) => ({ ...x, preset: undefined }))).got).toEqual([['Phone Number*', '13600008192']]);
+    expect(plan([box('Country*', 'China'), box('Country Phone Code*', 'China (+86)')]).got).toEqual([]);
+  });
+  it('没填国家和省时，从简历里的城市推', () => {
+    const fields = [f('Country'), f('City'), f('Province or City')];
+    expect(plan(fields, 'en', [], person('Hangzhou, China')).got.map(([, v]) => v)).toEqual(['China', 'Hangzhou', 'Zhejiang']);
+    expect(plan(fields, 'en', [], person('New York, NY')).got.map(([, v]) => v)).toEqual(['United States', 'New York', 'New York']);
+    expect(plan(fields, 'en', [], person('Suzhou')).got.map(([, v]) => v)).toEqual(['Suzhou']);
+  });
+  it('两组标题一样的中文姓名框：name 带 Local 的写汉字，另一组写拼音', () => {
+    const zh = pivot.fields.find((x) => x.key === 'name' && x.lang === 'zh')!.value;
+    expect(plan([f('Chinese Family Name', { name: 'legalName--lastNameLocal' }), f('Chinese Given Name', { name: 'legalName--firstNameLocal' }), f('Chinese Family Name', { name: 'legalName--lastName' }), f('Chinese Given Name', { name: 'legalName--firstName' })]).got.map(([, v]) => v))
+      .toEqual([zh[0], zh.slice(1), 'Xu', 'Ruolan']);
+  });
+  it('有没有在这家工作过：只在资料里写了「没有」、题里点名的就是这张表的公司时答 No', () => {
+    const ask = (company: string, page: string, workedBefore = '没有') => planAutofill({ fields: [f(`Have you previously worked for ${company}?`, { tag: 'radio', options: ['Yes', 'No'] })], adders: [], page }, { profile: person('Shanghai', { workedBefore }), lang: 'en' }).fills[0]?.value;
+    expect(ask('NVIDIA', 'https://nvidia.example.com/apply')).toBe('No');
+    expect(ask('Deloitte', 'https://nvidia.example.com/apply')).toBeUndefined();
+    expect(ask('Thornbury', 'https://thornbury.example.com')).toBeUndefined();
+    expect(ask('NVIDIA', 'https://nvidia.example.com', '有')).toBeUndefined();
+  });
+  it('资料里没有的，记下来提醒补一次', () => {
+    expect(plan([f('Address Line 1'), f('Postal Code'), f('Phone')], 'en', [], { ...pivot, formInfo: {} }).missing).toEqual(['address', 'postalCode']);
+  });
+  it('电话前面紧挨着的 Country 是区号', () => {
+    expect(plan([f('Country*', { tag: 'combobox' }), f('Phone*')]).got).toEqual([['Country*', '+86'], ['Phone*', expect.stringContaining('136')]]);
+  });
+  it('区号、省份、来源、电话类型的选项只选唯一对得上的', () => {
+    const pick = (options: string[], target: string, value: string, raw?: string) => pickAutoOption(options, { target: target as never, value, raw });
+    expect(pick(['Canada (+1)', 'United States of America (+1)', 'China (+86)', 'Andorra (+376)'], 'basic.phoneCode', '+1', '美国')).toBe('United States of America (+1)');
+    expect(pick(['Canada (+1)', 'United States of America (+1)'], 'basic.phoneCode', '+1')).toBeNull();
+    expect(pick(['Home', 'Home Cellular'], 'basic.phoneType', 'Mobile')).toBe('Home Cellular');
+    expect(pick(['Nei Mongol', 'Shaanxi', 'Shanxi'], 'form.province', '内蒙古')).toBe('Nei Mongol');
+    expect(pick(['LinkedIn', 'Company Website', 'Other'], 'form.jobSource', 'Company Website', '公司官网')).toBe('Company Website');
+  });
 });

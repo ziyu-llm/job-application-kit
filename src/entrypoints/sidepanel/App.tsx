@@ -43,7 +43,7 @@ function pageKind(answer: { jobLike?: boolean } | null, loading: boolean): PageK
 }
 export function App({ connection = pageConnection, engineFactory = getEngine }: { connection?: PanelConnection; engineFactory?: (options: EngineOptions) => EngineApi }) {
   const [focused, setFocused] = useState<FocusedTarget | null>(null);
-  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; kind: PageKind; form?: boolean }>({ url: '', lang: 'zh', kind: 'loading' });
+  const [page, setPage] = useState<{ url: string; tabId?: number; lang: Lang; kind: PageKind; form?: boolean; title?: string }>({ url: '', lang: 'zh', kind: 'loading' });
   const [applyTabs, setApplyTabs] = useState<Record<string, number>>({});
   const [jobs, setJobs] = useState<Job[]>();
   const [job, setJob] = useState<Job>();
@@ -75,7 +75,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       void Promise.all([browser.tabs.query({ active: true, currentWindow: true }), connection.request({ type: 'GET_PAGE_LANG' }).catch(() => null)]).then(([tabs, message]) => {
         if (!active || request !== version) return;
         const langMessage = isExtensionMessage(message) && message.type === 'PAGE_LANG' ? message : null;
-        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', kind: pageKind(langMessage, tabs[0]?.status === 'loading'), form: langMessage?.formLike === true });
+        setPage({ tabId: tabs[0]?.id, url: tabs[0]?.url ?? langMessage?.url ?? '', lang: langMessage?.lang.lang ?? 'zh', kind: pageKind(langMessage, tabs[0]?.status === 'loading'), form: langMessage?.formLike === true, title: tabs[0]?.title });
       }).catch(() => {});
     };
     const stopReread = () => { timers.forEach(clearTimeout); timers = []; };
@@ -205,11 +205,16 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   if (!job && group) return <main className="sidebar"><div className="sb-scroll group-screen">{status}<JobsGroup jobs={jobs ?? []} group={group} query={query} sort={sort} disabled={locked} onQuery={setQuery} onSort={setSort} onBack={() => { setListGroup(undefined); setQuery(''); setSort('recent'); }} onOpen={openJob} /></div></main>;
   // 没收过的网申页在首页直接填；收过的走「继续填这家」，进岗位里填。
   // 认出网申表时放最上面；认不出时（表在 iframe 里就认不出）放在下面，照样能点
-  const autofill = !formJob && (page.kind === 'job' || page.kind === 'other') ? <AutofillCard connection={connection} tabId={page.tabId} url={page.url} lang={page.lang} /> : null;
+  const autofill = !formJob && (page.kind === 'job' || page.kind === 'other') ? <AutofillCard connection={connection} tabId={page.tabId} url={page.url} title={page.title} lang={page.lang} /> : null;
+  // 网申页上只留一张卡片。同一页里也有岗位描述、或这个岗位已经收过，下面给一行小字
+  const onForms = page.form && !!autofill;
   if (!job) return <main className="sidebar" data-step="match"><div className="sb-scroll home">
     {page.form && autofill}
-    {page.form && autofill && focused && <FillAssistant target={focused} connection={connection} lang={page.lang} />}
-    <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开岗位，继续填写网申。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => { openJob(here); if (formJob) setStep('fill'); }}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : <><h2>{PAGE_HINTS[page.kind].title}</h2><p>{PAGE_HINTS[page.kind].text}</p><button className={page.kind === 'job' ? 'big' : 'big ghost'} disabled={locked} onClick={collect}>收进来</button></>}{status}</section>
+    {page.form && autofill && focused && <FillAssistant brief target={focused} connection={connection} lang={page.lang} />}
+    {!onForms && <section className="paper now"><p className="cap">你正在看的网页</p>{here ? <><h2>{formJob ? `${here.company || '这家公司'}的网申表` : `${here.company || '公司名待填写'}，${here.role || '岗位名待填写'}`}</h2><p>{formJob ? '打开岗位，继续填写网申。' : '这个岗位已经收过了。'}</p><button className="big" disabled={locked} onClick={() => { openJob(here); if (formJob) setStep('fill'); }}>{formJob ? '继续填这家' : '打开这个岗位'}</button></> : <><h2>{PAGE_HINTS[page.kind].title}</h2><p>{PAGE_HINTS[page.kind].text}</p><button className={page.kind === 'job' ? 'big' : 'big ghost'} disabled={locked} onClick={collect}>收进来</button></>}{status}</section>}
+    {onForms && (here ? <button className="manager-link" disabled={locked} onClick={() => openJob(here)}><span><strong>打开这个岗位</strong><small>{here.company || '公司名待填写'}，{here.role || '岗位名待填写'}</small></span><span aria-hidden="true">›</span></button>
+      : page.kind === 'job' && <button className="manager-link" disabled={locked} onClick={collect}><span><strong>收下这个岗位</strong><small>选中岗位描述后点这里，生成匹配度</small></span><span aria-hidden="true">›</span></button>)}
+    {onForms && status}
     {!page.form && autofill}
     {newJobs > 0 && <a className="radar-hint" href={`/manager.html${managerHash({ page: 'radar' })}`} target="_blank" rel="noreferrer"><span>今天有 <b>{newJobs}</b> 个新岗位</span><span aria-hidden="true">›</span></a>}
     {!jobs && <p className="cap">正在读取岗位…</p>}
@@ -247,7 +252,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       </>}
       {step === 'tailor' && <TailoringPanel ref={tailorRef} key={`${job.id}:tailor`} job={job} onSave={save} engineFactory={engineFactory} lang={language} onLanguageChange={setLanguage} index={tailorIndex} onIndexChange={setTailorIndex} onVisibleCount={setTailorCount} onBusyChange={setChildBusy} />}
       {step === 'go' && <><h2>去投递</h2><section className="paper step-paper"><h3>投递页</h3><p className="url">{applyUrlOf(job) ?? '还没有投递链接'}</p>{linkEditing ? <><label>投递链接<input placeholder="粘贴投递页的网址" value={link} onChange={e => setLink(e.target.value)} /></label><div className="btns"><button disabled={locked} onClick={() => void run(async () => { const url = link.trim(); if (!isHttpUrl(url)) throw new Error('请填写有效的 http 或 https 网址，其他内容不能保存。'); await save(current => ({ ...current, applyUrl: url })); setLinkEditing(false); setNotice('投递链接已保存'); })}>保存链接</button><button className="link" onClick={() => setLinkEditing(false)}>取消</button></div></> : <button className="link" onClick={() => { setLink(applyUrlOf(job) ?? ''); setLinkEditing(true); }}>{applyUrlOf(job) ? '修改投递链接' : '＋ 填上投递链接'}</button>}</section><p className="cap">在投递页点击输入框，即可从侧边栏选择内容填入。</p></>}
-      {step === 'fill' && <>{!onForm(job) && <div className="note warn">当前网页不是该岗位的投递页。</div>}<AutofillCard connection={connection} tabId={page.tabId} url={page.url} lang={language} job={job} /><FillAssistant key={`${job.id}:fill`} target={focused} connection={connection} lang={language} job={job} onSave={save} engineFactory={engineFactory} onBusyChange={setChildBusy} onFilled={target => setFilled(prev => ({ ...prev, [job.id]: [...new Set([...(prev[job.id] ?? []), JSON.stringify([target.tabId, target.frameId, target.field.fieldToken])])] }))} /></>}
+      {step === 'fill' && <>{!onForm(job) && <div className="note warn">当前网页不是该岗位的投递页。</div>}<AutofillCard connection={connection} tabId={page.tabId} url={page.url} lang={language} job={job} />{focused && <FillAssistant key={`${job.id}:fill`} target={focused} connection={connection} lang={language} job={job} onSave={save} engineFactory={engineFactory} onBusyChange={setChildBusy} onFilled={target => setFilled(prev => ({ ...prev, [job.id]: [...new Set([...(prev[job.id] ?? []), JSON.stringify([target.tabId, target.frameId, target.field.fieldToken])])] }))} />}</>}
       {step === 'interview' && <InterviewPanel job={job} disabled={locked} onCollect={() => void collectInterview(job)} onRemove={item => void deleteInterview(job, item)} />}
     </div>
     <footer className="foot"><button className="big" disabled={locked} onClick={primaryAction}>{primary}</button>{secondary && <button className="link" disabled={locked} onClick={secondaryAction}>{secondary}</button>}{note && <p className="cap">{note}</p>}</footer>

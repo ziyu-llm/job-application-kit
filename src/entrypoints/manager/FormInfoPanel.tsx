@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
-import { FORM_INFO_KEYS, FORM_INFO_LABELS, type FormInfo, type FormInfoKey } from '../../contracts';
+import { COUNTRY_OPTIONS, FORM_INFO_KEYS, FORM_INFO_LABELS, JOB_SOURCE_OPTIONS, WORKED_BEFORE_OPTIONS, type FormInfo, type FormInfoKey } from '../../contracts';
 
 export const FORM_GROUPS: readonly { title: string; keys: readonly FormInfoKey[] }[] = [
   { title: '个人信息', keys: ['firstName', 'lastName', 'gender', 'birthDate', 'politicalStatus', 'ethnicity'] },
   { title: '籍贯户口', keys: ['nativePlace', 'hukou'] },
-  { title: '求职意向', keys: ['expectedCity', 'expectedSalary', 'availableFrom', 'internDaysPerWeek'] },
+  { title: '现居地址', keys: ['country', 'province', 'address', 'postalCode'] },
+  { title: '求职意向', keys: ['expectedCity', 'expectedSalary', 'availableFrom', 'internDaysPerWeek', 'jobSource', 'workedBefore'] },
   { title: '成绩', keys: ['languageScores', 'gradeRank'] },
   { title: '紧急联系人', keys: ['emergencyContactName', 'emergencyContactPhone'] },
   { title: '链接', keys: ['linkedin'] },
 ];
 export const POLITICAL_OPTIONS = ['中共党员', '中共预备党员', '共青团员', '群众', '其他'] as const;
-const OPTIONS: Partial<Record<FormInfoKey, readonly string[]>> = { gender: ['女', '男', '不填'], politicalStatus: POLITICAL_OPTIONS };
+const OPTIONS: Partial<Record<FormInfoKey, readonly string[]>> = { gender: ['女', '男', '不填'], politicalStatus: POLITICAL_OPTIONS, country: COUNTRY_OPTIONS, jobSource: JOB_SOURCE_OPTIONS, workedBefore: WORKED_BEFORE_OPTIONS };
 const MONTH_KEYS = new Set<FormInfoKey>(['birthDate', 'availableFrom']);
 
 export function FormInfoPanel({ value = {}, onChange }: { value?: FormInfo; onChange: (value: FormInfo) => void }) {

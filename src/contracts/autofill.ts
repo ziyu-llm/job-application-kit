@@ -2,9 +2,10 @@
 // 宁可少填，不可填错：标题必须整个对得上（不是「包含这个词」），对不上、对得上好几项的都不填。
 // 这里只做判断，不碰网页；扫描和写入在 src/page/autofill.ts。
 import type { Lang } from './common';
-import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
+import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
 import type { Job } from './job';
 import type { FocusedField } from './messages';
+import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, optionCountry, provinceOf, splitChineseName, splitPhone } from './places';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
 
 /** 一个框在网页的哪一块。person = 紧急联系人、推荐人这类「别人的资料」 */
@@ -14,23 +15,29 @@ export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'p
 
 /** 扫网页扫出来的一个框。按网页上从上到下的顺序排 */
 export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
-  tag: 'input' | 'textarea' | 'select' | 'combobox';
+  /** radio = 一组单选，options 是每一项的文字 */
+  tag: 'input' | 'textarea' | 'select' | 'combobox' | 'radio';
   /** 框里现在的内容，空的就是空字符串 */
   value: string;
+  /** 里面的内容是网站预先选好的，用户打开网页以后没碰过。只有国家和区号会据此改掉，见 planAutofill */
+  preset?: boolean;
   section: FormSection | null;
   /** 是在第几个小标题下面（每遇到一个小标题加一），用来分出不同的段 */
   block: number;
 }
 /** 「＋ 添加」按钮 */
 export interface ScannedAdder { token: string; section: FormSection }
-export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[] }
+/** page = 网页标题和网址，用来认这是哪家公司的表 */
+export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string }
 
-export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey };
+export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true };
 export interface AutoFill extends AutoValue { fieldToken: string; title: string }
 export interface AutofillPlan {
   fills: AutoFill[];
   /** 要先点的「添加」按钮：这一类的空格不够放下所有经历 */
   adds: { token: string; section: EntrySection }[];
+  /** 这一页问到、网申常用资料里还没填的 */
+  missing: FormInfoKey[];
 }
 
 const HEADINGS: [FormSection, RegExp][] = [
@@ -53,6 +60,18 @@ const ENTRY_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = Object.fr
     [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation'] : [])]],
   ]),
 );
+/** 只在自动填写里认：区号、电话类型是从手机号推出来的，不是一项单独的资料 */
+const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
+  'basic.phoneCode': ['country phone code', 'phone country code', 'country code', 'dial code', '区号', '国际区号', '国家代码', '国家码'],
+  'basic.phoneType': ['phone device type', 'phone type', '电话类型'],
+  'form.firstName': ['chinese given name', 'legal first name'], 'form.lastName': ['chinese family name', 'legal last name'],
+  'form.province': ['province or city', 'province city', '省'],
+  'form.address': ['address', 'address 1', '地址'],
+};
+/** 以问题的样子出现、但答案固定的题 */
+const SOURCE_QUESTION = /^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
+// 公司名要大写开头，所以不能忽略大小写：「worked for a government agency」问的是别的事
+const WORKED_QUESTION = /^[Hh]ave you (?:(?:ever|previously|before) )*(?:been employed|worked) (?:for|at|by|with) ([A-Z][\w&.-]*|us\b|this company|our company)/;
 /** 标题里只写这些词时太含糊，不自动填：「Location」可能是工作地点 */
 const VAGUE = new Set(['location', '联系方式']);
 /** 去掉命中的关键词以后，只剩这些词才算「整个标题对得上」 */
@@ -71,6 +90,9 @@ const DATE_PART: [DatePart, RegExp][] = [['month', /\bmonth\b|月份|^月$|\bmm\
 
 /** 标题整个对得上的资料，加上框只要年还是只要月 */
 export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
+  const asked = label.replace(/\s+/g, ' ').trim();
+  if (SOURCE_QUESTION.test(asked)) return { targets: ['form.jobSource'], part: null };
+  if (WORKED_QUESTION.test(asked)) return { targets: ['form.workedBefore'], part: null };
   if (/[?？]/.test(label)) return { targets: [], part: null };
   let title = normalizeTitle(label);
   if (!title || title.length > 60) return { targets: [], part: null };
@@ -80,7 +102,7 @@ export function strictTargets(label: string): { targets: FillTargetKey[]; part: 
   for (const [, re] of parts) title = title.replace(re, ' ');
   title = title.replace(/\s+/g, ' ').trim();
   const targets = new Set<FillTargetKey>();
-  for (const table of [FILL_HINTS, ENTRY_HINTS]) {
+  for (const table of [FILL_HINTS, ENTRY_HINTS, AUTO_HINTS]) {
     for (const [key, words] of Object.entries(table) as [FillTargetKey, readonly string[]][]) {
       if (words.some((w) => !VAGUE.has(w) && covers(title, normalizeTitle(w), LINKS.has(key)))) targets.add(key);
     }
@@ -108,22 +130,20 @@ function degreeLevel(text: string): string | null {
   const hits = DEGREES.filter(([, re]) => re.test(text));
   return hits.length === 1 ? hits[0]![0] : null;
 }
-/** 只写城市名也不会认错的中国大城市。重名的（苏州 / 宿州都是 Suzhou）不放进来 */
-const CHINA_CITIES = new Set(['beijing', 'shanghai', 'tianjin', 'chongqing', 'guangzhou', 'shenzhen', 'hangzhou', 'nanjing', 'chengdu', 'wuhan', "xi'an", 'xian', 'qingdao', 'dalian', 'xiamen', 'changsha', 'hefei', 'zhengzhou', 'shenyang', 'harbin', 'ningbo']);
 const US_STATES: Record<string, string> = Object.fromEntries(('al alabama,ak alaska,az arizona,ar arkansas,ca california,co colorado,ct connecticut,de delaware,fl florida,ga georgia,hi hawaii,id idaho,il illinois,in indiana,ia iowa,ks kansas,ky kentucky,la louisiana,me maine,md maryland,ma massachusetts,mi michigan,mn minnesota,ms mississippi,mo missouri,mt montana,ne nebraska,nv nevada,nh new hampshire,nj new jersey,nm new mexico,ny new york,nc north carolina,nd north dakota,oh ohio,ok oklahoma,or oregon,pa pennsylvania,ri rhode island,sc south carolina,sd south dakota,tn tennessee,tx texas,ut utah,vt vermont,va virginia,wa washington,wv west virginia,wi wisconsin,wy wyoming')
   .split(',').map((s) => [s.slice(0, 2), s.slice(3)]));
-const COUNTRIES: Record<string, string> = { us: 'united states', usa: 'united states', 'u.s.': 'united states', 'u.s.a.': 'united states', uk: 'united kingdom', prc: 'china' };
 const placeParts = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").split(/[,，]/).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
 /** 选项是不是资料里的这个城市：城市名一样，资料里写了州、省、国家的也要都对得上 */
 function sameCity(option: string, value: string): boolean {
   const [city, ...rest] = placeParts(value); const [name, ...where] = placeParts(option);
   if (!city || (name !== city && name !== `${city}市`)) return false;
-  const full = (s: string) => COUNTRIES[s] ?? US_STATES[s] ?? s;
+  const full = (s: string) => countryOf(s) ?? US_STATES[s] ?? s;
   if (rest.length) return where.length > 0 && rest.every((r) => where.some((w) => full(w) === full(r)));
-  return !CHINA_CITIES.has(city) || !where.length || ['china', 'cn', '中国'].includes(where.at(-1)!);
+  return !CHINA_CITIES[city] || !where.length || ['china', 'cn', '中国'].includes(where.at(-1)!);
 }
 /** 边打字边查的下拉框里打什么：城市只打城市名，带着州和国家常常查不到 */
-export const searchText = (c: AutoValue) => (c.target === 'basic.city' ? c.value.split(/[,，]/)[0]!.trim() : c.value);
+export const searchText = (c: AutoValue) => (c.target === 'basic.city' ? cityOnly(c.value) : c.target === 'form.country' ? countryEnglish(countryOf(c.value) ?? '') ?? c.value : c.value);
+const cityOnly = (value: string) => value.split(/[,，]/)[0]!.trim();
 /** 下拉框里选哪一项：只要唯一对得上的。不像点框填那样「互相包含就算」，那样会把「上海大学」选成别的学校 */
 export function pickAutoOption(options: readonly string[], c: AutoValue): string | null {
   const only = (list: string[]) => (list.length === 1 ? list[0]! : null);
@@ -136,6 +156,16 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
     return level ? only(options.filter((o) => degreeLevel(o) === level)) : null;
   }
   if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value)));
+  if (c.target === 'form.country') return only(options.filter((o) => optionCountry(o) === countryOf(c.value)));
+  if (c.target === 'basic.phoneCode') {
+    // raw 是现居国家：美国和加拿大都是 +1，靠它分
+    const same = options.filter((o) => hasDial(o, c.value.replace('+', '')));
+    return only(same) ?? only(same.filter((o) => c.raw && optionCountry(o) === c.raw));
+  }
+  if (c.target === 'basic.phoneType') return only(options.filter((o) => /mobile|cell|手机/i.test(o)));
+  if (c.target === 'form.province') return only(options.filter((o) => (provinceOf(c.value) ? provinceOf(o)?.[0] === provinceOf(c.value)![0] : false) || norm(US_STATES[o.trim().toLowerCase()] ?? o) === norm(US_STATES[c.value.trim().toLowerCase()] ?? c.value)));
+  if (c.target === 'form.jobSource') return only(options.filter((o) => jobSource(c.raw ?? '').match.test(o)));
+  if (c.target === 'form.workedBefore') return only(options.filter((o) => /^(no|否|没有|不是)(?![a-z])/i.test(o.trim())));
   return null;
 }
 
@@ -167,7 +197,7 @@ const ANCHOR: Record<EntrySection, string> = { education: 'school', experience: 
 /** 反过来：标题是这一项，就知道在哪一类经历里 */
 export const ENTRY_ANCHORS: Partial<Record<FillTargetKey, EntrySection>> = { 'education.school': 'education', 'experience.company': 'experience', 'project.name': 'project' };
 /** 在哪一块里都不会认错的基本信息 */
-const SAFE_ANYWHERE: ReadonlySet<FillTargetKey> = new Set<FillTargetKey>(['basic.email', 'basic.phone', 'basic.github', 'form.linkedin']);
+const SAFE_ANYWHERE: ReadonlySet<FillTargetKey> = new Set<FillTargetKey>(['basic.email', 'basic.phone', 'basic.phoneCode', 'basic.phoneType', 'basic.github', 'form.linkedin']);
 const CJK = /[㐀-鿿]/;
 
 function usable(profile: Profile, lang: Lang, section: FieldSection, key?: string): ProfileField[] {
@@ -178,10 +208,66 @@ function entriesOf(ctx: Ctx, section: EntrySection): number[] {
   return [...new Set(usable(ctx.profile, ctx.lang, section).filter((f) => f.lang === ctx.lang).map((f) => f.index))].sort((a, b) => a - b);
 }
 
-function valueFor(target: FillTargetKey, entry: number | null, field: ScannedField, part: DatePart | null, ctx: Ctx): AutoValue | null {
+/** 住在哪：先看网申常用资料，再看简历里的城市写了哪个国家、哪个州 */
+function homeOf(ctx: Ctx): { country: string | null; province: string } {
+  const city = usable(ctx.profile, ctx.lang, 'basic', 'city')[0]?.value ?? ''; const [name, ...rest] = placeParts(city);
+  const state = rest.map((x) => US_STATES[x] ?? (Object.values(US_STATES).includes(x) ? x : '')).find(Boolean) ?? '';
+  const country = countryOf(ctx.profile.formInfo?.country ?? '') ?? (rest.length ? countryOf(rest.at(-1)!) : null)
+    ?? (state ? '美国' : name && CHINA_CITIES[name] ? '中国大陆' : null);
+  const written = ctx.profile.formInfo?.province?.trim() ?? '';
+  const china = provinceOf(written) ?? rest.map(provinceOf).find(Boolean) ?? (!written && name && CHINA_CITIES[name] ? provinceOf(CHINA_CITIES[name]) : null);
+  return { country, province: china ? china[ctx.lang === 'zh' ? 0 : 1] : written || state.replace(/\b[a-z]/g, (c) => c.toUpperCase()) };
+}
+/** 从别的资料推出来的几项。undefined = 不归这里管，null = 这里管、但没有答案 */
+function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: ScannedField): AutoValue | null | undefined {
+  const info = ctx.profile.formInfo ?? {}; const has = (t: FillTargetKey) => scan.fields.some((f) => strictTargets(fieldTitle(f)).targets.includes(t));
+  const phone = () => splitPhone(usable(ctx.profile, ctx.lang, 'basic', 'phone')[0]?.value ?? '', homeOf(ctx).country);
+  switch (target) {
+    case 'form.firstName': case 'form.lastName': {
+      const key = target === 'form.firstName' ? 'firstName' : 'lastName';
+      // 选了中国以后，Workday 有两组标题一样的姓名框，name 带 Local 的要写汉字
+      if (/local$/i.test(field.name)) {
+        const zh = splitChineseName(ctx.profile.fields.find((f) => f.section === 'basic' && f.key === 'name' && f.lang !== 'en')?.value ?? '');
+        return zh ? { target, value: key === 'firstName' ? zh.given : zh.family } : null;
+      }
+      const value = info[key]?.trim() || splitEnglishName(ctx.profile)?.[key];
+      return value && (ctx.lang === 'zh' || !CJK.test(value)) ? { target, value } : null;
+    }
+    case 'form.country': {
+      const { country } = homeOf(ctx); if (!country) return null;
+      return { target, value: ctx.lang === 'zh' ? country : countryEnglish(country)!, replace: true };
+    }
+    case 'form.province': { const value = homeOf(ctx).province; return value && (ctx.lang === 'zh' || !CJK.test(value)) ? { target, value } : null; }
+    case 'basic.phoneCode': { const { code } = phone(); return code ? { target, value: `+${code}`, raw: homeOf(ctx).country ?? undefined, replace: true } : null; }
+    case 'basic.phoneType': { const { code, local } = phone(); return code === '86' && local && isChinaMobile(local) ? { target, value: ctx.lang === 'zh' ? '手机' : 'Mobile' } : null; }
+    // 区号单独一格时，号码框只要号码本身，带 +86 会报格式错误
+    case 'basic.phone': { if (!has('basic.phoneCode')) return undefined; const { local } = phone(); return local ? { target, value: local } : null; }
+    case 'basic.city': {
+      const value = usable(ctx.profile, ctx.lang, 'basic', 'city')[0]?.value ?? '';
+      return value && (has('form.country') || has('form.province')) ? { target, value: cityOnly(value) } : undefined;
+    }
+    case 'form.jobSource': { const kind = info.jobSource?.trim(); if (!kind) return null; const s = jobSource(kind); return { target, value: ctx.lang === 'zh' ? s.zh : s.text, raw: kind }; }
+    case 'form.workedBefore': {
+      if (info.workedBefore !== '没有') return null;
+      // 题里点名的要是这张表的公司（问的可能是审计方、客户），而且简历里没在那里待过
+      const name = fieldTitle(field).replace(/\s+/g, ' ').trim().match(WORKED_QUESTION)?.[1]?.toLowerCase().replace(/[.,]+$/, '');
+      if (name && !/^(us|this company|our company)$/.test(name)) {
+        if (!(scan.page ?? '').toLowerCase().includes(name)) return null;
+        if (ctx.profile.fields.some((f) => f.section === 'experience' && f.key === 'company' && f.value.toLowerCase().includes(name))) return null;
+      }
+      return { target, value: ctx.lang === 'zh' ? '否' : 'No' };
+    }
+    default: return undefined;
+  }
+}
+
+function valueFor(target: FillTargetKey, entry: number | null, field: ScannedField, part: DatePart | null, ctx: Ctx, scan: FormScan): AutoValue | null {
   const [section, key] = target.split('.') as [FieldSection | 'form', string];
   let value: string; let candidate: AutoValue;
-  if (section === 'form') {
+  const derived = derivedValue(target, ctx, scan, field);
+  if (derived === null) return null;
+  if (derived) candidate = derived;
+  else if (section === 'form') {
     value = ctx.profile.formInfo?.[key as FormInfoKey]?.trim() ?? '';
     // 网申常用资料不分语言：英文表里不填中文
     if (!value || (ctx.lang === 'en' && CJK.test(value))) return null;
@@ -202,11 +288,13 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
   }
   if (!candidate.value || (field.maxLength !== null && candidate.value.length > field.maxLength)) return null;
   if (field.tag === 'input' && candidate.value.includes('\n')) return null;
-  if (field.tag === 'select') {
+  if (field.tag === 'select' || field.tag === 'radio') {
     const option = pickAutoOption(field.options ?? [], candidate);
     if (option === null) return null;
     return { ...candidate, value: option };
   }
+  // 「有没有在这里工作过」只答选择题
+  if (target === 'form.workedBefore' && field.tag !== 'combobox') return null;
   return candidate;
 }
 
@@ -220,15 +308,6 @@ const sameText = (a: string, b: string) => {
 /** 每个框的标题：有标题用标题，没有再看框里的提示字，最后看 name */
 export const fieldTitle = (f: Pick<ScannedField, 'label' | 'placeholder' | 'name'>) => f.label || f.placeholder || f.name;
 
-/** 区号单独一格 */
-const CODE_BOX = /(country|phone|dial(ing)?|calling) (phone )?code|区号|国家代码|国家码/i;
-const DIAL_CODE = /^\(?(?:\+|00)\s*(86|852|853|886|1|44|61|65|81|82|49|33|91|971)\)?[\s-]*/;
-/** 区号单独一格时，号码框只要号码本身，只留数字。认不出区号到哪里为止就返回 null */
-function localPhone(value: string): string | null {
-  const text = value.normalize('NFKC').trim(); const rest = text.replace(DIAL_CODE, '');
-  return /^(\+|00|\(\+)/.test(rest) ? null : rest.replace(/\D/g, '') || null;
-}
-
 export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   // 工作和实习分两块的表：资料里的是实习，只填实习那块
   const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
@@ -236,12 +315,14 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const toEntry = (s: FormSection | null): EntrySection | null =>
     s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' ? s : null;
 
-  const codeApart = scan.fields.some((f) => CODE_BOX.test(fieldTitle(f)));
-  const plan: AutofillPlan = { fills: [], adds: [] };
+  const plan: AutofillPlan = { fills: [], adds: [], missing: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
-    if (k.field.value.trim()) return;
-    const v = valueFor(target, entry, k.field, k.part, ctx);
-    if (v && target === 'basic.phone' && codeApart) { const local = localPhone(v.value); if (!local) return; v.value = local; }
+    const now = k.field.value.trim();
+    if (now && !k.field.preset) return;
+    const v = valueFor(target, entry, k.field, k.part, ctx, scan);
+    if (!v && !now && target.startsWith('form.') && !ctx.profile.formInfo?.[target.slice(5) as FormInfoKey]?.trim()) plan.missing.push(target.slice(5) as FormInfoKey);
+    // 国家和区号，网站常常预先选好美国：用户没碰过、又和资料对不上时才换
+    if (now && (!v?.replace || pickAutoOption([now], v) !== null)) return;
     if (v) plan.fills.push({ fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...v });
   };
 
@@ -265,8 +346,11 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     if (found.length === 1) { const before = groups.length; run.forEach((k, i) => add(found[0]!, k, i === 0)); groups.slice(before).forEach((g) => loose.add(g)); }
     run = [];
   };
-  for (const field of scan.fields) {
-    const { targets, part } = strictTargets(fieldTitle(field));
+  for (const [i, field] of scan.fields.entries()) {
+    const found = strictTargets(fieldTitle(field)); const { part } = found; let { targets } = found;
+    // 紧挨在电话前面的「Country」是电话的区号，不是住在哪（Greenhouse）
+    const next = scan.fields[i + 1];
+    if (targets[0] === 'form.country' && targets.length === 1 && next && next.section === field.section && strictTargets(fieldTitle(next)).targets.includes('basic.phone')) targets = ['basic.phoneCode'];
     const known = { field, targets, part };
     const inEntry = targets.filter((t) => entryOf(t));
     const others = targets.filter((t) => !entryOf(t));

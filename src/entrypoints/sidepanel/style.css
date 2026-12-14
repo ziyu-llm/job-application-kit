@@ -35,10 +35,14 @@ body { margin: 0; }
 .sidebar .now > p:not(.cap) { color: var(--ink2); }
 .sidebar .now .big { margin-top: 18px; }
 .sidebar .now .status:not(:empty) { margin-top: 12px; }
-.sidebar .autofill { padding: 22px; }
-.sidebar .autofill h2 { font-size: 25px; margin: 0 0 8px; }
-.sidebar .autofill p:not(.error) { color: var(--ink2); }
-.sidebar .autofill div:not(:empty) + .big { margin-top: 18px; }
+.sidebar .autofill .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar .autofill div > p { color: var(--ink2); }
+.sidebar .row-btns { margin-top: 18px; }
+.af-now { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin: 14px 0 10px; }
+.af-now strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-line { height: 3px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.af-line i { display: block; height: 100%; background: var(--accent); transition: width .25s ease; }
+@media (prefers-reduced-motion: reduce) { .af-line i { transition: none; } }
 /* 「今天有 N 个新岗位」（任务单 10） */
 .sidebar .home > .radar-hint { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 18px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; text-decoration: none; }
 .sidebar .radar-hint b { font-family: var(--num); }
@@ -150,6 +154,6 @@ body { margin: 0; }
 .sidebar .url { overflow-wrap: anywhere; }
 @media (max-width: 360px) {
   .sidebar .sb-scroll, .sidebar .head, .sidebar .foot { padding-inline: 14px; }
-  .sidebar :is(.now, .autofill) { padding: 18px; }
+  .sidebar .now { padding: 18px; }
   .sidebar .group-tiles button { gap: 8px; }
 }

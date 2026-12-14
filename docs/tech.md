@@ -88,6 +88,11 @@ interface CompanyPack {
 - **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
 - **城市下拉框会有重名**：Greenhouse 搜 Shanghai 会同时出中国的和美国北卡的。中国大城市只在中国的选项里找；资料写了州、省、国家的要都对得上；还是不唯一就留空。选项显示「Loading」时最多等 8 秒。
+- **Workday 的下拉框**（2026-12-13 在真实 Workday 表上实测）：
+  - 普通的是 `button[aria-haspopup=listbox]`；带「Search」的是 `input[data-uxi-widget-type=selectinput]`，选中的内容是旁边的小标签（`selectedItem`），不在 input 里。
+  - 搜索框的选项只画看得见的几个，总数看 `aria-setsize`，要滚着收齐。有的分两层（「Website」里面才是具体的网站名），带 `hassidecharm=true` 的是大类。长列表打字再发一个回车事件就会搜。
+  - 换国家以后，姓名、地址这些框会整个重画，所以先填国家再重新扫。选中国会出现两组标题一样的姓名框，`name` 带 `Local` 的写汉字。
+  - 网页在后台标签页里时，列表只画出前两项，调试时要不停截图逼它画。
 - **区号单独一格的表（Workday 的「Country Phone Code」）不收带 `+86` 的号码**，会报格式错误。有这一格时号码只填数字、去掉区号；没有时原样填（Greenhouse 靠 `+86` 自动选好国家）。
 - **「添加」按钮常没有小标题**，要看它所在的盒子里放的是公司还是学校。
 

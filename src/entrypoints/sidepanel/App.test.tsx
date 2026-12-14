@@ -39,7 +39,7 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
 describe('侧边栏交互', () => {
-  it('首页不显示填写助手；打开岗位后候选使用我要投所选语言，没点框只显示示意', async () => {
+  it('首页不显示填写助手；打开岗位后候选使用我要投所选语言，没点框就不显示', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map(f => ({ ...f, confirmed: true })) });
     await mount();
     const focus = vi.mocked(connection.subscribeFocused).mock.calls[0]![0];
@@ -53,10 +53,10 @@ describe('侧边栏交互', () => {
     expect(assistant().textContent).toContain(eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!.value);
     expect(assistant().textContent).not.toContain(eng.fields.find(f => f.lang === 'en' && f.key === 'name')!.value);
     expect(connection.fill).not.toHaveBeenCalled();
-    await act(async () => focus(null)); expect(assistant().textContent).toContain('点击投递页上的输入框，查看可填内容');
+    await act(async () => focus(null)); expect(assistant()).toBeNull();
     expect([...host.querySelectorAll('button')].some(b => b.textContent === '＋ 手动添加开放题')).toBe(false);
   });
-  it('没收过的网申页，首页最上面就能自动填写；只说已填好，不列清单', async () => {
+  it('没收过的网申页，首页只有一张自动填写的卡片；填完只说已填好', async () => {
     language = { ...(language as object), jobLike: false, formLike: true } as typeof language;
     vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://example.com/apply', status: 'complete' }] as never);
     const field = { fieldToken: 'a', label: 'Email', placeholder: '', name: '', tag: 'input' as const, inputType: 'email', maxLength: null, options: null, value: '', section: null, block: 0 };
@@ -65,7 +65,8 @@ describe('侧边栏交互', () => {
     expect(host.querySelector('.home')!.firstElementChild!.getAttribute('aria-label')).toBe('自动填写');
     await click('自动填写这一页');
     await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect(host.querySelector('[aria-label="自动填写"]')!.textContent).toBe('已填好请检查后再提交。没填的框，点一下即可从侧边栏选择内容。再填一次');
+    expect(host.querySelector('[aria-label="自动填写"]')!.textContent).toBe('你正在看的网页已填好，请检查后再提交再填一次');
+    expect([...host.querySelectorAll('button')].some(b => b.textContent === '收进来')).toBe(false);
     expect(vi.mocked(connection.ask).mock.calls.filter(([, , m]) => m.type === 'AUTOFILL_FIELD')).toHaveLength(1);
   });
   it('成功填入才累计，底部显示当前公司已填 N 个框', async () => {

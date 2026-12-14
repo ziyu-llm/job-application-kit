@@ -1,6 +1,6 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
-// 这里只会点三种东西：网站自己画的下拉框、它弹出来的选项、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, ENTRY_ANCHORS, fieldTitle, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+// 这里只会点四种东西：网站自己画的下拉框、它弹出来的选项、单选题里的一项、「＋ 添加」。提交、下一步一律不碰。
+import { classifyHeading, ENTRY_ANCHORS, fieldTitle, jobSource, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
 import { compact, fieldLabel, fieldToken, visible } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -9,6 +9,8 @@ const fail = (error: string): FillResult => ({ type: 'FILL_RESULT', ok: false, e
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 const TEXT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'month']);
+/** Workday 的搜索框：选中的内容显示成小标签，选项只画看得见的几个 */
+const PROMPT = '[data-uxi-widget-type="selectinput"]';
 const FIELDS = 'input, textarea, select, [role="combobox"], button[aria-haspopup="listbox"]';
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, legend, [role="heading"]';
 /** 中文网站常用 div 当小标题；只有认得出是哪一块经历的才算 */
@@ -29,6 +31,9 @@ export function createAutofill(doc: Document) {
   const adders = new Map<string, HTMLElement>();
   const tokens = new WeakMap<HTMLElement, string>();
   let busy = false;
+  // 用户亲手动过的框，里面的内容一律不换
+  const touched = new WeakSet<Element>();
+  for (const type of ['pointerdown', 'keydown']) doc.addEventListener(type, (e) => { if (e.isTrusted && e.target instanceof doc.defaultView!.Element) for (let n: Element | null = e.target, i = 0; n && i < 8; n = n.parentElement, i++) touched.add(n); }, true);
   const tokenOf = (element: HTMLElement) => {
     const old = tokens.get(element); if (old) return old;
     const token = fieldToken(); tokens.set(element, token); return token;
@@ -40,7 +45,18 @@ export function createAutofill(doc: Document) {
     let section: FormSection | null = null; let scope: Element | null = null; let block = 0; let lastLabel = '';
     const unnamed: HTMLElement[] = []; // 没有小标题的「添加」按钮
     const at = (element: Element): FormSection | null => (scope?.contains(element) ? section : null);
+    const groups = new Set<string>();
+    result.page = `${doc.title} ${doc.URL}`;
     for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}`)) {
+      if (node.matches('input[type="radio"]')) {
+        const radio = node as HTMLInputElement; const items = radioItems(radio);
+        if (!radio.name || groups.has(radio.name) || !items.some((i) => seen(i.input) || (i.label && seen(i.label)))) continue;
+        groups.add(radio.name); lastLabel = '';
+        const label = radioTitle(radio, items.map((i) => i.input)); if (!label) continue;
+        const token = tokenOf(node); controls.set(token, { element: node, kind: 'radio' });
+        result.fields.push({ fieldToken: token, label, placeholder: '', name: radio.name, tag: 'radio', inputType: 'radio', maxLength: null, options: items.map((i) => i.text), value: currentValue(node, 'radio'), section: at(node), block });
+        continue;
+      }
       const kind = node.matches(FIELDS) ? controlKind(node) : null;
       if (kind) {
         if (!seen(node) || node.closest('[aria-hidden="true"]')) continue;
@@ -56,7 +72,7 @@ export function createAutofill(doc: Document) {
           inputType: kind === 'input' ? input.type : null,
           maxLength: (kind === 'input' || kind === 'textarea') && input.maxLength > 0 ? input.maxLength : null,
           options: kind === 'select' ? Array.from((node as HTMLSelectElement).options).filter((o) => !o.disabled).map((o) => o.text) : null,
-          value: currentValue(node, kind), section: at(node), block,
+          value: currentValue(node, kind), section: at(node), block, ...(currentValue(node, kind) && !touched.has(node) ? { preset: true } : {}),
         });
         continue;
       }
@@ -103,10 +119,16 @@ export function createAutofill(doc: Document) {
     const control = controls.get(token);
     if (!control || !control.element.isConnected) return fail('这个框已经从网页上移除');
     const { element, kind } = control;
-    if (currentValue(element, kind)) return fail('框里已经有内容');
+    if (currentValue(element, kind) && !(value.replace && !touched.has(element))) return fail('框里已经有内容');
     busy = true;
     try {
       element.scrollIntoView?.({ block: 'center' });
+      if (kind === 'radio') {
+        const item = radioItems(element as HTMLInputElement).find((i) => i.text === value.value); if (!item) return fail('没有对得上的选项');
+        item.input.click(); await sleep(30);
+        return item.input.checked ? ok : fail('网页没有保留选中的选项');
+      }
+      if (element.matches(PROMPT)) return await choosePrompt(element as HTMLInputElement, value);
       if (kind === 'combobox') return await choose(element, value);
       if (kind === 'select') {
         const select = element as HTMLSelectElement;
@@ -169,6 +191,81 @@ export function createAutofill(doc: Document) {
     return fail('下拉框里没有唯一对得上的选项');
   }
 
+  /** Workday 的搜索框：选项只画看得见的几个，要滚着收齐；很长的先搜；分两层的先进大类 */
+  async function choosePrompt(input: HTMLInputElement, value: AutoValue): Promise<FillResult> {
+    const win = doc.defaultView!;
+    const id = input.dataset.uxiMultiselectId ?? '';
+    const box = input.closest('[data-uxi-widget-type="multiselect"]') ?? input.parentElement!;
+    const list = () => Array.from(doc.querySelectorAll<HTMLElement>('[data-automation-id="activeListContainer"]')).find((l) => !id || l.querySelector(`[data-uxi-multiselect-id="${id}"]`)) ?? null;
+    const options = () => Array.from(list()?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
+    const textOf = (o: HTMLElement) => o.querySelector<HTMLElement>('[data-automation-label]')?.dataset.automationLabel ?? compact(o.textContent ?? '');
+    const isGroup = (o: HTMLElement) => !!o.querySelector('[data-uxi-multiselectlistitem-hassidecharm="true"]');
+    const size = () => Number(options()[0]?.getAttribute('aria-setsize') ?? 0);
+    const now = () => currentValue(input, 'combobox');
+    const key = (name: string, keyCode: number) => { for (const type of ['keydown', 'keyup']) input.dispatchEvent(new win.KeyboardEvent(type, { key: name, code: name, keyCode, bubbles: true, cancelable: true })); };
+    const pressOption = (o: HTMLElement) => press(o.querySelector<HTMLElement>('[data-automation-id="promptLeafNode"]') ?? o);
+    const loaded = () => waitFor(() => options().length > 0 && options().length >= Math.min(size(), 4), 2000);
+    /** 从头滚到尾，每停一处看一遍；look 返回 true 就停 */
+    const walk = async (look: (o: HTMLElement) => boolean) => {
+      const l = list(); if (!l) return;
+      const scrolls = l.scrollHeight > l.clientHeight + 4 && l.clientHeight > 0;
+      if (scrolls && l.scrollTop) { l.scrollTop = 0; await sleep(80); }
+      for (let i = 0; i < 80; i++) {
+        if (options().some(look)) return;
+        if (!scrolls || l.scrollTop + l.clientHeight >= l.scrollHeight - 2) return;
+        l.scrollTop += Math.max(40, l.clientHeight - 40); await sleep(60);
+      }
+    };
+    /** 公司官网在选项里常常写成具体的网站名 */
+    const isSite = (text: string) => value.target === 'form.jobSource' && value.raw === '公司官网' && !!text.match(/^([\w-]{2,})\.(com|cn|net|org)$/i) && win.location.hostname.toLowerCase().includes(text.split('.')[0]!.toLowerCase());
+    /** 在现在这张列表里找唯一对得上的，找到就选 */
+    const pick = async (): Promise<boolean> => {
+      const texts = new Set<string>(); await walk((o) => { if (!isGroup(o)) texts.add(textOf(o)); return false; });
+      const sites = [...texts].filter(isSite);
+      const text = pickAutoOption([...texts], value) ?? (sites.length === 1 ? sites[0]! : null);
+      if (text === null) return false;
+      let hit: HTMLElement | undefined; await walk((o) => { if (textOf(o) === text) hit = o; return !!hit; });
+      if (!hit) return false;
+      pressOption(hit);
+      return waitFor(() => now() === text, 2000);
+    };
+    const search = async (): Promise<boolean> => {
+      const before = now(); const shown = options().map(textOf).join('|');
+      setValue(input, searchText(value)); key('Enter', 13);
+      await waitFor(() => now() !== before || (options().length > 0 && options().map(textOf).join('|') !== shown), 4000);
+      await sleep(200);
+      // 只搜到一个时它会自己选上
+      if (now() && now() !== before) return pickAutoOption([now()], value) !== null;
+      return pick();
+    };
+    const enterGroup = async (): Promise<boolean> => {
+      for (const group of value.target === 'form.jobSource' ? jobSource(value.raw ?? '').groups : []) {
+        let hit: HTMLElement | undefined; let hits = 0; const seenNames = new Set<string>();
+        await walk((o) => { const t = textOf(o); if (isGroup(o) && group.test(t) && !seenNames.has(t)) { seenNames.add(t); hit = o; hits++; } return false; });
+        if (hits !== 1 || !hit) continue;
+        const name = textOf(hit); pressOption(hit);
+        await waitFor(() => options().length > 0 && !options().some((o) => textOf(o) === name), 2000); await loaded();
+        if (await pick()) return true;
+        const back = doc.querySelector<HTMLElement>('[data-automation-id="backButton"]'); if (!back) return false;
+        press(back); await waitFor(() => options().some((o) => textOf(o) === name), 2000);
+      }
+      return false;
+    };
+    const original = now();
+    input.focus(); focus(input); press(input);
+    await loaded();
+    const good = options().some(isGroup) ? await enterGroup() : size() > 40 || !options().length ? await search() : await pick() || await search();
+    if (!good) {
+      if (input.value) setValue(input, '');
+      if (now() && now() !== original) { box.querySelector<HTMLElement>('[data-automation-id="DELETE_charm"]')?.click(); await sleep(150); }
+    }
+    key('Escape', 27); input.blur(); blur(input);
+    // 列表要点一下别处才收起来
+    for (const type of ['mousedown', 'mouseup', 'click']) doc.body.dispatchEvent(new win.MouseEvent(type, { bubbles: true }));
+    await sleep(100);
+    return good ? ok : fail('搜索框里没有唯一对得上的选项');
+  }
+
   async function addEntry(token: string): Promise<FillResult> {
     const button = adders.get(token);
     if (!button || !button.isConnected || !adderSection(button, 'education')) return fail('「添加」按钮已经从网页上移除');
@@ -223,12 +320,33 @@ async function waitFor(done: () => boolean, ms: number): Promise<boolean> {
   }
 }
 
+interface RadioItem { input: HTMLInputElement; label: HTMLElement | null; text: string }
+function radioItems(radio: HTMLInputElement): RadioItem[] {
+  const root: ParentNode = radio.form ?? radio.ownerDocument;
+  return Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter((i) => i.name === radio.name && !i.disabled).map((input) => {
+    const label = input.labels?.[0] ?? null;
+    return { input, label, text: compact(label?.textContent ?? input.getAttribute('aria-label') ?? '') };
+  });
+}
+/** 单选题的题目：包住所有选项、又不止有选项的那一层里的 legend / 标题 */
+function radioTitle(radio: HTMLInputElement, all: HTMLInputElement[]): string {
+  const doc = radio.ownerDocument;
+  for (let box = radio.parentElement, i = 0; box && i < 8; box = box.parentElement, i++) {
+    if (!all.every((a) => box!.contains(a))) continue;
+    if (box.querySelectorAll('input[type="radio"]').length > all.length || box.querySelector('input[type="text"], textarea, select')) return '';
+    const named = (box.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => doc.getElementById(id)?.textContent ?? '').join(' ') || box.getAttribute('aria-label') || '';
+    const own = box.querySelector('legend')?.textContent || Array.from(box.querySelectorAll('label')).find((l) => !l.querySelector('input') && !all.some((a) => a.id && l.htmlFor === a.id))?.textContent || '';
+    const title = compact(own || named).replace(/\*/g, '').trim(); if (title) return title;
+  }
+  return '';
+}
+
 function controlKind(element: HTMLElement): ScannedField['tag'] | null {
   const control = element as HTMLInputElement;
   if (control.disabled || element.getAttribute('aria-disabled') === 'true') return null;
   if (element.matches('select')) return 'select';
   if (element.matches('textarea')) return control.readOnly ? null : 'textarea';
-  const custom = element.getAttribute('role') === 'combobox' || element.getAttribute('aria-haspopup') === 'listbox' || !!element.closest('.el-select');
+  const custom = element.matches(PROMPT) || element.getAttribute('role') === 'combobox' || element.getAttribute('aria-haspopup') === 'listbox' || !!element.closest('.el-select');
   if (element.matches('input')) {
     if (custom && control.type === 'text') return 'combobox';
     return !control.readOnly && TEXT_TYPES.has(control.type) ? 'input' : null;
@@ -261,6 +379,11 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
   if (kind === 'select') {
     const select = element as HTMLSelectElement; const option = select.options[select.selectedIndex];
     return !option || !option.value || EMPTY_CHOICE.test(option.text.trim()) ? '' : option.text;
+  }
+  if (kind === 'radio') return radioItems(element as HTMLInputElement).find((i) => i.input.checked)?.text ?? '';
+  if (element.matches(PROMPT)) {
+    const box = element.closest('[data-uxi-widget-type="multiselect"]');
+    return Array.from(box?.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]') ?? []).map((i) => i.querySelector<HTMLElement>('[data-automation-label]')?.dataset.automationLabel ?? compact(i.textContent ?? '')).join(', ');
   }
   if (kind !== 'combobox') return (element as HTMLInputElement).value;
   if (!element.matches('input')) { const text = compact(element.textContent ?? ''); return EMPTY_CHOICE.test(text) ? '' : text; }

@@ -29,10 +29,12 @@ function candidateDetail(c: FillCandidate, profile: Profile | undefined, lang: L
   const period = [value('start'), value('end')].filter(Boolean).join(' – ');
   return [description, period].filter(Boolean).join('，');
 }
-export function FillAssistant({ target, connection, lang, job, onSave, engineFactory = getEngine, onFilled, onBusyChange }: {
+export function FillAssistant({ target, connection, lang, job, onSave, engineFactory = getEngine, onFilled, onBusyChange, brief = false }: {
   target: FocusedTarget | null; connection: PanelConnection; lang: Lang; job?: Job;
   onSave?: (update: (job: Job) => Job) => Promise<void>; engineFactory?: (options: EngineOptions) => EngineApi;
   onFilled?: (target: FocusedTarget) => void; onBusyChange?: (busy: boolean) => void;
+  /** 首页用：只在一个框对得上好几项、要你挑的时候出现，没有别的按钮 */
+  brief?: boolean;
 }) {
   const currentTarget = useRef(target); currentTarget.current = target;
   const [profile, setProfile] = useState<Profile>(); const [search, setSearch] = useState(''); const [browse, setBrowse] = useState(false);
@@ -95,14 +97,14 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
   const matching = multi ? (job?.openAnswers ?? []).filter(a => a.question.trim() === question && a.lang === lang) : [];
   const suggestions = profile ? suggestFill(field, { profile, lang, job }).filter(c => c.from !== 'answer' && c.value.trim()) : [];
   const missingMessage = profile && !suggestions.length ? fillMissingMessage(field, { profile, lang, job }) : null;
-  const searching = browse || (!suggestions.length && !multi);
+  const searching = browse;
   const found = profile && searching ? withTailoredText(allFillCandidates(profile, lang, job), profile, job).filter(c => c.value.trim() && `${c.label} ${c.value} ${c.original ?? ''}`.toLowerCase().includes(search.trim().toLowerCase())) : [];
   const candidate = (a: OpenAnswer): FillCandidate => ({ from: 'answer', refId: a.id, label: a.question, value: openAnswerText(a), blocked: openAnswerBlocked(a) });
   function row(c: FillCandidate) {
     const own = c.from === 'thought'; const unit = limit?.unit ?? (own && (c.otherLang ?? lang) === 'en' ? 'words' : 'chars'); const unitText = unit === 'words' ? '词' : '字';
     const detail = own ? `${countByUnit(c.value, unit)} ${unitText}${limit ? `，网申限 ${limit.max} ${unitText}` : ''}` : candidateDetail(c, profile, lang);
     const over = own ? limitOverBy(c.value, limit) : 0;
-    return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{over > 0 && <p className="note warn">超出 {over} {unitText}，建议精简后再填入</p>}{c.derived && <p className="candidate-detail">由英文姓名拆分，请核对</p>}{c.blocked && <p className="error">回答里还有【填：…】没补</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}<button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button></div></article>;
+    return <article className="candidate-row" key={candidateKey(c)}><div className="candidate-main"><p className="cap">{c.label}{c.otherLang && <span className="candidate-language">{c.otherLang === 'zh' ? '中文' : '英文'}</span>}{c.tailored && <span className="candidate-language tailored">改过的句子</span>}</p><p className="candidate-value candidate-preview" title={c.value}>{c.value}</p>{detail && <p className="candidate-detail">{detail}</p>}{over > 0 && <p className="note warn">超出 {over} {unitText}，建议精简后再填入</p>}{c.derived && <p className="candidate-detail">由英文姓名拆分，请核对</p>}{c.blocked && <p className="error">回答里还有【填：…】没补</p>}</div><div className="candidate-buttons">{!failed.includes(candidateKey(c)) && <button disabled={c.blocked || busy} onClick={() => void fill(c)}>填入</button>}{(!brief || failed.includes(candidateKey(c))) && <button className="ghost" disabled={c.blocked || busy} onClick={() => void copy(c)}>复制</button>}</div></article>;
   }
   function answerCard(a: OpenAnswer, fillable: boolean, showQuestion = true) {
     if (!job) return null;
@@ -111,6 +113,7 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
       onAdd={text => onSave ? run(() => onSave(current => ({ ...current, openAnswers: current.openAnswers?.map(old => old.id === a.id ? { ...old, userAddition: text } : old) }))) : Promise.resolve(false)}
       onDelete={() => { if (onSave) void run(() => onSave(current => withoutOpenAnswer(current, a))); }} />;
   }
+  if (brief) return suggestions.length < 2 ? null : <section className="fill-assistant" aria-label="填写助手"><div className="field-now"><p className="cap">当前输入框</p><h2>{title}</h2></div><div aria-live="polite">{notice && <p role="status" className={`note ${noticeKind}`}>{notice}</p>}</div>{suggestions.map(row)}</section>;
   const option = field.tag === 'select' && suggestions[0] ? matchCandidateOption(field.options ?? [], suggestions[0]) : null;
   return <section className="fill-assistant" aria-label="填写助手"><div className="field-now"><p className="cap">当前输入框<span className="kind">{field.tag === 'select' ? '下拉框' : multi ? '多行文本框' : '输入框'}</span></p><h2>{title}</h2></div>
     <div aria-live="polite">{notice && <p role="status" className={`note ${noticeKind}`}>{notice}</p>}{busy && <p role="status">正在处理…</p>}</div>

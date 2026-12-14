@@ -10,13 +10,13 @@ afterEach(() => document.body.replaceChildren());
 /** 侧边栏和网页直接连起来跑一整遍 */
 async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().signal, onProgress?: () => void) {
   const page = createAutofill(document);
-  return runAutofill({
+  return (await runAutofill({
     tabId: 1, profile: pivot, lang, signal, onProgress,
     connection: {
       frames: async () => [0],
       ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : page.addEntry(m.token),
     },
-  });
+  })).filled;
 }
 const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 const entry = (i: number) => `<div class="entry"><label for="t${i}">Job Title*</label><input id="t${i}"><label for="c${i}">Company*</label><input id="c${i}"><label for="d${i}">Description</label><textarea id="d${i}"></textarea></div>`;
@@ -130,4 +130,31 @@ it.each([
 ])('「添加」按钮认得严：%s → %s', (html, expected) => {
   document.body.innerHTML = html;
   expect(adderSection(document.querySelector<HTMLElement>('button, a')!, 'experience')).toBe(expected);
+});
+
+it('Workday 的两层搜索框：先进「Website」，再选和网址对得上的公司官网', async () => {
+  const happy = (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM; happy.setURL('https://northlake.example.com/apply');
+  document.body.innerHTML = '<label for="s">How Did You Hear About Us?*</label><div data-uxi-widget-type="multiselect"><input id="s" type="text" data-uxi-widget-type="selectinput" data-uxi-multiselect-id="m"><ul data-automation-id="selectedItemList"></ul></div><div id="pop"></div>';
+  const pop = document.getElementById('pop')!; const clicked: string[] = [];
+  const show = (names: string[], group: boolean) => {
+    pop.innerHTML = `${group ? '' : '<button data-automation-id="backButton"></button>'}<div data-automation-id="activeListContainer" role="listbox">${names.map((n) => `<div role="option" aria-setsize="${names.length}"><div data-automation-id="promptLeafNode" data-uxi-multiselect-id="m" data-uxi-multiselectlistitem-hassidecharm="${group}"><div data-automation-label="${n}">${n}</div></div></div>`).join('')}</div>`;
+    pop.querySelectorAll('[data-automation-id="promptLeafNode"]').forEach((e) => e.addEventListener('click', () => {
+      const name = e.textContent!; clicked.push(name);
+      if (group) show(name === 'Website' ? ['Alumni Program', 'NORTHLAKE.COM', 'Udacity'] : ['Other'], false);
+      else { document.querySelector('[data-automation-id="selectedItemList"]')!.innerHTML = `<li><div data-automation-id="selectedItem"><p data-automation-label="${name}">${name}</p></div></li>`; pop.replaceChildren(); }
+    }));
+  };
+  document.getElementById('s')!.addEventListener('click', () => show(['Job Board', 'University', 'Website'], true));
+  const page = createAutofill(document); const field = page.scan().fields[0]!;
+  expect(field).toMatchObject({ tag: 'combobox', value: '' });
+  expect(await page.fill(field.fieldToken, { target: 'form.jobSource', value: 'Company Website', raw: '公司官网' })).toMatchObject({ ok: true });
+  expect(clicked).toEqual(['Website', 'NORTHLAKE.COM']); expect(page.scan().fields[0]!.value).toBe('NORTHLAKE.COM');
+});
+
+it('单选题：读得到题目和选项，只点对得上的那一项', async () => {
+  document.body.innerHTML = '<fieldset><legend>Have you previously worked for Northlake?*</legend><input type="radio" name="w" id="y"><label for="y">Yes</label><input type="radio" name="w" id="n"><label for="n">No</label></fieldset>';
+  const page = createAutofill(document); const field = page.scan().fields[0]!;
+  expect(field).toMatchObject({ tag: 'radio', label: 'Have you previously worked for Northlake?', options: ['Yes', 'No'], value: '' });
+  expect(await page.fill(field.fieldToken, { target: 'form.workedBefore', value: 'No' })).toMatchObject({ ok: true });
+  expect([(document.getElementById('y') as HTMLInputElement).checked, (document.getElementById('n') as HTMLInputElement).checked]).toEqual([false, true]);
 });

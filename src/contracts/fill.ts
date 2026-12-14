@@ -56,10 +56,16 @@ export const FILL_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.ethnicity': ['民族'],
   'form.nativePlace': ['籍贯'],
   'form.hukou': ['户口', '户籍', '生源地'],
+  'form.country': ['现居国家', '国家/地区', 'country', 'country/region', 'country of residence'],
+  'form.province': ['省份', '所在省', 'state', 'province', 'state/province'],
+  'form.address': ['详细地址', '通讯地址', '家庭住址', '现居住址', 'street address', 'address line 1', 'home address', 'mailing address'],
+  'form.postalCode': ['邮编', '邮政编码', 'postal code', 'zip code', 'zip', 'postcode'],
   'form.expectedCity': ['期望城市', '意向城市', '期望工作地', '意向工作地', '工作地点', 'preferred location', 'preferred city', 'desired location'],
   'form.expectedSalary': ['期望薪资', '期望月薪', '薪资要求', 'expected salary', 'salary'],
   'form.availableFrom': ['到岗', '入职时间', '可实习时间', 'available from', 'availability', 'available start date', 'when can you start'],
   'form.internDaysPerWeek': ['每周实习', '每周可实习', '每周出勤', 'days per week'],
+  'form.jobSource': ['应聘渠道', '招聘信息来源', '从何处得知', '从哪里得知'],
+  'form.workedBefore': ['是否曾在本公司', '是否在本公司工作过'],
   'form.languageScores': ['四级', '六级', 'cet', '英语水平', '外语水平', '语言成绩', 'ielts', 'toefl', '雅思', '托福'],
   'form.gradeRank': ['排名', 'rank', 'class rank'],
   'form.emergencyContactName': ['紧急联系人', 'emergency contact'],
@@ -223,7 +229,7 @@ const SECTION_LABELS: Record<FieldSection, string> = {
 };
 
 const KEY_LABELS: Record<string, string> = {
-  name: '姓名', phone: '电话', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
+  name: '姓名', phone: '电话', phoneCode: '电话区号', phoneType: '电话类型', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
   school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程',
   company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖',
 };
@@ -293,7 +299,7 @@ function fieldsFor(profile: Profile, lang: Lang, section: FieldSection, key: str
 }
 
 /** 英文简历里的姓名按空格拆：第一个词是 First name，最后一个词是 Last name。只有一个词或不是英文就拆不出 */
-function splitEnglishName(profile: Profile): { firstName: string; lastName: string } | null {
+export function splitEnglishName(profile: Profile): { firstName: string; lastName: string } | null {
   const name = profile.fields.find((f) => f.section === 'basic' && f.key === 'name' && f.lang === 'en')?.value.trim();
   if (!name || !/^[A-Za-z][A-Za-z .'\-]*$/.test(name)) return null;
   const words = name.split(/\s+/).filter(Boolean);

@@ -86,7 +86,7 @@ describe('管理页交互', () => {
       const controls = [...section.querySelectorAll<HTMLInputElement>('input,select')];
       expect(controls.map(item => item.getAttribute('data-form-key'))).toEqual(group.keys);
       expect(controls.every(item => item.value === '')).toBe(true);
-      expect([...section.querySelectorAll('input')].map(item => item.placeholder)).toEqual(group.keys.filter(key => key !== 'gender' && key !== 'politicalStatus').map(key => FORM_INFO_LABELS[key].placeholder));
+      expect([...section.querySelectorAll('input')].map(item => item.placeholder)).toEqual(group.keys.filter(key => !['gender', 'politicalStatus', 'country', 'jobSource', 'workedBefore'].includes(key)).map(key => FORM_INFO_LABELS[key].placeholder));
       await click('好了');
     }
     await clickElement('[aria-label="编辑个人信息"]');
@@ -355,7 +355,7 @@ describe('管理页交互', () => {
     const nav = host.querySelector('nav')!;
     expect([...nav.querySelectorAll('button')].map(button => button.textContent)).toEqual([
       '新岗位0', '我的投递1', '待投递1', '已投递0', '面试中0', '已结束0',
-      expect.stringMatching(/^简历\d+ 处未填$/), '网申常用资料2 / 17', `开放题${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
+      expect.stringMatching(/^简历\d+ 处未填$/), '网申常用资料2 / 23', `开放题${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
     ]);
     expect(host.querySelector('section[aria-label="简历"]')).not.toBeNull();
     expect(host.querySelector('section[aria-label="开放题"]')).toBeNull();
@@ -438,15 +438,15 @@ describe('管理页交互', () => {
     expect((host.querySelector('[aria-label="学历"]') as HTMLInputElement).value).toBe('本科');
   });
 
-  it('常用资料的六个分组覆盖全部 17 个 key，每项只出现一次，政治面貌有五个选项', async () => {
+  it('常用资料的七个分组覆盖全部 23 个 key，每项只出现一次，政治面貌有五个选项', async () => {
     const keys = FORM_GROUPS.flatMap(group => group.keys);
     expect(keys).toEqual([...FORM_INFO_KEYS]);
-    expect(new Set(keys).size).toBe(17);
+    expect(new Set(keys).size).toBe(23);
     await mount('网申常用资料');
     const section = host.querySelector('section[aria-label="网申常用资料"]')!;
     expect([...section.querySelectorAll('[role=group]')].map(group => group.getAttribute('aria-label')))
-      .toEqual(['个人信息', '籍贯户口', '求职意向', '成绩', '紧急联系人', '链接']);
-    expect(section.querySelectorAll('.form-read-item')).toHaveLength(17);
+      .toEqual(['个人信息', '籍贯户口', '现居地址', '求职意向', '成绩', '紧急联系人', '链接']);
+    expect(section.querySelectorAll('.form-read-item')).toHaveLength(23);
     await clickElement('[aria-label="编辑个人信息"]');
     const politics = section.querySelector<HTMLSelectElement>('[aria-label="政治面貌"]')!;
     expect([...politics.options].filter(option => option.value).map(option => option.value)).toEqual([...POLITICAL_OPTIONS]);
