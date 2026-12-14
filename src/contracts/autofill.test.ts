@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyHeading, pickAutoOption, planAutofill, strictTargets, type FormSection, type ScannedField } from '.';
+import { classifyHeading, CURRENT_BOX, pickAutoOption, planAutofill, skillNames, strictTargets, type FormSection, type ScannedField } from '.';
 import { pivot } from '../../tests/fixtures/personas/pivot';
 
 let n = 0;
@@ -175,5 +175,26 @@ describe('Workday 第 1 页', () => {
     expect(pick(['Home', 'Home Cellular'], 'basic.phoneType', 'Mobile')).toBe('Home Cellular');
     expect(pick(['Nei Mongol', 'Shaanxi', 'Shanxi'], 'form.province', '内蒙古')).toBe('Nei Mongol');
     expect(pick(['LinkedIn', 'Company Website', 'Other'], 'form.jobSource', 'Company Website', '公司官网')).toBe('Company Website');
+  });
+});
+
+describe('Workday 经历页', () => {
+  it('技能一个个填，括号里的程度和前面的分类名去掉', () => {
+    expect(skillNames('Languages: Python, SQL (basic); Git\n- PyTorch (beginner), python')).toEqual(['python', 'SQL', 'Git', 'PyTorch']);
+    const { fills } = planAutofill({ fields: [f('Type to Add Skills', { tag: 'combobox', many: true }), f('Email')], adders: [] }, { profile: pivot, lang: 'en' });
+    expect(fills[0]!.target).toBe('basic.email');
+    expect(fills.slice(1).every((x) => x.append && x.target === 'skill.skills')).toBe(true);
+    expect(fills.slice(1).map((x) => x.value)).toContain('SQL');
+  });
+  it('选技能和学位：认同名的，分不清就不选', () => {
+    const skill = (options: string[], value: string) => pickAutoOption(options, { target: 'skill.skills', value });
+    expect(skill(['Python (Programming Language)', 'Python IDLE'], 'Python')).toBe('Python (Programming Language)');
+    expect(skill(['SQL', 'U-SQL', 'Structured Query Language (SQL)'], 'sql')).toBe('SQL');
+    expect(skill(['Panda3D', 'Asset Panda'], 'pandas')).toBeNull();
+    expect(pickAutoOption(['PhD', 'MBA', 'Masters', 'Doctorate', 'Bachelors'], { target: 'education.degree', value: 'Ph.D.' })).toBe('PhD');
+  });
+  it('只认「目前在职」的勾选框', () => {
+    for (const t of ['I currently work here', 'Current role', '至今']) expect(CURRENT_BOX.test(t)).toBe(true);
+    for (const t of ['I agree to the terms', 'I currently require sponsorship', 'I am currently authorized to work here']) expect(CURRENT_BOX.test(t)).toBe(false);
   });
 });

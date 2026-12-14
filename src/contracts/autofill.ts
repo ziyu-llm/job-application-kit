@@ -8,19 +8,21 @@ import type { FocusedField } from './messages';
 import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, optionCountry, provinceOf, splitChineseName, splitPhone } from './places';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
 
-/** 一个框在网页的哪一块。person = 紧急联系人、推荐人这类「别人的资料」 */
-export type FormSection = 'education' | 'experience' | 'internship' | 'project' | 'person';
+/** 一个框在网页的哪一块。website = 可以加好几个网址的一块（Workday），person = 紧急联系人、推荐人这类「别人的资料」 */
+export type FormSection = 'education' | 'experience' | 'internship' | 'project' | 'website' | 'person';
 /** 有好几段的资料 */
 export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'project'>;
 
 /** 扫网页扫出来的一个框。按网页上从上到下的顺序排 */
 export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
-  /** radio = 一组单选，options 是每一项的文字 */
-  tag: 'input' | 'textarea' | 'select' | 'combobox' | 'radio';
+  /** radio = 一组单选，options 是每一项的文字；checkbox 只有「目前在职」这一种，别的勾选框不扫 */
+  tag: 'input' | 'textarea' | 'select' | 'combobox' | 'radio' | 'checkbox';
   /** 框里现在的内容，空的就是空字符串 */
   value: string;
   /** 里面的内容是网站预先选好的，用户打开网页以后没碰过。只有国家和区号会据此改掉，见 planAutofill */
   preset?: boolean;
+  /** 能选好几项的搜索框（Workday 的技能），一项一项填 */
+  many?: true;
   section: FormSection | null;
   /** 是在第几个小标题下面（每遇到一个小标题加一），用来分出不同的段 */
   block: number;
@@ -30,12 +32,12 @@ export interface ScannedAdder { token: string; section: FormSection }
 /** page = 网页标题和网址，用来认这是哪家公司的表 */
 export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string }
 
-export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true };
+export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true; /** 接在已经选好的几项后面 */ append?: true };
 export interface AutoFill extends AutoValue { fieldToken: string; title: string }
 export interface AutofillPlan {
   fills: AutoFill[];
   /** 要先点的「添加」按钮：这一类的空格不够放下所有经历 */
-  adds: { token: string; section: EntrySection }[];
+  adds: { token: string; section: EntrySection | 'website' }[];
   /** 这一页问到、网申常用资料里还没填的 */
   missing: FormInfoKey[];
 }
@@ -45,6 +47,7 @@ const HEADINGS: [FormSection, RegExp][] = [
   ['internship', /实习经[历验]|internships?( experience)?\b/i],
   ['experience', /工作经[历验]|(work|employment|professional|job) (experience|history)|^experience\b|^employment\b/i],
   ['project', /项目经[历验]|^projects?( experience)?\b/i],
+  ['website', /^websites?( \d+)?$/i],
   ['education', /教育(经历|背景|信息)|^education\b|academic (background|history)/i],
 ];
 /** 小标题说的是哪一块。太长的是说明文字，不算 */
@@ -57,7 +60,7 @@ export function classifyHeading(text: string): FormSection | null {
 /** 只在自动填写里多认的说法。单独看有歧义（From / To），所以只在教育、实习、项目里用 */
 const ENTRY_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = Object.fromEntries(
   (['education', 'experience', 'project'] as const).flatMap((s) => [
-    [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation'] : [])]],
+    [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation', 'to actual or expected'] : [])]],
   ]),
 );
 /** 只在自动填写里认：区号、电话类型是从手机号推出来的，不是一项单独的资料 */
@@ -67,6 +70,8 @@ const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.firstName': ['chinese given name', 'legal first name'], 'form.lastName': ['chinese family name', 'legal last name'],
   'form.province': ['province or city', 'province city', '省'],
   'form.address': ['address', 'address 1', '地址'],
+  'education.school': ['school or university'], 'education.gpa': ['overall result', 'overall result gpa'],
+  'experience.description': ['role description'], 'skill.skills': ['type to add skills'],
 };
 /** 以问题的样子出现、但答案固定的题 */
 const SOURCE_QUESTION = /^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
@@ -77,7 +82,7 @@ const VAGUE = new Set(['location', '联系方式']);
 /** 去掉命中的关键词以后，只剩这些词才算「整个标题对得上」 */
 const FILLER_EN = new Set(['your', 'my', 'the', 'please', 'enter', 'provide', 'input', 'select', 'number', 'optional', 'required', 'confirm', 'name']);
 /** 「LinkedIn Profile URL」里的 profile、url 可以忽略；「Company URL」里的不行，那是要公司网址 */
-const FILLER_LINK = new Set(['url', 'link', 'profile', 'page', '链接', '地址']);
+const FILLER_LINK = new Set(['a', 'to', 'url', 'link', 'profile', 'page', '链接', '地址']);
 const LINKS: ReadonlySet<string> = new Set(['basic.github', 'basic.website', 'form.linkedin']);
 const FILLER_ZH = /请?(输入|填写|选择|确认)|您的|你的|本人|真实|必填|选填|名称|号码|号/g;
 
@@ -120,6 +125,16 @@ function covers(title: string, word: string, link: boolean): boolean {
   return rest.split(/\s+/).filter(Boolean).every((w) => FILLER_EN.has(w) || (link && FILLER_LINK.has(w)));
 }
 
+/** 「目前在职」的勾选框。只认这一种说法，同意条款之类的勾选一律不碰 */
+export const CURRENT_BOX = /^(i )?(currently|still|presently) (work|working|employed|attend|enrolled|study|studying)( (here|in this role|at this company))?$|^(至今|目前在职|仍在职|在读)$|^(this is my )?current (role|job|position|employer)$/i;
+const ONGOING = /至今|目前|现在|在职|在读|\b(present|current|currently|now|ongoing)\b/i;
+/** 技能那一行拆成一个个名字：「Languages: Python, SQL (basic); Git」→ Python、SQL、Git */
+export function skillNames(text: string): string[] {
+  const names = text.replace(/[（(][^）)]*[）)]/g, ' ').split(/[,，、;；|\n]+/).map((s) => s.replace(/^[^:：]*[:：]/, '').replace(/^[\s\-•·]+|[\s.。]+$/g, '').replace(/\s+/g, ' '));
+  return [...new Map(names.filter((s) => s && s.length <= 40).map((s) => [s.toLowerCase(), s])).values()];
+}
+const bareLink = (url: string) => url.trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+
 const DEGREES: [string, RegExp][] = [
   ['phd', /博士|ph\.?\s?d|doctor/i],
   ['master', /硕士|master|\bm\.?\s?s\.?(c\.?)?(?![a-z])|\bm\.\s?[a-z]+|\bmeng\b/i],
@@ -153,7 +168,15 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
   if (exact.length) return only(exact);
   if (c.target === 'education.degree') {
     const level = degreeLevel(c.value);
-    return level ? only(options.filter((o) => degreeLevel(o) === level)) : null;
+    if (!level) return null;
+    const same = options.filter((o) => degreeLevel(o) === level);
+    // 「PhD」和「Doctorate」都有时选 PhD
+    return only(same) ?? (level === 'phd' ? only(same.filter((o) => /ph\.?\s?d/i.test(o))) : null);
+  }
+  if (c.target === 'skill.skills') {
+    // 「Python (Programming Language)」就是 Python
+    const same = options.filter((o) => norm(o.replace(/\s*\([^)]*\)\s*$/, '')) === norm(c.value));
+    return only(same) ?? only(same.filter((o) => /programming language|software/i.test(o)));
   }
   if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value)));
   if (c.target === 'form.country') return only(options.filter((o) => optionCountry(o) === countryOf(c.value)));
@@ -274,6 +297,10 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
     if (key === 'birthDate' || key === 'availableFrom') { const text = dateText(field, value, part, ctx.lang); if (!text) return null; value = text; }
     candidate = { target, value };
   } else {
+    if (key === 'current') {
+      const end = usable(ctx.profile, ctx.lang, section, 'end').find((f) => f.index === entry)?.value ?? '';
+      return ONGOING.test(end) && !parseYearMonth(end) ? { target, value: '是' } : null;
+    }
     const found = usable(ctx.profile, ctx.lang, section, key).filter((f) => entry === null || f.index === entry);
     if (found.length !== 1) return null;
     const f = found[0]!;
@@ -323,7 +350,10 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     if (!v && !now && target.startsWith('form.') && !ctx.profile.formInfo?.[target.slice(5) as FormInfoKey]?.trim()) plan.missing.push(target.slice(5) as FormInfoKey);
     // 国家和区号，网站常常预先选好美国：用户没碰过、又和资料对不上时才换
     if (now && (!v?.replace || pickAutoOption([now], v) !== null)) return;
-    if (v) plan.fills.push({ fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...v });
+    if (!v) return;
+    const base = { fieldToken: k.field.fieldToken, title: fieldTitle(k.field) };
+    if (target === 'skill.skills' && k.field.many) plan.fills.push(...skillNames(v.value).map((value) => ({ ...base, target: target as FillTargetKey, value, append: true as const })));
+    else plan.fills.push({ ...base, ...v });
   };
 
   // ---------- 先按「属于哪一段经历」分组 ----------
@@ -340,14 +370,19 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     group.items.set(key, known);
   };
   const loose = new Set<Group>();
+  const webs: ScannedField[] = [];
   const closeRun = () => {
     // 没有小标题时，要靠「公司 / 学校 / 项目名称」认出是哪一类，认出两类以上就不填
     const found = ENTRY_SECTIONS.filter((s) => run.some((k) => k.targets.length === 1 && k.targets[0] === `${s}.${ANCHOR[s]}`));
     if (found.length === 1) { const before = groups.length; run.forEach((k, i) => add(found[0]!, k, i === 0)); groups.slice(before).forEach((g) => loose.add(g)); }
     run = [];
   };
-  for (const [i, field] of scan.fields.entries()) {
+  for (const [i, scanned] of scan.fields.entries()) {
+    // 「Websites」那一块里只写着 URL 的框；写明是 GitHub、LinkedIn 的照普通框处理
+    if (scanned.section === 'website' && /^(website )?(url|link|网址|链接)$/.test(normalizeTitle(fieldTitle(scanned)))) { webs.push(scanned); continue; }
+    const field = scanned.section === 'website' ? { ...scanned, section: null } : scanned;
     const found = strictTargets(fieldTitle(field)); const { part } = found; let { targets } = found;
+    if (field.tag === 'checkbox') targets = ENTRY_SECTIONS.map((s) => `${s}.current` as const);
     // 紧挨在电话前面的「Country」是电话的区号，不是住在哪（Greenhouse）
     const next = scan.fields[i + 1];
     if (targets[0] === 'form.country' && targets.length === 1 && next && next.section === field.section && strictTargets(fieldTitle(next)).targets.includes('basic.phone')) targets = ['basic.phoneCode'];
@@ -381,7 +416,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
       const now = g.items.get(anchorKey)?.field.value ?? '';
       const same = entries.filter((i) => left.has(i) && usable(ctx.profile, ctx.lang, section, ANCHOR[section]).some((f) => f.index === i && sameText(f.value, now)));
       // 同一家公司有两段时，再看别的框能不能区分；分不出就不动
-      const fits = same.length > 1 ? same.filter((i) => [...g.items.values()].every((k) => !k.field.value.trim() || k.part
+      const fits = same.length > 1 ? same.filter((i) => [...g.items.values()].every((k) => !k.field.value.trim() || k.part || k.field.tag === 'checkbox'
         || k.targets.filter((t) => entryOf(t) === section).some((t) => usable(ctx.profile, ctx.lang, section, t.split('.')[1]).some((f) => f.index === i && sameText(f.value, k.field.value))))) : same;
       if (fits.length === 1) { used.set(g, fits[0]!); left.delete(fits[0]!); }
     }
@@ -400,10 +435,30 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
       for (const k of g.items.values()) put(k, k.targets.find((t) => entryOf(t) === section)!, entry);
     }
   }
+  // ---------- 网址：有几个填几个，别处已经有的不重复 ----------
+  const webAdder = scan.adders.find((a) => a.section === 'website');
+  if (webs.length || webAdder) {
+    const asked = new Set(scan.fields.filter((f) => !webs.includes(f)).flatMap((f) => strictTargets(fieldTitle(f)).targets));
+    const there = new Set(scan.fields.map((f) => bareLink(f.value)).filter(Boolean));
+    const links = ([
+      ['basic.github', usable(ctx.profile, ctx.lang, 'basic', 'github')[0]?.value], ['basic.website', usable(ctx.profile, ctx.lang, 'basic', 'website')[0]?.value], ['form.linkedin', ctx.profile.formInfo?.linkedin],
+    ] as [FillTargetKey, string | undefined][]).flatMap(([target, v]) => {
+      const url = v?.trim() ?? '';
+      if (!/^\S+\.\S+$/.test(url) || asked.has(target) || there.has(bareLink(url))) return [];
+      there.add(bareLink(url));
+      return [{ target, value: /^https?:\/\//i.test(url) ? url : `https://${url}` }];
+    });
+    for (const f of webs) {
+      if (f.value.trim()) continue;
+      const link = links.shift(); if (link) plan.fills.push({ fieldToken: f.fieldToken, title: fieldTitle(f), ...link });
+    }
+    if (links.length && webAdder) plan.adds.push({ token: webAdder.token, section: 'website' });
+  }
   const order = new Map(scan.fields.map((f, i) => [f.fieldToken, i]));
-  plan.fills.sort((a, b) => order.get(a.fieldToken)! - order.get(b.fieldToken)!);
+  // 技能要一个个联网搜，放到最后，先把别的填完
+  plan.fills.sort((a, b) => Number(!!a.append) - Number(!!b.append) || order.get(a.fieldToken)! - order.get(b.fieldToken)!);
   return plan;
 }
 
 /** 侧边栏显示「正在填哪一格」 */
-export const autofillLabel = (f: AutoFill) => fillTargetLabel(f.target);
+export const autofillLabel = (f: AutoFill) => (f.append ? `${fillTargetLabel(f.target)} · ${f.value}` : fillTargetLabel(f.target));

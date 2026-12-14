@@ -231,7 +231,7 @@ const SECTION_LABELS: Record<FieldSection, string> = {
 const KEY_LABELS: Record<string, string> = {
   name: '姓名', phone: '电话', phoneCode: '电话区号', phoneType: '电话类型', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
   school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程',
-  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖',
+  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', current: '目前在职',
 };
 
 /** 每个目标给用户看的中文名，例如「实习经历 · 职位」「英文名（First name）」 */

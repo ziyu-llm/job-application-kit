@@ -8,10 +8,10 @@ import { adderSection, createAutofill } from './autofill';
 afterEach(() => document.body.replaceChildren());
 
 /** 侧边栏和网页直接连起来跑一整遍 */
-async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().signal, onProgress?: () => void) {
+async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().signal, onProgress?: () => void, profile = pivot) {
   const page = createAutofill(document);
   return (await runAutofill({
-    tabId: 1, profile: pivot, lang, signal, onProgress,
+    tabId: 1, profile, lang, signal, onProgress,
     connection: {
       frames: async () => [0],
       ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : page.addEntry(m.token),
@@ -157,4 +157,41 @@ it('单选题：读得到题目和选项，只点对得上的那一项', async (
   expect(field).toMatchObject({ tag: 'radio', label: 'Have you previously worked for Northlake?', options: ['Yes', 'No'], value: '' });
   expect(await page.fill(field.fieldToken, { target: 'form.workedBefore', value: 'No' })).toMatchObject({ ok: true });
   expect([(document.getElementById('y') as HTMLInputElement).checked, (document.getElementById('n') as HTMLInputElement).checked]).toEqual([false, true]);
+});
+
+it('Workday 经历页：目前在职打勾、年月框、网址一块加到够', async () => {
+  const date = (name: string, i: number) => `<fieldset><legend><label>${name}*</label></legend><div aria-labelledby="now"><input role="spinbutton" aria-label="Month" id="${name}m${i}">/<input role="spinbutton" aria-label="Year" id="${name}y${i}"></div></fieldset>`;
+  const job = (i: number) => `<div><h5>Work Experience ${i}</h5><label for="t${i}">Job Title*</label><input id="t${i}"><label for="c${i}">Company*</label><input id="c${i}">
+    <label for="now${i}">I currently work here</label><input type="checkbox" id="now${i}">${date('From', i)}${date('To', i)}<label for="r${i}">Role Description</label><textarea id="r${i}"></textarea></div>`;
+  document.body.innerHTML = `<div id="now">current value is MM/YYYY</div><div><h4>Work Experience</h4>${job(1)}${job(2)}</div>
+    <div><h4>Websites</h4><div id="webs"></div><button type="button" id="add">Add</button></div>
+    <div><h4>Social Network URLs</h4><label for="li">Please provide a link to your LinkedIn profile:</label><input id="li"></div>
+    <label><input type="checkbox" id="terms"> I agree to the terms</label>`;
+  let webs = 0;
+  document.getElementById('add')!.addEventListener('click', () => document.getElementById('webs')!.insertAdjacentHTML('beforeend', `<div><h5>Websites ${++webs}</h5><label for="u${webs}">URL*</label><input id="u${webs}"></div>`));
+  // 月份框会把「06」记成「6」；收到「离开」事件会把月份弄丢
+  document.querySelectorAll<HTMLInputElement>('[aria-label="Month"]').forEach((m) => {
+    m.addEventListener('input', () => { if (/^0\d$/.test(m.value)) m.value = m.value.slice(1); });
+    m.addEventListener('focusout', () => { m.value = ''; });
+  });
+  const basic = (key: string, value: string) => ({ id: `shared.basic.0.${key}`, section: 'basic' as const, index: 0, key, lang: 'shared' as const, value, quote: value });
+  const profile = { ...pivot, formInfo: { ...pivot.formInfo, linkedin: 'https://linkedin.example.com/in/ruolan-xu' }, fields: [
+    ...pivot.fields.filter((f) => !['github', 'website'].includes(f.key)).map((f) => (f.lang === 'en' && f.section === 'experience' && f.index === 0 && f.key === 'end' ? { ...f, value: 'Present' } : f)),
+    basic('github', 'github.example.com/ruolan-xu'), basic('website', 'https://ruolan.example.com'),
+  ] };
+  const again = () => run('en', undefined, undefined, profile);
+  await again();
+  const checked = (id: string) => (document.getElementById(id) as HTMLInputElement).checked;
+  expect([checked('now1'), checked('now2'), checked('terms')]).toEqual([true, false, false]);
+  expect([val('Fromm1'), val('Fromy1'), val('Tom1'), val('Toy1')]).toEqual(['6', '2026', '', '']);
+  expect([val('Fromm2'), val('Fromy2'), val('Tom2'), val('Toy2')]).toEqual(['7', '2024', '9', '2024']);
+  expect([val('r1') !== '', val('u1'), val('u2'), val('li')]).toEqual([true, 'https://github.example.com/ruolan-xu', 'https://ruolan.example.com', 'https://linkedin.example.com/in/ruolan-xu']);
+  expect(await again()).toBe(0); expect(webs).toBe(2);
+});
+
+it('只剩别的块有「添加」时，不把网址、技能的按钮当成加经历的', async () => {
+  document.body.innerHTML = `<form><div><h4>Work Experience</h4>${entry(1)}</div><div><h4>Languages</h4><button type="button" class="other">Add</button></div><div><h4>Certifications</h4><button type="button" class="other">Add</button></div></form>`;
+  const clicked = vi.fn(); document.querySelectorAll('.other').forEach((b) => b.addEventListener('click', clicked));
+  await run();
+  expect(clicked).not.toHaveBeenCalled();
 });

@@ -92,6 +92,8 @@ interface CompanyPack {
   - 普通的是 `button[aria-haspopup=listbox]`；带「Search」的是 `input[data-uxi-widget-type=selectinput]`，选中的内容是旁边的小标签（`selectedItem`），不在 input 里。
   - 搜索框的选项只画看得见的几个，总数看 `aria-setsize`，要滚着收齐。有的分两层（「Website」里面才是具体的网站名），带 `hassidecharm=true` 的是大类。长列表打字再发一个回车事件就会搜。
   - 换国家以后，姓名、地址这些框会整个重画，所以先填国家再重新扫。选中国会出现两组标题一样的姓名框，`name` 带 `Local` 的写汉字。
+  - 经历页的年、月框是 `input[role=spinbutton]`，本身不到 1 像素宽，看大小要看外面那层。写进「06」会变成「6」。补发「离开」事件会让它把月份挪进年份里，所以只发 input 事件。
+  - 技能、专业每搜一次要等网站 1 秒多。专业没搜到时，列表会变回全部选项。
   - 网页在后台标签页里时，列表只画出前两项，调试时要不停截图逼它画。
 - **区号单独一格的表（Workday 的「Country Phone Code」）不收带 `+86` 的号码**，会报格式错误。有这一格时号码只填数字、去掉区号；没有时原样填（Greenhouse 靠 `+86` 自动选好国家）。
 - **「添加」按钮常没有小标题**，要看它所在的盒子里放的是公司还是学校。

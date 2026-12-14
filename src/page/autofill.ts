@@ -1,6 +1,6 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
-// 这里只会点四种东西：网站自己画的下拉框、它弹出来的选项、单选题里的一项、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, ENTRY_ANCHORS, fieldTitle, jobSource, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+// 这里只会点五种东西：网站自己画的下拉框、它弹出来的选项、单选题里的一项、「目前在职」、「＋ 添加」。提交、下一步一律不碰。
+import { classifyHeading, CURRENT_BOX, ENTRY_ANCHORS, fieldTitle, jobSource, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
 import { compact, fieldLabel, fieldToken, visible } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -57,6 +57,14 @@ export function createAutofill(doc: Document) {
         result.fields.push({ fieldToken: token, label, placeholder: '', name: radio.name, tag: 'radio', inputType: 'radio', maxLength: null, options: items.map((i) => i.text), value: currentValue(node, 'radio'), section: at(node), block });
         continue;
       }
+      if (node.matches('input[type="checkbox"]')) {
+        const box = node as HTMLInputElement; const label = compact(box.labels?.[0]?.textContent ?? box.getAttribute('aria-label') ?? '').replace(/\*/g, '').trim();
+        if (box.disabled || !CURRENT_BOX.test(label) || !(seen(box) || (box.labels?.[0] && seen(box.labels[0])))) continue;
+        lastLabel = '';
+        const token = tokenOf(node); controls.set(token, { element: node, kind: 'checkbox' });
+        result.fields.push({ fieldToken: token, label, placeholder: '', name: box.name, tag: 'checkbox', inputType: 'checkbox', maxLength: null, options: null, value: currentValue(node, 'checkbox'), section: at(node), block });
+        continue;
+      }
       const kind = node.matches(FIELDS) ? controlKind(node) : null;
       if (kind) {
         if (!seen(node) || node.closest('[aria-hidden="true"]')) continue;
@@ -72,7 +80,7 @@ export function createAutofill(doc: Document) {
           inputType: kind === 'input' ? input.type : null,
           maxLength: (kind === 'input' || kind === 'textarea') && input.maxLength > 0 ? input.maxLength : null,
           options: kind === 'select' ? Array.from((node as HTMLSelectElement).options).filter((o) => !o.disabled).map((o) => o.text) : null,
-          value: currentValue(node, kind), section: at(node), block, ...(currentValue(node, kind) && !touched.has(node) ? { preset: true } : {}),
+          value: currentValue(node, kind), section: at(node), block, ...(currentValue(node, kind) && !touched.has(node) ? { preset: true } : {}), ...(node.matches(PROMPT) ? { many: true as const } : {}),
         });
         continue;
       }
@@ -96,7 +104,8 @@ export function createAutofill(doc: Document) {
     for (const button of unnamed) {
       if (!seen(button)) continue;
       let mine: ScannedField[] = [];
-      for (let box = button.parentElement; box && !mine.length; box = box.parentElement) mine = result.fields.filter((f) => box!.contains(controls.get(f.fieldToken)!.element));
+      // 盒子里还有别的「添加」：已经走到好几块的外面了，分不清是谁的
+      for (let box = button.parentElement; box && !mine.length && ![...unnamed, ...adders.values()].some((b) => b !== button && box!.contains(b)); box = box.parentElement) mine = result.fields.filter((f) => box!.contains(controls.get(f.fieldToken)!.element));
       // 框已经有归类的（小标题只包住了框、没包住按钮）照用；没有的看标题
       const kinds = new Set<FormSection>(mine.flatMap((f) => { if (f.section) return f.section; const { targets } = strictTargets(fieldTitle(f)); return targets.length === 1 ? ENTRY_ANCHORS[targets[0]!] ?? [] : []; }));
       const about = [...kinds][0];
@@ -119,7 +128,8 @@ export function createAutofill(doc: Document) {
     const control = controls.get(token);
     if (!control || !control.element.isConnected) return fail('这个框已经从网页上移除');
     const { element, kind } = control;
-    if (currentValue(element, kind) && !(value.replace && !touched.has(element))) return fail('框里已经有内容');
+    const append = value.append && element.matches(PROMPT);
+    if (append ? pickedItems(element).includes(value.value) : currentValue(element, kind) && !(value.replace && !touched.has(element))) return fail('框里已经有内容');
     busy = true;
     try {
       element.scrollIntoView?.({ block: 'center' });
@@ -127,6 +137,10 @@ export function createAutofill(doc: Document) {
         const item = radioItems(element as HTMLInputElement).find((i) => i.text === value.value); if (!item) return fail('没有对得上的选项');
         item.input.click(); await sleep(30);
         return item.input.checked ? ok : fail('网页没有保留选中的选项');
+      }
+      if (kind === 'checkbox') {
+        element.click(); await sleep(200);
+        return !element.isConnected || (element as HTMLInputElement).checked ? ok : fail('网页没有保留勾选');
       }
       if (element.matches(PROMPT)) return await choosePrompt(element as HTMLInputElement, value);
       if (kind === 'combobox') return await choose(element, value);
@@ -139,7 +153,9 @@ export function createAutofill(doc: Document) {
         return select.options[select.selectedIndex]?.text === value.value ? ok : fail('网页没有保留选中的选项');
       }
       const input = element as HTMLInputElement | HTMLTextAreaElement;
-      focus(input); setValue(input, value.value); emit(input, 'change'); blur(input);
+      // Workday 的年、月框：补发「离开」事件的话，它会把月份挪进年份里（2026-12-13 实测）
+      if (element.matches('[role="spinbutton"]')) setValue(input, value.value);
+      else { focus(input); setValue(input, value.value); emit(input, 'change'); blur(input); }
       await sleep(30);
       if (sameContent(input.value, value.value)) return ok;
       // 网站把内容改成了别的样子：清掉，不留填错的
@@ -201,7 +217,7 @@ export function createAutofill(doc: Document) {
     const textOf = (o: HTMLElement) => o.querySelector<HTMLElement>('[data-automation-label]')?.dataset.automationLabel ?? compact(o.textContent ?? '');
     const isGroup = (o: HTMLElement) => !!o.querySelector('[data-uxi-multiselectlistitem-hassidecharm="true"]');
     const size = () => Number(options()[0]?.getAttribute('aria-setsize') ?? 0);
-    const now = () => currentValue(input, 'combobox');
+    const items = () => pickedItems(input);
     const key = (name: string, keyCode: number) => { for (const type of ['keydown', 'keyup']) input.dispatchEvent(new win.KeyboardEvent(type, { key: name, code: name, keyCode, bubbles: true, cancelable: true })); };
     const pressOption = (o: HTMLElement) => press(o.querySelector<HTMLElement>('[data-automation-id="promptLeafNode"]') ?? o);
     const loaded = () => waitFor(() => options().length > 0 && options().length >= Math.min(size(), 4), 2000);
@@ -219,7 +235,10 @@ export function createAutofill(doc: Document) {
     /** 公司官网在选项里常常写成具体的网站名 */
     const isSite = (text: string) => value.target === 'form.jobSource' && value.raw === '公司官网' && !!text.match(/^([\w-]{2,})\.(com|cn|net|org)$/i) && win.location.hostname.toLowerCase().includes(text.split('.')[0]!.toLowerCase());
     /** 在现在这张列表里找唯一对得上的，找到就选 */
-    const pick = async (): Promise<boolean> => {
+    const pick = async (value: AutoValue): Promise<boolean> => {
+      // 技能：同名的就在眼前，直接选，不用把几十条都看一遍
+      const same = value.append ? options().filter((o) => textOf(o).toLowerCase() === value.value.toLowerCase()) : [];
+      if (same.length === 1) { const text = textOf(same[0]!); pressOption(same[0]!); return waitFor(() => items().includes(text), 2000); }
       const texts = new Set<string>(); await walk((o) => { if (!isGroup(o)) texts.add(textOf(o)); return false; });
       const sites = [...texts].filter(isSite);
       const text = pickAutoOption([...texts], value) ?? (sites.length === 1 ? sites[0]! : null);
@@ -227,16 +246,16 @@ export function createAutofill(doc: Document) {
       let hit: HTMLElement | undefined; await walk((o) => { if (textOf(o) === text) hit = o; return !!hit; });
       if (!hit) return false;
       pressOption(hit);
-      return waitFor(() => now() === text, 2000);
+      return waitFor(() => items().includes(text), 2000);
     };
-    const search = async (): Promise<boolean> => {
-      const before = now(); const shown = options().map(textOf).join('|');
+    const search = async (value: AutoValue): Promise<boolean> => {
+      const before = items(); const added = () => items().filter((i) => !before.includes(i)); const shown = options().map(textOf).join('|');
       setValue(input, searchText(value)); key('Enter', 13);
-      await waitFor(() => now() !== before || (options().length > 0 && options().map(textOf).join('|') !== shown), 4000);
+      await waitFor(() => added().length > 0 || (options().length > 0 && options().map(textOf).join('|') !== shown), 4000);
       await sleep(200);
       // 只搜到一个时它会自己选上
-      if (now() && now() !== before) return pickAutoOption([now()], value) !== null;
-      return pick();
+      if (added().length) return pickAutoOption(added(), value) !== null;
+      return pick(value);
     };
     const enterGroup = async (): Promise<boolean> => {
       for (const group of value.target === 'form.jobSource' ? jobSource(value.raw ?? '').groups : []) {
@@ -245,20 +264,24 @@ export function createAutofill(doc: Document) {
         if (hits !== 1 || !hit) continue;
         const name = textOf(hit); pressOption(hit);
         await waitFor(() => options().length > 0 && !options().some((o) => textOf(o) === name), 2000); await loaded();
-        if (await pick()) return true;
+        if (await pick(value)) return true;
         const back = doc.querySelector<HTMLElement>('[data-automation-id="backButton"]'); if (!back) return false;
         press(back); await waitFor(() => options().some((o) => textOf(o) === name), 2000);
       }
       return false;
     };
-    const original = now();
+    /** 把不该留的标签去掉 */
+    const undo = async (keep: string[]) => {
+      if (input.value) setValue(input, '');
+      for (const pill of box.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]')) if (!keep.includes(itemText(pill))) { pill.querySelector<HTMLElement>('[data-automation-id="DELETE_charm"]')?.click(); await sleep(150); }
+    };
+    const original = items();
     input.focus(); focus(input); press(input);
     await loaded();
-    const good = options().some(isGroup) ? await enterGroup() : size() > 40 || !options().length ? await search() : await pick() || await search();
-    if (!good) {
-      if (input.value) setValue(input, '');
-      if (now() && now() !== original) { box.querySelector<HTMLElement>('[data-automation-id="DELETE_charm"]')?.click(); await sleep(150); }
-    }
+    // 技能要搜，打开时的列表是空的或者是上一次的结果
+    const good = options().some(isGroup) ? await enterGroup() : value.append || size() > 40 || !options().length ? await search(value) : await pick(value) || await search(value);
+    if (!good) await undo(original);
+    else if (input.value) setValue(input, '');
     key('Escape', 27); input.blur(); blur(input);
     // 列表要点一下别处才收起来
     for (const type of ['mousedown', 'mouseup', 'click']) doc.body.dispatchEvent(new win.MouseEvent(type, { bubbles: true }));
@@ -285,7 +308,8 @@ export function createAutofill(doc: Document) {
     if (!visible(element)) return false;
     // 给机器人设的陷阱框常常只有 1 像素，或挪到屏幕外面。测试环境不排版，量不出大小，就不看这一条
     if (!doc.documentElement.getBoundingClientRect().width) return true;
-    const box = element.getBoundingClientRect();
+    // Workday 的年、月框本身不到 1 像素，数字画在外面那层
+    const box = (element.matches('[role="spinbutton"]') && element.parentElement ? element.parentElement : element).getBoundingClientRect();
     return box.width > 2 && box.height > 2 && box.right > 0;
   }
   function visibleOptions(root: ParentNode = doc): HTMLElement[] {
@@ -375,16 +399,18 @@ function titleOf(element: HTMLElement, kind: ScannedField['tag']): { label: stri
   return { label, own };
 }
 
+/** Workday 搜索框里已经选中的小标签 */
+const itemText = (item: HTMLElement) => item.querySelector<HTMLElement>('[data-automation-label]')?.dataset.automationLabel ?? compact(item.textContent ?? '');
+const pickedItems = (input: HTMLElement) => Array.from(input.closest('[data-uxi-widget-type="multiselect"]')?.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]') ?? []).map(itemText);
+
 function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
   if (kind === 'select') {
     const select = element as HTMLSelectElement; const option = select.options[select.selectedIndex];
     return !option || !option.value || EMPTY_CHOICE.test(option.text.trim()) ? '' : option.text;
   }
   if (kind === 'radio') return radioItems(element as HTMLInputElement).find((i) => i.input.checked)?.text ?? '';
-  if (element.matches(PROMPT)) {
-    const box = element.closest('[data-uxi-widget-type="multiselect"]');
-    return Array.from(box?.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]') ?? []).map((i) => i.querySelector<HTMLElement>('[data-automation-label]')?.dataset.automationLabel ?? compact(i.textContent ?? '')).join(', ');
-  }
+  if (kind === 'checkbox') return (element as HTMLInputElement).checked ? '是' : '';
+  if (element.matches(PROMPT)) return pickedItems(element).join(', ');
   if (kind !== 'combobox') return (element as HTMLInputElement).value;
   if (!element.matches('input')) { const text = compact(element.textContent ?? ''); return EMPTY_CHOICE.test(text) ? '' : text; }
   const typed = (element as HTMLInputElement).value.trim();
@@ -421,6 +447,8 @@ export function adderSection(element: HTMLElement, around: FormSection | null): 
 /** 电话这类框会自己加空格、横线：数字和字母一样就算保留了 */
 function sameContent(now: string, want: string): boolean {
   if (now === want || now.trim() === want.trim()) return true;
+  // 月份框会把「06」记成「6」
+  if (/^\d{1,2}$/.test(now) && /^\d{1,2}$/.test(want)) return Number(now) === Number(want);
   const n = (s: string) => s.replace(/\r\n/g, '\n').replace(/[\s\-()+]/g, '');
   return n(now) === n(want) || (/^[\d\s\-()+]+$/.test(want) && n(want).endsWith(n(now)) && n(now).length >= 7);
 }

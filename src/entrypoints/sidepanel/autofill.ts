@@ -7,7 +7,7 @@ export interface AutofillRun {
   onProgress?: (now: { label: string; filled: number; total: number }) => void;
 }
 /** 一个 frame 最多扫几遍：加一段、填一格都可能让网页冒出新的框；设上限免得和网页互相追着跑 */
-const MAX_ROUNDS = 12;
+const MAX_ROUNDS = 24;
 
 /**
  * 把一个标签页里拿得准的框都填上，返回填了几格，以及这一页问到、资料里还没有的几项。
@@ -27,12 +27,12 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       plan.missing.forEach((key) => missing.add(key));
       const add = plan.adds.find((a) => !stuck.has(a.section));
       if (add) {
-        onProgress?.({ label: '添加一段经历', filled, total: Math.max(total, filled + plan.fills.length) });
+        onProgress?.({ label: add.section === 'website' ? '添加一个网址' : '添加一段经历', filled, total: Math.max(total, filled + plan.fills.length) });
         const answer = await connection.ask(tabId, frameId, { type: 'ADD_ENTRY', token: add.token });
         if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section);
         continue;
       }
-      let todo = plan.fills.filter((f) => !failed.has(f.fieldToken));
+      let todo = plan.fills.filter((f) => !failed.has(keyOf(f)));
       total = Math.max(total, filled + todo.length);
       // 嵌在网页里的别家小框（订阅邮件、客服）常常只有一个邮箱，不当成网申表
       if (!todo.length || (frameId !== 0 && round === 0 && plan.fills.length < 2)) break;
@@ -44,10 +44,12 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         const answer = await connection.ask(tabId, frameId, { type: 'AUTOFILL_FIELD', fieldToken: item.fieldToken, value: valueOf(item) });
         if (answer?.type === 'FILL_RESULT' && answer.ok) filled++;
         // 填不进去的不再试；填进去又被网页清掉的也只填一次
-        failed.add(item.fieldToken);
+        failed.add(keyOf(item));
       }
     }
   }
   return { filled, missing: [...missing] };
 }
-const valueOf = ({ target, value, datePart, raw, replace }: AutoFill) => ({ target, value, ...(replace ? { replace } : {}), ...(datePart ? { datePart } : {}), ...(raw ? { raw } : {}) });
+/** 同一个框可以接着填好几项（技能），所以连内容一起记 */
+const keyOf = (f: AutoFill) => (f.append ? `${f.fieldToken} ${f.value}` : f.fieldToken);
+const valueOf = ({ target, value, datePart, raw, replace, append }: AutoFill) => ({ target, value, ...(replace ? { replace } : {}), ...(append ? { append } : {}), ...(datePart ? { datePart } : {}), ...(raw ? { raw } : {}) });
