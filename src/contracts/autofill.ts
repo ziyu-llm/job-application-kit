@@ -220,6 +220,15 @@ const sameText = (a: string, b: string) => {
 /** 每个框的标题：有标题用标题，没有再看框里的提示字，最后看 name */
 export const fieldTitle = (f: Pick<ScannedField, 'label' | 'placeholder' | 'name'>) => f.label || f.placeholder || f.name;
 
+/** 区号单独一格 */
+const CODE_BOX = /(country|phone|dial(ing)?|calling) (phone )?code|区号|国家代码|国家码/i;
+const DIAL_CODE = /^\(?(?:\+|00)\s*(86|852|853|886|1|44|61|65|81|82|49|33|91|971)\)?[\s-]*/;
+/** 区号单独一格时，号码框只要号码本身，只留数字。认不出区号到哪里为止就返回 null */
+function localPhone(value: string): string | null {
+  const text = value.normalize('NFKC').trim(); const rest = text.replace(DIAL_CODE, '');
+  return /^(\+|00|\(\+)/.test(rest) ? null : rest.replace(/\D/g, '') || null;
+}
+
 export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   // 工作和实习分两块的表：资料里的是实习，只填实习那块
   const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
@@ -227,10 +236,12 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const toEntry = (s: FormSection | null): EntrySection | null =>
     s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' ? s : null;
 
+  const codeApart = scan.fields.some((f) => CODE_BOX.test(fieldTitle(f)));
   const plan: AutofillPlan = { fills: [], adds: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
     if (k.field.value.trim()) return;
     const v = valueFor(target, entry, k.field, k.part, ctx);
+    if (v && target === 'basic.phone' && codeApart) { const local = localPhone(v.value); if (!local) return; v.value = local; }
     if (v) plan.fills.push({ fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...v });
   };
 

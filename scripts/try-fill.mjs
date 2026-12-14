@@ -78,6 +78,8 @@ try {
     const file = join(opt.out, `${i + 1}-${new URL(url).hostname}.png`);
     const { cssContentSize: size } = await page.send('Page.getLayoutMetrics');
     writeFileSync(file, Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(size.height, 6000), scale: 1 } })).data, 'base64'));
+    await panel.send('Emulation.setDeviceMetricsOverride', { width: 400, height: 900, deviceScaleFactor: 2, mobile: false });
+    writeFileSync(file.replace('.png', '-sidebar.png'), Buffer.from((await panel.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     console.log(`拦下的请求：${blocked.length ? [...new Set(blocked)].join('；') : '无'}\n网页地址没变：${(await page.eval('location.href')).split(/[?#]/)[0] === url.split(/[?#]/)[0]}\n截图：${file}`);
     await panel.close(); await page.close();
   }

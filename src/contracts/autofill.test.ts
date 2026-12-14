@@ -123,3 +123,13 @@ it('小标题认得出是哪一块', () => {
   expect(['Work Experience', 'Education 2', '实习经历', '项目经历', '紧急联系人', 'Referral', 'Personal information', '工作经验要求说明：请如实填写下面的所有内容，不得隐瞒任何一段工作经历，否则取消资格并且不再录用'].map(classifyHeading))
     .toEqual(['experience', 'education', 'internship', 'project', 'person', 'person', null, null]);
 });
+
+describe('区号单独一格时，号码框不带区号', () => {
+  const phone = (value: string, code = 'Country Phone Code*') => {
+    const profile = { ...pivot, fields: pivot.fields.map((x) => (x.section === 'basic' && x.key === 'phone' ? { ...x, value } : x)) };
+    return planAutofill({ fields: [f(code), f('Phone Number*')], adders: [] }, { profile, lang: 'en' }).fills.find((x) => x.target === 'basic.phone')?.value;
+  };
+  it.each([['+86 136-0000-8192', '13600008192'], ['+8613600008192', '13600008192'], ['(+86) 136 0000 8192', '13600008192'], ['0086-13600008192', '13600008192'], ['136-0000-8192', '13600008192'], ['+1 (212) 555-0100', '2125550100']])('%s → %s', (value, want) => expect(phone(value)).toBe(want));
+  it('认不出区号到哪里为止就留空', () => expect(phone('+999 13600008192')).toBeUndefined());
+  it('没有单独的区号格时，原样填', () => expect(phone('+86 136-0000-8192', 'Email')).toBe('+86 136-0000-8192'));
+});

@@ -35,6 +35,10 @@ body { margin: 0; }
 .sidebar .now > p:not(.cap) { color: var(--ink2); }
 .sidebar .now .big { margin-top: 18px; }
 .sidebar .now .status:not(:empty) { margin-top: 12px; }
+.sidebar .autofill { padding: 22px; }
+.sidebar .autofill h2 { font-size: 25px; margin: 0 0 8px; }
+.sidebar .autofill p:not(.error) { color: var(--ink2); }
+.sidebar .autofill div:not(:empty) + .big { margin-top: 18px; }
 /* 「今天有 N 个新岗位」（任务单 10） */
 .sidebar .home > .radar-hint { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 18px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; text-decoration: none; }
 .sidebar .radar-hint b { font-family: var(--num); }
@@ -146,6 +150,6 @@ body { margin: 0; }
 .sidebar .url { overflow-wrap: anywhere; }
 @media (max-width: 360px) {
   .sidebar .sb-scroll, .sidebar .head, .sidebar .foot { padding-inline: 14px; }
-  .sidebar .now { padding: 18px; }
+  .sidebar :is(.now, .autofill) { padding: 18px; }
   .sidebar .group-tiles button { gap: 8px; }
 }
