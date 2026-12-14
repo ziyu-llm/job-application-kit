@@ -210,7 +210,7 @@ describe('管理页交互', () => {
   it('简历删除需确认，删除中文简历及中文字段，保留英文和 shared；换一份触发上传', async () => {
     await writeProfile(eng); await mount();
     const fileInput = host.querySelector('input[type=file]') as HTMLInputElement;
-    const picker = vi.spyOn(fileInput, 'click'); await click('重新导入简历'); expect(picker).toHaveBeenCalledOnce();
+    const picker = vi.spyOn(fileInput, 'click'); await click('选择简历文件'); expect(picker).toHaveBeenCalledOnce();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await clickElement('.resume-record > summary');
     await click('删除');
@@ -297,7 +297,7 @@ describe('管理页交互', () => {
     expect(engine.buildMatch).not.toHaveBeenCalled();
   });
   it('上传后先读取并保存原文，再自动拆字段到简历纸；读取失败时保留上次资料', async () => {
-    await writeProfile(eng); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
+    await writeProfile({ ...eng, fields: eng.fields.filter(f => f.lang !== 'zh') }); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
     const reading = Promise.withResolvers<ArrayBuffer>();
     const splitting = Promise.withResolvers<ProfileField[]>();
     const storedOnSplit = vi.fn();
@@ -307,7 +307,7 @@ describe('管理页交互', () => {
     });
     const upload = mockResumeFile('pdf', () => reading.promise);
     await upload();
-    expect(host.querySelector('.resume-reimport')?.textContent).toBe('正在读取简历…');
+    expect(host.querySelector('.resume-pick')?.textContent).toBe('正在读取简历…');
     expect(engine.splitFields).not.toHaveBeenCalled();
     await act(async () => { reading.resolve(new ArrayBuffer(0)); });
     expect(engineFactory).toHaveBeenLastCalledWith({ apiKey: 'fixture-upload-only' });
@@ -315,7 +315,7 @@ describe('管理页交互', () => {
     const resume = expect.objectContaining({ text: eng.resumes.zh!.text, fileName: 'fixture.pdf', origin: 'pdf' });
     expect(storedOnSplit).toHaveBeenCalledWith(resume);
     expect(engine.splitFields).toHaveBeenCalledExactlyOnceWith(resume);
-    expect(host.querySelector('.resume-reimport')?.textContent).toBe('正在识别简历…');
+    expect(host.querySelector('.resume-pick')?.textContent).toBe('正在识别简历…');
     await act(async () => { splitting.resolve([eng.fields[0]!]); });
     expect(host.querySelector('.resume-sheet .resume-read')?.textContent).toContain(eng.fields[0]!.value);
     expect(host.textContent).toContain('已识别 1 项内容，请逐项核对');
@@ -324,19 +324,35 @@ describe('管理页交互', () => {
     expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
     vi.mocked(engine.extractResumeText).mockRejectedValueOnce(new Error('读取失败'));
     await upload();
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('读取失败');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('文件已换好，但简历内容没有更新：读取失败');
     expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
     expect(engine.splitFields).toHaveBeenCalledTimes(1);
   });
-  it('导入时留下原文件；单独换上传用的文件，不重新识别、改过的内容都在', async () => {
+  it('换一份文字相同的简历：只换文件，不重新识别，改过的内容都在', async () => {
     await writeProfile(eng); await mount(); await panel('简历');
-    const picker = host.querySelector<HTMLInputElement>('[aria-label="选择网申上传的中文简历"]')!;
-    Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], '改好的.pdf')] });
-    await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
-    expect((await readProfile()).resumes.zh!.file).toMatchObject({ name: '改好的.pdf', type: 'application/pdf' });
-    expect((await readProfile()).fields).toEqual(eng.fields);
-    expect(engine.splitFields).not.toHaveBeenCalled();
-    expect(host.querySelector('[aria-label="网申上传的文件"]')!.textContent).toContain('改好的.pdf');
+    const old = eng.resumes.zh!;
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').reverse().join(' \n') });
+    await mockResumeFile('pdf')(); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    const saved = await readProfile();
+    expect(saved.resumes.zh).toEqual({ ...old, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) });
+    expect(saved.fields).toEqual(eng.fields); expect(engine.splitFields).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="简历文件"]')!.textContent).toBe('简历文件fixture.pdf换一份简历');
+  });
+  it('换一份文字不同的简历：先换好文件再问；先不用就不动内容；识别失败旧内容还在，成功才替换', async () => {
+    await writeProfile(eng); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount(); await panel('简历');
+    const next = { ...eng.resumes.zh!, text: `${eng.resumes.zh!.text}\n新加的一段`, importedAt: '2026-12-13T00:00:00Z' };
+    const pick = async () => { vi.mocked(engine.extractResumeText).mockResolvedValueOnce(next); await mockResumeFile('pdf')(); await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
+    const ask = () => host.querySelector('[aria-label="简历内容有变化"]');
+    await pick(); expect(ask()).not.toBeNull(); expect((await readProfile()).resumes.zh!.file!.name).toBe('fixture.pdf');
+    await click('先不用'); expect(ask()).toBeNull();
+    expect((await readProfile()).resumes.zh!.text).toBe(eng.resumes.zh!.text); expect(engine.splitFields).not.toHaveBeenCalled();
+    await pick(); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上'));
+    await click('重新识别'); expect((await readProfile()).fields).toEqual(eng.fields); expect(ask()).not.toBeNull();
+    vi.mocked(engine.splitFields).mockResolvedValueOnce([eng.fields[0]!]);
+    await click('重新识别'); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    const saved = await readProfile(); expect(ask()).toBeNull();
+    expect(saved.resumes.zh).toMatchObject({ text: next.text, file: { name: 'fixture.pdf' } });
+    expect(saved.fields.filter(f => f.lang === 'zh' || f.lang === 'shared')).toEqual([eng.fields[0]!]);
   });
   it('自动字段识别失败时保留已上传原文，在简历纸上显示原因并可直接重试', async () => {
     await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();

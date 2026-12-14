@@ -21,15 +21,16 @@ interface Props {
   onChange: (profile: Profile) => void;
   onField: (field: ProfileField, patch: Partial<ProfileField>) => void;
   onUpload: (file: File) => void;
-  /** 只换网申时上传的文件，不重新识别，改过的内容都留着 */
-  onFile: (file: File) => void;
+  /** 换上来的简历文字变了，问要不要重新识别 */
+  changed: boolean;
+  onReread: () => void;
+  onKeep: () => void;
   onPaste: (text: string) => void;
   onSplit: () => void;
 }
 
-export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, onLang, onChange, onField, onUpload, onFile, onPaste, onSplit }: Props) {
+export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, onLang, onChange, onField, onUpload, changed, onReread, onKeep, onPaste, onSplit }: Props) {
   const picker = useRef<HTMLInputElement>(null);
-  const filePicker = useRef<HTMLInputElement>(null);
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState('');
   const [selected, setSelected] = useState<string>();
@@ -73,18 +74,15 @@ export function ResumePanel({ profile, lang, hasApiKey, progress, splitError, on
             return <li key={section}><span>{FIELD_SECTION_LABELS[section]}</span><small>{!items.length ? '未填写' : gaps.length ? `缺：${gaps.join('、')}` : section === 'award' ? `${items[0]?.fields.length} 条` : section === 'basic' || section === 'skill' ? '已完整' : `${items.length} 段`}</small></li>;
           })}</ul>
           <p className="caption">空白项为简历中未提及的内容，可不填。</p>
-          <section className="resume-upload-file" aria-label="网申上传的文件">
-            <h2 className="rail-title">网申上传的文件</h2>
-            <p>{resume.file?.name ?? '还没有文件，选一份后填网申时自动上传。'}</p>
-            <input className="file-input" ref={filePicker} type="file" accept=".pdf,.docx,.doc" aria-label={`选择网申上传的${language}简历`} onChange={event => {
-              const file = event.target.files?.[0];
-              if (file) onFile(file);
-              event.target.value = '';
-            }} />
-            <button type="button" className="link" onClick={() => filePicker.current?.click()}>{resume.file ? '换一份' : '选择文件'}</button>
+          <section className="resume-upload-file" aria-label="简历文件">
+            <h2 className="rail-title">简历文件</h2>
+            <p>{resume.file?.name ?? '还没有文件，选择后填网申时自动上传。'}</p>
+            {changed ? <div className="resume-changed" role="group" aria-label="简历内容有变化">
+              <p>文件已换好。简历内容有变化，要重新识别吗？手动改过的内容会被替换。</p>
+              <div className="btns"><button type="button" className="sm" onClick={() => { setSelected(undefined); onReread(); }}>{progress ?? '重新识别'}</button>{!progress && <button type="button" className="secondary sm" onClick={onKeep}>先不用</button>}</div>
+            </div> : <button type="button" className="secondary sm resume-pick" onClick={() => picker.current?.click()}>{progress ?? (resume.file ? '换一份简历' : '选择简历文件')}</button>}
           </section>
         </div>
-        <button type="button" className="secondary resume-reimport" onClick={() => picker.current?.click()}>{progress ?? '重新导入简历'}</button>
         <details className="resume-card resume-record" key={resume.importedAt}>
           <summary>导入记录</summary>
           <div className="import-meta"><b>{resume.fileName ?? '粘贴文字'}</b><span className="caption">导入于 <time dateTime={resume.importedAt}>{new Date(resume.importedAt).toLocaleString('zh-CN', { hour12: false })}</time></span>

@@ -408,7 +408,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
   .resume-panel .paper-layout { grid-template-columns: minmax(0, 1fr) auto; gap: 18px 12px; }
   .resume-panel .paper-rail { display: contents; }
   .resume-rail-actions { grid-area: 1 / 1; }
-  .resume-reimport { grid-area: 1 / 2; align-self: center; }
   .resume-panel .resume-sheet { grid-row: 2; grid-column: 1 / -1; }
   .resume-rail-notes { grid-row: 3; grid-column: 1 / -1; }
   .resume-record { grid-row: 4; grid-column: 1 / -1; }
@@ -507,3 +506,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .radar-collect-note { margin-top: 16px; }
 .resume-upload-file { display: grid; gap: 6px; justify-items: start; min-width: 0; }
 .resume-upload-file p { font-size: 13px; overflow-wrap: anywhere; }
+.resume-changed { display: grid; gap: 10px; }

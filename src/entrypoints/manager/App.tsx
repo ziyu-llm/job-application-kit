@@ -3,7 +3,7 @@ import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABE
 import { readProfile, saveProfile, readRadar, readSettings, watchProfile, watchRadar, saveResumeFile, writeSettings } from '../../storage';
 import { radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
-import { maskApiKey, replaceFields, replaceResume } from './model';
+import { maskApiKey, replaceFields, replaceResume, sameResumeText } from './model';
 import { FormInfoPanel, FORM_GROUPS } from './FormInfoPanel';
 import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
 import { ResumePanel, resumeGaps } from './ResumePanel';
@@ -42,6 +42,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [error, setError] = useState('');
   const [pending, setPending] = useState<PendingWork | null>(null);
   const [splitErrors, setSplitErrors] = useState<Partial<Record<Lang, string>>>({});
+  /** 换上来的简历文字和原来不一样，等用户决定要不要重新识别 */
+  const [changedResume, setChangedResume] = useState<ResumeDoc>();
   const [dirty, setDirty] = useState(false);
   const saveVersion = useRef(0);
   /** 这一页上次和本机一样时的资料。存的时候拿它对照，看出这一页改了哪几处 */
@@ -149,6 +151,43 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   async function importResume(resume: ResumeDoc) {
     if (await change(replaceResume(await readProfile(), resume))) await splitResume(resume);
   }
+  /** 选了一份简历文件。第一次导入：识别内容、存成网申上传的文件，一次做完。换一份：只换文件，文字变了再问要不要重新识别 */
+  async function pickResume(file: File) {
+    if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
+    const read = async () => engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
+    const before = await readProfile();
+    // 还没识别出内容的，没有东西会被冲掉，和第一次导入一样
+    if (!before.resumes[lang] || !before.fields.some(field => field.lang === lang)) {
+      const resume = await read();
+      // 存不下（太大）不挡着导入
+      const kept = await saveResumeFile(file).catch(() => undefined);
+      return importResume({ ...resume, ...(kept ? { file: kept } : {}) });
+    }
+    setChangedResume(undefined);
+    const kept = await saveResumeFile(file);
+    const keep = async (more: Partial<ResumeDoc> = {}) => {
+      const latest = await readProfile(); const resume = latest.resumes[lang];
+      return !!resume && await change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, ...more, file: kept } } });
+    };
+    let next: ResumeDoc;
+    try { next = await read(); } catch (problem) {
+      if (await keep()) throw new Error(`文件已换好，但简历内容没有更新：${errorText(problem)}`);
+      return;
+    }
+    const same = sameResumeText(before.resumes[lang].text, next.text);
+    if (!await keep(same ? { fileName: file.name } : {})) return;
+    if (same) setNotice('简历文件已保存，以后填网申时自动上传。');
+    else setChangedResume({ ...next, file: kept });
+  }
+  /** 先识别，成功了才换掉旧内容：识别失败时，手动改过的都还在 */
+  async function rereadResume() {
+    if (!changedResume) return;
+    if (!savedKey) throw new Error('请先填写 API key。');
+    const fields = await engine().splitFields(changedResume);
+    if (!await change(replaceFields(replaceResume(await readProfile(), changedResume), changedResume, fields))) return;
+    setChangedResume(undefined); setSplitErrors(errors => ({ ...errors, [changedResume.lang]: undefined }));
+    setNotice('已按新简历更新内容，请逐项核对。');
+  }
   async function restore(data: StoredData) {
     setPending('settings'); setNotice(''); setError('');
     try {
@@ -156,7 +195,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       synced.current = restored; setProfile(restored);
       setRadar(await readRadar());
       setDirty(false);
-      setSplitErrors({});
+      setSplitErrors({}); setChangedResume(undefined);
     } finally {
       setPending(null);
     }
@@ -229,22 +268,13 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
         {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
           hasApiKey={!!savedKey} progress={resumeProgress} splitError={splitErrors[lang]}
-          onFile={file => run(async () => {
-            const kept = await saveResumeFile(file); const latest = await readProfile(); const resume = latest.resumes[lang];
-            if (resume && await change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, file: kept } } })) setNotice('上传用的文件已保存。');
-          })}
+          changed={changedResume?.lang === lang} onKeep={() => setChangedResume(undefined)} onReread={() => run(rereadResume, 'splitting-resume')}
           onSplit={() => run(async () => {
             const resume = profile.resumes[lang];
             if (resume) await splitResume(resume);
           }, 'splitting-resume')}
           onPaste={text => run(() => importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
-          onUpload={file => run(async () => {
-            if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
-            const resume = await engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
-            // 原文件留着，网申时自动上传；存不下（太大）不挡着导入
-            const kept = await saveResumeFile(file).catch(() => undefined);
-            await importResume({ ...resume, ...(kept ? { file: kept } : {}) });
-          }, 'reading-resume')} />}
+          onUpload={file => run(() => pickResume(file), 'reading-resume')} />}
         {panel === 'key' && <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">用于调用 Claude 模型，仅保存在本机。</p></header><div className="paper settings-paper">
           {savedKey && !keyEditing ? <div className="key-saved"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output><span className="saved">✓ 已保存</span><button type="button" className="secondary sm" onClick={() => setKeyEditing(true)}>更换 key</button><button type="button" className="secondary sm" onClick={() => run(async () => { await writeSettings({ apiKey: null }); setSavedKey(null); setKeyInput(''); setKeyEditing(false); setNotice('API key 已删除。'); })}>删除 key</button></div>
           : <form className="key-form" onSubmit={event => { event.preventDefault(); run(async () => {

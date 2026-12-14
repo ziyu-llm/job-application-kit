@@ -19,6 +19,10 @@ export function replaceFields(profile: Profile, resume: ResumeDoc, fields: Profi
     ...profile.fields.filter(f => f.lang !== resume.lang && f.lang !== 'shared' && !ids.has(f.id)), ...accepted,
   ] };
 }
+const letters = (text: string) => [...text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')].sort().join('');
+/** 两份简历的文字是不是一样。只比用到的字，不比顺序、空格、标点：同一份 PDF，读取方法改进后顺序会变 */
+export const sameResumeText = (a: string, b: string) => letters(a) === letters(b);
+
 export function fieldProblems(profile: Profile, field: ProfileField): string[] {
   const resumes = field.lang === 'shared' ? Object.values(profile.resumes) : [profile.resumes[field.lang]];
   const existing = resumes.filter((r): r is ResumeDoc => !!r);
