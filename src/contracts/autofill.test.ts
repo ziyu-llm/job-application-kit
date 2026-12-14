@@ -223,6 +223,15 @@ describe('中文网申', () => {
     expect(values(zh([date()]))).toEqual(['2002-08-16']);
     expect(zh([date()], info({ birthDate: '2002-08' }))).toMatchObject({ got: [], missing: ['birthDate'] });
   });
+  it('起止时间缺月份：要月份的表说清是哪一段，只要年份的照填、不提醒，已经填好的不提醒', () => {
+    const profile = { ...pivot, fields: pivot.fields.map((x) => (x.lang === 'en' && x.section === 'experience' && x.index === 0 && x.key === 'end' ? { ...x, value: '2026' } : x)) };
+    const company = pivot.fields.find((x) => x.lang === 'en' && x.section === 'experience' && x.index === 0 && x.key === 'company')!.value;
+    const job = (...end: (string | [string, Partial<ScannedField>])[]) => plan(at('experience', 1, ['Company', ...end]), 'en', [], profile);
+    expect(job('To Month', 'To Year')).toMatchObject({ got: [['Company', company], ['To Year', '2026']], noMonth: [company] });
+    expect(job('To Year').noMonth).toEqual([]);
+    expect(job(['To Month', { value: '09' }], 'To Year').noMonth).toEqual([]);
+    expect(plan(at('experience', 1, ['Company', 'To Month', 'To Year'])).noMonth).toEqual([]);
+  });
   it('语言只填第一条，「掌握程度」不在语言那块里不填', () => {
     const lang = (block: number) => at('language', block, ['语种', ['掌握程度', { tag: 'combobox' }]]);
     expect(values(zh([...lang(1), ...lang(2)]))).toEqual(['英语', '熟练']);

@@ -42,13 +42,15 @@ export interface ScannedAdder { token: string; section: FormSection }
 export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string }
 
 export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true; /** 接在已经选好的几项后面 */ append?: true };
-export interface AutoFill extends AutoValue { fieldToken: string; title: string }
+export interface AutoFill extends AutoValue { fieldToken: string; title: string; /** 起止时间只有年份的那一段叫什么。没填上，多半就是缺月份 */ yearOnly?: string }
 export interface AutofillPlan {
   fills: AutoFill[];
   /** 要先点的「添加」按钮：这一类的空格不够放下所有经历 */
   adds: { token: string; section: EntrySection | 'website' | 'social' | 'works' | 'language' | 'self'; /** 资料里还有几条没地方放。点完「添加」没变少，说明新框认不出来，不能接着点 */ left: number }[];
   /** 这一页问到、网申常用资料里还没填的 */
   missing: FormInfoKey[];
+  /** 表要月份、资料里的起止时间只有年份：是哪几段（学校、公司、项目的名字） */
+  noMonth: string[];
   /** 要上传的简历 */
   uploads: ResumeUpload[];
   /** 有空着的简历上传框但传不了：none 这种语言的简历还没导入；missing 导入过，但没有文件；format 网站不收这种格式 */
@@ -401,6 +403,16 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
   return candidate;
 }
 
+const ENTRY_NAME: Partial<Record<string, string>> = { education: 'school', experience: 'company', project: 'name' };
+/** 这一段的起止时间只写了年份：返回这一段的名字 */
+function yearOnlyEntry(target: FillTargetKey, entry: number | null, ctx: Ctx): string | null {
+  const [section, key] = target.split('.') as [FieldSection, string];
+  if (!ENTRY_NAME[section] || (key !== 'start' && key !== 'end')) return null;
+  const found = usable(ctx.profile, ctx.lang, section, key).filter((f) => entry === null || f.index === entry);
+  if (found.length !== 1 || parseYearMonth(found[0]!.value)?.month !== null) return null;
+  return usable(ctx.profile, ctx.lang, section, ENTRY_NAME[section]).find((f) => f.index === found[0]!.index)?.value.trim() ?? null;
+}
+
 interface Known { field: ScannedField; targets: FillTargetKey[]; part: DatePart | null }
 interface Group { section: EntrySection; items: Map<string, Known>; block: number }
 const sameText = (a: string, b: string) => {
@@ -418,7 +430,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const toEntry = (s: FormSection | null): EntrySection | null =>
     s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' || s === 'award' ? s : null;
 
-  const plan: AutofillPlan = { fills: [], adds: [], missing: [], uploads: [] };
+  const plan: AutofillPlan = { fills: [], adds: [], missing: [], noMonth: [], uploads: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
     const now = k.field.value.trim();
     if (now && !k.field.preset && !k.field.parsed) return;
@@ -426,6 +438,8 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     const own = target.startsWith('form.') ? (target.slice(5) as FormInfoKey) : null; const has = own ? ctx.profile.formInfo?.[own]?.trim() : '';
     // 生日只存了年月、这张表要写到哪一天，也算缺
     if (!v && !now && own && (!has || (own === 'birthDate' && !FULL_DATE.test(has)))) plan.missing.push(own);
+    const yearOnly = now ? null : yearOnlyEntry(target, entry, ctx);
+    if (!v && yearOnly && !plan.noMonth.includes(yearOnly)) plan.noMonth.push(yearOnly);
     // 网站从简历里解析出来的：资料里有、又不一样的，换成资料里的
     if (now && k.field.parsed) {
       if (!v || sameText(now, v.value) || pickAutoOption([now], v) !== null) return;
@@ -434,7 +448,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     // 国家和区号，网站常常预先选好美国：用户没碰过、又和资料对不上时才换
     if (now && (!v?.replace || pickAutoOption([now], v) !== null)) return;
     if (!v) return;
-    const base = { fieldToken: k.field.fieldToken, title: fieldTitle(k.field) };
+    const base = { fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...(yearOnly ? { yearOnly } : {}) };
     if (target === 'skill.skills' && k.field.many) plan.fills.push(...skillNames(v.value).map((value) => ({ ...base, target: target as FillTargetKey, value, append: true as const })));
     else plan.fills.push({ ...base, ...v });
   };

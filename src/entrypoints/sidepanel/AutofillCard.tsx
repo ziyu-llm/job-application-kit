@@ -62,6 +62,7 @@ export function AutofillCard({ connection, tabId, url, title, lang, job, look, s
       {state.phase === 'filling' && <><h2>正在填写</h2><div className="af-now"><strong>{state.label || '正在读取网页'}</strong><button className="link" onClick={() => running.current?.abort()}>停止</button></div></>}
       {state.phase === 'done' && <h2>{state.stopped ? '已停止' : state.filled ? '已填好，请检查后再提交' : '没有可自动填写的框了'}</h2>}
       {state.phase === 'done' && !state.stopped && state.missing.length > 0 && <p>资料里缺{state.missing.map((key) => `「${key === 'birthDate' ? '出生日期（年月日）' : FORM_INFO_LABELS[key].label}」`).join('')}。<a href={`/manager.html${managerHash({ page: 'form' })}`} target="_blank" rel="noreferrer">补充一次</a>，以后会自动填。</p>}
+      {state.phase === 'done' && !state.stopped && state.noMonth.length > 0 && <p>{state.noMonth.map((name) => `「${name}」`).join('')}的起止时间缺月份。<a href={`/manager.html${managerHash({ page: 'resume', lang })}`} target="_blank" rel="noreferrer">去简历里补上</a>，以后会自动填。</p>}
       {state.phase === 'failed' && <p className="error" role="alert">{state.message}</p>}
       {resumeProblem && <p>{RESUME_PROBLEMS[resumeProblem](language)}{resumeProblem === 'none' && <a href={`/manager.html${managerHash({ page: 'resume', lang: resumeLang })}`} target="_blank" rel="noreferrer">去管理页导入</a>}{canPick && <button className="link" onClick={() => picker.current?.click()}>选择{language}简历</button>}</p>}
       {pickError && <p className="error" role="alert">{pickError}</p>}

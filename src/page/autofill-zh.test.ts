@@ -168,6 +168,12 @@ it('飞书新版：标题下面的说明、选好后的字都不当成标题，�
   const picked = (id: string) => [...document.querySelectorAll(`#${id} .ud__select__selector__selectItem`)].map((e) => e.textContent);
   expect([picked('d'), val('from'), val('to')]).toEqual([['硕士'], '2025-09', '2027-06']);
   expect([picked('p1'), val('u1'), picked('p2'), document.getElementById('p3')]).toEqual([['Github'], 'https://github.com/example-ruolan', ['领英'], null]);
+  // 资料里的结束时间只有年份：开始照填，结束留空，不替用户编月份，说清是哪一段
+  for (const id of ['from', 'to']) (document.getElementById(id) as HTMLInputElement).value = '';
+  const yearOnly = { ...profile, fields: profile.fields.map((x) => (x.lang === 'zh' && x.section === 'education' && x.index === 0 && x.key === 'end' ? { ...x, value: '2027' } : x)) };
+  const school = profile.fields.find((x) => x.lang === 'zh' && x.section === 'education' && x.index === 0 && x.key === 'school')!.value;
+  const result = await run(yearOnly);
+  expect([val('from'), val('to'), result.noMonth]).toEqual(['2025-09', '', [school]]);
 }, 20_000);
 
 it('点了「添加」，新冒出来的框认不出：只加一次，别的照样填', async () => {

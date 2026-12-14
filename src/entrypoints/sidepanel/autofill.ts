@@ -11,7 +11,7 @@ export interface AutofillRun {
 }
 /** 简历没传上的原因：前几种见 AutofillPlan；failed 传了但网站没收下 */
 export type ResumeProblem = NonNullable<AutofillPlan['resumeProblem']> | 'failed';
-export interface AutofillResult { filled: number; missing: FormInfoKey[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang }
+export interface AutofillResult { filled: number; missing: FormInfoKey[]; /** 起止时间缺月份、所以没填上的几段 */ noMonth: string[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang }
 const ADDING: Partial<Record<AutofillPlan['adds'][number]['section'], string>> = { website: '添加一个网址', social: '添加一个社交账号', works: '添加作品', language: '添加一门语言', self: '添加自我评价', award: '添加一个奖项' };
 /** 一个 frame 最多扫几遍：加一段、填一格都可能让网页冒出新的框；设上限免得和网页互相追着跑 */
 const MAX_ROUNDS = 48;
@@ -22,8 +22,8 @@ const MAX_ROUNDS = 48;
  * 例外：网站写明收到简历会自动解析、改写表单的（Moka），先传，等它改完再填，不然填好的会被冲掉。
  */
 export async function runAutofill({ connection, tabId, profile, lang, job, signal, readFile = readResumeFile, onProgress }: AutofillRun): Promise<AutofillResult> {
-  let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
-  const result = (): AutofillResult => ({ filled, missing: [...missing], ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
+  let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); const noMonth = new Set<string>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
+  const result = (): AutofillResult => ({ filled, missing: [...missing], noMonth: [...noMonth], ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
   for (const frameId of await connection.frames(tabId)) {
     const failed = new Set<string>(); const stuck = new Set<string>(); const added = new Map<string, number>();
     const scan = async (): Promise<FormScan | null> => {
@@ -33,7 +33,7 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
     for (let round = 0; round < MAX_ROUNDS && !signal.aborted; round++) {
       const form = await scan(); if (!form) break;
       const plan = planAutofill(form, { profile, lang, job });
-      plan.missing.forEach((key) => missing.add(key));
+      plan.missing.forEach((key) => missing.add(key)); plan.noMonth.forEach((name) => noMonth.add(name));
       const upload = plan.uploads.find((u) => !failed.has(u.fieldToken));
       // 上次点完「添加」，没地方放的一条也没少：新冒出来的框认不出，再点只会加出一堆空行
       for (const a of plan.adds) if (a.left >= (added.get(a.section) ?? Infinity)) stuck.add(a.section);
@@ -67,6 +67,8 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         if (answer?.type === 'FILL_RESULT' && answer.ok) filled++;
         // 日历要点到哪一天，资料里只有年月
         else if (item.target === 'form.birthDate' && !FULL_DATE.test(item.value)) missing.add('birthDate');
+        // 飞书这类日历要点到哪个月，资料里只有年份
+        else if (item.yearOnly) noMonth.add(item.yearOnly);
         // 填不进去的不再试；填进去又被网页清掉的也只填一次
         failed.add(keyOf(item));
       }

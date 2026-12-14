@@ -85,6 +85,17 @@ describe('侧边栏交互', () => {
       expect([...host.querySelectorAll('button')].some(b => b.textContent === '收进来')).toBe(false);
       expect(fills()).toBe(2);
     });
+    it('起止时间缺月份：填完说清是哪一段，点过去就是这种语言的简历', async () => {
+      const one = eng.fields.find(f => f.lang === 'en')!;
+      const school = { ...one, id: 'edu-school', section: 'education' as const, index: 0, key: 'school', value: 'Example University' };
+      await writeProfile({ ...eng, fields: [...eng.fields.filter(f => f.section !== 'education'), school, { ...school, id: 'edu-end', key: 'end', value: '2027' }] });
+      const edu = { section: 'education', block: 1 };
+      pages[0]!.push({ fieldToken: 's', label: 'School', ...edu } as Box, { fieldToken: 'm', label: 'End Date Month', ...edu } as Box);
+      await mount(); await settle(); await click('自动填写这一页'); await settle();
+      expect(pages[0]!.at(-1)!.value).toBeUndefined();
+      expect(card()!.textContent).toContain(`「${school.value}」的起止时间缺月份。去简历里补上，以后会自动填。`);
+      expect(card()!.querySelector('a')!.getAttribute('href')).toBe('/manager.html#resume/en');
+    });
     it('翻到下一页，网址没变、框换了：自己回到「这一页可以自动填写」，再点就填新的一页', async () => {
       await writeProfile({ ...eng, formInfo: { linkedin: 'https://www.linkedin.com/in/example' } });
       await mount(); await settle(); await click('自动填写这一页'); await settle();
