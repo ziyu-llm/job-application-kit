@@ -1,6 +1,6 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
 // 这里只会点三种东西：网站自己画的下拉框、它弹出来的选项、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, ENTRY_ANCHORS, fieldTitle, normalizeTitle, pickAutoOption, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+import { classifyHeading, ENTRY_ANCHORS, fieldTitle, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
 import { compact, fieldLabel, fieldToken, visible } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -17,6 +17,8 @@ const BUTTONS = 'button, [role="button"], a';
 const OPTIONS = '[role="option"], .ant-select-item-option, .el-select-dropdown__item';
 /** 下拉框还没选时显示的字 */
 const EMPTY_CHOICE = /^(select( one| an option)?|choose( one)?|please select|start typing|search|请选择|请输入|-+)?[\s.…]*$/i;
+/** 选项还在从网上查 */
+const LOADING = /^(loading|searching|加载中|搜索中|正在加载)[\s.…]*$/i;
 const ADD_TEXT = /^[+＋]?\s*(?:add(?![a-z])|添加|新增|增加)\s*(?:(?:another|more|new|an?)(?![a-z])|一[条段项个]|更多)?\s*(.{0,16})$/i;
 const NEVER_CLICK = /submit|next|continue|save|apply|upload|attach|send|remove|delete|提交|下一步|继续|保存|投递|申请|上传|附件|发送|删除/i;
 
@@ -136,6 +138,10 @@ export function createAutofill(doc: Document) {
       const mine = list ? visibleOptions(list) : [];
       return mine.length ? mine : visibleOptions().filter((o) => !before.has(o));
     };
+    const loading = () => {
+      const id = element.getAttribute('aria-controls') ?? input?.getAttribute('aria-controls');
+      return LOADING.test(compact((id && doc.getElementById(id)?.textContent) || ''));
+    };
     const find = () => {
       const list = options(); const texts = list.map((o) => compact(o.textContent ?? ''));
       const picked = pickAutoOption(texts, value);
@@ -146,9 +152,10 @@ export function createAutofill(doc: Document) {
     const listed = await waitFor(() => options().length > 0, 800);
     let found = find();
     if (!found && input && !input.readOnly && value.value.length <= 80) {
-      setValue(input, value.value);
+      setValue(input, searchText(value));
       // 有些选项是边打字边从网上查的，查完之前先显示「Loading」
-      await waitFor(() => find() !== null, listed ? 1200 : 2500);
+      const start = Date.now();
+      await waitFor(() => find() !== null || (!loading() && Date.now() - start > (listed ? 1200 : 2500)), 8000);
       await sleep(150); found = find();
     }
     if (found) {

@@ -87,6 +87,7 @@ interface CompanyPack {
 **自动填写（v0.3）**：侧边栏指挥，网页只干活。`sidepanel/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
 - **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
+- **城市下拉框会有重名**：Greenhouse 搜 Shanghai 会同时出中国的和美国北卡的。中国大城市只在中国的选项里找；资料写了州、省、国家的要都对得上；还是不唯一就留空。选项显示「Loading」时最多等 8 秒。
 - **「添加」按钮常没有小标题**，要看它所在的盒子里放的是公司还是学校。
 
 ## 4. 出处核对（`src/honesty/`）

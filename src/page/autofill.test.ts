@@ -108,6 +108,20 @@ it('网站自己画的下拉框：选唯一对得上的；没有就留空，不�
   expect([val('s'), document.getElementById('now')!.textContent]).toEqual(['', 'Select...']);
 });
 
+it('选项要从网上查、显示 Loading 时多等一会儿', async () => {
+  document.body.innerHTML = '<label for="s">Location (City)</label><div id="box"><div id="now"></div><input id="s" role="combobox" aria-controls="menu"></div><div id="menu" role="listbox"></div>';
+  const menu = document.getElementById('menu')!; const input = document.getElementById('s') as HTMLInputElement; let asked = '';
+  input.addEventListener('input', () => {
+    if (!input.value) return;
+    asked = input.value; menu.textContent = 'Loading...';
+    setTimeout(() => { menu.innerHTML = '<div role="option">New York, New York, United States</div>'; }, 3200);
+  });
+  menu.addEventListener('click', (e) => { document.getElementById('now')!.textContent = (e.target as Element).textContent; menu.replaceChildren(); input.value = ''; });
+  const page = createAutofill(document);
+  expect(await page.fill(page.scan().fields[0]!.fieldToken, { target: 'basic.city', value: 'New York, NY' })).toMatchObject({ ok: true });
+  expect(asked).toBe('New York');
+}, 10000);
+
 it.each([
   ['<button type="button">+ Add</button>', 'experience'], ['<button type="button">Add Another</button>', 'experience'], ['<button type="button">＋ 添加实习经历</button>', 'internship'],
   ['<button type="button">Add education</button>', 'education'], ['<a href="#">添加</a>', 'experience'],

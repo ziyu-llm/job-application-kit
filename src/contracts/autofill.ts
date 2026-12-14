@@ -108,6 +108,22 @@ function degreeLevel(text: string): string | null {
   const hits = DEGREES.filter(([, re]) => re.test(text));
   return hits.length === 1 ? hits[0]![0] : null;
 }
+/** 只写城市名也不会认错的中国大城市。重名的（苏州 / 宿州都是 Suzhou）不放进来 */
+const CHINA_CITIES = new Set(['beijing', 'shanghai', 'tianjin', 'chongqing', 'guangzhou', 'shenzhen', 'hangzhou', 'nanjing', 'chengdu', 'wuhan', "xi'an", 'xian', 'qingdao', 'dalian', 'xiamen', 'changsha', 'hefei', 'zhengzhou', 'shenyang', 'harbin', 'ningbo']);
+const US_STATES: Record<string, string> = Object.fromEntries(('al alabama,ak alaska,az arizona,ar arkansas,ca california,co colorado,ct connecticut,de delaware,fl florida,ga georgia,hi hawaii,id idaho,il illinois,in indiana,ia iowa,ks kansas,ky kentucky,la louisiana,me maine,md maryland,ma massachusetts,mi michigan,mn minnesota,ms mississippi,mo missouri,mt montana,ne nebraska,nv nevada,nh new hampshire,nj new jersey,nm new mexico,ny new york,nc north carolina,nd north dakota,oh ohio,ok oklahoma,or oregon,pa pennsylvania,ri rhode island,sc south carolina,sd south dakota,tn tennessee,tx texas,ut utah,vt vermont,va virginia,wa washington,wv west virginia,wi wisconsin,wy wyoming')
+  .split(',').map((s) => [s.slice(0, 2), s.slice(3)]));
+const COUNTRIES: Record<string, string> = { us: 'united states', usa: 'united states', 'u.s.': 'united states', 'u.s.a.': 'united states', uk: 'united kingdom', prc: 'china' };
+const placeParts = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").split(/[,，]/).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
+/** 选项是不是资料里的这个城市：城市名一样，资料里写了州、省、国家的也要都对得上 */
+function sameCity(option: string, value: string): boolean {
+  const [city, ...rest] = placeParts(value); const [name, ...where] = placeParts(option);
+  if (!city || (name !== city && name !== `${city}市`)) return false;
+  const full = (s: string) => COUNTRIES[s] ?? US_STATES[s] ?? s;
+  if (rest.length) return where.length > 0 && rest.every((r) => where.some((w) => full(w) === full(r)));
+  return !CHINA_CITIES.has(city) || !where.length || ['china', 'cn', '中国'].includes(where.at(-1)!);
+}
+/** 边打字边查的下拉框里打什么：城市只打城市名，带着州和国家常常查不到 */
+export const searchText = (c: AutoValue) => (c.target === 'basic.city' ? c.value.split(/[,，]/)[0]!.trim() : c.value);
 /** 下拉框里选哪一项：只要唯一对得上的。不像点框填那样「互相包含就算」，那样会把「上海大学」选成别的学校 */
 export function pickAutoOption(options: readonly string[], c: AutoValue): string | null {
   const only = (list: string[]) => (list.length === 1 ? list[0]! : null);
@@ -119,7 +135,7 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
     const level = degreeLevel(c.value);
     return level ? only(options.filter((o) => degreeLevel(o) === level)) : null;
   }
-  if (c.target === 'basic.city') return only(options.filter((o) => norm(o).startsWith(`${norm(c.value)},`) || norm(o) === `${norm(c.value)}市`));
+  if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value)));
   return null;
 }
 

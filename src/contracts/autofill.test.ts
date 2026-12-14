@@ -108,6 +108,14 @@ describe('下拉框只选唯一对得上的', () => {
   it('城市带国家的能对上，重名的不选', () => {
     expect(pick(['Suzhou, Jiangsu, China', 'Shanghai, China'], 'Suzhou', 'basic.city')).toBe('Suzhou, Jiangsu, China');
     expect(pick(['Suzhou, Jiangsu, China', 'Suzhou, Anhui, China'], 'Suzhou', 'basic.city')).toBeNull();
+    expect(pick(['Suzhou, Jiangsu, China', 'Suzhou, Fujian, China'], 'Suzhou, Jiangsu', 'basic.city')).toBe('Suzhou, Jiangsu, China');
+    expect(pick(['Shanghai, China', 'Shanghaiba, Sichuan, China', 'Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBe('Shanghai, China');
+    expect(pick(['Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBeNull();
+    const cambridge = ['Cambridge, England, United Kingdom', 'Cambridge, Massachusetts, United States', 'Cambridge, Maryland, United States'];
+    expect(pick(cambridge, 'Cambridge', 'basic.city')).toBeNull();
+    expect(pick(cambridge, 'Cambridge, MA', 'basic.city')).toBe('Cambridge, Massachusetts, United States');
+    expect(pick(cambridge, 'Cambridge, UK', 'basic.city')).toBe('Cambridge, England, United Kingdom');
+    expect(pick(['New York, New York, United States', 'West New York, New Jersey, United States'], 'New York, NY, USA', 'basic.city')).toBe('New York, New York, United States');
   });
 });
 
