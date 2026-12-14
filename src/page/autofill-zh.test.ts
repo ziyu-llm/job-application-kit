@@ -137,7 +137,7 @@ it('飞书：div 画的「添加」、年月两列并排的起止时间、input 
 }, 20_000);
 
 // 2026-12-14 飞书新版表单：下拉框是只读的搜索框，选中的字排在它前面；日历上月份只写 01～12；长列表只画看得见的几项
-it('飞书新版：选好后的字不当成标题，月份没有「月」字也会点，选项要往下滚才有', async () => {
+it('飞书新版：标题下面的说明、选好后的字都不当成标题，月份没有「月」字也会点，选项要往下滚才有', async () => {
   const select = (title: string, id: string) => `<div class="item"><div class="item-label"><label>${title}</label></div><div><div class="ud__select" id="${id}"><div class="ud__select__selector"><div class="ud__select__selector__content"><div class="ud__select__selector__search"><input type="search" role="combobox" readonly></div></div><div class="ud__select__arrow"><svg></svg></div></div></div></div></div>`;
   const text = (title: string, id: string) => `<div class="item"><div class="item-label"><label>${title}</label></div><div><label class="wrap"><input id="${id}"></label></div></div>`;
   const month = (id: string) => `<div class="x-range-picker-input"><label class="wrap"><input id="${id}"></label><i class="icon"></i></div>`;
@@ -159,7 +159,7 @@ it('飞书新版：选好后的字不当成标题，月份没有「月」字也�
     draw(false); pop.addEventListener('click', (e) => { e.stopPropagation(); const t = e.target as Element; if (t.matches('.head')) return draw(true); if (!t.matches('b')) return; if (t.textContent!.length === 4) { year = Number(t.textContent); return draw(false); } (document.getElementById(id) as HTMLInputElement).value = `${year}-${t.textContent}`; pop.remove(); });
     document.body.append(pop);
   });
-  document.body.innerHTML = `<div class="block"><div class="block-title"><p>教育经历</p></div>${text('学校名称', 's')}${select('学历', 'd')}<div class="item"><div class="item-label"><label>起止时间</label></div><div class="period">${month('from')}<i>-</i>${month('to')}</div></div></div>
+  document.body.innerHTML = `<div class="block"><div class="block-title"><p>教育经历</p></div>${text('学校名称', 's')}${select('学历', 'd')}<div class="item"><div class="item-label"><label>起止时间</label></div><div class="item-label-desc">无准确的毕业时间可填写预计毕业时间</div><div class="period">${month('from')}<i>-</i>${month('to')}</div></div></div>
     <div class="block"><div class="block-title"><p>社交账号</p></div><div id="rows"></div><button type="button" id="more">添加</button></div>`;
   wire('d', ['博士', 'MBA', '大专', '高中', '本科', '硕士']); calendar('from'); calendar('to');
   let n = 0; document.getElementById('more')!.addEventListener('click', () => { n++; document.getElementById('rows')!.insertAdjacentHTML('beforeend', `<div>${select('社交平台', `p${n}`)}${text('URL / ID', `u${n}`)}</div>`); wire(`p${n}`, ['微博', '知乎', 'Github', '领英']); });

@@ -103,6 +103,23 @@ export const shownText = (element: Element) => {
   return compact(texts.join(''));
 };
 
+const NOTE_CLASS = /desc|help|hint|tip|extra|note/i;
+/** 标题和框之间夹着一句说明（飞书的「无准确的毕业时间可填写预计毕业时间」）：真标题在说明的上面 */
+function titleAbove(note: Element, element: HTMLElement): string {
+  if (note.matches('label, legend') || note.querySelector('label, legend')) return '';
+  const isNote = NOTE_CLASS.test(note.getAttribute('class') ?? '');
+  for (let above = note.previousElementSibling; above; above = above.previousElementSibling) {
+    if (above.matches('input, textarea, select, button') || above.querySelector('input:not([type="hidden"]), textarea, select')) return '';
+    if (!visible(above) || above.matches(`script, style, ${ERROR_BOX}`)) continue;
+    const label = above.matches('label, legend') ? above : above.querySelector('label, legend');
+    // 写明是别的框的标题，不拿来用
+    const owner = label?.getAttribute('for'); if (owner && owner !== element.id && element.ownerDocument.getElementById(owner)) return '';
+    const text = compact(visibleText(above));
+    if ((label || (isNote && TITLE_CLASS.test(above.getAttribute('class') ?? ''))) && !isErrorText(text) && /[\p{L}\p{N}]/u.test(text)) return text;
+  }
+  return '';
+}
+
 export function titleBefore(element: HTMLElement): string {
   // Search the preceding siblings of this field and up to three enclosing groups.
   // 组件库常常套七八层，再往外就只认 class 写明是标题的，而且里面最多是一道题的几个框（起止年月 + 至今）
@@ -118,7 +135,7 @@ export function titleBefore(element: HTMLElement): string {
         if (candidate.matches(ERROR_BOX) || !textWithoutErrors(candidate)) continue;
         const text = compact(visibleText(candidate));
         // 只有一个「-」「*」的不是标题
-        if (/[\p{L}\p{N}]/u.test(text)) return text.slice(0, 60);
+        if (/[\p{L}\p{N}]/u.test(text)) return (titleAbove(candidate, element) || text).slice(0, 60);
       } else if (sibling.nodeType === 3) {
         const text = compact(sibling.textContent ?? '');
         if (depth < 4 && !isErrorText(text) && /[\p{L}\p{N}]/u.test(text) && visible(node)) return text.slice(0, 60);
