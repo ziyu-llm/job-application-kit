@@ -5,14 +5,14 @@ import type { Lang } from './common';
 import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
 import type { Job } from './job';
 import type { FocusedField } from './messages';
-import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, optionCountry, provinceOf, splitChineseName, splitPhone } from './places';
+import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, languageLevel, optionCountry, provinceOf, sameChinaCity, splitChineseName, splitPhone } from './places';
 import { acceptsFile, resumeFileFor, type ResumeUpload } from './resume-file';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
 
 /** 一个框在网页的哪一块。website = 可以加好几个网址的一块（Workday），person = 紧急联系人、推荐人这类「别人的资料」 */
-export type FormSection = 'education' | 'experience' | 'internship' | 'project' | 'website' | 'person';
+export type FormSection = 'education' | 'experience' | 'internship' | 'project' | 'award' | 'language' | 'website' | 'person';
 /** 有好几段的资料 */
-export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'project'>;
+export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'project' | 'award'>;
 
 /** 扫网页扫出来的一个框。按网页上从上到下的顺序排 */
 export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
@@ -26,6 +26,10 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
   value: string;
   /** 里面的内容是网站预先选好的，用户打开网页以后没碰过。只有国家和区号会据此改掉，见 planAutofill */
   preset?: boolean;
+  /** 传上简历以后网站自己解析出来填的。资料里有、又不一样的，用资料里的换掉 */
+  parsed?: true;
+  /** 只有上传框有：网站收到简历会自己解析、改写表单 */
+  parses?: true;
   /** 能选好几项的搜索框（Workday 的技能），一项一项填 */
   many?: true;
   section: FormSection | null;
@@ -59,6 +63,8 @@ const HEADINGS: [FormSection, RegExp][] = [
   ['experience', /工作经[历验]|(work|employment|professional|job) (experience|history)|^experience\b|^employment\b/i],
   ['project', /项目经[历验]|^projects?( experience)?\b/i],
   ['website', /^websites?( \d+)?$/i],
+  ['award', /^(获奖|所获奖|奖项|荣誉)(经[历验]|情况|信息|奖项)?$|^(honou?rs?|awards?)( (and|&) (honou?rs?|awards?))?$/i],
+  ['language', /^(语言|外语)(能力|水平|技能|信息)?$|^languages?( skills| proficiency)?$/i],
   ['education', /教育(经历|背景|信息)|^education\b|academic (background|history)/i],
 ];
 /** 小标题说的是哪一块。太长的是说明文字，不算 */
@@ -70,8 +76,10 @@ export function classifyHeading(text: string): FormSection | null {
 
 /** 只在自动填写里多认的说法。单独看有歧义（From / To），所以只在教育、实习、项目里用 */
 const ENTRY_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = Object.fromEntries(
-  (['education', 'experience', 'project'] as const).flatMap((s) => [
+  (['education', 'experience', 'project'] as const).flatMap((s): [string, string[]][] => [
     [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation', 'to actual or expected'] : [])]],
+  ]).concat([
+    ['project.role', ['职责', '项目中职责', '项目职责', '本人职责', '个人职责']], ['award.award', ['奖项名称', '获奖名称', '荣誉名称', '证书名称']], ['award.date', ['获奖时间', '获奖日期', '获得时间']],
   ]),
 );
 /** 只在自动填写里认：区号、电话类型是从手机号推出来的，不是一项单独的资料 */
@@ -81,9 +89,17 @@ const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.firstName': ['chinese given name', 'legal first name'], 'form.lastName': ['chinese family name', 'legal last name'],
   'form.province': ['province or city', 'province city', '省'],
   'form.address': ['address', 'address 1', '地址'],
+  'basic.city': ['所在地', '目前所在地', '现所在地', '居住地', '现居地', '常住地'],
+  'form.birthDate': ['出生日期 年龄'], 'form.availableFrom': ['到岗时间', '最快到岗时间', '最早到岗时间', '可到岗时间'],
+  'form.languageLevel': ['掌握程度', '熟练程度', '精通程度', '语言水平', '听说', '读写', '听说能力', '读写能力'],
+  'thought.self_evaluation': ['自我评价', '自我描述', '自我介绍', '个人评价', '个人简介', 'self evaluation', 'self introduction'],
   'education.school': ['school or university'], 'education.gpa': ['overall result', 'overall result gpa'],
   'experience.description': ['role description'], 'skill.skills': ['type to add skills'],
 };
+/** 没写在教育那一块里、问的是最高那一段学历的 */
+const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/]];
+const RELATIVES_QUESTION = /^(您|你)?(是否|有无|有没有)?(有|存在)?(直系)?(亲友|亲属|亲戚|家属|亲朋).{0,6}(本|我|贵|该)(公司|集团|单位|司|行).{0,4}(就职|任职|工作|在职)/;
+const TRANSFER_QUESTION = /^(您|你)?(是否|能否)(接受|服从|同意|愿意).{0,6}(调剂|调配)/;
 /** 以问题的样子出现、但答案固定的题 */
 const SOURCE_QUESTION = /^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
 // 公司名要大写开头，所以不能忽略大小写：「worked for a government agency」问的是别的事
@@ -109,6 +125,8 @@ export function strictTargets(label: string): { targets: FillTargetKey[]; part: 
   const asked = label.replace(/\s+/g, ' ').trim();
   if (SOURCE_QUESTION.test(asked)) return { targets: ['form.jobSource'], part: null };
   if (WORKED_QUESTION.test(asked)) return { targets: ['form.workedBefore'], part: null };
+  if (RELATIVES_QUESTION.test(asked)) return { targets: ['form.relatives'], part: null };
+  if (TRANSFER_QUESTION.test(asked)) return { targets: ['form.acceptTransfer'], part: null };
   if (/[?？]/.test(label)) return { targets: [], part: null };
   let title = normalizeTitle(label);
   if (!title || title.length > 60) return { targets: [], part: null };
@@ -124,7 +142,7 @@ export function strictTargets(label: string): { targets: FillTargetKey[]; part: 
     }
   }
   if (title === 'location city') targets.add('basic.city');
-  const dates = [...targets].filter((t) => /\.(start|end)$/.test(t));
+  const dates = [...targets].filter((t) => /\.(start|end|date|birthDate|availableFrom)$/.test(t));
   return { targets: part ? dates : [...targets], part };
 }
 function covers(title: string, word: string, link: boolean): boolean {
@@ -189,7 +207,16 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
     const same = options.filter((o) => norm(o.replace(/\s*\([^)]*\)\s*$/, '')) === norm(c.value));
     return only(same) ?? only(same.filter((o) => /programming language|software/i.test(o)));
   }
-  if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value)));
+  if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value) || sameChinaCity(o, c.value)));
+  // 填了好几个的，按写的顺序取第一个这张表里有的
+  const listed = (same: (option: string, want: string) => boolean) => { for (const want of c.value.split(/[、,，;；/|\s]+/).filter(Boolean)) { const hit = only(options.filter((o) => same(o, want))); if (hit !== null) return hit; } return null; };
+  if (c.target === 'form.expectedCity') return listed(sameChinaCity);
+  if (c.target === 'form.expectedRole') { const bare = (s: string) => norm(s).replace(/(类|岗|方向|岗位|职位)$/, ''); return listed((o, w) => bare(o) === bare(w)); }
+  if (c.target === 'form.gender') return only(options.filter((o) => (/^女/.test(c.value) ? /^(女|female)/i : /^男/.test(c.value) ? /^(男|male)/i : /$^/).test(o.trim())));
+  if (c.target === 'form.ethnicity') return only(options.filter((o) => norm(o).replace(/族$/, '') === norm(c.value).replace(/族$/, '')));
+  if (c.target === 'form.politicalStatus') { const own = /预备/.test(c.value) ? /预备/ : /党员/.test(c.value) ? /^(中共|中国共产党|共产党)?(正式)?党员/ : /团员/.test(c.value) ? /团员/ : /群众/.test(c.value) ? /群众/ : /$^/; return only(options.filter((o) => own.test(o.trim()))); }
+  if (c.target === 'form.languageLevel') return only(options.filter((o) => languageLevel(c.value).test(o.trim())));
+  if (c.target === 'form.relatives' || c.target === 'form.acceptTransfer') return only(options.filter((o) => (/^(否|不)/.test(c.value) ? /^(no|否|没有|无|不)(?![a-z])/i : /^(yes|是|有|接受|服从|同意|愿意)(?![a-z])/i).test(o.trim())));
   if (c.target === 'form.country') return only(options.filter((o) => optionCountry(o) === countryOf(c.value)));
   if (c.target === 'basic.phoneCode') {
     // raw 是现居国家：美国和加拿大都是 +1，靠它分
@@ -208,6 +235,8 @@ function dateText(field: ScannedField, raw: string, part: DatePart | null, lang:
   const ym = parseYearMonth(raw);
   if (part) {
     if (!ym) return null;
+    // 只知道年份：有的网站选了年就自动把月份设成 1 月（Moka），等于替用户编了一个，所以下拉框整个留空
+    if (ym.month === null && (part === 'month' || field.tag === 'combobox')) return null;
     if (part === 'year') return String(ym.year);
     if (ym.month === null) return null;
     // 打字的月份框要数字；下拉框由 pickAutoOption 按数字对选项
@@ -226,8 +255,10 @@ function dateText(field: ScannedField, raw: string, part: DatePart | null, lang:
 type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress' | 'resumeFile'> };
 const ENTRY_SECTIONS: readonly EntrySection[] = ['education', 'experience', 'project'];
 const entryOf = (t: FillTargetKey) => ENTRY_SECTIONS.find((s) => t.startsWith(`${s}.`)) ?? null;
+/** 获奖只有在写明是「获奖经历」的那一块里才一条条填；别处的「获奖情况」是一整格 */
+const ALL_ENTRIES: readonly EntrySection[] = [...ENTRY_SECTIONS, 'award'];
 /** 每一段靠它认出是哪一段 */
-const ANCHOR: Record<EntrySection, string> = { education: 'school', experience: 'company', project: 'name' };
+const ANCHOR: Record<EntrySection, string> = { education: 'school', experience: 'company', project: 'name', award: 'award' };
 /** 反过来：标题是这一项，就知道在哪一类经历里 */
 export const ENTRY_ANCHORS: Partial<Record<FillTargetKey, EntrySection>> = { 'education.school': 'education', 'experience.company': 'experience', 'project.name': 'project' };
 /** 在哪一块里都不会认错的基本信息 */
@@ -275,7 +306,22 @@ function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: Sc
     case 'basic.phoneCode': { const { code } = phone(); return code ? { target, value: `+${code}`, raw: homeOf(ctx).country ?? undefined, replace: true } : null; }
     case 'basic.phoneType': { const { code, local } = phone(); return code === '86' && local && isChinaMobile(local) ? { target, value: ctx.lang === 'zh' ? '手机' : 'Mobile' } : null; }
     // 区号单独一格时，号码框只要号码本身，带 +86 会报格式错误
-    case 'basic.phone': { if (!has('basic.phoneCode')) return undefined; const { local } = phone(); return local ? { target, value: local } : null; }
+    case 'basic.phone': {
+      const { code, local } = phone();
+      // 国内网站只收 11 位数字，写成 136-0000-0000 会报格式错误
+      if (!has('basic.phoneCode')) return ctx.lang === 'zh' && code === '86' && local && isChinaMobile(local) ? { target, value: local } : undefined;
+      return local ? { target, value: local } : null;
+    }
+    case 'form.relatives': { const v = info.relatives; return v ? { target, value: v === '没有' ? '否' : '是' } : null; }
+    case 'form.acceptTransfer': { const v = info.acceptTransfer; return v ? { target, value: v === '接受' ? '是' : '否' } : null; }
+    case 'form.gender': return info.gender === '不填' ? null : undefined;
+    // 考过雅思、托福、四六级，外语就是英语
+    case 'form.language': { const v = info.language?.trim() || (/雅思|托福|ielts|toefl|cet|[四六]级|专[四八]/i.test(info.languageScores ?? '') ? '英语' : ''); return v ? { target, value: v } : null; }
+    case 'form.languageLevel': { const v = info.languageLevel?.trim(); return v ? { target, value: v.replace(/（.*）$/, '') } : null; }
+    case 'thought.self_evaluation': {
+      const own = ctx.profile.thoughts.filter((t) => t.topic === 'self_evaluation' && t.lang === ctx.lang && t.text.trim());
+      return own.length === 1 && (field.tag === 'textarea' || field.tag === 'input') ? { target, value: own[0]!.text.trim() } : null;
+    }
     case 'basic.city': {
       const value = usable(ctx.profile, ctx.lang, 'basic', 'city')[0]?.value ?? '';
       return value && (has('form.country') || has('form.province')) ? { target, value: cityOnly(value) } : undefined;
@@ -305,16 +351,23 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
     value = ctx.profile.formInfo?.[key as FormInfoKey]?.trim() ?? '';
     // 网申常用资料不分语言：英文表里不填中文
     if (!value || (ctx.lang === 'en' && CJK.test(value))) return null;
-    if (key === 'birthDate' || key === 'availableFrom') { const text = dateText(field, value, part, ctx.lang); if (!text) return null; value = text; }
-    candidate = { target, value };
+    const raw = value; const date = key === 'birthDate' || key === 'availableFrom';
+    if (date) { const text = dateText(field, value, part, ctx.lang); if (!text) return null; value = text; }
+    candidate = { target, value, ...(date && part ? { datePart: part, raw } : {}) };
   } else {
     if (key === 'current') {
       const end = usable(ctx.profile, ctx.lang, section, 'end').find((f) => f.index === entry)?.value ?? '';
       return ONGOING.test(end) && !parseYearMonth(end) ? { target, value: '是' } : null;
     }
-    const found = usable(ctx.profile, ctx.lang, section, key).filter((f) => entry === null || f.index === entry);
+    const found = usable(ctx.profile, ctx.lang, section, target === 'award.date' ? 'award' : key).filter((f) => entry === null || f.index === entry);
     if (found.length !== 1) return null;
     const f = found[0]!;
+    if (target === 'award.date') {
+      // 获奖时间只能从那句话里找：「2026 年优秀助教」只有年，就只填年
+      const ym = parseYearMonth(f.value); if (!ym || (!part && ym.month === null)) return null;
+      const raw = ym.month === null ? String(ym.year) : `${ym.year}-${String(ym.month).padStart(2, '0')}`; const text = dateText(field, raw, part, ctx.lang);
+      return text ? { target, value: text, ...(part ? { datePart: part, raw } : {}) } : null;
+    }
     if (key === 'start' || key === 'end') {
       const text = dateText(field, f.value, part, ctx.lang);
       if (!text) return null;
@@ -351,14 +404,21 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
   const split = all.includes('internship') && all.includes('experience');
   const toEntry = (s: FormSection | null): EntrySection | null =>
-    s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' ? s : null;
+    s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' || s === 'award' ? s : null;
 
   const plan: AutofillPlan = { fills: [], adds: [], missing: [], uploads: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
     const now = k.field.value.trim();
-    if (now && !k.field.preset) return;
+    if (now && !k.field.preset && !k.field.parsed) return;
     const v = valueFor(target, entry, k.field, k.part, ctx, scan);
-    if (!v && !now && target.startsWith('form.') && !ctx.profile.formInfo?.[target.slice(5) as FormInfoKey]?.trim()) plan.missing.push(target.slice(5) as FormInfoKey);
+    const own = target.startsWith('form.') ? (target.slice(5) as FormInfoKey) : null; const has = own ? ctx.profile.formInfo?.[own]?.trim() : '';
+    // 生日只存了年月、这张表要写到哪一天，也算缺
+    if (!v && !now && own && (!has || (own === 'birthDate' && !FULL_DATE.test(has)))) plan.missing.push(own);
+    // 网站从简历里解析出来的：资料里有、又不一样的，换成资料里的
+    if (now && k.field.parsed) {
+      if (!v || sameText(now, v.value) || pickAutoOption([now], v) !== null) return;
+      plan.fills.push({ fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...v, replace: true }); return;
+    }
     // 国家和区号，网站常常预先选好美国：用户没碰过、又和资料对不上时才换
     if (now && (!v?.replace || pickAutoOption([now], v) !== null)) return;
     if (!v) return;
@@ -371,10 +431,13 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const groups: Group[] = [];
   let run: Known[] = []; // 没有小标题、连在一起的经历类框
   const add = (section: EntrySection, known: Known, fresh: boolean) => {
-    const target = known.targets.find((t) => entryOf(t) === section);
+    const target = known.targets.find((t) => t.startsWith(`${section}.`));
     if (!target) return;
-    const key = `${target}:${known.part ?? ''}`;
+    let key = `${target}:${known.part ?? ''}`;
     let group = groups.at(-1);
+    // 同一段里用两种说法问同一件事（「职责」「项目中职责」）：都填；标题一样才是下一段
+    const twin = group?.section === section && group.block === known.field.block ? group.items.get(key) : undefined;
+    if (!fresh && twin && target !== `${section}.${ANCHOR[section]}` && normalizeTitle(fieldTitle(twin.field)) !== normalizeTitle(fieldTitle(known.field))) key += normalizeTitle(fieldTitle(known.field));
     if (fresh || !group || group.section !== section || group.block !== known.field.block || group.items.has(key)) {
       group = { section, items: new Map(), block: known.field.block }; groups.push(group);
     }
@@ -388,6 +451,8 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     if (found.length === 1) { const before = groups.length; run.forEach((k, i) => add(found[0]!, k, i === 0)); groups.slice(before).forEach((g) => loose.add(g)); }
     run = [];
   };
+  const soloEducation = scan.fields.filter((f) => f.section === null && strictTargets(fieldTitle(f)).targets.includes('education.school')).length <= 1;
+  const asked = new Set<string>(); // 语言只填第一条
   for (const [i, scanned] of scan.fields.entries()) {
     if (scanned.tag === 'file') continue;
     // 「Websites」那一块里只写着 URL 的框；写明是 GitHub、LinkedIn 的照普通框处理
@@ -399,21 +464,27 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     const next = scan.fields[i + 1];
     if (targets[0] === 'form.country' && targets.length === 1 && next && next.section === field.section && strictTargets(fieldTitle(next)).targets.includes('basic.phone')) targets = ['basic.phoneCode'];
     const known = { field, targets, part };
-    const inEntry = targets.filter((t) => entryOf(t));
-    const others = targets.filter((t) => !entryOf(t));
+    const top = field.section === null && soloEducation ? TOP_EDUCATION.find(([, re]) => re.test(normalizeTitle(fieldTitle(field)).replace(/ (年份|月份)$/, '')))?.[0] : undefined;
+    if (top) { const entry = topEducation(ctx); if (entry !== null) put({ ...known, targets: [top] }, top, entry); continue; }
+    const isEntry = (t: FillTargetKey) => !!entryOf(t) || (field.section === 'award' && t.startsWith('award.'));
+    const inEntry = targets.filter(isEntry);
+    const others = targets.filter((t) => !isEntry(t));
     const section = toEntry(field.section);
     if (inEntry.length && field.section === null) { run.push(known); continue; }
     closeRun();
-    if (section && inEntry.some((t) => entryOf(t) === section)) { add(section, known, false); continue; }
+    if (section && inEntry.some((t) => t.startsWith(`${section}.`))) { add(section, known, false); continue; }
     if (inEntry.length || others.length !== 1) continue;
     const target = others[0]!;
+    if (field.section === 'language' && LANGUAGE.has(target)) { if (!asked.has(normalizeTitle(fieldTitle(field)))) { asked.add(normalizeTitle(fieldTitle(field))); put(known, target, null); } continue; }
+    // 「掌握程度」单独看可能问的是技能
+    if (target === 'form.languageLevel') continue;
     if (field.section === 'person' || (field.section && !SAFE_ANYWHERE.has(target))) continue;
     put(known, target, null);
   }
   closeRun();
 
   // ---------- 再把每一组对到资料里的某一段 ----------
-  for (const section of ENTRY_SECTIONS) {
+  for (const section of ALL_ENTRIES) {
     const anchorKey = `${section}.${ANCHOR[section]}:`;
     // 没有学校 / 公司 / 项目名称的一组，看不出是不是真的一段经历（可能是「最早能开始的日期」这种题），不填
     const mine = groups.filter((g) => g.section === section && g.items.has(anchorKey));
@@ -429,8 +500,10 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
       const same = entries.filter((i) => left.has(i) && usable(ctx.profile, ctx.lang, section, ANCHOR[section]).some((f) => f.index === i && sameText(f.value, now)));
       // 同一家公司有两段时，再看别的框能不能区分；分不出就不动
       const fits = same.length > 1 ? same.filter((i) => [...g.items.values()].every((k) => !k.field.value.trim() || k.part || k.field.tag === 'checkbox'
-        || k.targets.filter((t) => entryOf(t) === section).some((t) => usable(ctx.profile, ctx.lang, section, t.split('.')[1]).some((f) => f.index === i && sameText(f.value, k.field.value))))) : same;
+        || k.targets.filter((t) => t.startsWith(`${section}.`)).some((t) => usable(ctx.profile, ctx.lang, section, t.split('.')[1]).some((f) => f.index === i && sameText(f.value, k.field.value))))) : same;
       if (fits.length === 1) { used.set(g, fits[0]!); left.delete(fits[0]!); }
+      // 里面全是网站刚解析出来的：不是你写的，按顺序对上，再用资料里的改正
+      else if ([...g.items.values()].every((k) => !k.field.value.trim() || k.field.parsed)) empty.push(g);
     }
     // 有没认出来的旧内容时，不知道它占了哪一段，就不再往空的里填，免得重复
     const unknown = mine.length - empty.length - used.size > 0;
@@ -444,7 +517,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     for (const g of mine) {
       const entry = used.get(g);
       if (entry === undefined) continue;
-      for (const k of g.items.values()) put(k, k.targets.find((t) => entryOf(t) === section)!, entry);
+      for (const k of g.items.values()) put(k, k.targets.find((t) => t.startsWith(`${section}.`))!, entry);
     }
   }
   // ---------- 网址：有几个填几个，别处已经有的不重复 ----------
@@ -468,19 +541,31 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   }
   // ---------- 简历文件：已经传过的不动；没写明语言的框有好几个时只传第一个 ----------
   let general = false;
-  for (const f of scan.fields) {
-    if (f.tag !== 'file' || (!f.fileLang && general)) continue;
+  // 有专门交简历的框时，不用那个「传了会替你填表」的
+  for (const f of scan.fields.filter((x) => x.tag === 'file').sort((a, b) => Number(!!a.parses) - Number(!!b.parses))) {
+    if (!f.fileLang && general) continue;
     if (!f.fileLang) general = true;
     if (f.value) continue;
     const lang = f.fileLang ?? ctx.lang;
     const file = f.fileLang ? resumeFileFor({ profile: ctx.profile, lang }) : resumeFileFor(ctx);
-    if (file && acceptsFile(f.accept, file)) { plan.uploads.push({ fieldToken: f.fieldToken, file, lang }); continue; }
+    if (file && acceptsFile(f.accept, file)) { plan.uploads.push({ fieldToken: f.fieldToken, file, lang, ...(f.parses ? { parses: true as const } : {}) }); continue; }
     plan.resumeProblem = file ? 'format' : ctx.profile.resumes[lang] ? 'missing' : 'none'; plan.resumeLang = lang;
   }
   const order = new Map(scan.fields.map((f, i) => [f.fieldToken, i]));
   // 技能要一个个联网搜，放到最后，先把别的填完
   plan.fills.sort((a, b) => Number(!!a.append) - Number(!!b.append) || order.get(a.fieldToken)! - order.get(b.fieldToken)!);
   return plan;
+}
+
+/** 写到了哪一天的日期 */
+export const FULL_DATE = /(19|20)\d{2}\D{1,2}\d{1,2}\D{1,2}\d{1,2}/;
+const LANGUAGE: ReadonlySet<FillTargetKey> = new Set<FillTargetKey>(['form.language', 'form.languageLevel', 'form.languageScores']);
+const LEVEL_ORDER = ['associate', 'bachelor', 'master', 'phd'];
+/** 最高的那段学历：先比学历，再比毕业时间；分不出就返回 null */
+function topEducation(ctx: Ctx): number | null {
+  const of = (key: string, i: number) => usable(ctx.profile, ctx.lang, 'education', key).find((f) => f.index === i)?.value ?? '';
+  const ranked = entriesOf(ctx, 'education').map((i) => { const end = parseYearMonth(of('end', i)); return { i, rank: LEVEL_ORDER.indexOf(degreeLevel(of('degree', i)) ?? '') * 1e6 + (end ? end.year * 12 + (end.month ?? 0) : 0) }; }).sort((a, b) => b.rank - a.rank);
+  return !ranked.length || (ranked[1] && ranked[1].rank === ranked[0]!.rank) ? null : ranked[0]!.i;
 }
 
 /** 侧边栏显示「正在填哪一格」 */

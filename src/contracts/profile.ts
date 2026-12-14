@@ -114,6 +114,7 @@ export interface DeepNote {
 /**
  * 简历里通常没有、但网申表常问的字段。全部由用户本人填，AI 不猜、不拆、不改。
  * 不存身份证号；外企部分只要 LinkedIn（工作许可、签证担保不要）。
+ * expectedRole、relatives、acceptTransfer、language、languageLevel（v0.3，2026-12-13 加）：中文网申常问。
  * 值不分中英文，只存一份；顺序就是管理页上的顺序。
  * country 到 postalCode、jobSource、workedBefore（v0.3 自动填写加）：Workday 这类表每次都问，填一次以后自动带上。
  * firstName / lastName（第 2 轮反馈加）：英文表单的名和姓。没填时点框填会从英文简历姓名按空格拆一份给用户核对。
@@ -131,12 +132,17 @@ export const FORM_INFO_KEYS = [
   'province',
   'address',
   'postalCode',
+  'expectedRole',
   'expectedCity',
   'expectedSalary',
   'availableFrom',
   'internDaysPerWeek',
   'jobSource',
   'workedBefore',
+  'relatives',
+  'acceptTransfer',
+  'language',
+  'languageLevel',
   'languageScores',
   'gradeRank',
   'emergencyContactName',
@@ -149,7 +155,7 @@ export const FORM_INFO_LABELS: Record<FormInfoKey, { label: string; placeholder:
   firstName: { label: '英文名（First name）', placeholder: '例如：Ke。不填就按英文简历的姓名拆' },
   lastName: { label: '英文姓（Last name）', placeholder: '例如：Chen。不填就按英文简历的姓名拆' },
   gender: { label: '性别', placeholder: '例如：女' },
-  birthDate: { label: '出生日期', placeholder: '例如：2003-05' },
+  birthDate: { label: '出生日期', placeholder: '例如：2003-05-12' },
   politicalStatus: { label: '政治面貌', placeholder: '例如：共青团员' },
   ethnicity: { label: '民族', placeholder: '例如：汉族' },
   nativePlace: { label: '籍贯', placeholder: '例如：浙江杭州' },
@@ -158,12 +164,17 @@ export const FORM_INFO_LABELS: Record<FormInfoKey, { label: string; placeholder:
   province: { label: '现居省 / 州', placeholder: '英文表用英文，例如：Zhejiang' },
   address: { label: '现居详细地址', placeholder: '英文表用英文，例如：Room 101, 1 Example Road' },
   postalCode: { label: '邮编', placeholder: '例如：310000' },
+  expectedRole: { label: '期望职位方向', placeholder: '例如：产品、技术' },
   expectedCity: { label: '期望城市', placeholder: '例如：北京、上海' },
   expectedSalary: { label: '期望薪资', placeholder: '例如：面议' },
   availableFrom: { label: '最快到岗时间', placeholder: '例如：2027-07' },
   internDaysPerWeek: { label: '每周实习天数', placeholder: '例如：5 天' },
   jobSource: { label: '从哪里得知岗位', placeholder: '' },
   workedBefore: { label: '以前在投递的公司工作过', placeholder: '' },
+  relatives: { label: '有亲友在投递的公司工作', placeholder: '' },
+  acceptTransfer: { label: '接受调剂', placeholder: '' },
+  language: { label: '外语语种', placeholder: '例如：英语' },
+  languageLevel: { label: '外语掌握程度', placeholder: '' },
   languageScores: { label: '语言成绩', placeholder: '例如：CET-6 560，雅思 7.0' },
   gradeRank: { label: '成绩排名', placeholder: '例如：前 10%（5/52）' },
   emergencyContactName: { label: '紧急联系人', placeholder: '姓名和关系，例如：张某（母亲）' },

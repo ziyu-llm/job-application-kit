@@ -29,7 +29,7 @@ describe('传哪一份简历', () => {
   });
 });
 
-it.each([['Resume/CV* Attach', 'resume'], ['Résumé', 'resume'], ['上传简历附件', 'resume'], ['Cover Letter', 'other'], ['Resume and cover letter', 'other'], ['Autofill from resume', 'other'], ['作品集', 'other'], ['Upload File', null]])('%s → %s', (text, about) => expect(fileSlotOf(text)).toBe(about));
+it.each([['Resume/CV* Attach', 'resume'], ['Résumé', 'resume'], ['上传简历附件', 'resume'], ['Cover Letter', 'other'], ['Resume and cover letter', 'other'], ['Autofill from resume', 'parser'], ['上传简历 上传附加简历后，会自动解析、填充申请表信息', 'parser'], ['作品集', 'other'], ['Upload File', null]])('%s → %s', (text, about) => expect(fileSlotOf(text)).toBe(about));
 it('认得出已经传好的文件，不把「支持 .pdf」当成文件', () => {
   expect(showsFile('Resume ruolan_xu.pdf Remove')).toBe(true); expect(showsFile('个人简历.docx')).toBe(true);
   for (const text of ['Accepted: pdf, doc, docx', '支持 .pdf、.docx（5MB）', 'PDF/.doc']) expect(showsFile(text)).toBe(false);

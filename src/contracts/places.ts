@@ -47,17 +47,41 @@ export function hasDial(option: string, code: string): boolean {
 }
 export const optionCountry = (option: string) => countryOf(option.replace(/\(?\+[\d\s-]+\)?/g, '').trim());
 
-export const JOB_SOURCE_OPTIONS = ['公司官网', 'LinkedIn', '招聘网站', '朋友或校友', '学校就业中心'] as const;
+export const JOB_SOURCE_OPTIONS = ['公司官网', 'LinkedIn', 'BOSS 直聘', '牛客', '实习僧', '小红书', '招聘网站', '朋友或校友', '学校就业中心'] as const;
 /** groups：有的表分两层，先选大类再选具体的（Workday），大类叫什么 */
 const SOURCES: Record<string, { text: string; zh: string; match: RegExp; groups: RegExp[] }> = {
   公司官网: { text: 'Company Website', zh: '公司官网', match: /website|careers? (site|page|website)|官网/i, groups: [/website|career site|官网/i] },
   LinkedIn: { text: 'LinkedIn', zh: 'LinkedIn', match: /linked\s?in|领英/i, groups: [/social/i, /job ?board/i] },
+  'BOSS 直聘': { text: 'BOSS Zhipin', zh: 'BOSS 直聘', match: /boss/i, groups: [/job ?board|招聘(网站|平台)/i] },
+  牛客: { text: 'Nowcoder', zh: '牛客', match: /牛客|nowcoder/i, groups: [/job ?board|招聘(网站|平台)/i] },
+  实习僧: { text: 'Shixiseng', zh: '实习僧', match: /实习僧|shixiseng/i, groups: [/job ?board|招聘(网站|平台)/i] },
+  小红书: { text: 'RedNote', zh: '小红书', match: /小红书|rednote|xiaohongshu/i, groups: [/social|社交/i] },
   招聘网站: { text: 'Job Board', zh: '招聘网站', match: /job ?(board|site)s?|招聘(网站|平台)/i, groups: [] },
   朋友或校友: { text: 'Friend', zh: '朋友或校友', match: /\bfriend|alumni|朋友|校友/i, groups: [/referral|friend/i] },
   学校就业中心: { text: 'University', zh: '学校就业中心', match: /universit|campus|career (center|centre|services)|校园|学校|就业/i, groups: [] },
 };
 export const jobSource = (value: string) => SOURCES[value] ?? { text: value, zh: value, match: /$^/, groups: [] };
 export const WORKED_BEFORE_OPTIONS = ['没有', '有'] as const;
+export const TRANSFER_OPTIONS = ['接受', '不接受'] as const;
+/** 外语掌握程度。括号里是欧标等级，有的表用它问（A1～C2） */
+export const LANGUAGE_LEVEL_OPTIONS = ['一般（B1）', '良好（B2）', '熟练（C1）', '精通（C2）', '母语'] as const;
+const LEVELS: [own: RegExp, option: RegExp][] = [[/^一般/, /^(一般|基础|入门|初级)|^B1/i], [/^良好/, /^(良好|中级)|^B2/i], [/^熟练/, /^(熟练|流利|高级)|^C1/i], [/^精通/, /^精通|^C2/i], [/^母语/, /母语|native/i]];
+export const languageLevel = (value: string): RegExp => LEVELS.find(([own]) => own.test(value))?.[1] ?? /$^/;
+
+const bareCity = (s: string) => s.trim().replace(/(市|地区|自治州|盟)$/, '');
+/** 「江苏南通」「江苏省南通市」「南通市」→ 省和市。只写了城市又不在大城市表里的，认不出省，返回 null */
+export function splitChinaPlace(text: string): { province: string; city: string } | null {
+  const t = text.normalize('NFKC').replace(/^中国/, '').replace(/[\s,，·\-/]+/g, '');
+  const row = PROVINCES.find(([zh]) => t.startsWith(zh));
+  if (row) {
+    const rest = bareCity(t.slice(row[0].length).replace(/^(省|市|(壮族|回族|维吾尔)?自治区)/, '').replace(/^(.{2,}?市).*$/, '$1'));
+    return { province: row[0], city: rest || (/^(北京|上海|天津|重庆)$/.test(row[0]) ? row[0] : '') };
+  }
+  const city = bareCity(t); const of = CHINA_CITIES[city];
+  return of ? { province: provinceOf(of)![0], city } : null;
+}
+/** 同一个城市的两种写法：「深圳」「深圳市」「广东·深圳市」 */
+export const sameChinaCity = (a: string, b: string) => { const last = (s: string) => bareCity(s.normalize('NFKC').split(/[·\-/\s,，]+/).filter(Boolean).at(-1) ?? ''); return !!last(a) && last(a) === last(b); };
 
 const PROVINCES: readonly (readonly [zh: string, en: string, ...others: string[]])[] = [
   ['北京', 'beijing'], ['上海', 'shanghai'], ['天津', 'tianjin'], ['重庆', 'chongqing'], ['河北', 'hebei'], ['山西', 'shanxi'], ['辽宁', 'liaoning'], ['吉林', 'jilin'], ['黑龙江', 'heilongjiang'],

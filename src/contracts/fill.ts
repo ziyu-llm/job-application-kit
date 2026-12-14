@@ -7,7 +7,7 @@ import type { FocusedField } from './messages';
 import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, THOUGHT_TOPICS, thoughtLabel, type FieldSection, type FormInfoKey, type Profile, type ProfileField, type ProfileThought, type ThoughtTopic } from './profile';
 
 /** 可以被推荐的资料：简历拆出来的字段（section.key），或网申常用资料（form.key） */
-export type FillTargetKey = `${FieldSection}.${string}` | `form.${FormInfoKey}`;
+export type FillTargetKey = `${FieldSection}.${string}` | `form.${FormInfoKey}` | `thought.${ThoughtTopic}`;
 
 /** 各段经历通用的「开始 / 结束」说法；入学、毕业这类只属于教育的另外写 */
 const START_WORDS = ['开始时间', '起始时间', '开始日期', 'start date', 'from date', 'start'] as const;
@@ -60,12 +60,16 @@ export const FILL_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.province': ['省份', '所在省', 'state', 'province', 'state/province'],
   'form.address': ['详细地址', '通讯地址', '家庭住址', '现居住址', 'street address', 'address line 1', 'home address', 'mailing address'],
   'form.postalCode': ['邮编', '邮政编码', 'postal code', 'zip code', 'zip', 'postcode'],
-  'form.expectedCity': ['期望城市', '意向城市', '期望工作地', '意向工作地', '工作地点', 'preferred location', 'preferred city', 'desired location'],
+  'form.expectedCity': ['期望城市', '意向城市', '意向工作城市', '期望工作城市', '期望工作地', '意向工作地', '工作地点', 'preferred location', 'preferred city', 'desired location'],
   'form.expectedSalary': ['期望薪资', '期望月薪', '薪资要求', 'expected salary', 'salary'],
   'form.availableFrom': ['到岗', '入职时间', '可实习时间', 'available from', 'availability', 'available start date', 'when can you start'],
   'form.internDaysPerWeek': ['每周实习', '每周可实习', '每周出勤', 'days per week'],
-  'form.jobSource': ['应聘渠道', '招聘信息来源', '从何处得知', '从哪里得知'],
+  'form.jobSource': ['应聘渠道', '招聘渠道', '招聘信息来源', '招聘信息渠道来源', '信息渠道来源', '信息来源', '渠道来源', '信息获取渠道', '了解渠道', '从何处得知', '从哪里得知'],
   'form.workedBefore': ['是否曾在本公司', '是否在本公司工作过'],
+  'form.relatives': ['亲属任职', '亲属任职回避', '亲友任职', '亲属在职'],
+  'form.acceptTransfer': ['调剂', '接受调剂', '服从调剂'],
+  'form.expectedRole': ['职位方向', '期望职位', '意向职位', '期望岗位', '意向岗位', '期望职能', '应聘方向', '求职方向'],
+  'form.language': ['语种', '外语语种', '语言类型', '语言种类'],
   'form.languageScores': ['四级', '六级', 'cet', '英语水平', '外语水平', '语言成绩', 'ielts', 'toefl', '雅思', '托福'],
   'form.gradeRank': ['排名', 'rank', 'class rank'],
   'form.emergencyContactName': ['紧急联系人', 'emergency contact'],
@@ -231,11 +235,12 @@ const SECTION_LABELS: Record<FieldSection, string> = {
 const KEY_LABELS: Record<string, string> = {
   name: '姓名', phone: '电话', phoneCode: '电话区号', phoneType: '电话类型', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
   school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程',
-  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', current: '目前在职',
+  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', date: '获奖时间', current: '目前在职',
 };
 
 /** 每个目标给用户看的中文名，例如「实习经历 · 职位」「英文名（First name）」 */
 export function fillTargetLabel(key: FillTargetKey): string {
+  if (key.startsWith('thought.')) return THOUGHT_TOPICS[key.slice(8) as ThoughtTopic];
   if (key.startsWith('form.')) return FORM_INFO_LABELS[key.slice(5) as FormInfoKey].label;
   const [section, k] = key.split('.') as [FieldSection, string];
   if (section === 'project' && k === 'name') return '项目名称';

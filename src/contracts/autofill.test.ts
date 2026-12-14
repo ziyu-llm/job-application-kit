@@ -198,3 +198,54 @@ describe('Workday 经历页', () => {
     for (const t of ['I agree to the terms', 'I currently require sponsorship', 'I am currently authorized to work here']) expect(CURRENT_BOX.test(t)).toBe(false);
   });
 });
+
+describe('中文网申', () => {
+  const zh = (fields: ScannedField[], profile = pivot, adders: { token: string; section: FormSection }[] = []) => plan(fields, 'zh', adders, profile);
+  const values = (p: { got: unknown[][] }) => p.got.map((g) => g[1]);
+  const info = (extra: object) => ({ ...pivot, formInfo: { ...pivot.formInfo, ...extra } });
+
+  it.each([
+    ['是否有亲友在本公司就职*', 'form.relatives'], ['亲属任职回避', 'form.relatives'], ['是否接受调剂工作地', 'form.acceptTransfer'], ['招聘信息渠道来源', 'form.jobSource'],
+    ['职位方向', 'form.expectedRole'], ['语种', 'form.language'], ['出生日期 (年龄)', 'form.birthDate'], ['自我描述', 'thought.self_evaluation'],
+  ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toEqual([target]));
+
+  it('国内手机号只写 11 位数字；英文表照原样', () => {
+    expect(values(zh([f('手机号码')]))).toEqual(['13600008192']);
+    expect(values(plan([f('Phone')]))[0]).toContain('-');
+  });
+  it('最高学历、毕业时间取最高的那一段', () => {
+    const p = zh([f('最高学历'), f('毕业时间', { placeholder: '年' })]);
+    expect(p.fills.map((x) => x.target)).toEqual(['education.degree', 'education.end']);
+    expect(p.got[0]![1]).toMatch(/硕士/);
+  });
+  it('生日要写到哪一天，资料里只有年月：不填，提醒补', () => {
+    const date = () => f('出生日期', { inputType: 'date' });
+    expect(values(zh([date()]))).toEqual(['2002-08-16']);
+    expect(zh([date()], info({ birthDate: '2002-08' }))).toMatchObject({ got: [], missing: ['birthDate'] });
+  });
+  it('语言只填第一条，「掌握程度」不在语言那块里不填', () => {
+    const lang = (block: number) => at('language', block, ['语种', ['掌握程度', { tag: 'combobox' }]]);
+    expect(values(zh([...lang(1), ...lang(2)]))).toEqual(['英语', '熟练']);
+    expect(values(zh([f('掌握程度')]))).toEqual([]);
+  });
+  it('获奖那句话里只有年份：年月两个下拉框都留空，不编月份', () => {
+    const p = zh(at('award', 1, [['获奖时间 年份', { tag: 'combobox' }], ['获奖时间 月份', { tag: 'combobox' }], '奖项名称']));
+    expect(p.fills.map((x) => x.target)).toEqual(['award.award']);
+  });
+  it('网站解析简历填错的换成资料里的；用户自己写的不动', () => {
+    expect(zh([f('姓名', { value: '解析错的名字', parsed: true })]).fills[0]).toMatchObject({ value: '许若澜', replace: true });
+    expect(zh([f('姓名', { value: '我自己写的' })]).fills).toEqual([]);
+  });
+  it.each<[string[], string, string, string | null]>([
+    [['中共党员', '中共预备党员', '共青团员'], 'form.politicalStatus', '中共党员', '中共党员'],
+    [['中共党员', '中共预备党员', '共青团员'], 'form.politicalStatus', '中共预备党员', '中共预备党员'],
+    [['汉', '回'], 'form.ethnicity', '汉族', '汉'],
+    [['深圳市', '上海市'], 'form.expectedCity', '苏州、上海', '上海市'],
+    [['深圳市', '广州市'], 'form.expectedCity', '苏州、上海', null],
+    [['研发类', '产品类'], 'form.expectedRole', '产品、技术', '产品类'],
+    [['B2：能交流', 'C1：能即兴演讲'], 'form.languageLevel', '熟练', 'C1：能即兴演讲'],
+    [['有', '没有'], 'form.relatives', '否', '没有'],
+    [['接受', '不接受'], 'form.acceptTransfer', '是', '接受'],
+    [['接受', '不接受'], 'form.acceptTransfer', '否', '不接受'],
+  ])('%j 里选 %s=%s → %s', (options, target, value, want) => expect(pickAutoOption(options, { target, value } as Parameters<typeof pickAutoOption>[1])).toBe(want));
+});

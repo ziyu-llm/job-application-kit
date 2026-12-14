@@ -1,4 +1,4 @@
-import { autofillLabel, planAutofill, type AutoFill, type AutofillPlan, type FormInfoKey, type FormScan, type Job, type Lang, type Profile } from '../../contracts';
+import { FULL_DATE, autofillLabel, planAutofill, type AutoFill, type AutofillPlan, type FormInfoKey, type FormScan, type Job, type Lang, type Profile } from '../../contracts';
 import { readResumeFile } from '../../storage';
 import type { PanelConnection } from './connection';
 
@@ -18,6 +18,7 @@ const MAX_ROUNDS = 24;
 /**
  * 把一个标签页里拿得准的框都填上，返回填了几格，以及这一页问到、资料里还没有的几项。
  * 每一轮：扫一遍 → 要加段就先点一次「添加」重新扫 → 填这一轮的。简历放在最后传，传完再扫一遍：有的网站会接着冒出新的框。
+ * 例外：网站写明收到简历会自动解析、改写表单的（Moka），先传，等它改完再填，不然填好的会被冲掉。
  */
 export async function runAutofill({ connection, tabId, profile, lang, job, signal, readFile = readResumeFile, onProgress }: AutofillRun): Promise<AutofillResult> {
   let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
@@ -32,26 +33,26 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       const form = await scan(); if (!form) break;
       const plan = planAutofill(form, { profile, lang, job });
       plan.missing.forEach((key) => missing.add(key));
+      const upload = plan.uploads.find((u) => !failed.has(u.fieldToken));
       const add = plan.adds.find((a) => !stuck.has(a.section));
-      if (add) {
+      if (add && !upload?.parses) {
         onProgress?.({ label: add.section === 'website' ? '添加一个网址' : '添加一段经历', filled, total: Math.max(total, filled + plan.fills.length) });
         const answer = await connection.ask(tabId, frameId, { type: 'ADD_ENTRY', token: add.token });
         if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section);
         continue;
       }
       let todo = plan.fills.filter((f) => !failed.has(keyOf(f)));
-      const upload = plan.uploads.find((u) => !failed.has(u.fieldToken));
       total = Math.max(total, filled + todo.length + (upload ? 1 : 0));
       // 嵌在网页里的别家小框（订阅邮件、客服）常常只有一个邮箱，不当成网申表
       if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && !resumeProblem && frameOk(frameId, form)) { resumeProblem = plan.resumeProblem; resumeLang = plan.resumeLang; } break; }
-      if (!todo.length && upload) {
+      if (upload && (!todo.length || upload.parses)) {
         failed.add(upload.fieldToken);
         onProgress?.({ label: `上传简历 · ${upload.file.name}`, filled, total });
         const data = await readFile(upload.file.id);
         if (data === null) { resumeProblem = 'missing'; resumeLang = upload.lang; continue; }
         if (signal.aborted) break;
         const answer = await connection.ask(tabId, frameId, { type: 'UPLOAD_FILE', fieldToken: upload.fieldToken, name: upload.file.name, mime: upload.file.type, data });
-        if (answer?.type === 'FILL_RESULT' && answer.ok) filled++; else { resumeProblem = 'failed'; resumeLang = upload.lang; }
+        if (answer?.type === 'FILL_RESULT' && answer.ok) { filled++; if (upload.parses) await settled(scan, signal); } else { resumeProblem = 'failed'; resumeLang = upload.lang; }
         continue;
       }
       // 换了国家，州、地址这些框会整个重画：先填国家，再重新扫
@@ -61,12 +62,23 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         onProgress?.({ label: autofillLabel(item), filled, total });
         const answer = await connection.ask(tabId, frameId, { type: 'AUTOFILL_FIELD', fieldToken: item.fieldToken, value: valueOf(item) });
         if (answer?.type === 'FILL_RESULT' && answer.ok) filled++;
+        // 日历要点到哪一天，资料里只有年月
+        else if (item.target === 'form.birthDate' && !FULL_DATE.test(item.value)) missing.add('birthDate');
         // 填不进去的不再试；填进去又被网页清掉的也只填一次
         failed.add(keyOf(item));
       }
     }
   }
   return result();
+}
+/** 等网站解析完简历：表单连着一会儿没再变，就当改完了 */
+async function settled(scan: () => Promise<FormScan | null>, signal: AbortSignal) {
+  let last = ''; let quiet = 0;
+  for (const end = Date.now() + 15_000; Date.now() < end && quiet < 4 && !signal.aborted;) {
+    await new Promise((r) => setTimeout(r, 400));
+    const now = (await scan())?.fields.map((f) => `${f.fieldToken}=${f.value}`).join('|') ?? '';
+    quiet = now === last ? quiet + 1 : 0; last = now;
+  }
 }
 /** 嵌在网页里的小框架，至少有两个框才当成网申表 */
 const frameOk = (frameId: number, form: FormScan) => frameId === 0 || form.fields.length >= 2;

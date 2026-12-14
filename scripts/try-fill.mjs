@@ -7,7 +7,8 @@
 //   --pick    本机先不放简历文件，在侧边栏卡片上现选一份（虚构的）再填
 //   --seed    默认用 npm run shot 的虚构数据（private/shot/seed.backup.json，没有就先跑一次 npm run shot）
 //
-// 绝不提交：网页发出的请求里，除了读数据的（GET、HEAD、OPTIONS，和 GraphQL 查询）一律拦下，拦了几个会打出来。
+// 绝不提交：网页发出的请求里，除了读数据的（GET、HEAD、OPTIONS，GraphQL 查询，和 Moka 下面列明的几个）一律拦下，拦了几个会打出来。
+// Moka 收到简历会自动解析、改写表单：上传也拦在本机，回一份故意解析错的结果，看插件会不会改回来。
 // 只用虚构资料。在 Claude Code 里跑要关掉沙箱。
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,6 +18,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** Moka 读表单配置、选项也用 POST。只放行这些名字，保存、上传、提交的都不在里面 */
+const MOKA_READS = /^https:\/\/app\.mokahr\.com\/api\/outer\/[a-z/-]*\/(get|query|listOptions|listCountryCallingCodes|group-by-job|flat|structure|feature-switches|job|getQuestionDetailList|agent\/info)$/;
+const MOKA_PARSE = /^https:\/\/app\.mokahr\.com\/api\/outer\/ats-candidate-extractor\/resume\/uploadAndParse\//;
+const MOKA_RESULT = { resumeKey: 'try/resume.pdf', resumeName: 'Resume_zh.pdf', name: '解析错的名字', phone: '13000000000', email: 'parsed@example.com', educationInfo: [{ startDate: '2019-09', endDate: '2023-06', school: '解析错的学校', speciality: '解析错的专业', academicDegree: '本科' }] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const args = process.argv.slice(2);
 const opt = { build: true, again: false, pick: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
@@ -54,7 +59,8 @@ if (!bin) stop('没找到 Chrome for Testing：npx playwright install chromium')
 const chrome = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(work, 'profile')}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`, '--remote-debugging-port=0', '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
 
 /** 记下哪个上传框收到了什么文件：很多网站收到后马上把框清空，事后看不到 */
-const UPLOADS = `document.addEventListener('change', (e) => { if (e.target.type === 'file') (window.__uploads ??= []).push({ box: e.target.id || e.target.name || e.target.closest('[class]')?.className, files: [...e.target.files].map((f) => f.name + ' ' + f.size) }); }, true);
+const UPLOADS = `setInterval(() => { for (const e of document.querySelectorAll('input, [class*=display-value]')) { const v = e.value || e.textContent; if (v?.includes('解析错')) (window.__parsed ??= new Set()).add(v.trim()); } }, 100);
+document.addEventListener('change', (e) => { if (e.target.type === 'file') (window.__uploads ??= []).push({ box: e.target.id || e.target.name || e.target.closest('[class]')?.className, files: [...e.target.files].map((f) => f.name + ' ' + f.size) }); }, true);
 // 请求被拦下就没有上传进度，Greenhouse 会一直停在进度条，所以补一次「传完了」
 { const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (m, u, ...rest) { this.__cloud = /\\.amazonaws\\.com/.test(u); return open.call(this, m, u, ...rest); };
@@ -75,7 +81,8 @@ try {
     console.log(`\n=== ${url}`);
     const blocked = [];
     const page = await cdp.open(url, blocked, UPLOADS);
-    await sleep(6000);
+    // 等表单画完：框的数量 3 秒没再变
+    for (let last = -1, quiet = 0, i = 0; i < 40 && quiet < 4; i++) { await sleep(1000); const now = await page.eval("document.querySelectorAll('input, textarea, select').length").catch(() => -1); quiet = now === last && now > 3 ? quiet + 1 : 0; last = now; }
     const tabId = await seed.eval(`chrome.tabs.query({}).then((all) => all.find((t) => t.url === ${JSON.stringify(await page.eval('location.href'))})?.id)`);
     const before = await page.eval(SNAPSHOT());
     // 侧边栏在这里是普通标签页，问「当前标签页」会问到它自己：让它以为当前是网申页
@@ -102,6 +109,7 @@ try {
       const after = await page.eval(SNAPSHOT());
       const lines = after.map((f) => `${f.value ? (before.find((b) => b.key === f.key)?.value === f.value ? '原有' : '填了') : '空着'}  ${f.label}${f.value ? ` = ${f.value.replace(/\n/g, '⏎').slice(0, 70)}` : ''}`);
       console.log(lines.join('\n'));
+      const parsed = await page.eval('[...(window.__parsed ?? [])].join("、")'); if (parsed) console.log(`网站解析出来、出现过的错内容：${parsed}`);
       console.log(`放进上传框的文件：${(await page.eval('JSON.stringify(window.__uploads ?? [])'))}`);
     }
     const file = join(opt.out, `${i + 1}-${new URL(url).hostname}.png`);
@@ -118,8 +126,10 @@ process.exit(code);
 /** 网页上看得见的框现在各是什么内容。故意不用插件自己的读法，免得插件看错了这里也跟着错 */
 function SNAPSHOT() {
   return `[...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search]), textarea, select, button[aria-haspopup=listbox]')].filter((e) => e.getClientRects().length && !e.closest('[aria-hidden=true]')).map((e, i) => {
-    const label = (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby'))?.innerText || e.placeholder || e.name || '?').replace(/\\s+/g, ' ').slice(0, 60);
+    const moka = e.closest('[class*=apply-field-]')?.querySelector('[class*=title-]')?.innerText;
+    const label = (moka && (moka + ' · ' + e.placeholder) || e.labels?.[0]?.innerText || e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby'))?.innerText || e.placeholder || e.name || '?').replace(/\\s+/g, ' ').slice(0, 60);
     let value = e.tagName === 'SELECT' ? e.selectedOptions[0]?.text ?? '' : e.tagName === 'BUTTON' ? e.innerText : e.value;
+    if (!value) value = (e.closest('[class*=Select-container]')?.querySelector('[class*=display-value]') ?? e.closest('.el-select')?.querySelector('.el-select__placeholder:not(.is-transparent)'))?.innerText ?? '';
     if (!value && e.getAttribute('role') === 'combobox') value = e.closest('[class*=control]')?.querySelector('[class*=single]')?.innerText ?? '';
     return { key: e.id || label + i, label, value };
   })`;
@@ -138,10 +148,11 @@ async function connect(url) {
       heard.push((m) => {
         if (m.sessionId !== sessionId || m.method !== 'Fetch.requestPaused') return;
         const { requestId, request } = m.params;
-        const reads = ['GET', 'HEAD', 'OPTIONS'].includes(request.method) || (/graphql/i.test(request.url) && /"query"\s*:\s*"\s*(query|fragment)/.test(request.postData ?? '') && !/mutation/i.test(request.postData ?? ''));
+        const reads = ['GET', 'HEAD', 'OPTIONS'].includes(request.method) || (/graphql/i.test(request.url) && /"query"\s*:\s*"\s*(query|fragment)/.test(request.postData ?? '') && !/mutation/i.test(request.postData ?? '')) || MOKA_READS.test(request.url);
         if (!reads) blocked.push(`${request.method} ${new URL(request.url).hostname}`);
         // 往云存储传简历：不放出去，在本机假装传成功，才看得到网站收下以后的样子
         if (request.method === 'POST' && /\.amazonaws\.com$/.test(new URL(request.url).hostname)) return void send('Fetch.fulfillRequest', { requestId, responseCode: 201, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/xml' }], body: Buffer.from('<?xml version="1.0" encoding="UTF-8"?><PostResponse><Location>https://example.com/resume.pdf</Location><Bucket>example</Bucket><Key>resume.pdf</Key><ETag>"0"</ETag></PostResponse>').toString('base64') }).catch(() => {});
+        if (request.method === 'POST' && MOKA_PARSE.test(request.url)) return void sleep(1500).then(() => send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ code: 0, codeType: 0, data: MOKA_RESULT })).toString('base64') })).catch(() => {});
         void send(reads ? 'Fetch.continueRequest' : 'Fetch.failRequest', reads ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
       });
       await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });

@@ -22,6 +22,43 @@ function visibleText(node: Node): string {
   return Array.from(element.childNodes, visibleText).join(' ');
 }
 
+const PICKER = /(?:^|[^a-zA-Z])(?:[Ss]elect|[Dd]ropdown|[Pp]icker|[Cc]ascader|date-editor)(?!ed|able|ion)|[a-z](?:Select|Dropdown|Picker|Cascader)(?!ed|able|ion)/;
+const ARROW = 'svg, i, [class*="arrow" i], [class*="caret" i], [class*="suffix" i], [class*="icon" i], [class*="indicator" i]';
+/** 网站自己画的下拉框、日历：外面那层的 class 里有 select、dropdown、picker 这类词，里面只有这一个框，还画着箭头或图标 */
+export function pickerOf(element: HTMLElement): HTMLElement | null {
+  if (!element.matches('input')) return null;
+  for (let box = element.parentElement, i = 0; box && i < 4; box = box.parentElement, i++) {
+    const count = box.querySelectorAll('input:not([type="hidden"]), select, textarea').length;
+    // 起止时间画在一个框里的，有两格
+    if (count > 1 && !(count === 2 && /range/i.test(box.getAttribute('class') ?? ''))) return null;
+    if (PICKER.test(box.getAttribute('class') ?? '') && (element.hasAttribute('readonly') || box.querySelector(ARROW))) return box;
+  }
+  return null;
+}
+/** 这个组件最外面那一层。再往外就是标题了 */
+export function pickerEdge(element: HTMLElement): HTMLElement | null {
+  let edge = pickerOf(element);
+  for (let box = edge?.parentElement; box && PICKER.test(box.getAttribute('class') ?? '') && box.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1; box = box.parentElement) edge = box;
+  return edge;
+}
+/** 套在下拉框里的 label 装的是选中的内容（Moka），不是标题 */
+export function wrappingLabel(element: HTMLElement): HTMLElement | null {
+  const label = element.closest('label');
+  return label && pickerOf(element)?.contains(label) ? null : label;
+}
+const TITLE_CLASS = /title|label/i;
+
+/** 校验没过时冒出来的红字。既不是标题，也不是填好的内容（Moka 解析完简历就会把空着的全标红） */
+const ERROR_TEXT = /^(此项|该项|本项|此为|该题)?为?(必填|必选)(项|字段)?(未填写|未选择|未填|不能为空)?[!！。.]?$|^.{0,20}不能为空[!！。.]?$|^请(输入|填写|选择)(正确|有效)的.{0,20}$|^.{0,20}格式(不正确|错误|有误)[!！。.]?$|^(this |the )?(field|question)?( is)? ?(required|mandatory)( field)?[.!]?$/i;
+const ERROR_BOX = '[role="alert"], [class*="form-item__error"], [class*="explain-error"], [class*="error-message" i], [class*="error-msg" i], [class*="errorMessage"], [class*="error-text" i], [class*="invalid-feedback" i]';
+export const isErrorText = (text: string) => ERROR_TEXT.test(compact(text));
+/** 去掉红字以后的文字 */
+export function textWithoutErrors(element: Element): string {
+  const walker = element.ownerDocument.createTreeWalker(element, 4); const texts: string[] = [];
+  while (walker.nextNode()) { const text = walker.currentNode.textContent ?? ''; if (!isErrorText(text) && !walker.currentNode.parentElement?.closest(ERROR_BOX)) texts.push(text); }
+  return compact(texts.join(''));
+}
+
 export function fieldLabel(element: HTMLElement): string {
   const doc = element.ownerDocument;
   if (element.id) {
@@ -29,24 +66,37 @@ export function fieldLabel(element: HTMLElement): string {
       .find(label => label.getAttribute('for') === element.id && compact(label.textContent ?? ''));
     if (label) return compact(label.textContent ?? '');
   }
-  const wrapping = element.closest('label');
-  if (wrapping && compact(wrapping.textContent ?? '')) return compact(wrapping.textContent ?? '');
+  const wrapping = wrappingLabel(element);
+  const wrapped = wrapping ? textWithoutErrors(wrapping) : ''; if (wrapped) return wrapped;
   const aria = compact(element.getAttribute('aria-label') ?? '');
   if (aria) return aria;
   const referenced = (element.getAttribute('aria-labelledby') ?? '').split(/\s+/)
     .map(id => doc.getElementById(id)?.textContent ?? '').join(' ');
   if (compact(referenced)) return compact(referenced);
+  // 选中的内容常常画在下拉框里、input 的前面，所以先从整个下拉框外面找标题
+  const picker = pickerOf(element);
+  return (picker && titleBefore(picker)) || titleBefore(element);
+}
+
+function titleBefore(element: HTMLElement): string {
   // Search the preceding siblings of this field and up to three enclosing groups.
-  for (let node: Element | null = element, depth = 0; node && depth < 4; node = node.parentElement, depth++) {
+  // 组件库常常套七八层，再往外就只认 class 写明是标题的，而且里面最多是一道题的几个框（起止年月 + 至今）
+  for (let node: Element | null = element, depth = 0; node && depth < 10; node = node.parentElement, depth++) {
+    if (depth >= 4 && node.querySelectorAll('input:not([type="hidden"]), select, textarea').length > 6) break;
     for (let sibling = node.previousSibling; sibling; sibling = sibling.previousSibling) {
       if (sibling.nodeType === 1) {
         const candidate = sibling as Element;
         if (!visible(candidate) || candidate.matches('script, style, input, textarea, select, button')) continue;
+        // 旁边那块里有别的框：里面的字是那个框的（区号框里的「+86」）
+        if (candidate.querySelector('input:not([type="hidden"]), select, textarea')) continue;
+        if (depth >= 4 && !TITLE_CLASS.test(candidate.getAttribute('class') ?? '')) continue;
+        if (candidate.matches(ERROR_BOX) || !textWithoutErrors(candidate)) continue;
         const text = compact(visibleText(candidate));
-        if (text) return text.slice(0, 60);
+        // 只有一个「-」「*」的不是标题
+        if (/[\p{L}\p{N}]/u.test(text)) return text.slice(0, 60);
       } else if (sibling.nodeType === 3) {
         const text = compact(sibling.textContent ?? '');
-        if (text && visible(node)) return text.slice(0, 60);
+        if (depth < 4 && !isErrorText(text) && /[\p{L}\p{N}]/u.test(text) && visible(node)) return text.slice(0, 60);
       }
     }
   }

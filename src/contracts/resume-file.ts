@@ -33,10 +33,10 @@ const RESUME = /\bresumes?\b|r[eé]sum[eé]|\bcv\b|curriculum vitae|简历|履�
 const OTHER = /cover ?letter|transcript|portfolio|writing sample|certificat|\bphoto|avatar|\breference|diploma|求职信|自荐信|成绩单|作品|照片|头像|证书|证明|推荐信/i;
 /** 传上去是为了替你填表的，不是交简历的那个（Ashby 的「Autofill from resume」） */
 const PARSER = /auto-?\s?fill|pre-?fill|\bparse|populate|自动填|智能填|快速填|解析/i;
-/** 旁边这段文字说的是什么：resume 简历；other 别的文件，或者分不清；null 没提到 */
-export function fileSlotOf(text: string): 'resume' | 'other' | null {
-  if (OTHER.test(text) || (RESUME.test(text) && PARSER.test(text))) return 'other';
-  return RESUME.test(text) ? 'resume' : null;
+/** 旁边这段文字说的是什么：resume 简历；parser 传简历替你填表的；other 别的文件，或者分不清；null 没提到 */
+export function fileSlotOf(text: string): 'resume' | 'parser' | 'other' | null {
+  if (OTHER.test(text)) return 'other';
+  return RESUME.test(text) ? (PARSER.test(text) ? 'parser' : 'resume') : null;
 }
 /** 中文、英文简历分开两个框时，这一个要哪份 */
 export function fileSlotLang(text: string): Lang | null {
@@ -44,6 +44,6 @@ export function fileSlotLang(text: string): Lang | null {
   return zh === en ? null : zh ? 'zh' : 'en';
 }
 
-export interface ResumeUpload { fieldToken: string; file: ResumeFile; /** 这个框要哪种语言 */ lang: Lang }
+export interface ResumeUpload { fieldToken: string; file: ResumeFile; /** 这个框要哪种语言 */ lang: Lang; /** 网站收到后会自己解析、改写表单（Moka），所以要先传，等它改完再填 */ parses?: true }
 /** 这个岗位专用的优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶 */
 export const resumeFileFor = ({ profile, lang, job }: { profile: Profile; lang: Lang; job?: Pick<Job, 'resumeFile'> }): ResumeFile | null => job?.resumeFile ?? profile.resumes[lang]?.file ?? null;
