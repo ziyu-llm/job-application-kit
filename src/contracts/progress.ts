@@ -1,5 +1,6 @@
 // 「我的投递」：四组、换组、列表要用的计算，侧边栏和管理页共用（2026-11-22 产品负责人定，docs/product.md 第 3、4 节）。
 // 两边都只调这里的函数，不自己算组别、计数、排序，免得两边对不上。
+import type { Lang } from './common';
 import { applyStepsDone, currentJobStep, progressOf, type Job, type JobStep } from './job';
 import { isMatchV2, overallScore } from './match';
 
@@ -151,7 +152,9 @@ export type ManagerRoute =
   | { page: 'job'; jobId: string }
   | { page: 'tailor'; jobId: string }
   | { page: 'prep'; jobId: string }
-  | { page: 'radar' | 'radar-settings' | 'resume' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
+  /** lang：直接打开中文版或英文版 */
+  | { page: 'resume'; lang?: Lang }
+  | { page: 'radar' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
 
 const SIMPLE_PAGES = ['radar', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
 
@@ -159,6 +162,7 @@ export function managerHash(route: ManagerRoute): string {
   switch (route.page) {
     case 'jobs': return route.group ? `#jobs/${route.group}` : '#jobs';
     case 'job': case 'tailor': case 'prep': return `#${route.page}/${encodeURIComponent(route.jobId)}`;
+    case 'resume': return route.lang ? `#resume/${route.lang}` : '#resume';
     default: return `#${route.page}`;
   }
 }
@@ -175,6 +179,7 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
     if (!rest) return null;
     try { return { page, jobId: decodeURIComponent(rest) }; } catch { return null; }
   }
+  if (page === 'resume' && (rest === 'zh' || rest === 'en')) return { page, lang: rest };
   if ((SIMPLE_PAGES as readonly string[]).includes(page ?? '') && rest === undefined) return { page: page as (typeof SIMPLE_PAGES)[number] };
   return null;
 }

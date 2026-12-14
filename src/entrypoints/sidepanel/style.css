@@ -38,6 +38,7 @@ body { margin: 0; }
 .sidebar .autofill .page-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar .autofill div > p { color: var(--ink2); }
 .sidebar .row-btns { margin-top: 18px; }
+.sidebar .autofill .file-input { display: none; }
 .af-now { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin: 14px 0 10px; }
 .af-now strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .af-line { height: 3px; border-radius: 3px; background: var(--rule); overflow: hidden; }

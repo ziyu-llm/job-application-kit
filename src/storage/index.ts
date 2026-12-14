@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type RadarData, type Settings } from '../contracts';
+import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -25,6 +25,18 @@ export const saveProfile = (base: () => Profile, mine: Profile) => withLock('pro
   await dropResumeFiles(resumeFileIds(latest, []), resumeFileIds(next, []));
   return next;
 });
+/** 换网申时上传的那份文件，不重新识别，改过的内容都留着。这种语言的简历还没导入就不换，返回 false */
+export async function replaceResumeFile(lang: Lang, picked: File): Promise<boolean> {
+  if (!(await readProfile()).resumes[lang]) return false;
+  const file = await saveResumeFile(picked);
+  return withLock('profile', async () => {
+    const latest = await readProfile(); const resume = latest.resumes[lang];
+    if (!resume) { await dropResumeFiles([file.id], []); return false; }
+    const next = { ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, file } } };
+    await writeProfile(next); await dropResumeFiles(resumeFileIds(latest, []), resumeFileIds(next, []));
+    return true;
+  });
+}
 export async function readJobs(): Promise<Job[]> {
   return (await storage.getItem<Job[]>(STORAGE_KEYS.packs)) ?? [];
 }

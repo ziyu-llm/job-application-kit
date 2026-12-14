@@ -28,7 +28,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [listGroup, setListGroup] = useState<JobGroup | undefined>(() => hashRoute?.page === 'jobs' ? hashRoute.group : undefined);
   const [navOpen, setNavOpen] = useState(false);
   const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
-  const [lang, setLang] = useState<Lang>('zh');
+  const [lang, setLang] = useState<Lang>(() => (hashRoute?.page === 'resume' && hashRoute.lang) || 'zh');
   const { jobs, jobError } = useManagerJobs();
   // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
   const today = useToday();
@@ -80,6 +80,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       const route = parseManagerHash(hash);
       setHashRoute(route);
       if (route?.page === 'jobs') setListGroup(route.group);
+      if (route?.page === 'resume' && route.lang) setLang(route.lang);
       setNavOpen(false);
       setError('');
     };
@@ -193,7 +194,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const jobsPage = panel === 'jobs' || panel === 'job';
   const counts = groupCounts(jobs ?? []);
   const gaps = resumeGaps(profile, profile.resumes[lang] ? lang : profile.resumes.zh ? 'zh' : 'en');
-  const activeHash = jobsPage ? managerHash({ page: 'jobs', group }) : managerHash(route);
+  const activeHash = jobsPage ? managerHash({ page: 'jobs', group }) : managerHash(panel === 'resume' ? { page: 'resume' } : route);
   const navLink = (target: ManagerRoute, label: string, status: string | number, dot?: JobGroup) => {
     const hash = managerHash(target);
     return <button type="button" key={hash} aria-label={label} aria-current={activeHash === hash ? 'page' : undefined} className={activeHash === hash ? 'on' : ''} onClick={() => navigate(target)}>

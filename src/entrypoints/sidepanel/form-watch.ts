@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fieldTitle, planAutofill, strictTargets, type Job, type Lang, type Profile } from '../../contracts';
+import { fieldTitle, planAutofill, strictTargets, type AutofillPlan, type Job, type Lang, type Profile } from '../../contracts';
 import { readProfile } from '../../storage';
 import type { PanelConnection } from './connection';
 
@@ -16,7 +16,8 @@ export interface FormLook {
   /** 会上传的简历文件名 */
   upload?: string;
   /** 有空着的简历上传框但传不了，原因见 AutofillPlan */
-  resumeProblem?: 'missing' | 'format';
+  resumeProblem?: AutofillPlan['resumeProblem'];
+  resumeLang?: Lang;
 }
 export const isEmptyProfile = (profile: Profile) => !profile.fields.length && !Object.values(profile.formInfo ?? {}).some(Boolean);
 
@@ -34,7 +35,7 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     if (known >= 2) look.formLike = true;
     // 有的网站翻页时沿用同一个框、只换标题，所以连标题一起记
     const names = new Map([...scan.fields.map((f) => [f.fieldToken, `${frameId} ${f.fieldToken} ${fieldTitle(f)}`] as const), ...scan.adders.map((a) => [a.token, `${frameId} ${a.token}`] as const)]);
-    if (plan.resumeProblem) look.resumeProblem ??= plan.resumeProblem;
+    if (plan.resumeProblem && !look.resumeProblem) { look.resumeProblem = plan.resumeProblem; look.resumeLang = plan.resumeLang; }
     if (plan.uploads[0]) look.upload ??= plan.uploads[0].file.name;
     look.keys.push(...names.values());
     look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));

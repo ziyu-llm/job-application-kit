@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // 拿真实网申表试自动填写：打包好的真插件 + 虚构资料 + Chrome for Testing，点一次「自动填写这一页」，看填了什么。
 //
-//   npm run try-fill -- [--no-build] [--seed 备份文件] [--again] [--out 目录] <网申页网址> ...
+//   npm run try-fill -- [--no-build] [--seed 备份文件] [--again] [--pick] [--out 目录] <网申页网址> ...
 //
 //   --again   填完再点一次，确认不会重复加、不会改已填的
+//   --pick    本机先不放简历文件，在侧边栏卡片上现选一份（虚构的）再填
 //   --seed    默认用 npm run shot 的虚构数据（private/shot/seed.backup.json，没有就先跑一次 npm run shot）
 //
 // 绝不提交：网页发出的请求里，除了读数据的（GET、HEAD、OPTIONS，和 GraphQL 查询）一律拦下，拦了几个会打出来。
@@ -18,10 +19,11 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const args = process.argv.slice(2);
-const opt = { build: true, again: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
+const opt = { build: true, again: false, pick: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--no-build') opt.build = false;
   else if (args[i] === '--again') opt.again = true;
+  else if (args[i] === '--pick') opt.pick = true;
   else if (args[i] === '--seed') opt.seed = resolve(args[++i]);
   else if (args[i] === '--out') opt.out = resolve(args[++i]);
   else opt.urls.push(args[i]);
@@ -38,7 +40,7 @@ const { profile } = JSON.parse(readFileSync(opt.seed, 'utf8')).data;
 // 上传用的简历也是虚构的。选好文件时网站会马上传，下面的拦截会拦住，所以只看得到文件放进了上传框
 const files = {};
 for (const lang of ['zh', 'en']) {
-  if (!profile.resumes[lang]) continue;
+  if (opt.pick || !profile.resumes[lang]) continue;
   const id = `try-${lang}`; profile.resumes[lang].file = { id, name: `Resume_${lang}.pdf`, type: 'application/pdf' };
   files[`resumeFile:${id}`] = readFileSync(join(root, `tests/fixtures/resumes/eng.${lang}.pdf`)).toString('base64');
 }
@@ -83,6 +85,13 @@ try {
     for (let round = 0; round < (opt.again ? 2 : 1); round++) {
       const name = round ? '再填一次' : '自动填写这一页';
       if (!await panel.until(`[...document.querySelectorAll('button')].some((b) => b.textContent === ${JSON.stringify(name)} && !b.disabled)`, 15000)) throw new Error(`侧边栏没有「${name}」：${await panel.eval('document.body.innerText')}`);
+      if (opt.pick && !round) {
+        const card = () => panel.eval("document.querySelector('.autofill div')?.textContent");
+        await panel.until("document.querySelector('.autofill')?.textContent.includes('还没有选')", 5000); console.log(`选之前：「${await card()}」`); await shot('0-pick');
+        const pdf = readFileSync(join(root, 'tests/fixtures/resumes/eng.en.pdf')).toString('base64');
+        await panel.eval(`{ const box = document.querySelector('.autofill input[type=file]'); const all = new DataTransfer(); all.items.add(new File([Uint8Array.from(atob('${pdf}'), (c) => c.charCodeAt(0))], 'Resume_picked.pdf', { type: 'application/pdf' })); box.files = all.files; box.dispatchEvent(new Event('change', { bubbles: true })); }`);
+        await panel.until("document.querySelector('.autofill')?.textContent.includes('将上传简历')", 5000); console.log(`选之后：「${await card()}」`);
+      }
       if (!round) await shot('1-ready');
       const start = Date.now();
       await panel.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)}).click()`);

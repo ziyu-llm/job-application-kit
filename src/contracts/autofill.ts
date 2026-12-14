@@ -47,8 +47,10 @@ export interface AutofillPlan {
   missing: FormInfoKey[];
   /** 要上传的简历 */
   uploads: ResumeUpload[];
-  /** 有空着的简历上传框但传不了：missing 本机没有文件；format 网站不收这种格式 */
-  resumeProblem?: 'missing' | 'format';
+  /** 有空着的简历上传框但传不了：none 这种语言的简历还没导入；missing 导入过，但没有文件；format 网站不收这种格式 */
+  resumeProblem?: 'none' | 'missing' | 'format';
+  /** 传不了的那个框要哪种语言的简历 */
+  resumeLang?: Lang;
 }
 
 const HEADINGS: [FormSection, RegExp][] = [
@@ -470,10 +472,10 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     if (f.tag !== 'file' || (!f.fileLang && general)) continue;
     if (!f.fileLang) general = true;
     if (f.value) continue;
-    const file = f.fileLang ? resumeFileFor({ profile: ctx.profile, lang: f.fileLang }) : resumeFileFor(ctx);
-    if (!file) plan.resumeProblem = 'missing';
-    else if (!acceptsFile(f.accept, file)) plan.resumeProblem = 'format';
-    else plan.uploads.push({ fieldToken: f.fieldToken, file });
+    const lang = f.fileLang ?? ctx.lang;
+    const file = f.fileLang ? resumeFileFor({ profile: ctx.profile, lang }) : resumeFileFor(ctx);
+    if (file && acceptsFile(f.accept, file)) { plan.uploads.push({ fieldToken: f.fieldToken, file, lang }); continue; }
+    plan.resumeProblem = file ? 'format' : ctx.profile.resumes[lang] ? 'missing' : 'none'; plan.resumeLang = lang;
   }
   const order = new Map(scan.fields.map((f, i) => [f.fieldToken, i]));
   // 技能要一个个联网搜，放到最后，先把别的填完

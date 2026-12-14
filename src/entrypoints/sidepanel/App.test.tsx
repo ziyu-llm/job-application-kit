@@ -9,7 +9,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { matchFixture } from './match.test-fixtures';
 import type { PanelConnection } from './connection';
-import { readJobs, writeJobs, saveResumeFile, writeProfile, writeRadar, writeSettings } from '../../storage';
+import { readJobs, readProfile, writeJobs, saveResumeFile, writeProfile, writeRadar, writeSettings } from '../../storage';
 import { localDay } from '../../radar';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { addInterviewNote, groupOf, MATCH_DIMENSIONS, type RadarData, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type Job, type InterviewPack } from '../../contracts';
@@ -104,9 +104,17 @@ describe('侧边栏交互', () => {
       await click('自动填写这一页'); await settle();
       expect(pages[0]!.at(-1)!.value).toBe('我的简历.pdf'); expect(card()!.textContent).not.toContain('无法上传简历');
       await writeProfile(eng); pages[0] = [{ fieldToken: 'c', label: 'Full Name' }, { fieldToken: 'd', label: '简历', tag: 'file' } as Box];
-      await nextLook(); expect(card()!.textContent).toContain('无法上传简历');
+      await nextLook(); expect(card()!.textContent).toContain('还没有选英文简历文件');
       await click('自动填写这一页'); await settle();
-      expect(card()!.textContent).toContain('已填好'); expect(card()!.textContent).toContain('无法上传简历');
+      expect(card()!.textContent).toContain('已填好'); expect(card()!.textContent).toContain('还没有选英文简历文件');
+      // 就在卡片上选：存进英文那份，回到能点的样子，再点一次就补传
+      const picker = card()!.querySelector<HTMLInputElement>('[aria-label="选择网申上传的英文简历"]')!;
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'Resume.pdf')] });
+      await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
+      const saved = await readProfile(); expect(saved.resumes.en!.file!.name).toBe('Resume.pdf'); expect(saved.resumes.zh!.file).toBeUndefined(); expect(saved.fields).toEqual(eng.fields);
+      await nextLook(); expect(card()!.textContent).toContain('将上传简历：Resume.pdf');
+      await click('自动填写这一页'); await settle();
+      expect(pages[0]!.at(-1)!.value).toBe('Resume.pdf'); expect(card()!.textContent).not.toContain('还没有选');
     });
     it('翻到一个能填的框都没有的页：照实说，不再显示上一页的「已填好」', async () => {
       await mount(); await settle(); await click('自动填写这一页'); await settle();

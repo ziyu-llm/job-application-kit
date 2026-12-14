@@ -44,6 +44,6 @@ export function fileSlotLang(text: string): Lang | null {
   return zh === en ? null : zh ? 'zh' : 'en';
 }
 
-export interface ResumeUpload { fieldToken: string; file: ResumeFile }
+export interface ResumeUpload { fieldToken: string; file: ResumeFile; /** 这个框要哪种语言 */ lang: Lang }
 /** 这个岗位专用的优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶 */
 export const resumeFileFor = ({ profile, lang, job }: { profile: Profile; lang: Lang; job?: Pick<Job, 'resumeFile'> }): ResumeFile | null => job?.resumeFile ?? profile.resumes[lang]?.file ?? null;

@@ -286,6 +286,13 @@ describe('管理页网址：面试准备整页、备份页', () => {
     expect(parseManagerHash('#backup/x')).toBeNull();
   });
 
+  it('#resume/en 直接打开英文版', () => {
+    expect(managerHash({ page: 'resume', lang: 'en' })).toBe('#resume/en');
+    expect(parseManagerHash('#resume/en')).toEqual({ page: 'resume', lang: 'en' });
+    expect(parseManagerHash('#resume')).toEqual({ page: 'resume' });
+    expect(parseManagerHash('#resume/fr')).toBeNull();
+  });
+
   it('#prep/<jobId>', () => {
     expect(managerHash({ page: 'prep', jobId: 'a b/c' })).toBe('#prep/a%20b%2Fc');
     expect(parseManagerHash('#prep/a%20b%2Fc')).toEqual({ page: 'prep', jobId: 'a b/c' });

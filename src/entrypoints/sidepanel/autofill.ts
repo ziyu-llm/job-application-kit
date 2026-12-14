@@ -1,4 +1,4 @@
-import { autofillLabel, planAutofill, type AutoFill, type FormInfoKey, type FormScan, type Job, type Lang, type Profile } from '../../contracts';
+import { autofillLabel, planAutofill, type AutoFill, type AutofillPlan, type FormInfoKey, type FormScan, type Job, type Lang, type Profile } from '../../contracts';
 import { readResumeFile } from '../../storage';
 import type { PanelConnection } from './connection';
 
@@ -9,9 +9,9 @@ export interface AutofillRun {
   readFile?: (id: string) => Promise<string | null>;
   onProgress?: (now: { label: string; filled: number; total: number }) => void;
 }
-/** 简历没传上的原因：missing 本机没有文件；format 网站不收这种格式；failed 传了但网站没收下 */
-export type ResumeProblem = 'missing' | 'format' | 'failed';
-export interface AutofillResult { filled: number; missing: FormInfoKey[]; resumeProblem?: ResumeProblem }
+/** 简历没传上的原因：前几种见 AutofillPlan；failed 传了但网站没收下 */
+export type ResumeProblem = NonNullable<AutofillPlan['resumeProblem']> | 'failed';
+export interface AutofillResult { filled: number; missing: FormInfoKey[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang }
 /** 一个 frame 最多扫几遍：加一段、填一格都可能让网页冒出新的框；设上限免得和网页互相追着跑 */
 const MAX_ROUNDS = 24;
 
@@ -20,8 +20,8 @@ const MAX_ROUNDS = 24;
  * 每一轮：扫一遍 → 要加段就先点一次「添加」重新扫 → 填这一轮的。简历放在最后传，传完再扫一遍：有的网站会接着冒出新的框。
  */
 export async function runAutofill({ connection, tabId, profile, lang, job, signal, readFile = readResumeFile, onProgress }: AutofillRun): Promise<AutofillResult> {
-  let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); let resumeProblem: ResumeProblem | undefined;
-  const result = (): AutofillResult => ({ filled, missing: [...missing], ...(resumeProblem ? { resumeProblem } : {}) });
+  let filled = 0; let total = 0; const missing = new Set<FormInfoKey>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
+  const result = (): AutofillResult => ({ filled, missing: [...missing], ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
   for (const frameId of await connection.frames(tabId)) {
     const failed = new Set<string>(); const stuck = new Set<string>();
     const scan = async (): Promise<FormScan | null> => {
@@ -43,15 +43,15 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       const upload = plan.uploads.find((u) => !failed.has(u.fieldToken));
       total = Math.max(total, filled + todo.length + (upload ? 1 : 0));
       // 嵌在网页里的别家小框（订阅邮件、客服）常常只有一个邮箱，不当成网申表
-      if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && frameOk(frameId, form)) resumeProblem ??= plan.resumeProblem; break; }
+      if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && !resumeProblem && frameOk(frameId, form)) { resumeProblem = plan.resumeProblem; resumeLang = plan.resumeLang; } break; }
       if (!todo.length && upload) {
         failed.add(upload.fieldToken);
         onProgress?.({ label: `上传简历 · ${upload.file.name}`, filled, total });
         const data = await readFile(upload.file.id);
-        if (data === null) { resumeProblem = 'missing'; continue; }
+        if (data === null) { resumeProblem = 'missing'; resumeLang = upload.lang; continue; }
         if (signal.aborted) break;
         const answer = await connection.ask(tabId, frameId, { type: 'UPLOAD_FILE', fieldToken: upload.fieldToken, name: upload.file.name, mime: upload.file.type, data });
-        if (answer?.type === 'FILL_RESULT' && answer.ok) filled++; else resumeProblem = 'failed';
+        if (answer?.type === 'FILL_RESULT' && answer.ok) filled++; else { resumeProblem = 'failed'; resumeLang = upload.lang; }
         continue;
       }
       // 换了国家，州、地址这些框会整个重画：先填国家，再重新扫

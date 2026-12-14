@@ -16,7 +16,8 @@ describe('传哪一份简历', () => {
   });
   it('已经传过的不动；同语言的没有，不拿另一种顶', () => {
     expect(plan([slot({ value: 'old.pdf' })], both)).toMatchObject({ uploads: [] });
-    expect(plan([slot()], withFiles({ zh: 'cn' }))).toMatchObject({ uploads: [], resumeProblem: 'missing' });
+    expect(plan([slot()], withFiles({ zh: 'cn' }))).toMatchObject({ uploads: [], resumeProblem: 'missing', resumeLang: 'en' });
+    expect(plan([slot()], { ...both, resumes: { zh: both.resumes.zh } })).toMatchObject({ uploads: [], resumeProblem: 'none', resumeLang: 'en' });
   });
   it('中、英文分开两个框各传各的；没写明的好几个只传一个', () => {
     expect(plan([slot({ fieldToken: 'a', fileLang: 'zh' }), slot({ fieldToken: 'b', fileLang: 'en' })], both).uploads.map((u) => [u.fieldToken, u.file.id])).toEqual([['a', 'cn'], ['b', 'us']]);
