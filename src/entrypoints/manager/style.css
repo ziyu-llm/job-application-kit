@@ -505,3 +505,5 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink2); font: 
 .radar-none { padding: 40px 18px; text-align: center; color: var(--muted); }
 .radar-expire, .radar-taken { font-style: normal; color: var(--accent-text); white-space: nowrap; }
 .radar-collect-note { margin-top: 16px; }
+.resume-upload-file { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.resume-upload-file p { font-size: 13px; overflow-wrap: anywhere; }

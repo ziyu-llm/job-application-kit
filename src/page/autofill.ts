@@ -1,6 +1,6 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
-// 这里只会点五种东西：网站自己画的下拉框、它弹出来的选项、单选题里的一项、「目前在职」、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, CURRENT_BOX, ENTRY_ANCHORS, fieldTitle, jobSource, normalizeTitle, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+// 上传框只认交简历的那个，文件由侧边栏给。这里只会点五种东西：网站自己画的下拉框、它弹出来的选项、单选题里的一项、「目前在职」、「＋ 添加」。提交、下一步一律不碰。
+import { classifyHeading, CURRENT_BOX, ENTRY_ANCHORS, fieldTitle, fileSlotLang, fileSlotOf, jobSource, normalizeTitle, showsFile, pickAutoOption, searchText, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
 import { compact, fieldLabel, fieldToken, visible } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -34,6 +34,8 @@ export function createAutofill(doc: Document) {
   // 用户亲手动过的框，里面的内容一律不换
   const touched = new WeakSet<Element>();
   for (const type of ['pointerdown', 'keydown']) doc.addEventListener(type, (e) => { if (e.isTrusted && e.target instanceof doc.defaultView!.Element) for (let n: Element | null = e.target, i = 0; n && i < 8; n = n.parentElement, i++) touched.add(n); }, true);
+  /** 传过简历的上传框：有的网站传完把框清空，也不显示完整文件名 */
+  const sent = new WeakSet<Element>();
   const tokenOf = (element: HTMLElement) => {
     const old = tokens.get(element); if (old) return old;
     const token = fieldToken(); tokens.set(element, token); return token;
@@ -63,6 +65,14 @@ export function createAutofill(doc: Document) {
         lastLabel = '';
         const token = tokenOf(node); controls.set(token, { element: node, kind: 'checkbox' });
         result.fields.push({ fieldToken: token, label, placeholder: '', name: box.name, tag: 'checkbox', inputType: 'checkbox', maxLength: null, options: null, value: currentValue(node, 'checkbox'), section: at(node), block });
+        continue;
+      }
+      if (node.matches('input[type="file"]')) {
+        const input = node as HTMLInputElement; const text = input.disabled ? null : resumeSlot(input);
+        if (text === null || !seen(fileBox(input))) continue;
+        lastLabel = '';
+        const token = tokenOf(node); controls.set(token, { element: node, kind: 'file' }); const lang = fileSlotLang(text);
+        result.fields.push({ fieldToken: token, label: lang ? (lang === 'zh' ? '中文简历' : '英文简历') : '简历', placeholder: '', name: input.name, tag: 'file', inputType: 'file', maxLength: null, options: null, value: sent.has(node) ? '已上传' : currentValue(node, 'file'), section: null, block, ...(input.accept ? { accept: input.accept } : {}), ...(lang ? { fileLang: lang } : {}) });
         continue;
       }
       const kind = node.matches(FIELDS) ? controlKind(node) : null;
@@ -289,6 +299,31 @@ export function createAutofill(doc: Document) {
     return good ? ok : fail('搜索框里没有唯一对得上的选项');
   }
 
+  /** 把简历放进上传框，等网站收下。多数网站选好文件就马上传，收下后会显示文件名，或者把框换掉 */
+  async function upload(token: string, file: { name: string; mime: string; data: string }): Promise<FillResult> {
+    const input = controls.get(token)?.element as HTMLInputElement | undefined;
+    if (!input?.isConnected || input.type !== 'file') return fail('上传框已经从网页上移除');
+    if (currentValue(input, 'file')) return fail('已经有文件了');
+    busy = true;
+    try {
+      const win = doc.defaultView!; const box = fileBox(input);
+      (seen(input) ? input : box).scrollIntoView?.({ block: 'center' });
+      const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+      const transfer = new win.DataTransfer(); transfer.items.add(new win.File([bytes], file.name, { type: file.mime }));
+      input.files = transfer.files; emit(input, 'input'); emit(input, 'change');
+      const start = Date.now();
+      const taken = () => showsFile(plainText(box)) || plainText(doc.body).includes(file.name)
+        // 普通的上传框不显示别的，文件留在里面就是收下了
+        || (input.isConnected && !!input.files?.length && (seen(input) || Date.now() - start > 3000));
+      // Greenhouse 上传时把框换成进度条，传完才显示文件名；传失败又换回一个空的框
+      const back = () => !input.isConnected && Date.now() - start > 1000 && Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="file"]')).some((i) => resumeSlot(i) !== null && !currentValue(i, 'file'));
+      await waitFor(() => taken() || back(), 20_000);
+      if (!taken()) return fail('没能确认网站收下了简历');
+      sent.add(input); await sleep(300);
+      return ok;
+    } catch { return fail('简历上传失败'); } finally { busy = false; }
+  }
+
   async function addEntry(token: string): Promise<FillResult> {
     const button = adders.get(token);
     if (!button || !button.isConnected || !adderSection(button, 'education')) return fail('「添加」按钮已经从网页上移除');
@@ -333,7 +368,7 @@ export function createAutofill(doc: Document) {
     for (const type of ['mousedown', 'mouseup']) element.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
     element.click();
   }
-  return { scan, fill, addEntry, isBusy: () => busy };
+  return { scan, fill, addEntry, upload, isBusy: () => busy };
 }
 
 async function waitFor(done: () => boolean, ms: number): Promise<boolean> {
@@ -342,6 +377,38 @@ async function waitFor(done: () => boolean, ms: number): Promise<boolean> {
     if (Date.now() > end) return false;
     await sleep(50);
   }
+}
+
+/** 上传框那一块：往外走，直到碰上别的框 */
+function fileBox(input: HTMLInputElement): HTMLElement {
+  let box: HTMLElement = input;
+  for (let next = box.parentElement; next && next !== input.ownerDocument.body; next = next.parentElement) {
+    if (Array.from(next.querySelectorAll<HTMLElement>(FIELDS)).some((e) => e !== input && (e.matches('input[type="file"], input[type="radio"], input[type="checkbox"]') || controlKind(e)))) break;
+    box = next;
+  }
+  return box === input ? input.parentElement ?? input : box;
+}
+/** 一块里的文字，相邻两处之间隔一个空格：「简历.pdf」后面紧跟「Remove」按钮时，直接取会粘成一个词 */
+function plainText(element: Element): string {
+  const walker = element.ownerDocument.createTreeWalker(element, 4 /* 只要文字 */); const texts: string[] = [];
+  while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest('script, style, noscript')) texts.push(walker.currentNode.textContent ?? '');
+  return compact(texts.join(' '));
+}
+/** 是交简历的上传框就返回说明它的那段文字，不是就返回 null。从最近的文字看起，提到别的文件（求职信、作品集）就不算 */
+function resumeSlot(input: HTMLInputElement): string | null {
+  const doc = input.ownerDocument; const box = fileBox(input);
+  const named = (e: Element) => `${e.getAttribute('aria-label') ?? ''} ${(e.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => (id && doc.getElementById(id)?.textContent) || '').join(' ')}`;
+  const texts: string[] = [`${Array.from(input.labels ?? []).map((l) => plainText(l)).join(' ')} ${named(input)}`];
+  for (let e = input.parentElement; e && box.contains(e); e = e.parentElement) texts.push(`${named(e)} ${plainText(e)}`);
+  // 文件名里常带「简历」「resume」，不能拿来认框
+  const clean = (t: string) => compact(t.replace(/[^\s]+\.(pdf|docx?|rtf|odt|txt|pages)\b/gi, ' '));
+  for (const text of texts.map(clean)) {
+    if (text.length > 600) break;
+    const about = fileSlotOf(text);
+    if (about) return about === 'resume' && fileSlotOf(clean(texts.at(-1)!).slice(0, 600)) !== 'other' ? text.slice(0, 120) : null;
+  }
+  const code = `${input.name} ${input.id}`.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[^a-zA-Z\u4e00-\u9fff]+/g, ' ');
+  return fileSlotOf(code) === 'resume' ? code : null;
 }
 
 interface RadioItem { input: HTMLInputElement; label: HTMLElement | null; text: string }
@@ -410,6 +477,7 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
   }
   if (kind === 'radio') return radioItems(element as HTMLInputElement).find((i) => i.input.checked)?.text ?? '';
   if (kind === 'checkbox') return (element as HTMLInputElement).checked ? '是' : '';
+  if (kind === 'file') { const input = element as HTMLInputElement; return input.files?.[0]?.name ?? (showsFile(plainText(fileBox(input))) ? '已上传' : ''); }
   if (element.matches(PROMPT)) return pickedItems(element).join(', ');
   if (kind !== 'combobox') return (element as HTMLInputElement).value;
   if (!element.matches('input')) { const text = compact(element.textContent ?? ''); return EMPTY_CHOICE.test(text) ? '' : text; }

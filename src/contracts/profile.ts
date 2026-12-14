@@ -1,5 +1,6 @@
 // 用户资料：简历原文、网申字段、开放题、深度履历。见 docs/product.md 第 3 节。
 import { type JsonSchema, type Lang, type ValidationResult, result, validateSchema } from './common';
+import type { ResumeFile } from './resume-file';
 import { type Ownership, type Source, sourceId } from './source';
 
 /** 简历原文。所有出处的最终依据 */
@@ -9,6 +10,8 @@ export interface ResumeDoc {
   text: string;
   origin: 'docx' | 'pdf' | 'paste';
   fileName?: string;
+  /** 网申时自动上传的文件（v0.3 加）。默认就是导入的那份，可以单独换；粘贴的、以前导入的没有 */
+  file?: ResumeFile;
   /** 提取时的提示，例如「PDF 可能是双栏，顺序请核对」 */
   warnings: string[];
   importedAt: string; // ISO 时间

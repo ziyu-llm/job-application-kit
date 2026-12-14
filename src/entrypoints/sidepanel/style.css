@@ -157,3 +157,9 @@ body { margin: 0; }
   .sidebar .now { padding: 18px; }
   .sidebar .group-tiles button { gap: 8px; }
 }
+.sidebar .resume-file { margin: 14px 0; font-size: 13px; }
+.sidebar .resume-file > p:first-child { display: flex; gap: 10px; min-width: 0; }
+.sidebar .resume-file > p:first-child span { flex: none; color: var(--muted); }
+.sidebar .resume-file > p:first-child strong { font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.sidebar .resume-file .btns { display: flex; gap: 14px; margin-top: 4px; }
+.sidebar .resume-file input { display: none; }

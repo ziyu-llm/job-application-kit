@@ -14,7 +14,8 @@ export default defineConfig({
   manifest: {
     name: 'Job Application',
     // scripting：装好或更新插件时已经开着的网页里没有读取脚本，侧边栏用它补放，见 docs/tech.md 第 3 节
-    permissions: ['sidePanel', 'storage', 'scripting'],
+    // unlimitedStorage：简历文件存在本机，每个岗位还能各存一份，默认的 10 MB 不够
+    permissions: ['sidePanel', 'storage', 'unlimitedStorage', 'scripting'],
     // 补放脚本要有网页的访问权（网页脚本本来就对所有网站生效，权限提示不变）；
     // 岗位雷达从管理页直接请求 NVIDIA、Intel、Apple 的招聘网站也靠它，见 docs/tech.md 第 8 节
     host_permissions: ['<all_urls>'],

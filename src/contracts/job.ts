@@ -5,6 +5,7 @@ import type { Lang } from './common';
 import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
 import type { EndReason, JobGroup } from './progress';
+import type { ResumeFile } from './resume-file';
 import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentence } from './source';
 
 // ---------- 阶段 ② 我要投（第 2 轮，2026-11-21 定稿） ----------
@@ -118,6 +119,8 @@ export type JobStage = 'collected' | 'applying' | 'interviewing';
 
 export interface Job {
   id: string;
+  /** 这个岗位专用的简历文件（按岗位改过的那份），网申时优先传它（v0.3 加） */
+  resumeFile?: ResumeFile;
   company: string;
   role: string;
   lang: Lang;

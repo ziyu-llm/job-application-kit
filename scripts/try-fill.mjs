@@ -35,7 +35,14 @@ const work = mkdtempSync(join(tmpdir(), 'jak-fill-'));
 const ext = join(work, 'ext');
 cpSync(join(root, '.output/chrome-mv3'), ext, { recursive: true });
 const { profile } = JSON.parse(readFileSync(opt.seed, 'utf8')).data;
-writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs: [] }));
+// 上传用的简历也是虚构的。选好文件时网站会马上传，下面的拦截会拦住，所以只看得到文件放进了上传框
+const files = {};
+for (const lang of ['zh', 'en']) {
+  if (!profile.resumes[lang]) continue;
+  const id = `try-${lang}`; profile.resumes[lang].file = { id, name: `Resume_${lang}.pdf`, type: 'application/pdf' };
+  files[`resumeFile:${id}`] = readFileSync(join(root, `tests/fixtures/resumes/eng.${lang}.pdf`)).toString('base64');
+}
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs: [], ...files }));
 writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
 writeFileSync(join(ext, 'seed.js'), "fetch('seed.json').then((r) => r.json()).then((d) => chrome.storage.local.set(d)).then(() => { document.title = 'seeded'; });");
 const cache = join(homedir(), 'Library/Caches/ms-playwright');
@@ -43,6 +50,13 @@ const bin = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().re
   .flatMap((d) => ['chrome-mac-arm64', 'chrome-mac', 'chrome-mac-x64'].map((a) => join(cache, d, a, 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'))).find(existsSync);
 if (!bin) stop('没找到 Chrome for Testing：npx playwright install chromium');
 const chrome = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(work, 'profile')}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`, '--remote-debugging-port=0', '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
+
+/** 记下哪个上传框收到了什么文件：很多网站收到后马上把框清空，事后看不到 */
+const UPLOADS = `document.addEventListener('change', (e) => { if (e.target.type === 'file') (window.__uploads ??= []).push({ box: e.target.id || e.target.name || e.target.closest('[class]')?.className, files: [...e.target.files].map((f) => f.name + ' ' + f.size) }); }, true);
+// 请求被拦下就没有上传进度，Greenhouse 会一直停在进度条，所以补一次「传完了」
+{ const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) { this.__cloud = /\\.amazonaws\\.com/.test(u); return open.call(this, m, u, ...rest); };
+  XMLHttpRequest.prototype.send = function (body) { if (this.__cloud) setTimeout(() => this.upload.dispatchEvent(new ProgressEvent('progress', { lengthComputable: true, loaded: 1, total: 1 })), 800); return send.call(this, body); }; }`;
 
 let code = 0;
 try {
@@ -58,7 +72,7 @@ try {
   for (const [i, url] of opt.urls.entries()) {
     console.log(`\n=== ${url}`);
     const blocked = [];
-    const page = await cdp.open(url, blocked);
+    const page = await cdp.open(url, blocked, UPLOADS);
     await sleep(6000);
     const tabId = await seed.eval(`chrome.tabs.query({}).then((all) => all.find((t) => t.url === ${JSON.stringify(await page.eval('location.href'))})?.id)`);
     const before = await page.eval(SNAPSHOT());
@@ -79,6 +93,7 @@ try {
       const after = await page.eval(SNAPSHOT());
       const lines = after.map((f) => `${f.value ? (before.find((b) => b.key === f.key)?.value === f.value ? '原有' : '填了') : '空着'}  ${f.label}${f.value ? ` = ${f.value.replace(/\n/g, '⏎').slice(0, 70)}` : ''}`);
       console.log(lines.join('\n'));
+      console.log(`放进上传框的文件：${(await page.eval('JSON.stringify(window.__uploads ?? [])'))}`);
     }
     const file = join(opt.out, `${i + 1}-${new URL(url).hostname}.png`);
     const { cssContentSize: size } = await page.send('Page.getLayoutMetrics');
@@ -116,6 +131,8 @@ async function connect(url) {
         const { requestId, request } = m.params;
         const reads = ['GET', 'HEAD', 'OPTIONS'].includes(request.method) || (/graphql/i.test(request.url) && /"query"\s*:\s*"\s*(query|fragment)/.test(request.postData ?? '') && !/mutation/i.test(request.postData ?? ''));
         if (!reads) blocked.push(`${request.method} ${new URL(request.url).hostname}`);
+        // 往云存储传简历：不放出去，在本机假装传成功，才看得到网站收下以后的样子
+        if (request.method === 'POST' && /\.amazonaws\.com$/.test(new URL(request.url).hostname)) return void send('Fetch.fulfillRequest', { requestId, responseCode: 201, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/xml' }], body: Buffer.from('<?xml version="1.0" encoding="UTF-8"?><PostResponse><Location>https://example.com/resume.pdf</Location><Bucket>example</Bucket><Key>resume.pdf</Key><ETag>"0"</ETag></PostResponse>').toString('base64') }).catch(() => {});
         void send(reads ? 'Fetch.continueRequest' : 'Fetch.failRequest', reads ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
       });
       await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });

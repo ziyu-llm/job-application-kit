@@ -6,6 +6,7 @@ import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEn
 import type { Job } from './job';
 import type { FocusedField } from './messages';
 import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, optionCountry, provinceOf, splitChineseName, splitPhone } from './places';
+import { acceptsFile, resumeFileFor, type ResumeUpload } from './resume-file';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
 
 /** 一个框在网页的哪一块。website = 可以加好几个网址的一块（Workday），person = 紧急联系人、推荐人这类「别人的资料」 */
@@ -15,8 +16,12 @@ export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'p
 
 /** 扫网页扫出来的一个框。按网页上从上到下的顺序排 */
 export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
-  /** radio = 一组单选，options 是每一项的文字；checkbox 只有「目前在职」这一种，别的勾选框不扫 */
-  tag: 'input' | 'textarea' | 'select' | 'combobox' | 'radio' | 'checkbox';
+  /** radio = 一组单选，options 是每一项的文字；checkbox 只有「目前在职」这一种，file 只有交简历的上传框，别的都不扫 */
+  tag: 'input' | 'textarea' | 'select' | 'combobox' | 'radio' | 'checkbox' | 'file';
+  /** 上传框收哪些文件（accept 属性） */
+  accept?: string;
+  /** 上传框写明要中文或英文简历 */
+  fileLang?: Lang;
   /** 框里现在的内容，空的就是空字符串 */
   value: string;
   /** 里面的内容是网站预先选好的，用户打开网页以后没碰过。只有国家和区号会据此改掉，见 planAutofill */
@@ -40,6 +45,10 @@ export interface AutofillPlan {
   adds: { token: string; section: EntrySection | 'website' }[];
   /** 这一页问到、网申常用资料里还没填的 */
   missing: FormInfoKey[];
+  /** 要上传的简历 */
+  uploads: ResumeUpload[];
+  /** 有空着的简历上传框但传不了：missing 本机没有文件；format 网站不收这种格式 */
+  resumeProblem?: 'missing' | 'format';
 }
 
 const HEADINGS: [FormSection, RegExp][] = [
@@ -212,7 +221,7 @@ function dateText(field: ScannedField, raw: string, part: DatePart | null, lang:
   return pattern.replace('YYYY', String(ym.year)).replace('MM', pad(ym.month)).replace('DD', full ? pad(full[3]!) : '');
 }
 
-type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress'> };
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress' | 'resumeFile'> };
 const ENTRY_SECTIONS: readonly EntrySection[] = ['education', 'experience', 'project'];
 const entryOf = (t: FillTargetKey) => ENTRY_SECTIONS.find((s) => t.startsWith(`${s}.`)) ?? null;
 /** 每一段靠它认出是哪一段 */
@@ -342,7 +351,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const toEntry = (s: FormSection | null): EntrySection | null =>
     s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' ? s : null;
 
-  const plan: AutofillPlan = { fills: [], adds: [], missing: [] };
+  const plan: AutofillPlan = { fills: [], adds: [], missing: [], uploads: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
     const now = k.field.value.trim();
     if (now && !k.field.preset) return;
@@ -378,6 +387,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     run = [];
   };
   for (const [i, scanned] of scan.fields.entries()) {
+    if (scanned.tag === 'file') continue;
     // 「Websites」那一块里只写着 URL 的框；写明是 GitHub、LinkedIn 的照普通框处理
     if (scanned.section === 'website' && /^(website )?(url|link|网址|链接)$/.test(normalizeTitle(fieldTitle(scanned)))) { webs.push(scanned); continue; }
     const field = scanned.section === 'website' ? { ...scanned, section: null } : scanned;
@@ -453,6 +463,17 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
       const link = links.shift(); if (link) plan.fills.push({ fieldToken: f.fieldToken, title: fieldTitle(f), ...link });
     }
     if (links.length && webAdder) plan.adds.push({ token: webAdder.token, section: 'website' });
+  }
+  // ---------- 简历文件：已经传过的不动；没写明语言的框有好几个时只传第一个 ----------
+  let general = false;
+  for (const f of scan.fields) {
+    if (f.tag !== 'file' || (!f.fileLang && general)) continue;
+    if (!f.fileLang) general = true;
+    if (f.value) continue;
+    const file = f.fileLang ? resumeFileFor({ profile: ctx.profile, lang: f.fileLang }) : resumeFileFor(ctx);
+    if (!file) plan.resumeProblem = 'missing';
+    else if (!acceptsFile(f.accept, file)) plan.resumeProblem = 'format';
+    else plan.uploads.push({ fieldToken: f.fieldToken, file });
   }
   const order = new Map(scan.fields.map((f, i) => [f.fieldToken, i]));
   // 技能要一个个联网搜，放到最后，先把别的填完

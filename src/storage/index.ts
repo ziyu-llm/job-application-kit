@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, STORAGE_KEYS, type Profile, type Job, type RadarData, type Settings } from '../contracts';
+import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type RadarData, type Settings } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -19,8 +19,10 @@ export async function writeProfile(profile: Profile): Promise<void> {
  * base 等排到了再取：连着打字时前一次还没存完，取早了会把它当成没存过
  */
 export const saveProfile = (base: () => Profile, mine: Profile) => withLock('profile', async () => {
-  const next = mergeProfile(base(), mine, await readProfile());
+  const latest = await readProfile();
+  const next = mergeProfile(base(), mine, latest);
   await writeProfile(next);
+  await dropResumeFiles(resumeFileIds(latest, []), resumeFileIds(next, []));
   return next;
 });
 export async function readJobs(): Promise<Job[]> {
@@ -39,7 +41,7 @@ export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => 
     const next = ids.includes(job.id) ? update(job) : job;
     return next ? [next] : [];
   });
-  if (before.length !== after.length || before.some((job, index) => job !== after[index])) await writeJobs(after);
+  if (before.length !== after.length || before.some((job, index) => job !== after[index])) { await writeJobs(after); await dropResumeFiles(resumeFileIds(null, before), resumeFileIds(null, after)); }
 });
 /** 加一个岗位；已经有同一个（find 找到了）就不加，返回那一个。查重和写在同一次排队里，连点两下、两个页面同时收都只加一个 */
 export const addJob = (job: Job, find: (existing: Job[]) => Job | undefined) => withJobsLock(async () => {
@@ -48,6 +50,29 @@ export const addJob = (job: Job, find: (existing: Job[]) => Job | undefined) => 
   if (!existing) await writeJobs([...all, job]);
   return existing;
 });
+/** 存一份简历文件，返回写进资料或岗位里的那条记录。先存文件再改记录，记录里的 id 一定找得到文件 */
+export async function saveResumeFile(file: File): Promise<ResumeFile> {
+  const type = resumeFileType(file.name);
+  if (!type) throw new Error('请选择 PDF 或 Word 文件。');
+  if (file.size > MAX_RESUME_FILE) throw new Error('文件超过 10 MB，招聘网站一般不收，请压缩后再选。');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const id = crypto.randomUUID();
+  await storage.setItem(resumeFileKey(id), btoa(text));
+  return { id, name: file.name, type };
+}
+export const readResumeFile = (id: string): Promise<string | null> => storage.getItem<string>(resumeFileKey(id));
+/** 资料和岗位里提到的所有文件的内容，备份用 */
+export async function readResumeFiles(profile: Profile, jobs: Job[]): Promise<ResumeFileData> {
+  const found = await Promise.all([...new Set(resumeFileIds(profile, jobs))].map(async id => [id, await readResumeFile(id)] as const));
+  return Object.fromEntries(found.filter((f): f is readonly [string, string] => f[1] !== null));
+}
+/** 换掉、删掉的简历文件不留在本机 */
+async function dropResumeFiles(before: string[], after: string[]): Promise<void> {
+  const gone = before.filter(id => !after.includes(id));
+  if (gone.length) await storage.removeItems(gone.map(resumeFileKey));
+}
 export async function readSettings(): Promise<Settings> {
   return (await storage.getItem<Settings>(STORAGE_KEYS.settings)) ?? { apiKey: null };
 }
@@ -75,11 +100,16 @@ export function updateRadar(update: (current: RadarData) => RadarData): Promise<
  * 导入备份：资料、岗位、雷达一次写进去，要么全换要么都不动。分几次写的话，写到一半关掉页面会剩下两份备份各一半。
  * 没有雷达数据（v0.1 的备份）就不碰本机的。调用的人要先拿到 withJobsLock
  */
-export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData): Promise<void> {
-  return withLock('profile', () => withLock('radar', () => storage.setItems([
+export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData, files: ResumeFileData = {}): Promise<void> {
+  return withLock('profile', () => withLock('radar', async () => {
+    const old = resumeFileIds(await readProfile(), await readJobs());
+    await storage.setItems([
+    ...Object.entries(files).map(([id, value]) => ({ key: resumeFileKey(id), value })),
     { key: STORAGE_KEYS.profile, value: profile }, { key: STORAGE_KEYS.packs, value: jobs },
     ...(radar ? [{ key: STORAGE_KEYS.radar, value: radar }] : []),
-  ])));
+    ]);
+    await dropResumeFiles(old, Object.keys(files));
+  }));
 }
 /**
  * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：

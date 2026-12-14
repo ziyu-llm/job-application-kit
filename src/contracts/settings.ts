@@ -2,6 +2,7 @@
 import type { Job } from './job';
 import type { Profile } from './profile';
 import type { RadarData } from './radar';
+import type { ResumeFileData } from './resume-file';
 
 export interface Settings {
   /** 用户自己填的 Claude API key；没填是 null */
@@ -25,6 +26,8 @@ export interface StoredData {
   settings: Settings;
   /** 岗位雷达：见过的岗位、查到的岗位。v0.1 的备份里没有这一项（ADR 0005） */
   radar?: RadarData;
+  /** 简历文件的内容。只在备份里带着；本机上按 id 分开存（resume-file.ts） */
+  files?: ResumeFileData;
 }
 
 /** 只做格式上的粗检查，真正能不能用要调一次接口 */

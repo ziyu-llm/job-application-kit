@@ -13,6 +13,10 @@ export interface FormLook {
   formLike: boolean;
   /** 一点资料都没有：照样给按钮，点了再提醒去导入 */
   noProfile: boolean;
+  /** 会上传的简历文件名 */
+  upload?: string;
+  /** 有空着的简历上传框但传不了，原因见 AutofillPlan */
+  resumeProblem?: 'missing' | 'format';
 }
 export const isEmptyProfile = (profile: Profile) => !profile.fields.length && !Object.values(profile.formInfo ?? {}).some(Boolean);
 
@@ -24,14 +28,16 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     if (answer?.type !== 'FORM_SCANNED') continue;
     read = true;
     const { scan } = answer; const plan = planAutofill(scan, ctx);
-    const known = scan.fields.filter((f) => strictTargets(fieldTitle(f)).targets.length).length + scan.adders.length;
+    const known = scan.fields.filter((f) => f.tag === 'file' || strictTargets(fieldTitle(f)).targets.length).length + scan.adders.length;
     // 网页里别家的小框（订阅邮件、客服）常常只有一个邮箱，和 runAutofill 一样不算
     if (frameId !== 0 && known < 2) continue;
     if (known >= 2) look.formLike = true;
     // 有的网站翻页时沿用同一个框、只换标题，所以连标题一起记
     const names = new Map([...scan.fields.map((f) => [f.fieldToken, `${frameId} ${f.fieldToken} ${fieldTitle(f)}`] as const), ...scan.adders.map((a) => [a.token, `${frameId} ${a.token}`] as const)]);
+    if (plan.resumeProblem) look.resumeProblem ??= plan.resumeProblem;
+    if (plan.uploads[0]) look.upload ??= plan.uploads[0].file.name;
     look.keys.push(...names.values());
-    look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));
+    look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));
   }
   return read ? look : null;
 }

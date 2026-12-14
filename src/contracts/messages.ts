@@ -33,7 +33,9 @@ export type PanelRequest =
   /** v0.3 自动填写：填扫出来的某一格，回 FILL_RESULT。框里已经有内容的不动 */
   | { type: 'AUTOFILL_FIELD'; fieldToken: string; value: AutoValue }
   /** v0.3 自动填写：点一次「＋ 添加」，等新的框出来，回 FILL_RESULT */
-  | { type: 'ADD_ENTRY'; token: string };
+  | { type: 'ADD_ENTRY'; token: string }
+  /** v0.3 自动填写：把简历文件放进扫出来的上传框，回 FILL_RESULT。data 是 base64 */
+  | { type: 'UPLOAD_FILE'; fieldToken: string; name: string; mime: string; data: string };
 
 // ---------- content script → 侧边栏（回复或主动推送） ----------
 
@@ -87,6 +89,7 @@ const TYPES: readonly ExtensionMessage['type'][] = [
   'SCAN_FORM',
   'AUTOFILL_FIELD',
   'ADD_ENTRY',
+  'UPLOAD_FILE',
   'FORM_SCANNED',
 ];
 
@@ -116,6 +119,8 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
         (m.options === null || (Array.isArray(m.options) && m.options.every((o) => typeof o === 'string')));
     case 'AUTOFILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof (m.value as AutoValue | undefined)?.value === 'string' && typeof (m.value as AutoValue).target === 'string';
+    case 'UPLOAD_FILE':
+      return [m.fieldToken, m.name, m.mime, m.data].every((v) => typeof v === 'string');
     case 'ADD_ENTRY':
       return typeof m.token === 'string';
     case 'FORM_SCANNED': {

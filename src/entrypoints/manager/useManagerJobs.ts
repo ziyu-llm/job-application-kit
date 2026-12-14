@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { restoreBackup, type Job, type StoredData } from '../../contracts';
-import { readJobs, readProfile, readRadar, readSettings, tryRadarRun, watchJobs, withJobsLock, writeRestored } from '../../storage';
+import { readJobs, readProfile, readRadar, readResumeFiles, readSettings, tryRadarRun, watchJobs, withJobsLock, writeRestored } from '../../storage';
 
 export async function readManagerData(): Promise<StoredData> {
   const [profile, jobs, settings, radar] = await Promise.all([readProfile(), readJobs(), readSettings(), readRadar()]);
@@ -18,7 +18,7 @@ export async function restoreManagerBackup(backup: StoredData) {
 function restore(backup: StoredData) {
   return withJobsLock(async () => {
     const restored = restoreBackup(await readManagerData(), backup);
-    await writeRestored(restored.profile, restored.packs, backup.radar);
+    await writeRestored(restored.profile, restored.packs, backup.radar, backup.files);
     return restored.profile;
   });
 }

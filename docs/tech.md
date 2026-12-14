@@ -85,6 +85,7 @@ interface CompanyPack {
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处由我们自己的代码去原文里找：改简历页只显示找得到的（见 ADR 0006、0007）。
 
 **自动填写（v0.3）**：侧边栏指挥，网页只干活。`sidepanel/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
+- **上传简历**（2026-12-13）：文件内容按 id 单独存（`local:resumeFile:<id>`，base64），资料和岗位里只记文件名，因为侧边栏每秒都要读一遍资料。换掉、删掉时在 `storage/index.ts` 里一起清。上传框多半是藏起来的，标题也常常只写「Attach」，所以从它往外一层层找最近的文字（`resumeSlot`）。怎样算传上了：文件名显示出来，或文件留在框里。Greenhouse 上传时会先把框换成进度条，框没了不等于传完。Ashby 一选好就显示文件名，之后上传失败我们看不出来。
 - **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`sidepanel/form-watch.ts` 在侧边栏开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
 - **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
@@ -144,7 +145,7 @@ interface CompanyPack {
 | `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
 | `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
-| `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下 |
+| `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
 
 `npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面两个脚本的输出。

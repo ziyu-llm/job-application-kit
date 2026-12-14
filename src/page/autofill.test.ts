@@ -14,7 +14,7 @@ async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().sign
     tabId: 1, profile, lang, signal, onProgress,
     connection: {
       frames: async () => [0],
-      ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : page.addEntry(m.token),
+      ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? page.addEntry(m.token) : page.upload(m.fieldToken, m),
     },
   })).filled;
 }

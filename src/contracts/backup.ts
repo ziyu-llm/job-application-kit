@@ -6,6 +6,7 @@ import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
 import { RADAR_CATEGORIES } from './radar';
 import { THOUGHT_TOPICS, type Profile } from './profile';
+import { resumeFileIds, resumeFileType, type ResumeFileData } from './resume-file';
 import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
@@ -100,6 +101,7 @@ function profileProblem(v: unknown): string | null {
     if (!isObject(resume) || !isText(resume.text) || resume.lang !== lang || !isText(resume.importedAt) || !Array.isArray(resume.warnings)) {
       return `${lang === 'zh' ? '中文' : '英文'}简历不完整`;
     }
+    if (!optional(resume.file, fileOk)) return '简历文件的记录不完整';
   }
   for (const key of ['fields', 'thoughts', 'deepNotes'] as const) {
     if (!Array.isArray(v[key])) return `个人资料里的 ${key} 不是列表`;
@@ -123,6 +125,7 @@ const drillOk = (d: unknown): boolean => isObject(d) && isText(d.projectId) && i
 const sentencesOk = (v: unknown): boolean => Array.isArray(v) && v.every(sentenceOk);
 
 const optional = (v: unknown, ok: (value: unknown) => boolean): boolean => v === undefined || ok(v);
+const fileOk = (v: unknown): boolean => isObject(v) && isText(v.id) && /^[\w-]{1,64}$/.test(v.id) && isText(v.name) && v.type === resumeFileType(v.name);
 const textsOk = (v: unknown): boolean => Array.isArray(v) && v.every(isText);
 /** 改动清单和开放题：打开岗位就会读，坏一处那一页出不来。带 ? 的是后来加的，旧备份没有 */
 const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && Array.isArray(v.changes) && v.changes.every((c) =>
@@ -150,6 +153,7 @@ function jobProblem(v: unknown): string | null {
     const problem = sourceProblem(note, 'interview_note');
     if (problem) return `有一篇面经${problem}`;
   }
+  if (!optional(v.resumeFile, fileOk)) return '的简历文件记录不完整';
   if (!optional(v.tailoring, tailoringOk)) return '的改动清单不完整';
   if (!optional(v.openAnswers, (list) => Array.isArray(list) && list.every(openAnswerOk))) return '有开放题回答不完整';
   if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的模拟面试题库不完整';
@@ -209,6 +213,11 @@ function cleanJob(job: Job): Job {
   return next;
 }
 
+function withoutLostFiles(profile: Profile, files: ResumeFileData): Profile {
+  const resumes = Object.fromEntries(Object.entries(profile.resumes).map(([lang, { file, ...resume }]) => [lang, file && files[file.id] !== undefined ? { ...resume, file } : resume]));
+  return { ...profile, resumes };
+}
+
 /**
  * 读一份备份文件的文字。格式不对就整份拒绝（不做「能读多少算多少」，免得导进半份资料）。
  * 通过以后：API key 一律清成 null；岗位里不是 http / https 的网址去掉。
@@ -240,9 +249,14 @@ export function parseBackup(text: string): ParsedBackup {
     const problem = radarProblem(data.radar);
     if (problem) return { ok: false, error: `备份文件不完整：${problem}` };
   }
+  if (data.files !== undefined && !(isObject(data.files) && Object.values(data.files).every((f) => isText(f) && f.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(f)))) return { ok: false, error: '备份文件不完整：简历文件读不出来' };
+  // 只留资料和岗位里用到的；记录在、文件不在的，去掉记录
+  const stored = (data.files ?? {}) as ResumeFileData;
+  const files = Object.fromEntries(resumeFileIds(data.profile as Profile, data.packs as Job[]).filter((id) => Object.hasOwn(stored, id)).map((id) => [id, stored[id]!]));
   const clean: StoredData = {
-    profile: data.profile as Profile,
-    packs: (data.packs as Job[]).map(cleanJob),
+    profile: withoutLostFiles(data.profile as Profile, files),
+    packs: (data.packs as Job[]).map(cleanJob).map(({ resumeFile, ...job }) => (resumeFile && files[resumeFile.id] !== undefined ? { ...job, resumeFile } : job)),
+    ...(Object.keys(files).length ? { files } : {}),
     settings: { apiKey: null },
     // v0.1 的备份没有雷达数据，就不带这一项
     ...(data.radar !== undefined ? { radar: cleanRadar(data.radar as RadarData) } : {}),

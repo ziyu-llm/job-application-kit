@@ -2,6 +2,7 @@
 export * from './common';
 export * from './source';
 export * from './profile';
+export * from './resume-file';
 export * from './match';
 export * from './job';
 export * from './progress';

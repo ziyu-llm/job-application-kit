@@ -9,7 +9,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
 import { matchFixture } from './match.test-fixtures';
 import type { PanelConnection } from './connection';
-import { readJobs, writeJobs, writeProfile, writeRadar, writeSettings } from '../../storage';
+import { readJobs, writeJobs, saveResumeFile, writeProfile, writeRadar, writeSettings } from '../../storage';
 import { localDay } from '../../radar';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { addInterviewNote, groupOf, MATCH_DIMENSIONS, type RadarData, NoResumeError, NO_RESUME_MESSAGE, setChangeDecision, type EngineApi, type Job, type InterviewPack } from '../../contracts';
@@ -93,6 +93,20 @@ describe('侧边栏交互', () => {
       await nextLook(); expect(card()!.textContent).toContain('这一页可以自动填写');
       await click('自动填写这一页'); await settle();
       expect(card()!.textContent).toContain('已填好'); expect(pages[0]![1]!.value).toBe('https://www.linkedin.com/in/example');
+    });
+    it('有简历上传框：先说会传哪份，传了才算填好；本机没有文件就提醒', async () => {
+      const file = await saveResumeFile(new File(['x'], '我的简历.pdf'));
+      await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, file }, en: { ...eng.resumes.en!, file } } });
+      pages[0]!.push({ fieldToken: 'u', label: '简历', tag: 'file' } as Box);
+      const answer = vi.mocked(connection.ask).getMockImplementation()!;
+      vi.mocked(connection.ask).mockImplementation(async (tab, frame, m) => { if (m.type === 'UPLOAD_FILE') pages[0]!.find(b => b.fieldToken === m.fieldToken)!.value = m.name; return answer(tab, frame, m); });
+      await mount(); await settle(); expect(card()!.textContent).toContain('将上传简历：我的简历.pdf');
+      await click('自动填写这一页'); await settle();
+      expect(pages[0]!.at(-1)!.value).toBe('我的简历.pdf'); expect(card()!.textContent).not.toContain('无法上传简历');
+      await writeProfile(eng); pages[0] = [{ fieldToken: 'c', label: 'Full Name' }, { fieldToken: 'd', label: '简历', tag: 'file' } as Box];
+      await nextLook(); expect(card()!.textContent).toContain('无法上传简历');
+      await click('自动填写这一页'); await settle();
+      expect(card()!.textContent).toContain('已填好'); expect(card()!.textContent).toContain('无法上传简历');
     });
     it('翻到一个能填的框都没有的页：照实说，不再显示上一页的「已填好」', async () => {
       await mount(); await settle(); await click('自动填写这一页'); await settle();

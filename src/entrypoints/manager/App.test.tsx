@@ -328,13 +328,23 @@ describe('管理页交互', () => {
     expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
     expect(engine.splitFields).toHaveBeenCalledTimes(1);
   });
+  it('导入时留下原文件；单独换上传用的文件，不重新识别、改过的内容都在', async () => {
+    await writeProfile(eng); await mount(); await panel('简历');
+    const picker = host.querySelector<HTMLInputElement>('[aria-label="选择网申上传的中文简历"]')!;
+    Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], '改好的.pdf')] });
+    await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 20)); });
+    expect((await readProfile()).resumes.zh!.file).toMatchObject({ name: '改好的.pdf', type: 'application/pdf' });
+    expect((await readProfile()).fields).toEqual(eng.fields);
+    expect(engine.splitFields).not.toHaveBeenCalled();
+    expect(host.querySelector('[aria-label="网申上传的文件"]')!.textContent).toContain('改好的.pdf');
+  });
   it('自动字段识别失败时保留已上传原文，在简历纸上显示原因并可直接重试', async () => {
     await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
     const resume = { ...eng.resumes.zh!, origin: 'docx' as const, fileName: 'fixture.docx' };
     vi.mocked(engine.extractResumeText).mockResolvedValueOnce(resume);
     vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('Claude 返回的简历内容格式不正确，请重试'));
     await mockResumeFile('docx')();
-    expect((await readProfile()).resumes.zh).toEqual(resume);
+    expect((await readProfile()).resumes.zh).toEqual({ ...resume, file: expect.objectContaining({ name: 'fixture.docx' }) });
     expect((await readProfile()).fields).toEqual([]);
     expect(host.querySelector('.resume-sheet .revision-text')?.textContent).toBe(resume.text);
     expect(host.querySelector('.resume-sheet [role=alert]')?.textContent).toBe('Claude 返回的简历内容格式不正确，请重试');

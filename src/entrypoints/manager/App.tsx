@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { groupCounts, isPlausibleApiKey, managerHash, JOB_GROUPS, JOB_GROUP_LABELS, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type ResumeDoc, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
-import { readProfile, saveProfile, readRadar, readSettings, watchProfile, watchRadar, writeSettings } from '../../storage';
+import { readProfile, saveProfile, readRadar, readSettings, watchProfile, watchRadar, saveResumeFile, writeSettings } from '../../storage';
 import { radarPageView, type ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { maskApiKey, replaceFields, replaceResume } from './model';
@@ -228,6 +228,10 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
         {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
           hasApiKey={!!savedKey} progress={resumeProgress} splitError={splitErrors[lang]}
+          onFile={file => run(async () => {
+            const kept = await saveResumeFile(file); const latest = await readProfile(); const resume = latest.resumes[lang];
+            if (resume && await change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, file: kept } } })) setNotice('上传用的文件已保存。');
+          })}
           onSplit={() => run(async () => {
             const resume = profile.resumes[lang];
             if (resume) await splitResume(resume);
@@ -236,7 +240,9 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
           onUpload={file => run(async () => {
             if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
             const resume = await engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
-            await importResume(resume);
+            // 原文件留着，网申时自动上传；存不下（太大）不挡着导入
+            const kept = await saveResumeFile(file).catch(() => undefined);
+            await importResume({ ...resume, ...(kept ? { file: kept } : {}) });
           }, 'reading-resume')} />}
         {panel === 'key' && <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">用于调用 Claude 模型，仅保存在本机。</p></header><div className="paper settings-paper">
           {savedKey && !keyEditing ? <div className="key-saved"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output><span className="saved">✓ 已保存</span><button type="button" className="secondary sm" onClick={() => setKeyEditing(true)}>更换 key</button><button type="button" className="secondary sm" onClick={() => run(async () => { await writeSettings({ apiKey: null }); setSavedKey(null); setKeyInput(''); setKeyEditing(false); setNotice('API key 已删除。'); })}>删除 key</button></div>
