@@ -32,7 +32,7 @@ beforeEach(async () => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   selection = { type: 'SELECTION_CAPTURED', text: '熟悉 TypeScript', url: 'https://example.com/job', pageTitle: '岗位', lang: { lang: 'en', confidence: 'high' } };
   language = { type: 'PAGE_LANG', url: 'https://example.com/job', lang: { lang: 'en', confidence: 'high' }, jobLike: true };
-  connection = { request: vi.fn(async message => message.type === 'GET_PAGE_LANG' ? language : selection), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
+  connection = { request: vi.fn(async message => message.type === 'GET_PAGE_LANG' ? language : selection), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), frames: vi.fn(async () => [0]), ask: vi.fn(async () => null), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
   engine = { buildInterviewPack: vi.fn(), scoreRadarBatch: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id, lang: 'zh', resumeLang: jd.lang }) })) };
   await writeProfile(eng); await writeSettings({ apiKey: 'fixture-only' });
 });
@@ -55,6 +55,18 @@ describe('侧边栏交互', () => {
     expect(connection.fill).not.toHaveBeenCalled();
     await act(async () => focus(null)); expect(assistant().textContent).toContain('点击投递页上的输入框，查看可填内容');
     expect([...host.querySelectorAll('button')].some(b => b.textContent === '＋ 手动添加开放题')).toBe(false);
+  });
+  it('没收过的网申页，首页最上面就能自动填写；只说已填好，不列清单', async () => {
+    language = { ...(language as object), jobLike: false, formLike: true } as typeof language;
+    vi.spyOn(fakeBrowser.tabs, 'query').mockResolvedValue([{ id: 7, url: 'https://example.com/apply', status: 'complete' }] as never);
+    const field = { fieldToken: 'a', label: 'Email', placeholder: '', name: '', tag: 'input' as const, inputType: 'email', maxLength: null, options: null, value: '', section: null, block: 0 };
+    vi.mocked(connection.ask).mockImplementation(async (_tab, _frame, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: { fields: [field], adders: [] } } : { type: 'FILL_RESULT', ok: true });
+    await mount();
+    expect(host.querySelector('.home')!.firstElementChild!.getAttribute('aria-label')).toBe('自动填写');
+    await click('自动填写这一页');
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(host.querySelector('[aria-label="自动填写"]')!.textContent).toBe('已填好请检查后再提交。没填的框，点一下即可从侧边栏选择内容。再填一次');
+    expect(vi.mocked(connection.ask).mock.calls.filter(([, , m]) => m.type === 'AUTOFILL_FIELD')).toHaveLength(1);
   });
   it('成功填入才累计，底部显示当前公司已填 N 个框', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map(f => ({ ...f, confirmed: true })) });

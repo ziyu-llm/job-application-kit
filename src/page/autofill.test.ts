@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import { planAutofill, type AutoValue } from '../contracts';
+import { pivot } from '../../tests/fixtures/personas/pivot';
+import { runAutofill } from '../entrypoints/sidepanel/autofill';
+import { adderSection, createAutofill } from './autofill';
+
+afterEach(() => document.body.replaceChildren());
+
+/** 侧边栏和网页直接连起来跑一整遍 */
+async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().signal, onProgress?: () => void) {
+  const page = createAutofill(document);
+  return runAutofill({
+    tabId: 1, profile: pivot, lang, signal, onProgress,
+    connection: {
+      frames: async () => [0],
+      ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : page.addEntry(m.token),
+    },
+  });
+}
+const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+const entry = (i: number) => `<div class="entry"><label for="t${i}">Job Title*</label><input id="t${i}"><label for="c${i}">Company*</label><input id="c${i}"><label for="d${i}">Description</label><textarea id="d${i}"></textarea></div>`;
+
+it('填基本信息，不覆盖已有内容，不碰勾选、提交、下一步', async () => {
+  document.body.innerHTML = `<form><label for="f">First Name*</label><input id="f"><label for="e">Email</label><input id="e" value="old@example.com">
+    <label for="p">Phone</label><input id="p" type="tel"><label><input id="agree" type="checkbox"> I agree</label><label>Why us?<textarea id="why"></textarea></label>
+    <button id="submit">Submit application</button><button type="button" id="next">Next</button><button type="button" id="save">Save and Continue</button></form>`;
+  const clicked = vi.fn(); document.querySelectorAll('button, #agree').forEach((b) => b.addEventListener('click', clicked));
+  document.querySelector('form')!.addEventListener('submit', clicked);
+  expect(await run()).toBe(2);
+  expect([val('f'), val('e'), val('p').includes('136'), val('why')]).toEqual(['Ruolan', 'old@example.com', true, '']);
+  expect(clicked).not.toHaveBeenCalled();
+});
+
+it('资料里有两段实习：自动加出第二段并填对，再点一次不重复加', async () => {
+  document.body.innerHTML = `<section><h3>Work Experience</h3><div id="list"></div><button type="button" id="add">+ Add another</button></section><section><h3>Skills</h3><button type="button" id="skill">Add</button></section>`;
+  let count = 0; const skill = vi.fn();
+  document.getElementById('skill')!.addEventListener('click', skill);
+  document.getElementById('add')!.addEventListener('click', () => setTimeout(() => document.getElementById('list')!.insertAdjacentHTML('beforeend', entry(++count)), 20));
+  expect(await run()).toBe(6);
+  expect([count, val('c1'), val('c2')]).toEqual([2, expect.stringContaining('Thornbury Insights'), 'Muchuan Consulting']);
+  expect(val('d2')).toContain('household survey');
+  expect(await run()).toBe(0);
+  expect(count).toBe(2); expect(skill).not.toHaveBeenCalled();
+});
+
+it('没有小标题，只是各放一个盒子：看盒子里是公司还是学校，照样加段', async () => {
+  const school = (i: number) => `<label for="s${i}">School*</label><input id="s${i}">`;
+  document.body.innerHTML = `<form><label for="e">Email</label><input id="e"><div><div id="jobs">${entry(1)}</div><button type="button" id="a1">Add another</button></div><div><div id="edu">${school(1)}</div><button type="button" id="a2">Add another</button></div><button>Submit</button></form>`;
+  let jobs = 1; let edu = 1;
+  document.getElementById('a1')!.addEventListener('click', () => document.getElementById('jobs')!.insertAdjacentHTML('beforeend', entry(++jobs)));
+  document.getElementById('a2')!.addEventListener('click', () => document.getElementById('edu')!.insertAdjacentHTML('beforeend', school(++edu)));
+  await run();
+  expect([jobs, edu, val('c2'), val('s1'), val('s2')]).toEqual([2, 2, 'Muchuan Consulting', 'Chengxi University', 'Nanting University of Finance and Economics']);
+});
+
+it('小标题只包住第一段、没包住「添加」按钮，也能加', async () => {
+  document.body.innerHTML = `<form><div id="box"><div><h3>Employment</h3>${entry(1)}</div><button type="button" id="a">Add another</button></div></form>`;
+  document.getElementById('a')!.addEventListener('click', (e) => (e.target as Element).insertAdjacentHTML('beforebegin', entry(2)));
+  await run();
+  expect([val('c1'), val('c2')]).toEqual([expect.stringContaining('Thornbury'), 'Muchuan Consulting']);
+});
+
+it('网页把填进去的内容清掉时，不会一直重填', async () => {
+  document.body.innerHTML = '<label for="f">First Name</label><input id="f">';
+  const input = document.getElementById('f') as HTMLInputElement; const seen = vi.fn(() => { input.value = ''; });
+  input.addEventListener('change', seen);
+  expect(await run()).toBe(0);
+  expect(seen).toHaveBeenCalledTimes(1);
+});
+
+it('点了停下就不再往下填', async () => {
+  document.body.innerHTML = '<label for="f">First Name</label><input id="f"><label for="l">Last Name</label><input id="l">';
+  const stop = new AbortController();
+  expect(await run('en', stop.signal, () => stop.abort())).toBe(1);
+  expect(val('l')).toBe('');
+});
+
+it('一个标题下面有区号和号码两格时，只认第一格；陷阱框不碰', () => {
+  document.body.innerHTML = '<div><span>手机号</span><input id="a"><input id="b"></div><div style="display:none"><label for="h">邮箱</label><input id="h"></div><div aria-hidden="true"><label for="g">邮箱</label><input id="g"></div>';
+  expect(createAutofill(document).scan().fields.map((f) => f.label)).toEqual(['手机号']);
+});
+
+it('年月分开的框，跟着外面的 From / To 走', () => {
+  document.body.innerHTML = `<h4>Work Experience 1</h4><label for="c">Company</label><input id="c">
+    <fieldset><legend>From*</legend><input aria-label="Month"><input aria-label="Year"></fieldset><fieldset><legend>To*</legend><input aria-label="Month"><input aria-label="Year"></fieldset>`;
+  const plan = planAutofill(createAutofill(document).scan(), { profile: pivot, lang: 'en' });
+  expect(plan.fills.map((f) => f.value).slice(1)).toEqual(['06', '2026', '09', '2026']);
+});
+
+function customSelect(options: string[]) {
+  document.body.innerHTML = '<label id="l" for="s">Degree</label><div id="box"><div id="now">Select...</div><input id="s" role="combobox" aria-controls="menu"></div><div id="menu" role="listbox"></div>';
+  const menu = document.getElementById('menu')!; const input = document.getElementById('s') as HTMLInputElement;
+  input.addEventListener('mousedown', () => { menu.innerHTML = options.map((o) => `<div role="option">${o}</div>`).join(''); });
+  menu.addEventListener('click', (e) => { document.getElementById('now')!.textContent = (e.target as Element).textContent; menu.replaceChildren(); input.value = ''; });
+}
+const degree: AutoValue = { target: 'education.degree', value: 'M.S.' };
+it('网站自己画的下拉框：选唯一对得上的；没有就留空，不留打进去的字', async () => {
+  customSelect(["Bachelor's Degree", "Master's Degree"]);
+  let page = createAutofill(document);
+  expect(await page.fill(page.scan().fields[0]!.fieldToken, degree)).toMatchObject({ ok: true });
+  expect(document.getElementById('now')!.textContent).toBe("Master's Degree");
+  expect(page.scan().fields[0]!.value).toBe("Master's Degree");
+
+  customSelect(["Bachelor's Degree", 'High School']);
+  page = createAutofill(document);
+  expect(await page.fill(page.scan().fields[0]!.fieldToken, degree)).toMatchObject({ ok: false });
+  expect([val('s'), document.getElementById('now')!.textContent]).toEqual(['', 'Select...']);
+});
+
+it.each([
+  ['<button type="button">+ Add</button>', 'experience'], ['<button type="button">Add Another</button>', 'experience'], ['<button type="button">＋ 添加实习经历</button>', 'internship'],
+  ['<button type="button">Add education</button>', 'education'], ['<a href="#">添加</a>', 'experience'],
+  ['<form><button>Add</button></form>', null], ['<a href="/apply">Add</a>', null], ['<button type="button">Add and continue</button>', null], ['<button type="button">Submit</button>', null],
+  ['<button type="button">添加附件</button>', null], ['<button type="button">Add Skill</button>', null], ['<button type="button">Address</button>', null], ['<button type="button">新增并提交</button>', null],
+])('「添加」按钮认得严：%s → %s', (html, expected) => {
+  document.body.innerHTML = html;
+  expect(adderSection(document.querySelector<HTMLElement>('button, a')!, 'experience')).toBe(expected);
+});

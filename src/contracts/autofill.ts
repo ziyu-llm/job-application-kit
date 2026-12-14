@@ -1,0 +1,298 @@
+// 整页自动填写：看网页上扫出来的框，决定哪些拿得准、填什么。规则见 docs/product.md 第 5 节「自动填写」，理由见 ADR 0008。
+// 宁可少填，不可填错：标题必须整个对得上（不是「包含这个词」），对不上、对得上好几项的都不填。
+// 这里只做判断，不碰网页；扫描和写入在 src/page/autofill.ts。
+import type { Lang } from './common';
+import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
+import type { Job } from './job';
+import type { FocusedField } from './messages';
+import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
+
+/** 一个框在网页的哪一块。person = 紧急联系人、推荐人这类「别人的资料」 */
+export type FormSection = 'education' | 'experience' | 'internship' | 'project' | 'person';
+/** 有好几段的资料 */
+export type EntrySection = Extract<FieldSection, 'education' | 'experience' | 'project'>;
+
+/** 扫网页扫出来的一个框。按网页上从上到下的顺序排 */
+export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
+  tag: 'input' | 'textarea' | 'select' | 'combobox';
+  /** 框里现在的内容，空的就是空字符串 */
+  value: string;
+  section: FormSection | null;
+  /** 是在第几个小标题下面（每遇到一个小标题加一），用来分出不同的段 */
+  block: number;
+}
+/** 「＋ 添加」按钮 */
+export interface ScannedAdder { token: string; section: FormSection }
+export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[] }
+
+export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey };
+export interface AutoFill extends AutoValue { fieldToken: string; title: string }
+export interface AutofillPlan {
+  fills: AutoFill[];
+  /** 要先点的「添加」按钮：这一类的空格不够放下所有经历 */
+  adds: { token: string; section: EntrySection }[];
+}
+
+const HEADINGS: [FormSection, RegExp][] = [
+  ['person', /紧急联系|推荐人|内推人|证明人|介绍人|家庭|父亲|母亲|亲属|emergency|referr|reference|guardian|family member/i],
+  ['internship', /实习经[历验]|internships?( experience)?\b/i],
+  ['experience', /工作经[历验]|(work|employment|professional|job) (experience|history)|^experience\b|^employment\b/i],
+  ['project', /项目经[历验]|^projects?( experience)?\b/i],
+  ['education', /教育(经历|背景|信息)|^education\b|academic (background|history)/i],
+];
+/** 小标题说的是哪一块。太长的是说明文字，不算 */
+export function classifyHeading(text: string): FormSection | null {
+  const t = text.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 40) return null;
+  return HEADINGS.find(([, re]) => re.test(t))?.[0] ?? null;
+}
+
+/** 只在自动填写里多认的说法。单独看有歧义（From / To），所以只在教育、实习、项目里用 */
+const ENTRY_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = Object.fromEntries(
+  (['education', 'experience', 'project'] as const).flatMap((s) => [
+    [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation'] : [])]],
+  ]),
+);
+/** 标题里只写这些词时太含糊，不自动填：「Location」可能是工作地点 */
+const VAGUE = new Set(['location', '联系方式']);
+/** 去掉命中的关键词以后，只剩这些词才算「整个标题对得上」 */
+const FILLER_EN = new Set(['your', 'my', 'the', 'please', 'enter', 'provide', 'input', 'select', 'number', 'optional', 'required', 'confirm', 'name']);
+/** 「LinkedIn Profile URL」里的 profile、url 可以忽略；「Company URL」里的不行，那是要公司网址 */
+const FILLER_LINK = new Set(['url', 'link', 'profile', 'page', '链接', '地址']);
+const LINKS: ReadonlySet<string> = new Set(['basic.github', 'basic.website', 'form.linkedin']);
+const FILLER_ZH = /请?(输入|填写|选择|确认)|您的|你的|本人|真实|必填|选填|名称|号码|号/g;
+
+export function normalizeTitle(text: string): string {
+  // 框没有标题、只有 name 时是「firstName」这种写法，拆开；「LinkedIn」不拆
+  const words = /^[a-z][A-Za-z]*$/.test(text) ? text.replace(/([a-z])([A-Z])/g, '$1 $2') : text;
+  return words.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").replace(/[*:•_/()[\]【】,.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const DATE_PART: [DatePart, RegExp][] = [['month', /\bmonth\b|月份|^月$|\bmm\b/g], ['year', /\byear\b|年份|^年$|\byyyy\b/g]];
+
+/** 标题整个对得上的资料，加上框只要年还是只要月 */
+export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
+  if (/[?？]/.test(label)) return { targets: [], part: null };
+  let title = normalizeTitle(label);
+  if (!title || title.length > 60) return { targets: [], part: null };
+  const parts = DATE_PART.filter(([, re]) => title.search(re) >= 0);
+  // 「MM/YYYY」两个都写了：要的是整个日期，不是其中一部分
+  const part = parts.length === 1 ? parts[0]![0] : null;
+  for (const [, re] of parts) title = title.replace(re, ' ');
+  title = title.replace(/\s+/g, ' ').trim();
+  const targets = new Set<FillTargetKey>();
+  for (const table of [FILL_HINTS, ENTRY_HINTS]) {
+    for (const [key, words] of Object.entries(table) as [FillTargetKey, readonly string[]][]) {
+      if (words.some((w) => !VAGUE.has(w) && covers(title, normalizeTitle(w), LINKS.has(key)))) targets.add(key);
+    }
+  }
+  if (title === 'location city') targets.add('basic.city');
+  const dates = [...targets].filter((t) => /\.(start|end)$/.test(t));
+  return { targets: part ? dates : [...targets], part };
+}
+function covers(title: string, word: string, link: boolean): boolean {
+  if (title === word) return true;
+  const zh = /[^\x00-\x7f]/.test(word);
+  const at = zh ? title.indexOf(word) : ` ${title} `.indexOf(` ${word} `);
+  if (at < 0) return false;
+  const rest = `${title.slice(0, at)} ${title.slice(at + word.length)}`.replace(FILLER_ZH, ' ').trim();
+  return rest.split(/\s+/).filter(Boolean).every((w) => FILLER_EN.has(w) || (link && FILLER_LINK.has(w)));
+}
+
+const DEGREES: [string, RegExp][] = [
+  ['phd', /博士|ph\.?\s?d|doctor/i],
+  ['master', /硕士|master|\bm\.?\s?s\.?(c\.?)?(?![a-z])|\bm\.\s?[a-z]+|\bmeng\b/i],
+  ['bachelor', /本科|学士|bachelor|\bb\.?\s?[sa]\.?(c\.?)?(?![a-z])|\bb\.\s?[a-z]+|\bbeng\b/i],
+  ['associate', /大专|专科|associate/i],
+];
+function degreeLevel(text: string): string | null {
+  const hits = DEGREES.filter(([, re]) => re.test(text));
+  return hits.length === 1 ? hits[0]![0] : null;
+}
+/** 下拉框里选哪一项：只要唯一对得上的。不像点框填那样「互相包含就算」，那样会把「上海大学」选成别的学校 */
+export function pickAutoOption(options: readonly string[], c: AutoValue): string | null {
+  const only = (list: string[]) => (list.length === 1 ? list[0]! : null);
+  if (c.datePart) return matchCandidateOption(options, c);
+  const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, '');
+  const exact = options.filter((o) => norm(o) === norm(c.value));
+  if (exact.length) return only(exact);
+  if (c.target === 'education.degree') {
+    const level = degreeLevel(c.value);
+    return level ? only(options.filter((o) => degreeLevel(o) === level)) : null;
+  }
+  if (c.target === 'basic.city') return only(options.filter((o) => norm(o).startsWith(`${norm(c.value)},`) || norm(o) === `${norm(c.value)}市`));
+  return null;
+}
+
+/** 日期写成这个框要的样子。框要具体到哪一天、资料里没有，就返回 null */
+function dateText(field: ScannedField, raw: string, part: DatePart | null, lang: Lang): string | null {
+  const ym = parseYearMonth(raw);
+  if (part) {
+    if (!ym) return null;
+    if (part === 'year') return String(ym.year);
+    if (ym.month === null) return null;
+    // 打字的月份框要数字；下拉框由 pickAutoOption 按数字对选项
+    return field.tag === 'input' ? String(ym.month).padStart(2, '0') : datePartText(raw, part, lang);
+  }
+  const full = raw.match(/((?:19|20)\d{2})\D{1,2}(\d{1,2})\D{1,2}(\d{1,2})(?!\d)/);
+  const pad = (n: number | string) => String(n).padStart(2, '0');
+  const pattern = field.inputType === 'month' ? 'YYYY-MM' : field.inputType === 'date' ? 'YYYY-MM-DD'
+    : `${field.placeholder} ${field.label}`.toUpperCase().match(/(?:YYYY|MM|DD)(?:\s?[./\-年月]\s?(?:YYYY|MM|DD))+/)?.[0];
+  if (!pattern) return ym || full ? raw : null; // 「至今」「Present」不写进时间框
+  if (!ym || ym.month === null) return null;
+  if (pattern.includes('DD') && !full) return null;
+  return pattern.replace('YYYY', String(ym.year)).replace('MM', pad(ym.month)).replace('DD', full ? pad(full[3]!) : '');
+}
+
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress'> };
+const ENTRY_SECTIONS: readonly EntrySection[] = ['education', 'experience', 'project'];
+const entryOf = (t: FillTargetKey) => ENTRY_SECTIONS.find((s) => t.startsWith(`${s}.`)) ?? null;
+/** 每一段靠它认出是哪一段 */
+const ANCHOR: Record<EntrySection, string> = { education: 'school', experience: 'company', project: 'name' };
+/** 反过来：标题是这一项，就知道在哪一类经历里 */
+export const ENTRY_ANCHORS: Partial<Record<FillTargetKey, EntrySection>> = { 'education.school': 'education', 'experience.company': 'experience', 'project.name': 'project' };
+/** 在哪一块里都不会认错的基本信息 */
+const SAFE_ANYWHERE: ReadonlySet<FillTargetKey> = new Set<FillTargetKey>(['basic.email', 'basic.phone', 'basic.github', 'form.linkedin']);
+const CJK = /[㐀-鿿]/;
+
+function usable(profile: Profile, lang: Lang, section: FieldSection, key?: string): ProfileField[] {
+  return profile.fields.filter((f) => f.section === section && (!key || f.key === key) && (f.lang === lang || f.lang === 'shared') && f.value.trim());
+}
+/** 资料里这一类有哪几段（这次投递的语言有的才算） */
+function entriesOf(ctx: Ctx, section: EntrySection): number[] {
+  return [...new Set(usable(ctx.profile, ctx.lang, section).filter((f) => f.lang === ctx.lang).map((f) => f.index))].sort((a, b) => a - b);
+}
+
+function valueFor(target: FillTargetKey, entry: number | null, field: ScannedField, part: DatePart | null, ctx: Ctx): AutoValue | null {
+  const [section, key] = target.split('.') as [FieldSection | 'form', string];
+  let value: string; let candidate: AutoValue;
+  if (section === 'form') {
+    value = ctx.profile.formInfo?.[key as FormInfoKey]?.trim() ?? '';
+    // 网申常用资料不分语言：英文表里不填中文
+    if (!value || (ctx.lang === 'en' && CJK.test(value))) return null;
+    if (key === 'birthDate' || key === 'availableFrom') { const text = dateText(field, value, part, ctx.lang); if (!text) return null; value = text; }
+    candidate = { target, value };
+  } else {
+    const found = usable(ctx.profile, ctx.lang, section, key).filter((f) => entry === null || f.index === entry);
+    if (found.length !== 1) return null;
+    const f = found[0]!;
+    if (key === 'start' || key === 'end') {
+      const text = dateText(field, f.value, part, ctx.lang);
+      if (!text) return null;
+      candidate = { target, value: text, ...(part ? { datePart: part, raw: f.value } : {}) };
+    } else {
+      const [c] = withTailoredText([{ label: '', value: f.value, from: 'field', refId: f.id, blocked: false }], ctx.profile, ctx.job);
+      candidate = { target, value: c!.value.trim() };
+    }
+  }
+  if (!candidate.value || (field.maxLength !== null && candidate.value.length > field.maxLength)) return null;
+  if (field.tag === 'input' && candidate.value.includes('\n')) return null;
+  if (field.tag === 'select') {
+    const option = pickAutoOption(field.options ?? [], candidate);
+    if (option === null) return null;
+    return { ...candidate, value: option };
+  }
+  return candidate;
+}
+
+interface Known { field: ScannedField; targets: FillTargetKey[]; part: DatePart | null }
+interface Group { section: EntrySection; items: Map<string, Known>; block: number }
+const sameText = (a: string, b: string) => {
+  const n = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return !!n(a) && n(a) === n(b);
+};
+
+/** 每个框的标题：有标题用标题，没有再看框里的提示字，最后看 name */
+export const fieldTitle = (f: Pick<ScannedField, 'label' | 'placeholder' | 'name'>) => f.label || f.placeholder || f.name;
+
+export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
+  // 工作和实习分两块的表：资料里的是实习，只填实习那块
+  const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
+  const split = all.includes('internship') && all.includes('experience');
+  const toEntry = (s: FormSection | null): EntrySection | null =>
+    s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' ? s : null;
+
+  const plan: AutofillPlan = { fills: [], adds: [] };
+  const put = (k: Known, target: FillTargetKey, entry: number | null) => {
+    if (k.field.value.trim()) return;
+    const v = valueFor(target, entry, k.field, k.part, ctx);
+    if (v) plan.fills.push({ fieldToken: k.field.fieldToken, title: fieldTitle(k.field), ...v });
+  };
+
+  // ---------- 先按「属于哪一段经历」分组 ----------
+  const groups: Group[] = [];
+  let run: Known[] = []; // 没有小标题、连在一起的经历类框
+  const add = (section: EntrySection, known: Known, fresh: boolean) => {
+    const target = known.targets.find((t) => entryOf(t) === section);
+    if (!target) return;
+    const key = `${target}:${known.part ?? ''}`;
+    let group = groups.at(-1);
+    if (fresh || !group || group.section !== section || group.block !== known.field.block || group.items.has(key)) {
+      group = { section, items: new Map(), block: known.field.block }; groups.push(group);
+    }
+    group.items.set(key, known);
+  };
+  const loose = new Set<Group>();
+  const closeRun = () => {
+    // 没有小标题时，要靠「公司 / 学校 / 项目名称」认出是哪一类，认出两类以上就不填
+    const found = ENTRY_SECTIONS.filter((s) => run.some((k) => k.targets.length === 1 && k.targets[0] === `${s}.${ANCHOR[s]}`));
+    if (found.length === 1) { const before = groups.length; run.forEach((k, i) => add(found[0]!, k, i === 0)); groups.slice(before).forEach((g) => loose.add(g)); }
+    run = [];
+  };
+  for (const field of scan.fields) {
+    const { targets, part } = strictTargets(fieldTitle(field));
+    const known = { field, targets, part };
+    const inEntry = targets.filter((t) => entryOf(t));
+    const others = targets.filter((t) => !entryOf(t));
+    const section = toEntry(field.section);
+    if (inEntry.length && field.section === null) { run.push(known); continue; }
+    closeRun();
+    if (section && inEntry.some((t) => entryOf(t) === section)) { add(section, known, false); continue; }
+    if (inEntry.length || others.length !== 1) continue;
+    const target = others[0]!;
+    if (field.section === 'person' || (field.section && !SAFE_ANYWHERE.has(target))) continue;
+    put(known, target, null);
+  }
+  closeRun();
+
+  // ---------- 再把每一组对到资料里的某一段 ----------
+  for (const section of ENTRY_SECTIONS) {
+    const anchorKey = `${section}.${ANCHOR[section]}:`;
+    // 没有学校 / 公司 / 项目名称的一组，看不出是不是真的一段经历（可能是「最早能开始的日期」这种题），不填
+    const mine = groups.filter((g) => g.section === section && g.items.has(anchorKey));
+    const adder = scan.adders.find((a) => toEntry(a.section) === section);
+    const entries = entriesOf(ctx, section);
+    const left = new Set(entries);
+    const used = new Map<Group, number>();
+    const empty: Group[] = [];
+    for (const g of mine) {
+      if (![...g.items.values()].some((k) => k.field.value.trim())) { empty.push(g); continue; }
+      // 里面已经有内容：能认出是哪一段才接着补，认不出就不动
+      const now = g.items.get(anchorKey)?.field.value ?? '';
+      const same = entries.filter((i) => left.has(i) && usable(ctx.profile, ctx.lang, section, ANCHOR[section]).some((f) => f.index === i && sameText(f.value, now)));
+      // 同一家公司有两段时，再看别的框能不能区分；分不出就不动
+      const fits = same.length > 1 ? same.filter((i) => [...g.items.values()].every((k) => !k.field.value.trim() || k.part
+        || k.targets.filter((t) => entryOf(t) === section).some((t) => usable(ctx.profile, ctx.lang, section, t.split('.')[1]).some((f) => f.index === i && sameText(f.value, k.field.value))))) : same;
+      if (fits.length === 1) { used.set(g, fits[0]!); left.delete(fits[0]!); }
+    }
+    // 有没认出来的旧内容时，不知道它占了哪一段，就不再往空的里填，免得重复
+    const unknown = mine.length - empty.length - used.size > 0;
+    // 只有一组、又看不出能填多段（没小标题也没添加按钮）：资料里只有一段时才知道填哪段
+    const unclear = mine.length === 1 && loose.has(mine[0]!) && !adder && entries.length > 1;
+    if (!unknown && !unclear) {
+      const queue = [...left];
+      for (const g of empty) { const i = queue.shift(); if (i !== undefined) used.set(g, i); }
+      if (queue.length && adder) plan.adds.push({ token: adder.token, section });
+    }
+    for (const g of mine) {
+      const entry = used.get(g);
+      if (entry === undefined) continue;
+      for (const k of g.items.values()) put(k, k.targets.find((t) => entryOf(t) === section)!, entry);
+    }
+  }
+  const order = new Map(scan.fields.map((f, i) => [f.fieldToken, i]));
+  plan.fills.sort((a, b) => order.get(a.fieldToken)! - order.get(b.fieldToken)!);
+  return plan;
+}
+
+/** 侧边栏显示「正在填哪一格」 */
+export const autofillLabel = (f: AutoFill) => fillTargetLabel(f.target);

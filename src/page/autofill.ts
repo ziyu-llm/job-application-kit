@@ -1,0 +1,296 @@
+// 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
+// 这里只会点三种东西：网站自己画的下拉框、它弹出来的选项、「＋ 添加」。提交、下一步一律不碰。
+import { classifyHeading, ENTRY_ANCHORS, fieldTitle, normalizeTitle, pickAutoOption, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
+import { compact, fieldLabel, fieldToken, visible } from './fields';
+
+type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
+const ok: FillResult = { type: 'FILL_RESULT', ok: true };
+const fail = (error: string): FillResult => ({ type: 'FILL_RESULT', ok: false, error });
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+const TEXT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'month']);
+const FIELDS = 'input, textarea, select, [role="combobox"], button[aria-haspopup="listbox"]';
+const HEADINGS = 'h1, h2, h3, h4, h5, h6, legend, [role="heading"]';
+/** 中文网站常用 div 当小标题；只有认得出是哪一块经历的才算 */
+const SOFT_HEADINGS = '[class*="title" i], [class*="header" i], [class*="heading" i]';
+const BUTTONS = 'button, [role="button"], a';
+const OPTIONS = '[role="option"], .ant-select-item-option, .el-select-dropdown__item';
+/** 下拉框还没选时显示的字 */
+const EMPTY_CHOICE = /^(select( one| an option)?|choose( one)?|please select|start typing|search|请选择|请输入|-+)?[\s.…]*$/i;
+const ADD_TEXT = /^[+＋]?\s*(?:add(?![a-z])|添加|新增|增加)\s*(?:(?:another|more|new|an?)(?![a-z])|一[条段项个]|更多)?\s*(.{0,16})$/i;
+const NEVER_CLICK = /submit|next|continue|save|apply|upload|attach|send|remove|delete|提交|下一步|继续|保存|投递|申请|上传|附件|发送|删除/i;
+
+type Control = { element: HTMLElement; kind: ScannedField['tag'] };
+
+export function createAutofill(doc: Document) {
+  const controls = new Map<string, Control>();
+  const adders = new Map<string, HTMLElement>();
+  const tokens = new WeakMap<HTMLElement, string>();
+  let busy = false;
+  const tokenOf = (element: HTMLElement) => {
+    const old = tokens.get(element); if (old) return old;
+    const token = fieldToken(); tokens.set(element, token); return token;
+  };
+
+  function scan(): FormScan {
+    controls.clear(); adders.clear();
+    const result: FormScan = { fields: [], adders: [] };
+    let section: FormSection | null = null; let scope: Element | null = null; let block = 0; let lastLabel = '';
+    const unnamed: HTMLElement[] = []; // 没有小标题的「添加」按钮
+    const at = (element: Element): FormSection | null => (scope?.contains(element) ? section : null);
+    for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}`)) {
+      const kind = node.matches(FIELDS) ? controlKind(node) : null;
+      if (kind) {
+        if (!seen(node) || node.closest('[aria-hidden="true"]')) continue;
+        const { label, own } = titleOf(node, kind);
+        // 标题是从旁边捡来的、又和上一格一样：多半是「区号 + 号码」这种两格一个标题，第二格看不出要什么
+        const doubtful = !own && label !== '' && label === lastLabel;
+        lastLabel = label;
+        if (doubtful) continue;
+        const token = tokenOf(node); controls.set(token, { element: node, kind });
+        const input = node as HTMLInputElement;
+        result.fields.push({
+          fieldToken: token, label, placeholder: node.getAttribute('placeholder') ?? '', name: node.getAttribute('name') ?? '', tag: kind,
+          inputType: kind === 'input' ? input.type : null,
+          maxLength: (kind === 'input' || kind === 'textarea') && input.maxLength > 0 ? input.maxLength : null,
+          options: kind === 'select' ? Array.from((node as HTMLSelectElement).options).filter((o) => !o.disabled).map((o) => o.text) : null,
+          value: currentValue(node, kind), section: at(node), block,
+        });
+        continue;
+      }
+      if (node.matches(FIELDS) && !node.matches(BUTTONS)) continue;
+      if (node.matches(BUTTONS)) {
+        const about = adderSection(node, at(node));
+        if (!about && !at(node) && adderSection(node, 'education')) unnamed.push(node);
+        if (about && seen(node)) { const token = tokenOf(node); adders.set(token, node); result.adders.push({ token, section: about }); }
+        continue;
+      }
+      const text = compact(node.textContent ?? '');
+      const kindOfBlock = classifyHeading(text);
+      if (!text || !seen(node) || node.querySelector('input, textarea, select')) continue;
+      if (!node.matches(HEADINGS) && !kindOfBlock) continue;
+      // 有的网站把「学校」「公司」这种框的标题也写成小标题
+      const title = strictTargets(text);
+      if (title.targets.length || title.part) continue;
+      section = kindOfBlock; scope = scopeOf(node); block++;
+    }
+    // 没有小标题：看按钮所在的盒子里放的是公司、学校还是项目名称，只对得上一类才算
+    for (const button of unnamed) {
+      if (!seen(button)) continue;
+      let mine: ScannedField[] = [];
+      for (let box = button.parentElement; box && !mine.length; box = box.parentElement) mine = result.fields.filter((f) => box!.contains(controls.get(f.fieldToken)!.element));
+      // 框已经有归类的（小标题只包住了框、没包住按钮）照用；没有的看标题
+      const kinds = new Set<FormSection>(mine.flatMap((f) => { if (f.section) return f.section; const { targets } = strictTargets(fieldTitle(f)); return targets.length === 1 ? ENTRY_ANCHORS[targets[0]!] ?? [] : []; }));
+      const about = [...kinds][0];
+      if (kinds.size !== 1 || !about || about === 'person') continue;
+      mine.forEach((f) => { f.section = about; });
+      const token = tokenOf(button); adders.set(token, button); result.adders.push({ token, section: about });
+    }
+    return result;
+  }
+
+  /** 小标题管到哪：往外找到第一个装着框或「添加」按钮的盒子 */
+  function scopeOf(heading: Element): Element | null {
+    for (let box = heading.parentElement; box; box = box.parentElement) {
+      if (Array.from(box.querySelectorAll<HTMLElement>(FIELDS)).some((e) => controlKind(e)) || Array.from(box.querySelectorAll<HTMLElement>(BUTTONS)).some((b) => adderSection(b, classifyHeading(compact(heading.textContent ?? ''))))) return box;
+    }
+    return null;
+  }
+
+  async function fill(token: string, value: AutoValue): Promise<FillResult> {
+    const control = controls.get(token);
+    if (!control || !control.element.isConnected) return fail('这个框已经从网页上移除');
+    const { element, kind } = control;
+    if (currentValue(element, kind)) return fail('框里已经有内容');
+    busy = true;
+    try {
+      element.scrollIntoView?.({ block: 'center' });
+      if (kind === 'combobox') return await choose(element, value);
+      if (kind === 'select') {
+        const select = element as HTMLSelectElement;
+        const index = Array.from(select.options).findIndex((o) => o.text === value.value && !o.disabled);
+        if (index < 0) return fail('下拉框里没有对得上的选项');
+        focus(select); select.selectedIndex = index; emit(select, 'input'); emit(select, 'change'); blur(select);
+        await sleep(30);
+        return select.options[select.selectedIndex]?.text === value.value ? ok : fail('网页没有保留选中的选项');
+      }
+      const input = element as HTMLInputElement | HTMLTextAreaElement;
+      focus(input); setValue(input, value.value); emit(input, 'change'); blur(input);
+      await sleep(30);
+      if (sameContent(input.value, value.value)) return ok;
+      // 网站把内容改成了别的样子：清掉，不留填错的
+      if (input.isConnected && input.value) { setValue(input, ''); emit(input, 'change'); }
+      return fail('网页没有保留填入的内容');
+    } catch {
+      return fail('这个框填写失败');
+    } finally { busy = false; }
+  }
+
+  /** 网站自己画的下拉框：点开，选唯一对得上的那一项；没有就关上，什么都不留 */
+  async function choose(element: HTMLElement, value: AutoValue): Promise<FillResult> {
+    const input = element.matches('input') ? (element as HTMLInputElement) : element.querySelector('input');
+    const before = new Set(visibleOptions());
+    const options = () => {
+      const id = element.getAttribute('aria-controls') ?? element.getAttribute('aria-owns') ?? input?.getAttribute('aria-controls');
+      const list = id ? doc.getElementById(id) : null;
+      const mine = list ? visibleOptions(list) : [];
+      return mine.length ? mine : visibleOptions().filter((o) => !before.has(o));
+    };
+    const find = () => {
+      const list = options(); const texts = list.map((o) => compact(o.textContent ?? ''));
+      const picked = pickAutoOption(texts, value);
+      return picked === null ? null : { option: list[texts.indexOf(picked)]!, text: picked };
+    };
+    // 网页没有焦点时，input.focus() 不会发出事件，有的下拉框就不展开，所以自己补发一个
+    input?.focus(); focus(input ?? element); press(element);
+    const listed = await waitFor(() => options().length > 0, 800);
+    let found = find();
+    if (!found && input && !input.readOnly && value.value.length <= 80) {
+      setValue(input, value.value);
+      // 有些选项是边打字边从网上查的，查完之前先显示「Loading」
+      await waitFor(() => find() !== null, listed ? 1200 : 2500);
+      await sleep(150); found = find();
+    }
+    if (found) {
+      press(found.option);
+      const chosen = found.text;
+      if (await waitFor(() => normalizeTitle(currentValue(element, 'combobox')).includes(normalizeTitle(chosen)), 800)) { blur(element); return ok; }
+    }
+    if (input && !input.readOnly && input.value) setValue(input, '');
+    for (const type of ['keydown', 'keyup']) (input ?? element).dispatchEvent(new (doc.defaultView!.KeyboardEvent)(type, { key: 'Escape', code: 'Escape', bubbles: true }));
+    (input ?? element).blur(); blur(element);
+    return fail('下拉框里没有唯一对得上的选项');
+  }
+
+  async function addEntry(token: string): Promise<FillResult> {
+    const button = adders.get(token);
+    if (!button || !button.isConnected || !adderSection(button, 'education')) return fail('「添加」按钮已经从网页上移除');
+    busy = true;
+    try {
+      const count = () => Array.from(doc.querySelectorAll<HTMLElement>(FIELDS)).filter((e) => controlKind(e) && seen(e)).length;
+      const before = count();
+      button.scrollIntoView?.({ block: 'center' }); button.click();
+      if (!await waitFor(() => count() > before, 3000)) return fail('点了「添加」，没有出现新的框');
+      // 新的一段可能分几次画出来，等框的数量不再变
+      for (let last = -1, i = 0; i < 10 && last !== count(); i++) { last = count(); await sleep(200); }
+      return ok;
+    } finally { busy = false; }
+  }
+
+  function seen(element: HTMLElement): boolean {
+    if (!visible(element)) return false;
+    // 给机器人设的陷阱框常常只有 1 像素，或挪到屏幕外面。测试环境不排版，量不出大小，就不看这一条
+    if (!doc.documentElement.getBoundingClientRect().width) return true;
+    const box = element.getBoundingClientRect();
+    return box.width > 2 && box.height > 2 && box.right > 0;
+  }
+  function visibleOptions(root: ParentNode = doc): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(OPTIONS)).filter((o) => seen(o) && o.getAttribute('aria-disabled') !== 'true');
+  }
+  function setValue(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+    const win = doc.defaultView!;
+    const prototype = input instanceof win.HTMLInputElement ? win.HTMLInputElement.prototype : win.HTMLTextAreaElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(input, value);
+    emit(input, 'input');
+  }
+  function emit(element: HTMLElement, type: string) { element.dispatchEvent(new (doc.defaultView!.Event)(type, { bubbles: true })); }
+  // 侧边栏开着时网页不一定有焦点，浏览器就不发这些事件；很多网站要等离开这个框才把内容记下
+  function focus(element: HTMLElement) { element.dispatchEvent(new (doc.defaultView!.FocusEvent)('focusin', { bubbles: true })); }
+  function blur(element: HTMLElement) {
+    const win = doc.defaultView!;
+    element.dispatchEvent(new win.FocusEvent('blur')); element.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+  }
+  function press(element: HTMLElement) {
+    const win = doc.defaultView!;
+    for (const type of ['mousedown', 'mouseup']) element.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+    element.click();
+  }
+  return { scan, fill, addEntry, isBusy: () => busy };
+}
+
+async function waitFor(done: () => boolean, ms: number): Promise<boolean> {
+  for (const end = Date.now() + ms; ;) {
+    if (done()) return true;
+    if (Date.now() > end) return false;
+    await sleep(50);
+  }
+}
+
+function controlKind(element: HTMLElement): ScannedField['tag'] | null {
+  const control = element as HTMLInputElement;
+  if (control.disabled || element.getAttribute('aria-disabled') === 'true') return null;
+  if (element.matches('select')) return 'select';
+  if (element.matches('textarea')) return control.readOnly ? null : 'textarea';
+  const custom = element.getAttribute('role') === 'combobox' || element.getAttribute('aria-haspopup') === 'listbox' || !!element.closest('.el-select');
+  if (element.matches('input')) {
+    if (custom && control.type === 'text') return 'combobox';
+    return !control.readOnly && TEXT_TYPES.has(control.type) ? 'input' : null;
+  }
+  // 外面一层和里面的 input 都标了 combobox 时，只算里面那个
+  return custom && !element.querySelector('input:not([type="hidden"]), select, textarea') ? 'combobox' : null;
+}
+
+/** own = 标题明确写给这个框的（label for、aria-label 等），不是从旁边捡来的 */
+function titleOf(element: HTMLElement, kind: ScannedField['tag']): { label: string; own: boolean } {
+  const doc = element.ownerDocument;
+  const byId = element.id ? Array.from(doc.querySelectorAll('label[for]')).find((l) => l.getAttribute('for') === element.id) : undefined;
+  const own = !!byId || !!element.closest('label') || !!element.getAttribute('aria-label') || !!element.getAttribute('aria-labelledby');
+  let label = byId ? compact(byId.textContent ?? '') : fieldLabel(element);
+  // 按钮样子的下拉框，标题里会带着「Select One」「Required」
+  if (kind === 'combobox' && !byId) label = compact(label.replace(compact(element.textContent ?? '') || /$^/, '').replace(/\brequired\b/i, ''));
+  // 只写了「Month」「Year」的框，要看外面那层是 From 还是 To
+  const { part, targets } = strictTargets(label);
+  if (part && !targets.length) {
+    for (let box = element.parentElement, i = 0; box && i < 6; box = box.parentElement, i++) {
+      const group = box.getAttribute('aria-label') || (box.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => doc.getElementById(id)?.textContent ?? '').join(' ')
+        || Array.from(box.querySelectorAll('legend, label')).find((l) => !l.contains(element) && !strictTargets(compact(l.textContent ?? '')).part)?.textContent || '';
+      if (strictTargets(compact(group)).targets.length) return { label: `${compact(group).replace(/\*/g, '')} ${label}`, own: true };
+    }
+  }
+  return { label, own };
+}
+
+function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
+  if (kind === 'select') {
+    const select = element as HTMLSelectElement; const option = select.options[select.selectedIndex];
+    return !option || !option.value || EMPTY_CHOICE.test(option.text.trim()) ? '' : option.text;
+  }
+  if (kind !== 'combobox') return (element as HTMLInputElement).value;
+  if (!element.matches('input')) { const text = compact(element.textContent ?? ''); return EMPTY_CHOICE.test(text) ? '' : text; }
+  const typed = (element as HTMLInputElement).value.trim();
+  if (typed) return typed;
+  // 选中的内容常常不在 input 里，而是画在它旁边。往外看两三层，碰到标题或别的框就停
+  let text = '';
+  for (let box = element.parentElement, i = 0; box && i < 3; box = box.parentElement, i++) {
+    if (box.querySelector('label, legend') || box.querySelectorAll('input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea').length > 1) break;
+    const copy = box.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[role="listbox"], [role="option"], [aria-live], [role="log"], button, style, script, svg').forEach((e) => e.remove());
+    text = compact(copy.textContent ?? '');
+    if (text) break;
+  }
+  return EMPTY_CHOICE.test(text) ? '' : text;
+}
+
+/** 这是「＋ 添加」一段经历的按钮吗，是哪一类。认得要严：在表单里会触发提交的按钮、带提交 / 保存字样的都不算 */
+export function adderSection(element: HTMLElement, around: FormSection | null): FormSection | null {
+  const button = element as HTMLButtonElement;
+  if (button.disabled || element.getAttribute('aria-disabled') === 'true' || element.getAttribute('aria-haspopup')) return null;
+  if (element.matches('a') && !/^(#.*|javascript:.*)?$/i.test(element.getAttribute('href') ?? '')) return null;
+  if (element.matches('button') && button.type === 'submit' && button.form) return null;
+  const text = compact(element.textContent ?? ''); const full = `${text} ${element.getAttribute('aria-label') ?? ''}`;
+  if (NEVER_CLICK.test(full)) return null;
+  const match = text.normalize('NFKC').match(ADD_TEXT);
+  if (!match) return null;
+  const rest = match[1]!.trim();
+  const named = classifyHeading(rest) ?? classifyHeading(element.getAttribute('aria-label')?.replace(/^\s*add( another)?\s*/i, '') ?? '');
+  if (named) return named === 'person' ? null : named;
+  // 「Add Skill」「添加证书」说的是别的东西，不能当成这一块的
+  return rest === '' && around !== 'person' ? around : null;
+}
+
+/** 电话这类框会自己加空格、横线：数字和字母一样就算保留了 */
+function sameContent(now: string, want: string): boolean {
+  if (now === want || now.trim() === want.trim()) return true;
+  const n = (s: string) => s.replace(/\r\n/g, '\n').replace(/[\s\-()+]/g, '');
+  return n(now) === n(want) || (/^[\d\s\-()+]+$/.test(want) && n(want).endsWith(n(now)) && n(now).length >= 7);
+}

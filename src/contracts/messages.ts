@@ -5,6 +5,7 @@
 // - FIELD_FOCUSED 由所在 frame 用 runtime.sendMessage 发出；侧边栏从 sender.frameId 记下是哪个 frame。
 // - FILL_FIELD 必须用 tabs.sendMessage(tabId, msg, { frameId }) 只发给那个 frame，不能广播给所有 frame。
 // - GET_SELECTION 只问顶层页面（frameId 0）；iframe 里的岗位描述第 2 轮不支持，提示用户打开 iframe 的原页面。
+import type { AutoValue, FormScan } from './autofill';
 import type { Lang } from './common';
 
 /** 网页语言判断结果 */
@@ -26,7 +27,13 @@ export type PanelRequest =
    * fieldToken 必须和 FIELD_FOCUSED 里的一致，对不上（用户已经点了别的框）就回 FILL_RESULT ok=false。
    * 永远不点提交、不按回车。
    */
-  | { type: 'FILL_FIELD'; fieldToken: string; value: string };
+  | { type: 'FILL_FIELD'; fieldToken: string; value: string }
+  /** v0.3 自动填写：把这个 frame 里的框和「添加」按钮扫一遍，回 FORM_SCANNED */
+  | { type: 'SCAN_FORM' }
+  /** v0.3 自动填写：填扫出来的某一格，回 FILL_RESULT。框里已经有内容的不动 */
+  | { type: 'AUTOFILL_FIELD'; fieldToken: string; value: AutoValue }
+  /** v0.3 自动填写：点一次「＋ 添加」，等新的框出来，回 FILL_RESULT */
+  | { type: 'ADD_ENTRY'; token: string };
 
 // ---------- content script → 侧边栏（回复或主动推送） ----------
 
@@ -36,15 +43,18 @@ export type PageMessage =
   /**
    * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
    * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
+   * formLike（v0.3）：这一页有两个以上认得出的资料框，像网申表，首页把「自动填写这一页」放最上面
    */
-  | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean }
+  | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean; formLike?: boolean }
   /** 第 2 轮：用户点中了一个可以填的框 */
   | ({ type: 'FIELD_FOCUSED' } & FocusedField)
   /**
    * 第 2 轮：FILL_FIELD 的结果。写完要再读一次框里的值，和要填的一致才算 ok
    * （React 等框架可能把值改回去）。失败时侧边栏退回成「一键复制」，error 是给用户看的中文
    */
-  | { type: 'FILL_RESULT'; ok: boolean; error?: string };
+  | { type: 'FILL_RESULT'; ok: boolean; error?: string }
+  /** v0.3：回复 SCAN_FORM */
+  | { type: 'FORM_SCANNED'; scan: FormScan };
 
 /** 被点中的框。侧边栏靠 label / placeholder / name 猜这个框要填什么（见 fill.ts） */
 export interface FocusedField {
@@ -75,6 +85,10 @@ const TYPES: readonly ExtensionMessage['type'][] = [
   'PAGE_LANG',
   'FIELD_FOCUSED',
   'FILL_RESULT',
+  'SCAN_FORM',
+  'AUTOFILL_FIELD',
+  'ADD_ENTRY',
+  'FORM_SCANNED',
 ];
 
 function isPageLang(v: unknown): v is PageLang {
@@ -91,7 +105,7 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
     case 'SELECTION_CAPTURED':
       return typeof m.text === 'string' && typeof m.url === 'string' && typeof m.pageTitle === 'string' && isPageLang(m.lang);
     case 'PAGE_LANG':
-      return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean');
+      return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean') && (m.formLike === undefined || typeof m.formLike === 'boolean');
     case 'FILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof m.value === 'string';
     case 'FIELD_FOCUSED':
@@ -101,6 +115,15 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
         (m.inputType === null || typeof m.inputType === 'string') &&
         (m.maxLength === null || (typeof m.maxLength === 'number' && m.maxLength > 0)) &&
         (m.options === null || (Array.isArray(m.options) && m.options.every((o) => typeof o === 'string')));
+    case 'AUTOFILL_FIELD':
+      return typeof m.fieldToken === 'string' && typeof (m.value as AutoValue | undefined)?.value === 'string' && typeof (m.value as AutoValue).target === 'string';
+    case 'ADD_ENTRY':
+      return typeof m.token === 'string';
+    case 'FORM_SCANNED': {
+      const scan = m.scan as FormScan | undefined;
+      return !!scan && Array.isArray(scan.fields) && Array.isArray(scan.adders) &&
+        scan.fields.every((f) => !!f && typeof f.fieldToken === 'string' && typeof f.label === 'string' && typeof f.value === 'string');
+    }
     case 'FILL_RESULT':
       return typeof m.ok === 'boolean';
     default:

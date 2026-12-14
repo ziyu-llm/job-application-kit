@@ -10,6 +10,7 @@ export * from './engine';
 export * from './settings';
 export * from './apply';
 export * from './fill';
+export * from './autofill';
 export * from './limit';
 export * from './tailor-map';
 export * from './interview';

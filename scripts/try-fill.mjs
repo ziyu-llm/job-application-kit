@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// 拿真实网申表试自动填写：打包好的真插件 + 虚构资料 + Chrome for Testing，点一次「自动填写这一页」，看填了什么。
+//
+//   npm run try-fill -- [--no-build] [--seed 备份文件] [--again] [--out 目录] <网申页网址> ...
+//
+//   --again   填完再点一次，确认不会重复加、不会改已填的
+//   --seed    默认用 npm run shot 的虚构数据（private/shot/seed.backup.json，没有就先跑一次 npm run shot）
+//
+// 绝不提交：网页发出的请求里，除了读数据的（GET、HEAD、OPTIONS，和 GraphQL 查询）一律拦下，拦了几个会打出来。
+// 只用虚构资料。在 Claude Code 里跑要关掉沙箱。
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const args = process.argv.slice(2);
+const opt = { build: true, again: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--no-build') opt.build = false;
+  else if (args[i] === '--again') opt.again = true;
+  else if (args[i] === '--seed') opt.seed = resolve(args[++i]);
+  else if (args[i] === '--out') opt.out = resolve(args[++i]);
+  else opt.urls.push(args[i]);
+}
+const stop = (msg) => { console.error(msg); process.exit(2); };
+if (!opt.urls.length) stop('用法：npm run try-fill -- [--no-build] [--again] <网申页网址> ...');
+if (!existsSync(opt.seed)) stop(`没有虚构数据 ${opt.seed}，先跑一次 npm run shot -- sidepanel.html@400`);
+if (opt.build && spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' }).status !== 0) stop('打包失败');
+
+const work = mkdtempSync(join(tmpdir(), 'jak-fill-'));
+const ext = join(work, 'ext');
+cpSync(join(root, '.output/chrome-mv3'), ext, { recursive: true });
+const { profile } = JSON.parse(readFileSync(opt.seed, 'utf8')).data;
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs: [] }));
+writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
+writeFileSync(join(ext, 'seed.js'), "fetch('seed.json').then((r) => r.json()).then((d) => chrome.storage.local.set(d)).then(() => { document.title = 'seeded'; });");
+const cache = join(homedir(), 'Library/Caches/ms-playwright');
+const bin = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()
+  .flatMap((d) => ['chrome-mac-arm64', 'chrome-mac', 'chrome-mac-x64'].map((a) => join(cache, d, a, 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'))).find(existsSync);
+if (!bin) stop('没找到 Chrome for Testing：npx playwright install chromium');
+const chrome = spawn(bin, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(work, 'profile')}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`, '--remote-debugging-port=0', '--window-size=1280,1000', 'about:blank'], { stdio: 'ignore' });
+
+let code = 0;
+try {
+  const portFile = join(work, 'profile/DevToolsActivePort');
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+  const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n');
+  const cdp = await connect(`ws://127.0.0.1:${port}${path}`);
+  const id = [...createHash('sha256').update(realpathSync(ext)).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
+  await sleep(1500);
+  const seed = await cdp.open(`chrome-extension://${id}/seed.html`);
+  await seed.until("document.title === 'seeded'", 15000) || (() => { throw new Error('灌数据失败（要关掉沙箱跑）'); })();
+  mkdirSync(opt.out, { recursive: true });
+  for (const [i, url] of opt.urls.entries()) {
+    console.log(`\n=== ${url}`);
+    const blocked = [];
+    const page = await cdp.open(url, blocked);
+    await sleep(6000);
+    const tabId = await seed.eval(`chrome.tabs.query({}).then((all) => all.find((t) => t.url === ${JSON.stringify(await page.eval('location.href'))})?.id)`);
+    const before = await page.eval(SNAPSHOT());
+    // 侧边栏在这里是普通标签页，问「当前标签页」会问到它自己：让它以为当前是网申页
+    const panel = await cdp.open(`chrome-extension://${id}/sidepanel.html`, null, `{ const all = chrome.tabs.query.bind(chrome.tabs); chrome.tabs.query = (q, done) => { const p = q?.active ? chrome.tabs.get(${tabId}).then((t) => [t]) : all(q); return done ? void p.then(done) : p; }; }`);
+    for (let round = 0; round < (opt.again ? 2 : 1); round++) {
+      const name = round ? '再填一次' : '自动填写这一页';
+      if (!await panel.until(`[...document.querySelectorAll('button')].some((b) => b.textContent === ${JSON.stringify(name)} && !b.disabled)`, 15000)) throw new Error(`侧边栏没有「${name}」：${await panel.eval('document.body.innerText')}`);
+      const start = Date.now();
+      await panel.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)}).click()`);
+      const done = await panel.until("[...document.querySelectorAll('button')].some((b) => b.textContent === '再填一次')", 120000);
+      console.log(`${round ? '第二次' : '第一次'}：${done ? `${((Date.now() - start) / 1000).toFixed(1)} 秒` : '超时'}，侧边栏显示「${await panel.eval("document.querySelector('.autofill h2, .autofill .error')?.textContent")}」`);
+      const after = await page.eval(SNAPSHOT());
+      const lines = after.map((f) => `${f.value ? (before.find((b) => b.key === f.key)?.value === f.value ? '原有' : '填了') : '空着'}  ${f.label}${f.value ? ` = ${f.value.replace(/\n/g, '⏎').slice(0, 70)}` : ''}`);
+      console.log(lines.join('\n'));
+    }
+    const file = join(opt.out, `${i + 1}-${new URL(url).hostname}.png`);
+    const { cssContentSize: size } = await page.send('Page.getLayoutMetrics');
+    writeFileSync(file, Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(size.height, 6000), scale: 1 } })).data, 'base64'));
+    console.log(`拦下的请求：${blocked.length ? [...new Set(blocked)].join('；') : '无'}\n网页地址没变：${(await page.eval('location.href')).split(/[?#]/)[0] === url.split(/[?#]/)[0]}\n截图：${file}`);
+    await panel.close(); await page.close();
+  }
+} catch (e) { console.error(`失败：${e.message}`); code = 1; } finally {
+  chrome.kill(); await sleep(300); rmSync(work, { recursive: true, force: true });
+}
+process.exit(code);
+
+/** 网页上看得见的框现在各是什么内容。故意不用插件自己的读法，免得插件看错了这里也跟着错 */
+function SNAPSHOT() {
+  return `[...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search]), textarea, select, button[aria-haspopup=listbox]')].filter((e) => e.getClientRects().length && !e.closest('[aria-hidden=true]')).map((e, i) => {
+    const label = (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || document.getElementById(e.getAttribute('aria-labelledby'))?.innerText || e.placeholder || e.name || '?').replace(/\\s+/g, ' ').slice(0, 60);
+    let value = e.tagName === 'SELECT' ? e.selectedOptions[0]?.text ?? '' : e.tagName === 'BUTTON' ? e.innerText : e.value;
+    if (!value && e.getAttribute('role') === 'combobox') value = e.closest('[class*=control]')?.querySelector('[class*=single]')?.innerText ?? '';
+    return { key: e.id || label + i, label, value };
+  })`;
+}
+async function connect(url) {
+  const ws = new WebSocket(url); await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error('连不上调试端口')); });
+  let next = 1; const waiting = new Map(); const heard = [];
+  ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (!m.id) return heard.forEach((h) => h(m)); const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.bad(new Error(m.error.message)) : w.ok(m.result); };
+  const raw = (method, params = {}, sessionId) => new Promise((ok, bad) => { const id = next++; waiting.set(id, { ok, bad }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  // 各开一个窗口：放在同一个窗口里，网页会变成后台标签页，计时器被浏览器放慢，测出来的时间不准
+  return { async open(target, blocked = null, early = null) {
+    const { targetId } = await raw('Target.createTarget', { url: 'about:blank', newWindow: true });
+    const { sessionId } = await raw('Target.attachToTarget', { targetId, flatten: true });
+    const send = (m, p) => raw(m, p, sessionId);
+    if (blocked) {
+      heard.push((m) => {
+        if (m.sessionId !== sessionId || m.method !== 'Fetch.requestPaused') return;
+        const { requestId, request } = m.params;
+        const reads = ['GET', 'HEAD', 'OPTIONS'].includes(request.method) || (/graphql/i.test(request.url) && /"query"\s*:\s*"\s*(query|fragment)/.test(request.postData ?? '') && !/mutation/i.test(request.postData ?? ''));
+        if (!reads) blocked.push(`${request.method} ${new URL(request.url).hostname}`);
+        void send(reads ? 'Fetch.continueRequest' : 'Fetch.failRequest', reads ? { requestId } : { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
+      });
+      await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    }
+    await send('Page.enable');
+    if (early) await send('Page.addScriptToEvaluateOnNewDocument', { source: early });
+    await send('Page.navigate', { url: target });
+    const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? '网页报错'); return r.result.value; };
+    return { send, eval: evaluate, close: () => raw('Target.closeTarget', { targetId }),
+      until: async (expression, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) { if (await evaluate(expression).catch(() => false)) return true; } return false; } };
+  } };
+}

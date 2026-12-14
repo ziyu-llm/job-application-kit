@@ -3,9 +3,9 @@ import type { FocusedField, PageMessage } from '../contracts';
 type Fillable = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLElement;
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
 const EXCLUDED_TYPES = new Set(['hidden', 'submit', 'button', 'checkbox', 'radio', 'file', 'password', 'image', 'reset']);
-const compact = (text: string) => text.replace(/\s+/g, ' ').trim();
+export const compact = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-function visible(element: Element): boolean {
+export function visible(element: Element): boolean {
   const win = element.ownerDocument.defaultView;
   for (let node: Element | null = element; node; node = node.parentElement) {
     const style = win?.getComputedStyle(node);
@@ -72,7 +72,7 @@ function editableTarget(target: EventTarget | null, doc: Document): Fillable | n
 
 let fallbackTokenSequence = 0;
 
-function fieldToken(): string {
+export function fieldToken(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
   // HTTP pages may not expose randomUUID. Tokens identify a focus event, not a secret.
   return `field-${++fallbackTokenSequence}-${Math.random().toString(36).slice(2)}`;

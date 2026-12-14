@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { isExtensionMessage, type PanelRequest, type FocusedField } from '../../contracts';
+import { isExtensionMessage, type PageMessage, type PanelRequest, type FocusedField } from '../../contracts';
 
 export interface FocusedTarget { field: FocusedField; tabId: number; frameId: number }
 export type FillResult = { type: 'FILL_RESULT'; ok: boolean; error?: string };
@@ -7,6 +7,10 @@ export interface PanelConnection {
   request(message: Extract<PanelRequest, { type: 'GET_SELECTION' | 'GET_PAGE_LANG' }>): Promise<unknown>;
   subscribeFocused(callback: (target: FocusedTarget | null) => void): () => void;
   fill(tabId: number, frameId: number, fieldToken: string, value: string): Promise<FillResult>;
+  /** v0.3 自动填写：这个标签页里有哪些 frame（网申表常在 iframe 里）。顺便给还没有脚本的网页补上 */
+  frames(tabId: number): Promise<number[]>;
+  /** v0.3 自动填写：问某一个 frame。网页没回话就返回 null */
+  ask(tabId: number, frameId: number, message: Extract<PanelRequest, { type: 'SCAN_FORM' | 'AUTOFILL_FIELD' | 'ADD_ENTRY' }>): Promise<PageMessage | null>;
   /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
   subscribe(onPageChange: () => void): () => void;
 }
@@ -41,6 +45,17 @@ export const pageConnection: PanelConnection = {
     }
     if (!isExtensionMessage(response)) throw new Error('网页返回的消息格式不正确，请刷新后重试。');
     return response;
+  },
+  async frames(tabId) {
+    const found = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: () => true }).catch(() => []);
+    if (!found.length) throw new Error('无法读取当前网页，请刷新后重试。');
+    const top = await browser.tabs.sendMessage(tabId, { type: 'GET_PAGE_LANG' }, { frameId: 0 }).catch(() => null);
+    if (!top) await injectPageScript(tabId).catch(() => {});
+    return found.map((f) => f.frameId).sort((a, b) => a - b);
+  },
+  async ask(tabId, frameId, message) {
+    const answer: unknown = await browser.tabs.sendMessage(tabId, message, { frameId }).catch(() => null);
+    return isExtensionMessage(answer) ? (answer as PageMessage) : null;
   },
   async fill(tabId, frameId, fieldToken, value) {
     const failure: FillResult = { type: 'FILL_RESULT', ok: false, error: '无法填入当前网页，请重新点中输入框，或复制后手动粘贴。' };
