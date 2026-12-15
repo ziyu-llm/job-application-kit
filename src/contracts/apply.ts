@@ -23,7 +23,7 @@ export function lowExperienceMessage(score: number) {
 /** 这种语言的简历还没导入：buildTailoring / buildOpenAnswer 抛这个，不调用模型 */
 export class MissingResumeError extends Error {
   constructor(public readonly lang: Lang) {
-    super(`还没有导入${lang === 'zh' ? '中文' : '英文'}简历：请先在主页面导入，或在「我要投」里换另一种语言。`);
+    super(`尚未导入${lang === 'zh' ? '中文' : '英文'}简历。请先导入${lang === 'zh' ? '中文' : '英文'}简历，或改用另一种语言。`);
     this.name = 'MissingResumeError';
   }
 }

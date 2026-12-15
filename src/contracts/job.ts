@@ -38,7 +38,7 @@ export interface TailoringChange {
 
 /** 采用 = 用改后句（建议删掉的就删掉）；不采用 = 留原句；自己改 = 用 userText */
 export type ChangeDecision = 'accept' | 'reject' | 'edit';
-export const CHANGE_DECISION_LABELS: Record<ChangeDecision, string> = { accept: '采用', reject: '不采用', edit: '自己改' };
+export const CHANGE_DECISION_LABELS: Record<ChangeDecision, string> = { accept: '采用', reject: '不采用', edit: '手动修改' };
 
 /** 阶段 ②：改简历的改动清单。完整文本不存，用 decidedResumeText 现算 */
 export interface TailoringResult {

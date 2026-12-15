@@ -20,6 +20,7 @@ import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
 import { useToday } from '../sidepanel/useToday';
 import { useJobMatch } from './useJobMatch';
 import { useProfile } from './useProfile';
+import { useTailoring } from './useTailoring';
 import { useRadarCollect } from './useRadarCollect';
 import { useRadarRun, type RadarCheck } from './useRadarRun';
 import { errorText, useResumeImport, type PendingWork } from './useResumeImport';
@@ -49,6 +50,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const today = useToday();
   const radarCollect = useRadarCollect(engineFactory);
   const jobMatch = useJobMatch(engineFactory);
+  const tailoring = useTailoring(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const { toasts, notify, close: closeToast, clearNotices } = useToasts();
@@ -158,9 +160,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   }
   if ((route.page === 'tailor' || route.page === 'prep') && route.jobId) {
     const job = jobs?.find(item => item.id === route.jobId);
-    const Page = route.page === 'prep' ? InterviewPrepPage : TailorPage;
-    return shell(<div className="old">{job ? <Page key={job.id} job={job} profile={profile} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', jobId: job.id })} />
-      : <section className="tailor-page"><button className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button><p role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></section>}</div>);
+    const missing = <p className={jobError ? 'fail' : 'sub'} role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p>;
+    if (route.page === 'tailor') return shell(job ? <TailorPage key={job.id} job={job} profile={profile} tailoring={tailoring} navigate={navigate} notify={notify} />
+      : <section className="tailor"><button type="button" className="lnk back" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button>{missing}</section>);
+    return shell(<div className="old">{job ? <InterviewPrepPage key={job.id} job={job} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', jobId: job.id })} />
+      : <section><button type="button" className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button>{missing}</section>}</div>);
   }
   const setup = <SetupGuide hasKey={!!savedKey} hasResume={!noResume} here={panel} navigate={navigate} />;
   if (section === 'board') return shell(<>

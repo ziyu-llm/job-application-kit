@@ -1,0 +1,50 @@
+/* 改简历。数值照原型 app.html 的 ?p=tailor 抄 */
+.back { display: inline-block; margin-bottom: 10px; }
+.tailor .cv { grid-column: span 7; align-self: start; }
+.tailor .side { grid-column: span 5; position: sticky; top: 20px; align-self: start; display: flex; flex-direction: column; gap: 16px; min-width: 0; max-height: calc(100vh - 40px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: var(--r); }
+.side > * { flex: none; }
+.tailor .note { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 14px 22px; font-size: 13.5px; }
+.tailor .tip { margin-bottom: 14px; }
+.tailor h4 { font-size: 13px; color: var(--ink2); font-weight: 600; margin: 18px 0 6px; }
+.tailor .tile p { overflow-wrap: anywhere; }
+.tailor .card h3 { display: flex; align-items: center; gap: 10px; }
+.tailor .card h3 .sub { font-weight: 400; }
+.pg { margin-left: auto; display: flex; gap: 6px; }
+.pg button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink); }
+.pg button:disabled { opacity: .4; cursor: default; }
+.cmp { background: var(--card2); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmp del { color: var(--ink3); display: block; margin-bottom: 6px; }
+.tailor .suggestions { margin: 0; padding-left: 18px; color: var(--wt); font-size: 13px; }
+.tailor .card > .warn { margin-top: 10px; }
+.tailor .card .fd { margin-top: 18px; }
+.li { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
+.li li { border-bottom: 1px solid var(--line); }
+.li li:last-child { border: 0; }
+.li button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; width: 100%; border: 0; background: none; padding: 7px 0; text-align: left; border-radius: 4px; }
+.li button > span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.li button small { color: var(--ink2); font-size: 12.5px; }
+.li button:hover { background: var(--s0); }
+.li button[aria-current=true] { color: var(--lk); }
+.tailor .card .fd + p { margin-top: 12px; }
+.tailor ol + .more { margin-top: 12px; }
+.tailor .more .lnk:last-child { margin-left: auto; color: var(--ink2); }
+.tailor .jobfile p { font-size: 13.5px; }
+.tailor .jobfile .sub { font-size: 13px; margin-top: 4px; }
+.tailor .jobfile .acts { margin-top: 14px; }
+
+/* 简历纸上的改动 */
+.cv .revision-entry { padding: 2px 0; margin-bottom: 8px; }
+.cv .revision-line { white-space: pre-wrap; margin-bottom: 6px; }
+.cv .revision-heading { display: grid; }
+.revision-mark { cursor: pointer; border-radius: 4px; padding: 1px 4px; background: #eeeef2; box-decoration-break: clone; -webkit-box-decoration-break: clone; scroll-margin: 30px; }
+:root[data-m=dark] .revision-mark { background: #e6e6eb; }
+.revision-mark[aria-pressed=true] { outline: 2px solid #0088ff; }
+.revision-mark:focus-visible { outline: 2px solid #0088ff; outline-offset: 2px; }
+.revision-mark del { color: #63636a; }
+.revision-mark ins { text-decoration: none; background: #d3e9ff; border-radius: 3px; padding: 0 2px; margin-left: 4px; }
+.revision-number { display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 99px; padding: 0 4px; background: #0071e3; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; margin-right: 6px; vertical-align: 1px; }
+.revision-cut { margin-left: 6px; color: #b25000; font-size: 12px; }
+@media (max-width: 1000px) {
+  .tailor :is(.cv, .side) { grid-column: 1 / -1; }
+  .tailor .side { position: static; max-height: none; grid-row: 1; }
+}
