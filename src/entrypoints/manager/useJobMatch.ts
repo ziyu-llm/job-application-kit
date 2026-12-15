@@ -9,7 +9,8 @@ export interface MatchProblem { text: string; /** 去哪补 */ fix?: 'key' | 're
 export interface JobMatch {
   working: readonly string[];
   problems: Readonly<Record<string, MatchProblem>>;
-  generate: (job: Job) => Promise<void>;
+  /** 出错时返回原因；已经在生成的不重复，返回 null */
+  generate: (job: Job) => Promise<MatchProblem | null>;
   /** 撤销删除以后调：删掉期间生成好的匹配度补回去，不用再花一次钱 */
   recover: (jobId: string) => Promise<void>;
 }
@@ -33,22 +34,22 @@ export function useJobMatch(engineFactory: (opts: EngineOptions) => EngineApi): 
     if (result && await save(result)) late.current.delete(jobId);
   }
 
-  async function generate(job: Job) {
-    if (running.current.has(job.id)) return;
+  async function generate(job: Job): Promise<MatchProblem | null> {
+    if (running.current.has(job.id)) return null;
     running.current.add(job.id); setWorking([...running.current]);
     setProblems(({ [job.id]: _old, ...rest }) => rest);
-    const fail = (problem: MatchProblem) => setProblems(current => ({ ...current, [job.id]: problem }));
+    const fail = (problem: MatchProblem) => { setProblems(current => ({ ...current, [job.id]: problem })); return problem; };
     try {
       const [profile, settings] = await Promise.all([readProfile(), readSettings()]);
-      if (!settings.apiKey) { fail({ text: '生成匹配度需要 API key。', fix: 'key' }); return; }
+      if (!settings.apiKey) return fail({ text: '生成匹配度需要 API key。', fix: 'key' });
       const apiKey = settings.apiKey;
       const done = await tryLock(`match:${job.id}`, async () => {
         const result = await matchJob(job, profile, engineFactory({ apiKey }));
         if (!await save(result)) late.current.set(job.id, result);
       });
-      if (!done.ran) fail({ text: '另一个页面正在生成这个岗位的匹配度。' });
+      return done.ran ? null : fail({ text: '另一个页面正在生成这个岗位的匹配度。' });
     } catch (problem) {
-      fail(problem instanceof NoResumeError ? { text: NO_RESUME_MESSAGE, fix: 'resume' } : { text: problem instanceof Error ? problem.message : '匹配度生成失败，请重试。' });
+      return fail(problem instanceof NoResumeError ? { text: NO_RESUME_MESSAGE, fix: 'resume' } : { text: problem instanceof Error ? problem.message : '匹配度生成失败，请重试。' });
     } finally {
       running.current.delete(job.id); setWorking([...running.current]);
     }

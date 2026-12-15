@@ -409,14 +409,14 @@ describe('侧边栏面试', () => {
   it('空选区、重复面经和过长文字直接显示共用规则的错误，不多存面经', async () => {
     await openBeforeApplying();
     setSelection('  '); await click('收进面经');
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('先选中或粘贴面经文字');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('请先填写面经内容。');
     expect((await readJobs())[0]?.interviewNotes).toHaveLength(0);
     setSelection(noteText); await click('收进面经');
     setSelection(`\n${noteText}  `, 'https://notes.example.com/same');
     await click('收进面经');
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经已经收过了');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经已添加过。');
     setSelection('长'.repeat(8001)); await click('收进面经');
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经有 8001 字，超过了 8000 字。请只选和面试题有关的部分');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('这篇面经有 8001 字，超过了 8000 字，请只保留与面试题有关的部分。');
     expect((await readJobs())[0]?.interviewNotes).toHaveLength(1);
   });
 

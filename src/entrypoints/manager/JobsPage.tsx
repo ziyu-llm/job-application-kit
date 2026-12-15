@@ -17,9 +17,11 @@ interface Props {
   match: JobMatch;
   navigate: (route: ManagerRoute) => void;
   notify: (text: string, undo?: () => void) => void;
+  /** 撤销删除以后：删掉期间生成好的内容补回去 */
+  onRestored: (jobId: string) => Promise<void>;
 }
 
-export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, notify }: Props) {
+export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, notify, onRestored }: Props) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<JobSort>('recent');
   const [menu, setMenu] = useState<{ job: Job; anchor: HTMLElement } | null>(null);
@@ -93,7 +95,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
       const removed = await removeJob(job.id);
       if (!removed) return;
       if (selectedId === job.id) navigate({ page: 'jobs' });
-      undoable(`已删除「${companyName(job)}」`, async () => { await restoreJob(removed); await match.recover(job.id); });
+      undoable(`已删除「${companyName(job)}」`, async () => { await restoreJob(removed); await onRestored(job.id); });
     }, '删除失败，请重试。');
   }
   function open(job: Job) {

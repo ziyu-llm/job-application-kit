@@ -26,6 +26,7 @@
 .li button:hover { background: var(--s0); }
 .li button[aria-current=true] { color: var(--lk); }
 .tailor .card .fd + p { margin-top: 12px; }
+.tailor .tile > .more:first-child { margin-top: 0; }
 .tailor ol + .more { margin-top: 12px; }
 .tailor .more .lnk:last-child { margin-left: auto; color: var(--ink2); }
 .tailor .jobfile p { font-size: 13.5px; }

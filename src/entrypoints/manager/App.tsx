@@ -48,8 +48,8 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const { jobs, jobError } = useManagerJobs();
   // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
   const today = useToday();
-  const radarCollect = useRadarCollect(engineFactory);
   const jobMatch = useJobMatch(engineFactory);
+  const radarCollect = useRadarCollect(jobMatch);
   const tailoring = useTailoring(engineFactory);
   const interviewPack = useInterviewPack(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
@@ -174,7 +174,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   if (section === 'jobs') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup}
-    <JobsPage jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} match={jobMatch} navigate={navigate} notify={notify} />
+    <JobsPage jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} match={jobMatch} onRestored={async id => { await Promise.all([jobMatch.recover(id), tailoring.recover(id), interviewPack.recover(id)]); }} navigate={navigate} notify={notify} />
   </>);
   if (section === 'radar') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
@@ -184,7 +184,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   if (section === 'settings') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup}
-    <SettingsPage page={panel} savedKey={savedKey} onKey={setSavedKey} radar={radar} onRadar={setRadar} theme={theme} onTheme={setTheme} onRestore={restore} notify={notify} />
+    <SettingsPage page={panel} savedKey={savedKey} onKey={setSavedKey} radar={radar} onRadar={setRadar} theme={theme} onTheme={setTheme} onRestore={restore} resumeBusy={pending === 'reading-resume' || pending === 'splitting-resume'} notify={notify} />
   </>);
   if (section === 'me') return shell(<>
     {setup}

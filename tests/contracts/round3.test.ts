@@ -117,6 +117,12 @@ describe('列表', () => {
     const fresh = job({ createdAt: '2026-11-08T00:00:00Z' });
     expect(filterJobs([moved, old, fresh], { sort: 'waiting' }).map((p) => p.id)).toEqual([fresh.id, old.id, moved.id]);
   });
+  it('投出去以后又换过组的，从最近那次算', () => {
+    const job = { group: 'submitted' as const, stage: 'applying' as const, interviewNotes: [], progress: { resume: 'done' as const, formDoneAt: '2026-11-01T09:00:00' }, groupChangedAt: '2026-12-14T09:00:00' };
+    expect(isLate(job, '2026-12-15T09:00:00')).toBe(false);
+    expect(isLate(job, '2027-01-04T09:00:00')).toBe(true);
+  });
+
   it('投出去满 21 天才算久，别的组不算', () => {
     const at = (day: string, group: JobGroup = 'submitted') => job({ group, groupChangedAt: `2026-11-${day}T09:00:00` });
     expect(isLate(at('02'), '2026-11-22T10:00:00')).toBe(false);

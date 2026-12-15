@@ -85,7 +85,7 @@ describe('收面经', () => {
   });
 
   it('空的、太长的、太多的、收过的：抛出给用户看的中文', () => {
-    expect(() => addInterviewNote(job(), { text: '  \n ' }, 'n1')).toThrow('先选中或粘贴面经文字');
+    expect(() => addInterviewNote(job(), { text: '  \n ' }, 'n1')).toThrow('请先填写面经内容。');
     expect(() => addInterviewNote(job(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS + 1) }, 'n1')).toThrow(`${INTERVIEW_NOTE_MAX_CHARS + 1} 字`);
     expect(addInterviewNote(job(), { text: '问'.repeat(INTERVIEW_NOTE_MAX_CHARS) }, 'n1').interviewNotes).toHaveLength(1);
 
@@ -96,9 +96,9 @@ describe('收面经', () => {
 
     const one = addInterviewNote(job(), { text: NOTE_A }, 'n1', NOW);
     // 不看空白和全半角；新的是旧的一部分、旧的是新的一部分，都算收过
-    expect(() => addInterviewNote(one, { text: NOTE_A.replaceAll('\n', '  \n\n') }, 'n2')).toThrow('已经收过了');
-    expect(() => addInterviewNote(one, { text: '2. 数据是怎么清洗的?去重阈值怎么定?' }, 'n2')).toThrow('已经收过了');
-    expect(() => addInterviewNote(one, { text: `${NOTE_A}\n4. 反问环节` }, 'n2')).toThrow('已经收过了');
+    expect(() => addInterviewNote(one, { text: NOTE_A.replaceAll('\n', '  \n\n') }, 'n2')).toThrow('已添加过');
+    expect(() => addInterviewNote(one, { text: '2. 数据是怎么清洗的?去重阈值怎么定?' }, 'n2')).toThrow('已添加过');
+    expect(() => addInterviewNote(one, { text: `${NOTE_A}\n4. 反问环节` }, 'n2')).toThrow('已添加过');
     expect(addInterviewNote(one, { text: NOTE_B }, 'n2', NOW).interviewNotes).toHaveLength(2);
   });
 
@@ -331,7 +331,7 @@ describe('导出 / 导入备份', () => {
     expect(parsed.data.packs).toEqual(original.packs);
     expect(parsed.summary).toEqual(backupSummary(original));
     expect(summaryText(parsed.summary)).toBe('1 个岗位、中文和英文简历、5 项简历内容、1 项网申常用资料、3 条开放题、3 段深度履历');
-    expect(summaryText(backupSummary({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [] }))).toBe('没有内容');
+    expect(summaryText(backupSummary({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [] }))).toBe('暂无内容');
   });
 
   it('导入：整份换掉资料和岗位，API key 留着现在的', () => {

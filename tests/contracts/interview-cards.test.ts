@@ -95,5 +95,10 @@ describe('练习标记', () => {
     const read = parseBackup(backup);
     expect(read.ok && read.data.packs[0]!.interviewPack!.marks).toEqual({ q1: 'ok' });
     expect(parseBackup(backup.replace('"q1":"ok"', '"q1":"perfect"')).ok).toBe(false);
+    // 看板一打开就会读这些日期，写坏了整页出不来
+    for (const bad of [{ groupChangedAt: 5 }, { group: 'somewhere' }, { progress: { resume: 'done', formDoneAt: 5 } }, { interviewPack: { ...job.interviewPack, createdAt: 5 } }]) {
+      const copy = JSON.parse(backup); Object.assign(copy.data.packs[0], bad);
+      expect(parseBackup(JSON.stringify(copy)).ok).toBe(false);
+    }
   });
 });

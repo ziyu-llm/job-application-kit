@@ -1,5 +1,5 @@
 import { MissingResumeError, withTailoring, type EngineApi, type EngineOptions, type Lang } from '../../contracts';
-import { readProfile, readSettings, updateJobs } from '../../storage';
+import { readProfile, readSettings } from '../../storage';
 import { useGenerator, type Generator } from './useGenerator';
 
 export type Tailoring = Generator<[lang: Lang]>;
@@ -11,7 +11,6 @@ export function useTailoring(engineFactory: (opts: EngineOptions) => EngineApi):
     if (!profile.resumes[lang]) throw new MissingResumeError(lang);
     if (!settings.apiKey) throw new Error('请先填写 API key。');
     const result = await engineFactory({ apiKey: settings.apiKey }).buildTailoring({ jd: job.jd, profile, lang });
-    await updateJobs([job.id], latest => withTailoring(latest, result));
-    return result.dropped;
+    return { dropped: result.dropped, put: latest => withTailoring(latest, result) };
   });
 }

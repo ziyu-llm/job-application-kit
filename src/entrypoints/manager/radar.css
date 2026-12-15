@@ -1,13 +1,6 @@
 /* 新岗位。数值照原型 app.html 的新岗位页（?p=new）抄 */
 .radar .list { grid-column: span 5; align-self: start; }
 .radar .one { grid-column: span 7; position: sticky; top: 20px; align-self: start; overflow-wrap: anywhere; }
-.nr { display: flex; gap: 12px; align-items: center; width: calc(100% + 24px); padding: 10px 12px; border: 0; border-radius: 12px; margin: 0 -12px; background: none; text-align: left; }
-.nr:hover { background: var(--s0); }
-.nr[aria-current=true] { background: var(--card2); }
-.nr div { flex: 1; min-width: 0; }
-.nr b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nr .meta { display: block; color: var(--ink2); font-size: 12.5px; }
-.nr em.n { font-style: normal; font-size: 17px; font-weight: 600; min-width: 30px; text-align: right; flex: none; }
 .ph { font-size: 12.5px; font-weight: 400; color: var(--ink2); margin: 18px 0 6px; display: flex; gap: 8px; }
 .list > section:first-child .ph { margin-top: 0; }
 .list .hid { margin-top: 18px; }

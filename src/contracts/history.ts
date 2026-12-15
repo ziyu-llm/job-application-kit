@@ -53,6 +53,9 @@ export function recordProgress(before: Job, after: Job, now: string = new Date()
   return events.length ? { ...after, log: unique([...jobHistory(before), ...events]) } : after;
 }
 
+/** 这次改动不记一笔：撤销删除面经时用，放回去的不算新加的 */
+export const withoutRecording = (job: Job): Job => ({ ...job, log: [...(job.log ?? [])] });
+
 /** 撤销一次改动：只去掉那一次加的几笔，这中间别的记录留着。before、after 是那次改动前后的岗位 */
 export function withoutProgress(latest: Job, before: Job, after: Job): Job {
   const { log, ...rest } = latest;

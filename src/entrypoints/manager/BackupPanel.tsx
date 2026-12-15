@@ -6,7 +6,7 @@ import { readManagerData } from './useManagerJobs';
 
 type ImportPreview = { backup: Extract<ParsedBackup, { ok: true }>; current: string };
 
-export function BackupPanel({ onRestore, notify }: { onRestore: (backup: StoredData) => Promise<void>; notify: (text: string) => void }) {
+export function BackupPanel({ blocked, onRestore, notify }: { /** 正在识别简历，先不能导入 */ blocked: boolean; onRestore: (backup: StoredData) => Promise<void>; notify: (text: string) => void }) {
   const picker = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<ImportPreview>();
   const [busy, setBusy] = useState(false);
@@ -56,13 +56,13 @@ export function BackupPanel({ onRestore, notify }: { onRestore: (backup: StoredD
   const alert = error && <p className="fail" role="alert">{error}</p>;
   return <section className="tile" id="set-backup" aria-label="备份"><h3>备份</h3>
     <div className="row"><div><b>导出</b><span className="sub">将全部岗位和资料导出为一个文件，不包含 API key。</span></div><button type="button" className="btn" disabled={busy} onClick={exportBackup}>导出备份</button></div>
-    <div className="row"><div><b>导入</b><span className="sub">导入将覆盖现有内容，覆盖前需核对。</span></div>
-      <input type="file" hidden accept=".json,application/json" aria-label="备份 JSON 文件" ref={picker} disabled={busy} onChange={event => {
+    <div className="row"><div><b>导入</b><span className="sub">{blocked ? '正在识别简历，完成后可导入。' : '导入将覆盖现有内容，覆盖前需核对。'}</span></div>
+      <input type="file" hidden accept=".json,application/json" aria-label="备份 JSON 文件" ref={picker} disabled={busy || blocked} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) void inspect(file);
       }} />
-      <button type="button" className="btn" disabled={busy} onClick={() => picker.current?.click()}>选择备份文件</button></div>
+      <button type="button" className="btn" disabled={busy || blocked} onClick={() => picker.current?.click()}>选择备份文件</button></div>
     {!preview && alert}
     {preview && <Dialog title="核对备份内容" onClose={() => { if (!busy) { setPreview(undefined); setError(''); } }}><div className="bkp">
       <dl><dt>备份内容</dt><dd>{summaryText(preview.backup.summary)}{exportedAt && Number.isFinite(exportedAt.getTime()) && <small>导出于 <time dateTime={preview.backup.exportedAt}>{exportedAt.toLocaleDateString('zh-CN')}</time></small>}</dd>

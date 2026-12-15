@@ -63,7 +63,7 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs' | 'rada
   };
 }
 
-/** 例如「3 个岗位、中文和英文简历、42 个字段、2 条开放题、1 段深度履历」。什么都没有时是「没有内容」 */
+/** 例如「3 个岗位、中文和英文简历、42 个字段、2 条开放题、1 段深度履历」。什么都没有时是「暂无内容」 */
 export function summaryText(summary: BackupSummary): string {
   const parts = [
     summary.jobs ? `${summary.jobs} 个岗位` : '',
@@ -76,7 +76,7 @@ export function summaryText(summary: BackupSummary): string {
     summary.radar?.dismissed ? `${summary.radar.dismissed} 个不感兴趣的岗位` : '',
     summary.radar?.off ? `${summary.radar.off} 家公司设为不查询` : '',
   ].filter(Boolean);
-  return parts.length ? parts.join('、') : '没有内容';
+  return parts.length ? parts.join('、') : '暂无内容';
 }
 
 export type ParsedBackup =
@@ -141,7 +141,7 @@ const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isT
 const marksOk = (v: unknown): boolean => isObject(v) && Object.values(v).every((mark) => (PREP_MARKS as readonly unknown[]).includes(mark));
 /** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
 function packOk(v: unknown): boolean {
-  return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && optional(v.marks, marksOk) && Array.isArray(v.questions) && v.questions.every((q) =>
+  return isObject(v) && isText(v.createdAt) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && optional(v.marks, marksOk) && Array.isArray(v.questions) && v.questions.every((q) =>
     isObject(q) && isText(q.id) && isText(q.question) && basisOk(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
     && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
       isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)
@@ -149,6 +149,7 @@ function packOk(v: unknown): boolean {
 }
 
 const groupOk = (v: unknown): boolean => (JOB_GROUPS as readonly unknown[]).includes(v);
+const progressOk = (v: unknown): boolean => isObject(v) && isText(v.resume) && optional(v.applyOpenedAt, isText) && optional(v.formDoneAt, isText);
 /** 进度记录：v0.3 起才有 */
 const eventOk = (e: unknown): boolean => isObject(e) && (JOB_EVENT_KINDS as readonly unknown[]).includes(e.kind) && isText(e.at) && optional(e.from, groupOk) && (e.kind === 'group' ? groupOk(e.to) : e.to === undefined);
 const todosOk = (v: unknown): boolean => isObject(v) && isText(v.day) && textsOk(v.done) && textsOk(v.skipped) && textsOk(v.order)
@@ -165,6 +166,7 @@ function jobProblem(v: unknown): string | null {
     const problem = sourceProblem(note, 'interview_note');
     if (problem) return `有一篇面经${problem}`;
   }
+  if (!optional(v.group, groupOk) || !optional(v.groupChangedAt, isText) || !optional(v.endReason, isText) || !optional(v.progress, progressOk)) return '的投递进度不完整';
   if (!optional(v.resumeFile, fileOk)) return '的简历文件记录不完整';
   if (!optional(v.tailoring, tailoringOk)) return '的改动清单不完整';
   if (!optional(v.openAnswers, (list) => Array.isArray(list) && list.every(openAnswerOk))) return '有开放题回答不完整';

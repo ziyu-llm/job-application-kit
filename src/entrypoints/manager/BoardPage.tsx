@@ -69,7 +69,7 @@ export function BoardPage({ jobs, loadError, radar, profile, today, navigate, no
   const link = linkWith(navigate);
   const [, month, day] = today.split('-').map(Number);
   const todoTile = <section className="tile t-todo" aria-label="今日待办"><h3>今日待办</h3>
-    {todos ? <TodoList todos={todos} empty={jobs!.length ? '今日待办已全部完成' : '收进岗位后，这里会列出每天要做的事。'} save={save} notify={notify} onAction={todo => void act(todo)} /> : <p role="status" className="sub">正在读取…</p>}</section>;
+    {todos ? <TodoList todos={todos} empty={jobs!.length ? '暂无待办事项，可手动添加。' : '收进岗位后，这里会列出每天要做的事。'} save={save} notify={notify} onAction={todo => void act(todo)} /> : <p role="status" className="sub">正在读取…</p>}</section>;
   const newsTile = <section className="tile t-news" aria-label="今日新岗位"><h3>今日新岗位</h3><News radar={radar} today={today} navigate={navigate} /></section>;
   return <section aria-label="看板" onMouseMove={showTip} onMouseLeave={() => setTip(null)}>
     <header className="top"><h1>看板</h1><span className="sub">{month} 月 {day} 日</span></header>

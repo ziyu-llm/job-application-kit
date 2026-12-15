@@ -101,10 +101,14 @@ export function calendarDays(since: string, now: string = new Date().toISOString
 /** 哪天投的：点「填完了」的时间，没点过就用移到「已投递」的时间 */
 export const submittedAt = (job: Pick<Job, 'progress' | 'groupChangedAt'>) => progressOf(job).formDoneAt ?? job.groupChangedAt;
 
+/** 从哪天开始等回复：投出去以后又换过组（例如从「面试中」移回来），从最近那次算 */
+export const waitingFrom = (job: Pick<Job, 'progress' | 'groupChangedAt'>): string | undefined =>
+  [progressOf(job).formDoneAt, job.groupChangedAt].filter((at): at is string => !!at).sort().at(-1);
+
 /** 投出去满 21 天还没变化：卡片上标橙色 */
 export const LATE_DAYS = 21;
 export function isLate(job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'groupChangedAt'>, now?: string): boolean {
-  const since = submittedAt(job);
+  const since = waitingFrom(job);
   return groupOf(job) === 'submitted' && !!since && (calendarDays(since, now) ?? 0) >= LATE_DAYS;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   addInterviewNote, DRILL_GROUP_LABEL, groupOf, INTERVIEW_NOTES_MAX, isHttpUrl, JOB_GROUP_LABELS, jobScore, notesChangedSince, noteTitle,
-  PREP_MARK_LABELS, prepCardKey, prepDeck, prepGroups, prepMarkCounts, removeInterviewNote, setPrepMark,
+  PREP_MARK_LABELS, prepCardKey, prepDeck, prepGroups, prepMarkCounts, removeInterviewNote, setPrepMark, withoutRecording,
   type InterviewPack, type Job, type ManagerRoute, type PrepDeckScope, type PrepMark, type Source,
 } from '../../contracts';
 import { updateJobs } from '../../storage';
@@ -11,7 +11,6 @@ import { companyName, roleName } from './JobDetail';
 import { PrepCard } from './PrepCard';
 import { Problem } from './problem';
 import type { InterviewPackGenerator } from './useInterviewPack';
-import './radar.css';
 import './prep.css';
 
 interface Props {
@@ -25,6 +24,7 @@ interface Props {
 }
 
 export function InterviewPrepPage({ jobs, loadError, jobId, generator, navigate, notify }: Props) {
+  const [adding, setAdding] = useState<string>();
   const all = jobs ?? [];
   const asked = all.find(job => job.id === jobId);
   // 面试中的排在前面；已经有题库的、从岗位详情点过来的，不在面试中也列出来
@@ -38,17 +38,18 @@ export function InterviewPrepPage({ jobs, loadError, jobId, generator, navigate,
       : list.length ? list.map(item => <button type="button" key={item.id} className="nr" title={`${companyName(item)}，${roleName(item)}`} aria-current={item === job ? 'true' : undefined} onClick={() => navigate({ page: 'prep', jobId: item.id })}>
         {jobScore(item) === null ? <span className="ring none">—</span> : <ScoreRing score={jobScore(item)!} />}<div><b>{companyName(item)}</b><span className="meta">{roleName(item)}</span><span className="meta">{status(item)}</span></div></button>)
         : <div className="empty">暂无面试中的岗位<div className="acts"><button type="button" className="btn" onClick={() => navigate({ page: 'jobs' })}>前往我的投递</button></div></div>}
-    <p className="sub foot">进度为「面试中」的岗位显示在这里</p></section>;
+    <p className="sub foot">投递进度为「面试中」的岗位显示在这里</p></section>;
   // 换岗位、换了新题库，练习和筛选都从头来
-  return <JobPrep key={`${job?.id}:${job?.interviewPack?.createdAt}`} job={job} missing={!!jobs && !!jobId && !asked} picker={picker} generator={generator} navigate={navigate} notify={notify} />;
+  // 添加面经的弹窗放在外面：写到一半题库生成好了，正在写的不能丢
+  return <><JobPrep key={`${job?.id}:${job?.interviewPack?.createdAt}`} job={job} missing={!!jobs && !!jobId && !asked} picker={picker} onAdd={() => setAdding(job?.id)} generator={generator} navigate={navigate} notify={notify} />
+    {job && adding === job.id && <AddNote job={job} onClose={() => setAdding(undefined)} onSaved={() => { setAdding(undefined); notify('面经已保存'); }} />}</>;
 }
 
-function JobPrep({ job, missing, picker, generator, navigate, notify }: Pick<Props, 'generator' | 'navigate' | 'notify'> & { job?: Job; missing: boolean; picker: React.ReactNode }) {
+function JobPrep({ job, missing, picker, onAdd, generator, navigate, notify }: Pick<Props, 'generator' | 'navigate' | 'notify'> & { job?: Job; missing: boolean; picker: React.ReactNode; onAdd: () => void }) {
   const [scope, setScope] = useState<PrepDeckScope>('all');
   const [practice, setPractice] = useState<{ scope: PrepDeckScope; index: number } | null>(null);
   const [flipped, setFlipped] = useState<readonly string[]>([]);
   const [confirm, setConfirm] = useState(false);
-  const [adding, setAdding] = useState(false);
   const pack = job?.interviewPack;
   const deck = pack ? prepDeck(pack, 'all') : [];
   if (job && pack && practice) return <Practice job={job} pack={pack} scope={practice.scope} start={practice.index} notify={notify} onExit={() => setPractice(null)} />;
@@ -72,7 +73,7 @@ function JobPrep({ job, missing, picker, generator, navigate, notify }: Pick<Pro
         {deck.length > 0 && <button type="button" className="btn pri big2" onClick={() => setPractice({ scope, index: 0 })}>开始练习</button>}</div>}
     </header>
     <div className="grid">
-      <div className="left">{picker}{job && <Notes job={job} notify={notify} onAdd={() => setAdding(true)} />}</div>
+      <div className="left">{picker}{job && <Notes job={job} notify={notify} onAdd={onAdd} />}</div>
       <div className="right">
         {missing && <section className="tile"><div className="empty"><b>这个岗位已不存在</b></div></section>}
         {job && pack && <>
@@ -86,10 +87,9 @@ function JobPrep({ job, missing, picker, generator, navigate, notify }: Pick<Pro
         </>}
         {job && !pack && <section className="tile"><div className="empty tall"><b>{companyName(job)} 尚未开始准备</b>
           面经为可选项。未添加面经也可生成题库，但题目针对性较弱。{waiting}{problem}
-          <div className="acts"><button type="button" className="btn big2" onClick={() => setAdding(true)}>添加面经</button><button type="button" className="btn pri big2" disabled={busy} onClick={generate}>{busy ? '正在生成…' : problem ? '重试' : '生成模拟面试题库'}</button></div></div></section>}
+          <div className="acts"><button type="button" className="btn big2" onClick={onAdd}>添加面经</button><button type="button" className="btn pri big2" disabled={busy} onClick={generate}>{busy ? '正在生成…' : problem ? '重试' : '生成模拟面试题库'}</button></div></div></section>}
       </div>
     </div>
-    {job && adding && <AddNote job={job} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); notify('面经已保存'); }} />}
     {confirm && <Dialog title="重新生成题库" onClose={() => setConfirm(false)}><p>生成后将替换当前题库，练习标记一并清空。</p><div className="acts"><button type="button" className="btn big2" onClick={() => setConfirm(false)}>取消</button><button type="button" className="btn pri big2" onClick={generate}>重新生成</button></div></Dialog>}
   </section>;
 }
@@ -103,7 +103,7 @@ function Notes({ job, notify, onAdd }: { job: Job; notify: Props['notify']; onAd
     setError('');
     try { await updateJobs([job.id], latest => removeInterviewNote(latest, note.id)); } catch { setError('删除失败，请重试。'); return; }
     const undo = () => void updateJobs([job.id], latest => latest.interviewNotes.some(item => item.id === note.id) ? latest
-      : { ...latest, interviewNotes: [...latest.interviewNotes.slice(0, at), note, ...latest.interviewNotes.slice(at)] }).catch(() => notify('撤销失败，请重试。', undo));
+      : withoutRecording({ ...latest, interviewNotes: [...latest.interviewNotes.slice(0, at), note, ...latest.interviewNotes.slice(at)] })).catch(() => notify('撤销失败，请重试。', undo));
     notify('已删除面经', undo);
   }
   return <section className="tile notes" aria-label="面经"><h3>面经<span className="sub">已收 {job.interviewNotes.length} 篇，可选</span></h3>

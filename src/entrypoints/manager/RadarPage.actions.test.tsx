@@ -127,6 +127,17 @@ describe('收进来', () => {
     expect(isMatchV2((await readJobs())[0]!.match)).toBe(true);
   });
 
+  it('收进来正在生成时，岗位详情里不能再点一次生成', async () => {
+    let finish!: () => void;
+    vi.mocked(engine.buildMatch).mockImplementation(({ jd }) => new Promise(ok => { finish = () => ok({ company: '', role: '', summary: matchFixture({ jdSourceId: jd.id }) }); }));
+    await render();
+    await click('收进来'); await click('已收进来，查看');
+    expect(button('正在生成匹配度…').disabled).toBe(true);
+    await act(async () => finish());
+    expect(isMatchV2((await readJobs())[0]!.match)).toBe(true);
+    expect(engine.buildMatch).toHaveBeenCalledTimes(1);
+  });
+
   it('匹配度没生成成功：岗位照样收进来，说明原因和怎么补', async () => {
     vi.mocked(engine.buildMatch).mockRejectedValue(new Error('网络断了'));
     await render();

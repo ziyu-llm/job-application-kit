@@ -37,7 +37,10 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   const marks = useRef(new Map<string, HTMLSpanElement>());
   const rail = useRef<HTMLElement>(null);
   const tailoring = job.tailoring;
-  const lang = preferredLang ?? tailoring?.lang ?? job.lang;
+  const generating = generator.working.includes(job.id);
+  const result = generator.results[job.id];
+  // 上次选了一种语言、没生成成功：离开再回来，重试还用那一种
+  const lang = preferredLang ?? (result?.error ? result.args?.[0] : undefined) ?? tailoring?.lang ?? job.lang;
   const resumeLang = tailoring?.lang ?? lang;
   const resume = profile.resumes[resumeLang];
   const text = resume?.text ?? '';
@@ -49,8 +52,6 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   const blankCount = list.filter(change => changeHasBlank(job, change)).length;
   const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
   const jobId = job.id;
-  const generating = generator.working.includes(jobId);
-  const result = generator.results[jobId];
   const back = () => navigate({ page: 'job', jobId });
   const entries = resumeEntries(profile, resumeLang);
   const changeMap = mapChangesToFields(profile, resumeLang, list);
@@ -85,7 +86,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
     if (!change || index === undefined) return original;
     const decision = changeDecision(job, change);
     return <span role="button" tabIndex={0} className="revision-mark" data-state={decision ?? 'pending'}
-      aria-pressed={selected?.id === id} aria-label={`查看第 ${index + 1} 条改动`}
+      aria-pressed={selected?.id === id} aria-label={`查看第 ${index + 1} 条建议`}
       ref={mark => { if (mark) marks.current.set(id, mark); else marks.current.delete(id); }}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
@@ -116,7 +117,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   function changeLatest(change: TailoringChange, update: (latest: Job, current: TailoringChange) => Job) {
     return run(() => updateJobs([jobId], latest => {
       const current = latest.tailoring?.changes.find(item => item.id === change.id && item.before === change.before);
-      if (!current || latest.tailoring?.createdAt !== tailoring?.createdAt) throw new Error('改动清单已更新，请重新选择这条改动。');
+      if (!current || latest.tailoring?.createdAt !== tailoring?.createdAt) throw new Error('修改建议已更新，请重新选择。');
       return update(latest, current);
     }));
   }
@@ -153,9 +154,9 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
     </header>
     {error && <p role="alert" className="fail tipline">{error}</p>}
     {lowScore !== null && !tailoring && <p className="warn tipline">{lowExperienceMessage(lowScore)}</p>}
-    {blankCount > 0 && <p className="warn tipline">有 {blankCount} 条改动含有【填：…】，提交前请补充或删除。</p>}
+    {blankCount > 0 && <p className="warn tipline">有 {blankCount} 条修改建议含有【填：…】，提交前请补充或删除。</p>}
     {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
-    {stale && <div className="tile note stale" role="status"><p>简历已更新，{tailoring.changes.length - list.length} 条与原文不符的改动已隐藏。</p>
+    {stale && <div className="tile note stale" role="status"><p>简历已更新，{tailoring.changes.length - list.length} 条与原文不符的建议已隐藏。</p>
       <button type="button" className="btn" disabled={generating} onClick={() => counts.accepted + counts.rejected ? setRedo(true) : generate(resumeLang)}>{generating ? '正在生成…' : '重新生成'}</button></div>}
     <div className="grid">
       <article className="cv resume-sheet revision-sheet" aria-label="简历原文与修订">
@@ -188,7 +189,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
             onPrevious={position > 0 ? () => select(list[position - 1]!, true) : undefined}
             onNext={position + 1 < list.length ? () => select(list[position + 1]!, true) : undefined}
             onDecision={(decision, userText) => decide(selected, decision, userText)}
-          /> : <section className="tile card"><h3>{stale ? '修改建议需重新生成' : '没有修改建议'}</h3><p className="sub">{stale ? '原有建议与当前简历不符。' : '可直接使用当前简历，或重新生成。'}</p></section>}
+          /> : <section className="tile card"><h3>{stale ? '修改建议需重新生成' : '暂无修改建议'}</h3><p className="sub">{stale ? '原有建议与当前简历不符。' : '可直接使用当前简历，或重新生成。'}</p></section>}
           <section className="tile" aria-label="全部修改">{list.length > 0 && <><h3>全部修改</h3>
             <ol className="li">{list.map((change, index) => {
               const decision = changeDecision(job, change);
@@ -219,7 +220,7 @@ function RevisionDecision({ job, change, index, count, location, sources, busy, 
   const original = withoutBullet(change.before);
   const next = decision === 'edit' ? withoutBullet(decidedChangeText(job, change)) : change.after ? withoutBullet(change.after.text) : null;
   return <section className="tile card" aria-label="当前改动">
-    <h3>第 {index + 1} 条<span className="sub">共 {count} 条</span><span className="pg"><button type="button" aria-label="上一条改动" disabled={!onPrevious} onClick={onPrevious}>‹</button><button type="button" aria-label="下一条改动" disabled={!onNext} onClick={onNext}>›</button></span></h3>
+    <h3>第 {index + 1} 条<span className="sub">共 {count} 条</span><span className="pg"><button type="button" aria-label="上一条建议" disabled={!onPrevious} onClick={onPrevious}>‹</button><button type="button" aria-label="下一条建议" disabled={!onNext} onClick={onNext}>›</button></span></h3>
     {location && <p className="sub location">{location}</p>}
     <div className="cmp"><del>{original}</del>{next ?? <span className="warn">建议删除</span>}</div>
     {decision === 'edit' && <p className="sub">已手动修改</p>}

@@ -1,7 +1,7 @@
 // 看板上的数（v0.3 任务单 04）。算法见 docs/acceptance/v0.3/ui.md「看板的算法」：日期按本机时区，一周从周一开始。
 import { jobHistory, reachedStep } from './history';
 import type { Job } from './job';
-import { calendarDays, groupOf, LATE_DAYS, submittedAt } from './progress';
+import { calendarDays, groupOf, LATE_DAYS, waitingFrom } from './progress';
 
 /** 本机日期排成一列整数，隔一天差 1（不受夏令时影响）。读不出来是 null */
 export function dayNumber(at: string | Date): number | null {
@@ -61,7 +61,7 @@ export interface Waiting {
 export function waitingJobs(jobs: readonly Job[], now: Date = new Date()): Waiting {
   const waiting = jobs.filter((job) => groupOf(job) === 'submitted');
   const rows = waiting.flatMap((job) => {
-    const since = submittedAt(job); const days = since ? calendarDays(since, now.toISOString()) : null;
+    const since = waitingFrom(job); const days = since ? calendarDays(since, now.toISOString()) : null;
     return days === null ? [] : [{ job, days: Math.max(0, days) }];
   }).sort((a, b) => a.days - b.days);
   return { total: waiting.length, late: rows.filter((row) => row.days >= LATE_DAYS).length, rows };

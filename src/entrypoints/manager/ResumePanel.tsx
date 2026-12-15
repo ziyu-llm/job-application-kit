@@ -33,12 +33,15 @@ export function ResumePanel({ profile, lang, progress, splitError, navigate, onC
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState('');
   const [selected, setSelected] = useState<string>();
-  const [dialog, setDialog] = useState<'text' | 'delete'>();
+  const [dialog, setDialog] = useState<'text' | 'delete' | 'retry'>();
   const entries = resumeEntries(profile, lang);
   const [extraKey, setExtraKey] = useState<string>();
   const resume = profile.resumes[lang];
   const language = lang === 'zh' ? '中文' : '英文';
-  const retry = () => { setSelected(undefined); onSplit(); };
+  /** 重新识别会换掉的手动修改，有的话先确认 */
+  const edited = profile.fields.filter(field => field.userEdited && (field.lang === lang || field.lang === 'shared')).length;
+  const split = () => { setDialog(undefined); setSelected(undefined); onSplit(); };
+  const retry = () => edited ? setDialog('retry') : split();
   const bar = progress && <div className="pbar run" aria-hidden="true"><i /></div>;
 
   return <section aria-label="简历" className="resume-panel">
@@ -82,6 +85,8 @@ export function ResumePanel({ profile, lang, progress, splitError, navigate, onC
       </article>
     </div>}
     {resume && dialog === 'text' && <Dialog title="核对简历原文" wide onClose={() => setDialog(undefined)}><pre>{resume.text}</pre></Dialog>}
+    {resume && dialog === 'retry' && <Dialog title="重新识别简历" onClose={() => setDialog(undefined)}><p className="sub">识别完成后，{edited} 处手动修改将被替换，无法恢复。</p>
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={split}>确认重新识别</button></div></Dialog>}
     {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">将同时删除简历文件和识别出的{language}内容，包括手动修改过的。删除后无法恢复。</p>
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => { setDialog(undefined); setSelected(undefined); onChange(deleteResume(profile, lang)); }}>确认删除</button></div></Dialog>}
   </section>;

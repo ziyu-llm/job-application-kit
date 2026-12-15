@@ -1,5 +1,5 @@
 import { interviewGaps, interviewLang, withInterviewPack, type EngineApi, type EngineOptions } from '../../contracts';
-import { readProfile, readSettings, updateJobs } from '../../storage';
+import { readProfile, readSettings } from '../../storage';
 import { useGenerator, type Generator } from './useGenerator';
 
 export type InterviewPackGenerator = Generator<[]>;
@@ -12,7 +12,6 @@ export function useInterviewPack(engineFactory: (opts: EngineOptions) => EngineA
     const result = await engineFactory({ apiKey: settings.apiKey }).buildInterviewPack({
       jd: job.jd, notes: job.interviewNotes, gaps: interviewGaps(job), profile, lang: interviewLang(job),
     });
-    await updateJobs([job.id], latest => withInterviewPack(latest, result));
-    return result.dropped;
+    return { dropped: result.dropped, put: latest => withInterviewPack(latest, result) };
   });
 }

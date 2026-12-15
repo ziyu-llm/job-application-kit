@@ -2,33 +2,53 @@
 // 这中间切到别的页面再回来还看得到，也不会再点一次、重复花钱。
 import { useRef, useState } from 'react';
 import type { Job } from '../../contracts';
+import { updateJobs } from '../../storage';
 import { tryLock } from '../../storage/lock';
 
 /** 上次生成的结果：出了什么错，或者有几条没有依据被移除 */
-export interface GeneratorResult { error?: string; dropped?: number }
+export interface GeneratorResult<Args extends unknown[] = unknown[]> { error?: string; dropped?: number; /** 这次用的参数，重试时照旧 */ args?: Args }
 export interface Generator<Args extends unknown[]> {
   /** 正在生成的岗位 id */
   working: readonly string[];
   /** 按岗位 id 取 */
-  results: Readonly<Record<string, GeneratorResult>>;
+  results: Readonly<Record<string, GeneratorResult<Args>>>;
   /** 生成好、存下来了返回 true */
   generate: (job: Job, ...args: Args) => Promise<boolean>;
+  /** 撤销删除以后调：删掉期间生成好的补回去，不用再花一次钱 */
+  recover: (jobId: string) => Promise<void>;
 }
 
-/** work 生成并存好，返回移除了几条；存之前出错，旧内容都还在 */
-export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere: string, work: (job: Job, ...args: Args) => Promise<number>): Generator<Args> {
+/** 生成好的内容：移除了几条，怎么放进岗位 */
+export interface Made { dropped: number; put: (latest: Job) => Job }
+/** 生成成功了才换掉旧内容，出错时旧的都还在 */
+export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere: string, work: (job: Job, ...args: Args) => Promise<Made>): Generator<Args> {
   const [working, setWorking] = useState<string[]>([]);
-  const [results, setResults] = useState<Record<string, GeneratorResult>>({});
+  const [results, setResults] = useState<Record<string, GeneratorResult<Args>>>({});
   /** 连点两下时画面还没更新，靠这个挡住 */
   const running = useRef(new Set<string>());
+  /** 生成好时岗位已经被删掉的结果 */
+  const late = useRef(new Map<string, Made>());
+
+  async function save(jobId: string, made: Made) {
+    let found = false;
+    await updateJobs([jobId], latest => { found = true; return made.put(latest); });
+    if (found) late.current.delete(jobId); else late.current.set(jobId, made);
+  }
+  async function recover(jobId: string) {
+    const made = late.current.get(jobId);
+    if (made) await save(jobId, made);
+  }
 
   async function generate(job: Job, ...args: Args): Promise<boolean> {
     if (running.current.has(job.id)) return false;
     running.current.add(job.id); setWorking([...running.current]);
-    const report = (result: GeneratorResult) => setResults(current => ({ ...current, [job.id]: result }));
+    const report = (result: GeneratorResult<Args>) => setResults(current => ({ ...current, [job.id]: { ...result, args } }));
     report({});
     try {
-      const done = await tryLock(`${lock}:${job.id}`, async () => report({ dropped: await work(job, ...args) }));
+      const done = await tryLock(`${lock}:${job.id}`, async () => {
+        const made = await work(job, ...args);
+        await save(job.id, made); report({ dropped: made.dropped });
+      });
       if (!done.ran) report({ error: busyElsewhere });
       return done.ran;
     } catch (problem) {
@@ -38,5 +58,5 @@ export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere
       running.current.delete(job.id); setWorking([...running.current]);
     }
   }
-  return { working, results, generate };
+  return { working, results, generate, recover };
 }

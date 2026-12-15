@@ -15,11 +15,13 @@ interface Props {
   theme: Theme;
   onTheme: (theme: Theme) => void;
   onRestore: (data: StoredData) => Promise<void>;
+  /** 正在读取、识别简历：这时导入备份，识别完会把导入的内容盖掉 */
+  resumeBusy: boolean;
   notify: (text: string) => void;
 }
 const SPOT: Partial<Record<ManagerRoute['page'], string>> = { 'radar-settings': 'set-radar', backup: 'set-backup' };
 
-export function SettingsPage({ page, savedKey, onKey, radar, onRadar, theme, onTheme, onRestore, notify }: Props) {
+export function SettingsPage({ page, savedKey, onKey, radar, onRadar, theme, onTheme, onRestore, resumeBusy, notify }: Props) {
   useEffect(() => { const id = SPOT[page]; if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' }); }, [page]);
   return <section aria-label="设置"><header className="top"><h1>设置</h1><span className="sub">数据仅存本机，自动保存</span></header>
     <div className="set2">
@@ -27,6 +29,6 @@ export function SettingsPage({ page, savedKey, onKey, radar, onRadar, theme, onT
       <RadarSourcePanel radar={radar} onSaved={onRadar} />
       <section className="tile" aria-label="外观"><h3>外观</h3><div className="row"><div><b>主题</b><span className="sub">同时应用于主页面和插件浮窗</span></div>
         <div className="seg" role="group" aria-label="主题">{([['dark', '深色'], ['light', '浅色']] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={theme === value} onClick={() => onTheme(value)}>{label}</button>)}</div></div></section>
-      <BackupPanel onRestore={onRestore} notify={notify} />
+      <BackupPanel blocked={resumeBusy} onRestore={onRestore} notify={notify} />
     </div></section>;
 }

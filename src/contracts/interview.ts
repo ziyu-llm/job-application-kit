@@ -39,17 +39,17 @@ export function addInterviewNote<P extends NoteState>(
   job: P, input: { text: string; url?: string; lang?: Lang }, noteId: string, now: string = new Date().toISOString(),
 ): P {
   const text = input.text.trim();
-  if (!text) throw new Error('先选中或粘贴面经文字');
+  if (!text) throw new Error('请先填写面经内容。');
   const length = Array.from(text).length;
   if (length > INTERVIEW_NOTE_MAX_CHARS) {
-    throw new Error(`这篇面经有 ${length} 字，超过了 ${INTERVIEW_NOTE_MAX_CHARS} 字。请只选和面试题有关的部分`);
+    throw new Error(`这篇面经有 ${length} 字，超过了 ${INTERVIEW_NOTE_MAX_CHARS} 字，请只保留与面试题有关的部分。`);
   }
   if (job.interviewNotes.length >= INTERVIEW_NOTES_MAX) {
-    throw new Error(`一个岗位最多收 ${INTERVIEW_NOTES_MAX} 篇面经，先删掉一篇再加`);
+    throw new Error(`一个岗位最多收 ${INTERVIEW_NOTES_MAX} 篇面经，请先删除一篇。`);
   }
   const key = squash(text);
   if (job.interviewNotes.some((note) => { const old = squash(note.text); return old.includes(key) || key.includes(old); })) {
-    throw new Error('这篇面经已经收过了');
+    throw new Error('这篇面经已添加过。');
   }
   const note: Source = { id: sourceId.interviewNote(job.id, noteId), kind: 'interview_note', lang: input.lang ?? textLang(text), text };
   if (input.url && isHttpUrl(input.url)) note.url = input.url.trim();

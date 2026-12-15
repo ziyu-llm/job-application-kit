@@ -9,11 +9,12 @@ export function replaceResume(profile: Profile, resume: ResumeDoc): Profile {
     fields: profile.fields.filter(f => f.lang !== resume.lang && f.lang !== 'shared'),
   };
 }
-export function replaceFields(profile: Profile, resume: ResumeDoc, fields: ProfileField[]): Profile {
+/** keep：手动改过、这次不能冲掉的内容（第一次导入另一种语言时的共用内容）。和识别结果是同一项时留它 */
+export function replaceFields(profile: Profile, resume: ResumeDoc, fields: ProfileField[], keep: readonly ProfileField[] = []): Profile {
   const accepted = fields.filter(f =>
     (f.lang === resume.lang || f.lang === 'shared') && validateProfileField(f).ok &&
     fieldFoundInResume(f, resume.text),
-  ).map(({ userEdited: _ignored, ...field }) => field);
+  ).map(({ userEdited: _ignored, ...field }) => field).filter(f => !keep.some(one => one.id === f.id)).concat(keep);
   const ids = new Set(accepted.map(f => f.id));
   return { ...profile, fields: [
     ...profile.fields.filter(f => f.lang !== resume.lang && f.lang !== 'shared' && !ids.has(f.id)), ...accepted,

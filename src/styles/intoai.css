@@ -66,6 +66,14 @@ svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-wid
 
 /* 卡片、页头、工具条 */
 .tile { background: var(--card); border-radius: var(--r); padding: 20px 22px; min-width: 0; }
+/* 一行一个岗位的列表：新岗位、面试准备 */
+.nr { display: flex; gap: 12px; align-items: center; width: calc(100% + 24px); padding: 10px 12px; border: 0; border-radius: 12px; margin: 0 -12px; background: none; text-align: left; }
+.nr:hover { background: var(--s0); }
+.nr[aria-current=true] { background: var(--card2); }
+.nr div { flex: 1; min-width: 0; }
+.nr b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nr .meta { display: block; color: var(--ink2); font-size: 12.5px; }
+.nr em.n { font-style: normal; font-size: 17px; font-weight: 600; min-width: 30px; text-align: right; flex: none; }
 .tile h3 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
 .top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-height: 36px; margin-bottom: 18px; }
 .top h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
