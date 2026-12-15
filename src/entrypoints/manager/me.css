@@ -1,7 +1,7 @@
 /* 我的资料。数值照原型 app.html 的 ?p=me 抄 */
 .me fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .sheet { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 24px; }
-.fd .nil, .me .fd input:placeholder-shown { background-color: transparent; border: 1px dashed var(--ink3); color: var(--ink3); }
+.fd .nil { color: var(--ink3); }
 
 .me > .fail { margin-bottom: 14px; font-size: 13.5px; }
 
