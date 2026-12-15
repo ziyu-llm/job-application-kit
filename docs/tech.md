@@ -28,9 +28,13 @@ src/
   engine/           ← 调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
   storage/          ← 本地存储
   radar/            ← 岗位雷达：请求招聘接口、本地规则、查完怎么存、清单怎么列（v0.2，见第 8 节）
+  overlay/          ← 浮窗的外壳、位置、后台开关和口令
   styles/theme.css  ← 侧边栏和管理页共用的样式
   entrypoints/
     sidepanel/      ← 侧边栏
+    overlay/        ← 浮窗里的页面（v0.3，ADR 0009）
+    overlay-host.ts ← 放进网页的浮窗外壳
+    background.ts   ← 后台：点图标、浮窗开关、查询新岗位
     manager/        ← 管理页（新标签页）
     content.ts      ← 注入网页的脚本
   page/             ← 选中文字、记录点中的输入框、填入、识别网页语言
@@ -145,6 +149,7 @@ interface CompanyPack {
 | `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
 | `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
+| `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
 
@@ -154,6 +159,8 @@ interface CompanyPack {
 - **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/theme.css` 用 `body { font: inherit }` 盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
 - **截图要用 Chrome for Testing**：品牌版 Chrome 不认 `--load-extension`。用 Playwright 缓存里的那份（`~/Library/Caches/ms-playwright/chromium-*`）。在 Claude Code 里跑要关掉沙箱，否则 `chrome.storage` 不返回、页面停在「正在读取…」。
 - **侧边栏没法自动测**：Playwright 不支持侧边栏（见第 5 节）。`npm run shot` 把 `sidepanel.html` 当普通标签页打开来截，样子能看，但拿不到「当前标签页」，和网页有关的部分要靠手动清单。
+- **真插件测试里点一下会开新标签页的按钮**：原来那页会到后台，后面再怎么点都没反应，「点了没用」这类检查会假通过。点完要关掉新标签页、切回来。
+- **调试连接要复用**：轮询时每次都新连一次，攒上千个以后 Chrome 会慢到像卡死。
 - **新 worktree**：每个 worktree 单独 `npm install`（会生成 `.wxt/`，没有它类型检查和测试都会失败）；`node_modules` 不要做成指向别处的软链接（Vite 会拒绝加载仓库外的文件）；`.env` 不会跟过去，要真调模型时另外放。
 - **合并前试合并**：在临时 worktree 里把要合的分支合在一起，跑 `npm run check`，过了再真合。
 

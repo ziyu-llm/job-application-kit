@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+// 在真插件里试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页、放不了的网页。数据全是虚构的。
+//
+//   npm run try-overlay              本机测试网页，逐条写「过 / 不过」，有一条不过就以 1 退出
+//   npm run try-overlay -- --shots   另外给三种内容各截深浅色一张，存 private/shot/overlay/
+//   npm run try-overlay -- --sites '<网址>' '<网址>'   真招聘网站：比打开前后网页的排版，看关掉后留没留东西。只看不点
+//
+// 先 npm run build。在 Claude Code 里要关掉沙箱跑（见 shot-extension.mjs 开头）
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch, sleep, until } from './overlay/chrome.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2); const shots = args.includes('--shots'); const sites = args.includes('--sites') ? args.filter((a) => /^https?:/.test(a)) : [];
+const out = join(root, 'private/shot/overlay'); mkdirSync(out, { recursive: true });
+const { profile, packs, radar } = JSON.parse(readFileSync(join(root, 'private/shot/seed.backup.json'), 'utf8')).data;
+const seed = { profile, packs, radar, settings: { apiKey: null }, theme: 'dark', overlay: true };
+
+let failed = 0;
+const check = (name, ok, seen) => { if (!ok) failed++; console.log(`${ok ? '过  ' : '不过'}  ${name}${seen === undefined ? '' : `  → ${typeof seen === 'string' ? seen : JSON.stringify(seen)}`}`); };
+
+const hostile = readFileSync(join(root, 'scripts/overlay/hostile.html'), 'utf8');
+const plain = '<!doctype html><meta charset="utf-8"><title>普通网页</title><body style="font:16px sans-serif"><h1>普通网页</h1><input id="typing"><p style="height:2400px">很长的内容</p>';
+const server = createServer((request, reply) => {
+  const headers = { 'content-type': 'text/html; charset=utf-8' };
+  if (request.url.startsWith('/coep')) { headers['cross-origin-embedder-policy'] = 'require-corp'; headers['cross-origin-opener-policy'] = 'same-origin'; }
+  if (request.url.startsWith('/csp')) headers['content-security-policy'] = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
+  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : plain);
+});
+await new Promise((ok) => server.listen(0, ok));
+const base = `http://localhost:${server.address().port}`;
+const chrome = await launch(join(root, '.output/chrome-mv3'), seed);
+const { open, icon, tools, attach, targets } = chrome;
+await sleep(500);
+
+/** 这一页上浮窗的内容。多个标签页同时开着时按外面那一页找 */
+async function overlays() { return (await targets()).filter((t) => t.type === 'iframe' && t.url.includes('overlay.html')); }
+const inside = async (tab) => {
+  const mine = (await overlays()).filter((t) => t.parentFrameId === tab.targetId);
+  return mine.length ? attach(mine.at(-1).targetId) : null;
+};
+const ready = (tab) => until(async () => { const f = await inside(tab); return f && await f.ev("document.querySelector('.popb')?.innerText.length > 5 && !document.querySelector('.first') && document.getElementById('root').dataset.visible === 'true'") ? f : null; });
+const box = (tab) => tab.ev("(() => { const all = document.querySelectorAll('intoai-overlay'); const r = all[0]?.getBoundingClientRect(); return { n: all.length, ...(r ? { x: r.x, y: r.y, w: r.width, h: r.height } : {}) }; })()");
+const gone = (tab) => until(async () => (await box(tab)).n === 0);
+const near = (a, b, by = 2) => Math.abs(a - b) <= by;
+const spot = (frame, selector) => frame.ev(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+async function press(tab, frame, selector) {
+  const at = await box(tab); const p = await spot(frame, selector);
+  for (const type of ['mousePressed', 'mouseReleased']) await tab.mouse(type, at.x + p.x, at.y + p.y);
+}
+async function drag(tab, dx, dy) {
+  const at = await box(tab); const from = { x: at.x + 120, y: at.y + 24 };
+  await tab.mouse('mousePressed', from.x, from.y);
+  for (let i = 1; i <= 8; i++) { await tab.mouse('mouseMoved', from.x + dx * i / 8, from.y + dy * i / 8); await sleep(20); }
+  await tab.mouse('mouseReleased', from.x + dx, from.y + dy); await sleep(250);
+  return { before: at, after: await box(tab) };
+}
+const mains = async () => (await targets()).filter((t) => t.type === 'page' && t.url.includes('manager.html'));
+const size = (tab, width, height) => tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+
+try {
+  if (sites.length) await trySites(); else { await basics(); await manyTabs(); await hostilePage(); await odd(); if (shots) await states(); }
+  check('插件后台没有报错', chrome.problems.length === 0, chrome.problems);
+} catch (error) { console.error(error); failed++; }
+finally { await chrome.close(); server.close(); }
+console.log(failed ? `\n${failed} 条不过` : '\n全部通过');
+process.exit(failed ? 1 : 0);
+
+async function basics() {
+  console.log('\n— 开关、拖动、大小');
+  const tab = await open(`${base}/plain`); await size(tab, 1280, 800);
+  const times = [];
+  for (let i = 0; i < 5; i++) {
+    const from = performance.now(); await icon(tab); const f = await ready(tab); times.push(Math.round(performance.now() - from));
+    if (!f) break;
+    await sleep(500); await icon(tab); await gone(tab);
+  }
+  check('点图标到能用不超过 500 毫秒（5 次，含测试自己的等待）', times.length === 5 && Math.max(...times) <= 500, times);
+  check('再点图标就关，网页上不留东西', (await box(tab)).n === 0);
+  await icon(tab); await ready(tab); await sleep(600);
+  const at = await box(tab);
+  check('默认在右上角', near(at.x, 1280 - 368 - 16, 18) && near(at.y, 16), at);
+  await tab.mouse('mousePressed', 300, 500); await tab.mouse('mouseReleased', 300, 500); await sleep(200);
+  check('点网页不会关', (await box(tab)).n === 1);
+  const d = await drag(tab, -300, 120);
+  check('按住顶部能拖，跟手', near(d.after.x, d.before.x - 300) && near(d.after.y, d.before.y + 120), d);
+  const far = await drag(tab, 540, 620);
+  check('拖不出窗口，停在边上', near(far.after.x + far.after.w, 1272) && near(far.after.y + far.after.h, 792), far.after);
+  await size(tab, 700, 400); await sleep(400); const small = await box(tab);
+  check('缩小窗口还整个看得见', small.x >= 0 && small.y >= 0 && small.x + small.w <= 700 && small.y + small.h <= 400, small);
+  await size(tab, 1024, 640); await sleep(500); const f = await inside(tab);
+  const fits = await f.ev("(() => { const b = document.querySelector('.popb'), last = document.querySelector('.cta'); last.scrollIntoView({ block: 'end' }); const r = last.getBoundingClientRect(); return { scrolls: b.scrollHeight > b.clientHeight, button: r.bottom <= b.getBoundingClientRect().bottom + 1, sideways: b.scrollWidth > b.clientWidth }; })()");
+  check('1024×640：主按钮够得着，没有横向滚动', fits.button && !fits.sideways, fits);
+  await size(tab, 1280, 800); await sleep(300); await drag(tab, -400, -100); const kept = await box(tab);
+  check('再拖一次也行', near(kept.x, 504), kept);
+  await tab.send('Page.reload'); await ready(tab); await sleep(600); const reloaded = await box(tab);
+  check('刷新后自动回来，位置不变', reloaded.n === 1 && near(reloaded.x, kept.x) && near(reloaded.y, kept.y), reloaded);
+  await tab.send('Page.navigate', { url: `${base}/next` }); await sleep(600); await ready(tab); await sleep(400); const moved = await box(tab);
+  check('跳转后自动回来，位置不变', moved.n === 1 && near(moved.x, kept.x) && near(moved.y, kept.y), moved);
+  await press(tab, await inside(tab), '.ib'); check('点 × 关掉', !!await gone(tab));
+  await tab.send('Page.reload'); await sleep(1500); check('点过 × 以后，刷新不再出现', (await box(tab)).n === 0);
+  await tab.ev('history.back()'); await sleep(1500); check('点过 × 以后，后退也不再出现', (await box(tab)).n === 0);
+  await Promise.all([icon(tab), icon(tab), icon(tab)]); await sleep(1500); check('连点 3 下只有 1 个', (await box(tab)).n === 1);
+  await icon(tab); await gone(tab); await tab.send('Emulation.clearDeviceMetricsOverride');
+  // 浏览器自己的放大，不是模拟出来的
+  const tabId = await tools.ev(`chrome.tabs.query({}).then((all) => all.find((t) => t.url?.startsWith('${base}')).id)`);
+  await tools.ev(`chrome.tabs.setZoom(${tabId}, 1.5)`); await sleep(300);
+  await icon(tab); await ready(tab); await sleep(600); const zoomed = await drag(tab, -150, 90);
+  check('放大到 150% 也跟手', near(zoomed.after.x, zoomed.before.x - 150, 3) && near(zoomed.after.y, Math.min(zoomed.before.y + 90, zoomed.after.y), 3), zoomed);
+  await tab.shot(join(out, 'zoom-150.png'));
+  await tools.ev(`chrome.tabs.setZoom(${tabId}, 1)`); await tab.close();
+}
+
+async function manyTabs() {
+  console.log('\n— 三个标签页');
+  const tabs = []; for (const name of ['a', 'b', 'c']) tabs.push(await open(`${base}/${name}`, true));
+  await sleep(500); const opened = (await overlays()).length;
+  await icon(tabs[0]); await sleep(1200);
+  check('只在点的那个标签页出现', (await box(tabs[0])).n === 1 && (await box(tabs[1])).n === 0 && opened === 0);
+  await icon(tabs[1]); await icon(tabs[2]); await sleep(1500);
+  const before = await box(tabs[2]); await drag(tabs[1], -200, 80); const all = [await box(tabs[0]), await box(tabs[1]), await box(tabs[2])];
+  check('拖一个，别的不动', near(all[1].x, before.x - 200) && all[0].x === before.x && all[2].x === before.x, all.map((b) => b.x));
+  await icon(tabs[0]); await gone(tabs[0]); check('关一个，别的还在', (await box(tabs[1])).n === 1 && (await box(tabs[2])).n === 1);
+  for (const tab of tabs) await tab.close();
+}
+
+async function hostilePage() {
+  console.log('\n— 恶意测试网页');
+  const tab = await open(`${base}/hostile`); await size(tab, 1280, 800);
+  await tab.ev('forge()'); await sleep(800);
+  check('网页不能自己打开浮窗', (await overlays()).length === 0);
+  await tab.ev("document.querySelector('intoai-overlay')?.remove(); document.documentElement.dataset.x = ''");
+  await icon(tab); const f = await ready(tab); await sleep(700);
+  check('网页的样式影响不到浮窗', await f.ev("getComputedStyle(document.querySelector('.pop')).fontSize") === '14px' && (await box(tab)).w === 368);
+  const seen = await tab.ev('read()');
+  check('读不到浮窗内容、网址、本机存储', seen.shadow === 'null' && seen.url.startsWith('拒绝') && seen.text.startsWith('拒绝') && seen.storage === 'undefined' && seen.runtime === 'undefined' && !seen.globals.length && !seen.resources.length && !seen.heard.some((text) => text.includes(chrome.id)), seen);
+  const tabId = await tools.ev(`chrome.tabs.query({}).then((all) => all.find((t) => t.url?.includes('/hostile')).id)`);
+  const denied = await tools.ev(`chrome.scripting.executeScript({ target: { tabId: ${tabId} }, func: () => chrome.storage.local.get(null).then((d) => 'READ ' + Object.keys(d), (e) => 'DENIED ' + e.message) }).then((r) => r[0].result)`);
+  check('插件放进网页的脚本也读不到本机存储', denied.startsWith('DENIED'), denied);
+  check('网址里的口令已经擦掉', !(await f.ev('location.href')).includes('#'));
+  await tab.ev(`embed('chrome-extension://${chrome.id}/overlay.html#guess.dark')`); await sleep(900);
+  const embeds = async () => { const found = []; for (const t of await overlays()) { const one = await attach(t.targetId); found.push(await one.ev("document.body?.innerText ?? ''").catch(() => '')); } return found; };
+  check('拿固定网址嵌入，看不到资料', (await embeds()).filter(Boolean).length === 1);
+  await tab.ev("document.getElementById('embedded').remove()");
+  const leaked = await f.ev('location.href'); await tab.ev(`embed(${JSON.stringify(`${leaked}#guess.dark`)})`); await sleep(1200);
+  check('就算动态网址漏了，自己嵌入也看不到资料', (await embeds()).filter(Boolean).length === 1, await embeds().then((all) => all.map((t) => t.length)));
+  await tab.ev("document.getElementById('embedded').remove()");
+
+  // 拿「我的资料」当靶子：点中会多开一个标签页
+const hit = async () => {
+    const known = (await mains()).map((t) => t.targetId); await press(tab, await inside(tab), 'footer .u'); await sleep(500);
+    const opened = (await mains()).filter((t) => !known.includes(t.targetId));
+    // 新标签页会把这一页挤到后台，后台的网页点不到、也不判断看不看得见。关掉它，切回来
+    for (const t of opened) await chrome.raw('Target.closeTarget', { targetId: t.targetId });
+    await chrome.raw('Target.activateTarget', { targetId: tab.targetId }); await sleep(300);
+    return opened.length;
+  };
+  check('正常时按钮有用', await hit() === 1);
+  for (const name of await tab.ev('Object.keys(tricks)')) {
+    const before = await box(tab); await tab.ev(`tricks[${JSON.stringify(name)}]()`); await sleep(/整页/.test(name) ? 2500 : 500); const after = await box(tab); const opened = await hit(); await tab.ev('undo()'); await ready(tab); check(`　　复原后还能点`, await hit() === 1);
+    const back = after.n === 1 && near(after.x, before.x) && near(after.h, before.h);
+    // 整页调透明、加滤镜影响不到浮窗：它在浏览器最上层，用户看得清清楚楚，点击该有效
+    const [says, ok] = /外壳/.test(name) ? ['改回来了', back] : /整页/.test(name) ? ['影响不到浮窗，照常能点', opened === 1] : ['点了没用', opened === 0];
+    check(`骗点击：${name}（${says}）`, ok, { opened });
+  }
+  check('复原以后按钮又能用', await hit() === 1);
+  await tab.ev('hijack()'); await sleep(1500); const again = await ready(tab);
+  check('网页换不掉浮窗里的网页', !!again && (await box(tab)).n === 1);
+  await tab.ev("document.querySelector('intoai-overlay').remove()"); await sleep(1500); check('网页删掉浮窗：补回来', (await box(tab)).n === 1);
+  await tab.ev("window.fight = setInterval(() => document.querySelector('intoai-overlay')?.remove(), 30)"); await sleep(6000); await tab.ev('clearInterval(fight)'); await sleep(1500);
+  check('网页一直删：不再跟它抢', (await box(tab)).n === 0);
+  await tab.close();
+}
+
+async function odd() {
+  console.log('\n— 特别的网页');
+  const tab = await open(`${base}/plain`); await size(tab, 1280, 800); await icon(tab); const f = await ready(tab); await sleep(600);
+  await f.ev('window.mark = 1');
+  await tab.ev("document.body.insertAdjacentHTML('beforeend', '<dialog id=d><p>网站自己的对话框</p></dialog>'); d.showModal()"); await sleep(700);
+  const n = (await mains()).length; const inDialog = await inside(tab); await press(tab, inDialog, 'footer .u'); await sleep(600);
+  check('网站弹出原生对话框：浮窗还能点，内容没有重新加载', (await mains()).length === n + 1 && await inDialog.ev('window.mark') === 1);
+  await chrome.raw('Target.activateTarget', { targetId: tab.targetId }); await sleep(300);
+  await tab.ev('d.close()'); await sleep(600); check('对话框关掉：浮窗还在', (await box(tab)).n === 1 && await tab.ev("document.querySelector('intoai-overlay').parentNode === document.documentElement"));
+  await tab.ev("document.documentElement.replaceWith(Object.assign(document.createElement('html'), { innerHTML: '<body><h1>换掉了</h1></body>' }))"); await sleep(1500);
+  check('网页换掉整个 html：补回来', (await box(tab)).n === 1 && !!await ready(tab)); await tab.close();
+  const csp = await open(`${base}/csp`); await icon(csp); check('网页禁止一切 iframe（CSP）也能开', !!await ready(csp)); await csp.close();
+  let before = (await mains()).length;
+  const coep = await open(`${base}/coep`); await icon(coep); await sleep(4200);
+  check('开了 COEP 放不进去：打开主页面，网页上不留东西', (await mains()).length === before + 1 && (await box(coep)).n === 0); await coep.close();
+  before = (await mains()).length; const version = await open('chrome://version'); await icon(version); await sleep(800);
+  check('Chrome 自带页面：打开主页面', (await mains()).length === before + 1); await version.close();
+  const main = await open(`chrome-extension://${chrome.id}/manager.html`); before = (await mains()).length; await icon(main); await sleep(800);
+  check('已经在主页面上：不再多开一个', (await mains()).length === before);
+  await tools.ev('chrome.storage.local.set({ overlay: false })'); await sleep(500);
+  check('设置里换回侧边栏：点图标开侧边栏', (await tools.ev('chrome.sidePanel.getPanelBehavior()')).openPanelOnActionClick === true); await tools.ev('chrome.storage.local.set({ overlay: true })'); await sleep(300);
+}
+
+async function states() {
+  console.log('\n— 截图');
+  const never = { seen: {}, jobs: [] }; const none = { ...radar, jobs: [] };
+  for (const theme of ['dark', 'light']) for (const [name, value] of Object.entries({ latest: radar, first: never, zero: none })) {
+    await tools.ev(`chrome.storage.local.set(${JSON.stringify({ radar: value, theme })})`);
+    const tab = await open(`${base}/plain`); await size(tab, 1280, 800); await icon(tab); await ready(tab); await sleep(700);
+    await tab.shot(join(out, `${name}-${theme}.png`)); await tab.close();
+  }
+  console.log(`截图在 ${out}`);
+}
+
+async function trySites() {
+  // 网页上前 1500 个元素的位置、大小、颜色、字号
+  const look = "JSON.stringify([...document.querySelectorAll('body *')].slice(0, 1500).map((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return [e.tagName, r.x, r.y, r.width, r.height, s.color, s.fontSize]; }))";
+  for (const url of sites) {
+    const host = new URL(url).host; console.log(`\n— ${host}`);
+    const tab = await open(url); await size(tab, 1280, 800);
+    // 等网页自己加载完：隔 1.5 秒看两次一模一样才开始比，最多等 40 秒
+    let before = []; let calm = false; let moving = new Set();
+    for (const end = Date.now() + 40000; Date.now() < end && !calm;) { await sleep(1500); const now = JSON.parse(await tab.ev(look).catch(() => '[]')); calm = now.length > 60 && JSON.stringify(now) === JSON.stringify(before); moving = new Set(now.flatMap((one, i) => JSON.stringify(one) === JSON.stringify(before[i]) ? [] : [i])); before = now; }
+    if (!calm) console.log(`—     ${moving.size} 个元素自己一直在动（没开浮窗时就这样），不比它们`); const from = performance.now(); await icon(tab); const f = await ready(tab); const took = Math.round(performance.now() - from);
+    check('能打开', !!f, `${took} 毫秒`); if (!f) { await tab.close(); continue; }
+    await sleep(800); const after = JSON.parse(await tab.ev(look));
+    const changed = before.filter((one, i) => !moving.has(i) && JSON.stringify(one) !== JSON.stringify(after[i])).length;
+    check(`网页上 ${before.length} 个元素没变`, changed === 0 && before.length === after.length, { changed });
+    check('浮窗字号照旧', await f.ev("getComputedStyle(document.querySelector('.pop')).fontSize") === '14px');
+    await tab.shot(join(out, `site-${host}.png`));
+    const scrolled = await tab.ev("(async () => { const s = [document.scrollingElement, ...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 100 && /auto|scroll|visible/.test(getComputedStyle(e).overflowY)); if (!s) return '没有可滚动的'; const a = s.scrollTop; s.scrollTop = a + 100; await new Promise((r) => setTimeout(r, 300)); const ok = s.scrollTop !== a; s.scrollTop = a; return ok; })()");
+    check('网页能滚动', scrolled !== false, String(scrolled));
+    const typed = await tab.ev("(() => { const i = [...document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]),textarea')].find((e) => e.getBoundingClientRect().width > 40 && !e.disabled && !e.readOnly); if (!i) return false; i.focus(); window.__i = i; window.__old = i.value; return true; })()");
+    if (typed) { await tab.send('Input.insertText', { text: '虚构' }); await sleep(200); check('网页输入框能打字', await tab.ev("window.__i.value.includes('虚构')")); }
+    else console.log('—     这一页没有能打字的框');
+    await icon(tab); check('关掉后不留东西', !!await gone(tab)); await tab.close();
+  }
+}

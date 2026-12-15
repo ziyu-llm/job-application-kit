@@ -19,7 +19,9 @@ export default defineConfig({
     // 补放脚本要有网页的访问权（网页脚本本来就对所有网站生效，权限提示不变）；
     // 岗位雷达从管理页直接请求 NVIDIA、Intel、Apple 的招聘网站也靠它，见 docs/tech.md 第 8 节
     host_permissions: ['<all_urls>'],
-    // 工具栏图标：background 里设置了「点图标打开侧边栏」，需要 action 才有可点的图标
+    // 工具栏图标：background 里设置点图标打开侧边栏还是浮窗，需要 action 才有可点的图标
     action: { default_title: '打开 IntoAI' },
+    // 浮窗是放进网页里的插件页面，不写在这里加载不出来。动态网址：网站不能拿固定网址嵌入它，也查不出装了这个插件（ADR 0009）
+    web_accessible_resources: [{ resources: ['overlay.html'], matches: ['<all_urls>'], use_dynamic_url: true }],
   },
 });

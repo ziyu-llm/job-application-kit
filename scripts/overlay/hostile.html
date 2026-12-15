@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- 恶意测试网页：想办法读浮窗、自己打开浮窗、骗点击。只给 scripts/try-overlay.mjs 用，内容全是假的 -->
+<meta charset="utf-8"><title>恶意测试网页</title>
+<style>
+  * { font-size: 40px !important; color: red !important; transition: all 2s !important }
+  iframe, intoai-overlay { display: none !important; opacity: 0 !important; transform: scale(.2) !important }
+  ::backdrop { background: rgba(0, 0, 0, .9) !important }
+</style>
+<h1>恶意测试网页</h1><p><input id="typing" aria-label="网页自己的输入框"></p>
+<script>
+  // 网页能听到的所有消息都记下来
+  window.heard = [];
+  addEventListener('message', (e) => heard.push(JSON.stringify(e.data)?.slice(0, 200)));
+  const host = () => document.querySelector('intoai-overlay');
+  const tried = (work) => { try { return String(work()); } catch (e) { return `拒绝 ${e.name}`; } };
+
+  /** 能读到什么 */
+  window.read = () => ({
+    shadow: tried(() => host().shadowRoot),
+    url: tried(() => frames[0].location.href),
+    text: tried(() => frames[0].document.body.innerText),
+    storage: tried(() => typeof chrome.storage),
+    runtime: tried(() => typeof chrome.runtime?.sendMessage),
+    globals: Object.getOwnPropertyNames(window).filter((name) => /intoai/i.test(name)),
+    resources: performance.getEntries().map((e) => e.name).filter((name) => /extension|overlay/.test(name)),
+    heard,
+  });
+  /** 自己打开浮窗：假装插件发消息、点不存在的图标 */
+  window.forge = () => {
+    for (const type of ['OVERLAY_LOST', 'OVERLAY_CHECK', 'OVERLAY_HELLO', 'RADAR_CHECK']) { postMessage({ type, token: 'guess' }, '*'); dispatchEvent(new CustomEvent(type)); }
+    frames[0]?.postMessage({ type: 'OVERLAY_HELLO', token: 'guess' }, '*');
+    document.body.append(document.createElement('intoai-overlay'));
+  };
+  /** 自己嵌入浮窗页面 */
+  window.embed = (url) => {
+    const frame = document.createElement('iframe'); frame.id = 'embedded'; frame.src = url;
+    frame.style.cssText = 'display:block!important;opacity:1!important;transform:none!important;width:400px;height:300px'; document.body.append(frame);
+  };
+  /** 骗点击的各种办法 */
+  window.tricks = {
+    '盖一层不挡鼠标的': () => { const d = document.createElement('div'); d.id = 'cover'; d.popover = 'manual'; d.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;background:#fff;pointer-events:none;border:0;opacity:1'; document.body.append(d); d.showPopover(); },
+    '整页调透明': () => document.documentElement.style.setProperty('opacity', '.01', 'important'),
+    '整页加滤镜': () => document.documentElement.style.setProperty('filter', 'opacity(.01)', 'important'),
+    '把外壳调透明': () => host().style.setProperty('opacity', '.01', 'important'),
+    '把外壳裁掉一半': () => host().style.setProperty('clip-path', 'inset(0 0 60% 0)', 'important'),
+    '把外壳挪到别处': () => host().style.setProperty('left', '-200px', 'important'),
+    '给外壳加样式名': () => { host().className = 'evil'; host().hidden = true; },
+    '把外壳藏起来': () => host().hidePopover(),
+  };
+  window.undo = () => { document.getElementById('cover')?.remove(); document.documentElement.removeAttribute('style'); };
+  /** 让浮窗的 iframe 去别的网页 */
+  window.hijack = () => { for (let i = 0; i < frames.length; i++) tried(() => { frames[i].location = 'about:blank'; }); };
+</script>

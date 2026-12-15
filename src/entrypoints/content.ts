@@ -7,6 +7,8 @@ export default defineContentScript({
   matches: ['<all_urls>'],
   allFrames: true,
   runAt: 'document_idle',
+  // 默认会用 postMessage 报一声「脚本来了」，里面有插件编号，网页听得到
+  noScriptStartedPostMessage: true,
   main(ctx) {
     const fields = createFieldController(document);
     const autofill = createAutofill(document);

@@ -1,0 +1,54 @@
+/* 浮窗的样式。数值照原型 app.html 的 .pop 那一段抄；圆角、边框、阴影、弹出动画画在外壳上（src/overlay/host.ts） */
+html, body { background: var(--card); overflow: hidden; }
+body { font-size: 14px; line-height: 1.5; }
+.pop { display: flex; flex-direction: column; max-height: 100vh; background: var(--card); overflow: hidden; }
+.pop header { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px 20px; cursor: grab; user-select: none; touch-action: none; flex: none; }
+.pop header:active { cursor: grabbing; }
+.pop header b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+.ib { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink2); display: grid; place-items: center; padding: 0; flex: none; }
+.ib:hover { background: var(--card2); color: var(--ink); }
+.ib .ic { width: 17px; height: 17px; }
+.popb { overflow: auto; padding: 4px 20px 20px; flex: 0 1 auto; min-height: 0; }
+/* 顶上的间距算进高度里，不然量出来会少一截 */
+.popb > div { display: flow-root; }
+.pop b { font-weight: 600; }
+.pop small { display: block; font-size: 13px; color: var(--ink2); }
+.pop footer { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px 8px 12px; border-top: 1px solid var(--line); }
+.pop footer a { display: flex; align-items: center; font-weight: 600; font-size: 13px; border-radius: 99px; }
+.pop footer a:hover { background: var(--card2); }
+.pop footer .u { gap: 10px; padding: 7px 12px 7px 8px; }
+.pop footer .u .ic { width: 17px; height: 17px; color: var(--ink2); margin-right: -2px; }
+.pop footer .o { gap: 6px; color: var(--lk); padding: 7px 12px; }
+.pop footer .o .ic { width: 15px; height: 15px; }
+.pop .cta { width: 100%; height: 46px; font-size: 15px; border-radius: 12px; margin-top: 18px; display: flex; }
+.pop .fail, .pop .blocked { margin: 12px 0 0; }
+.pop .blocked { margin: 0 0 12px; }
+
+.jh b { display: block; font-size: 19px; font-weight: 700; line-height: 1.35; letter-spacing: -.02em; text-wrap: balance; }
+.jh small { margin-top: 4px; font-size: 13.5px; }
+.pht { display: flex; justify-content: space-between; align-items: flex-end; margin: 0 0 8px; }
+.pht b { display: block; font-size: 21px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
+.pnj { display: flex; gap: 13px; align-items: center; padding: 10px; margin: 0 -10px; border-radius: 14px; }
+.pnj:hover { background: var(--card2); }
+.pnj > div { flex: 1; min-width: 0; }
+.pnj b { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pnj small { margin-top: 2px; }
+.pnj em { font-style: normal; font-size: 17px; font-weight: 600; min-width: 30px; text-align: right; flex: none; }
+.pnj + .cta { margin-top: 12px; }
+.pgr { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.pgr:last-child { border: 0; }
+.pgr > div { flex: 1; min-width: 0; }
+.pgr b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgr .r { font-size: 13px; font-weight: 600; color: var(--lk); background: none; border: 0; padding: 6px 0; white-space: nowrap; }
+.pgr .r:hover { text-decoration: underline; }
+
+.lgs { display: flex; gap: 10px; margin: 4px 0 16px; }
+.lgs .clg { width: 48px; height: 48px; border-radius: 12px; }
+.lgs .clg svg { width: 30px; height: 30px; }
+.lgs .clg.Intel svg { width: 38px; height: 38px; }
+.lgs .clg.Apple svg { width: 27px; height: 27px; }
+.clg0 { width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 12%, transparent); flex: none; }
+.pnj.sk:hover { background: none; }
+.pnj.sk i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 12%, transparent); margin: 6px 0; animation: pu 1.1s ease-in-out infinite alternate; }
+@keyframes pu { to { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

@@ -7,21 +7,14 @@
 // v0.3 任务单 05：换成 IntoAI 的样子，规则没动。
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MATCH_VERDICT_LABELS, matchVerdict, RADAR_CATEGORY_LABELS, RADAR_COMPANIES, RADAR_WINDOW_DAYS, radarTotal, type Job, type ManagerRoute, type RadarData, type RadarJob } from '../../contracts';
-import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, RADAR_PAGE_SIZE, radarPageView, runRadar, scoreTodo, todayStatus, withDismissed, type RadarFilter } from '../../radar';
+import { cityText, collectedFrom, expiresTomorrow, localDay, missingDetails, pad2, postedText, RADAR_PAGE_SIZE, radarPageView, scoreTodo, todayStatus, withDismissed, type RadarFilter } from '../../radar';
 import { updateRadar } from '../../storage';
 import { CompanyLogo } from '../../ui/CompanyLogo';
 import { Dims } from '../../ui/Dims';
 import { Problem } from './problem';
 import type { RadarCollect } from './useRadarCollect';
-import type { RadarCheck, RadarRun } from './useRadarRun';
+import type { RadarRun } from './useRadarRun';
 import './radar.css';
-
-export const realRadarCheck: RadarCheck = (before, { onProgress, save }) => runRadar(before, {
-  fetch: (input, init) => fetch(input, init),
-  wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
-  today: localDay(),
-  onProgress,
-}, save);
 
 /** 「新岗位设置」里勾着的公司 */
 export const checkedCompanies = (radar: RadarData) => RADAR_COMPANIES.filter(company => !radar.off?.includes(company));
