@@ -135,7 +135,7 @@ describe('收进来', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]!.match).toBeUndefined();
     expect(detail().querySelector('[role=alert]')?.textContent).toContain('网络断了');
-    expect(detail().textContent).toContain('匹配度尚未生成，可在侧边栏中生成');
+    expect(detail().textContent).toContain('匹配度尚未生成，可在「我的投递」中生成');
     expect(button('已收进来，查看')).toBeTruthy();
     // 在「我的投递」里删掉这个岗位以后，又能收，旧的报错不留着
     await act(async () => writeJobs([]));

@@ -70,7 +70,7 @@ describe('Claude 调用层：SDK 完全模拟，不发送网络请求', () => {
   });
 
   it.each([
-    [new Anthropic.AuthenticationError(401, {}, 'sensitive request details', new Headers()), 'Claude API key 不正确，请在管理页检查或重新填写'],
+    [new Anthropic.AuthenticationError(401, {}, 'sensitive request details', new Headers()), 'Claude API key 不正确，请在主页面检查或重新填写'],
     [new Anthropic.PermissionDeniedError(403, {}, 'sensitive request details', new Headers()), '没有调用 Claude 的权限，或所在地区不支持，请检查账户权限和地区限制'],
     [new Anthropic.RateLimitError(429, {}, 'sensitive request details', new Headers()), 'Claude 请求太频繁或额度不够，请稍后重试并检查账户额度'],
     [new Anthropic.APIConnectionError({ message: 'sensitive request details' }), '无法连接 Claude，请检查网络；中国大陆需要配置代理'],

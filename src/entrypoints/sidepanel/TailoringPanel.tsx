@@ -45,7 +45,7 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
   async function generate() { await run(async () => {
     const [p, settings] = await Promise.all([readProfile(), readSettings()]); setProfile(p);
     if (!p.resumes[lang]) throw new MissingResumeError(lang);
-    if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
+    if (!settings.apiKey) throw new Error('请先在主页面填写 API key。');
     const result = await engineFactory({ apiKey: settings.apiKey }).buildTailoring({ jd: job.jd, profile: p, lang });
     await onSave(current => withTailoring(current, result)); onIndexChange(0); setShowLanguage(false);
     if (result.dropped > 0) setNotice(`有 ${result.dropped} 条与原文不符，已移除`);
@@ -125,7 +125,7 @@ export const TailoringPanel = forwardRef<TailoringHandle, Props>(function Tailor
       </div>}
       <div className="regenerate"><button className="link" onClick={() => setShowLanguage(!showLanguage)}>换一种语言重新生成</button>{showLanguage && <>{picker}<button onClick={() => void generate()}>重新生成改动清单</button></>}</div>
     </>}
-    <button type="button" className="manager-link" onClick={openManager}><span><strong>在管理页对照修改</strong><small>查看每处改动在简历中的位置</small></span><span aria-hidden="true">↗</span></button>
+    <button type="button" className="manager-link" onClick={openManager}><span><strong>在主页面对照修改</strong><small>查看每处改动在简历中的位置</small></span><span aria-hidden="true">↗</span></button>
     {missing && <p role="alert" className="error">{missing}</p>}
     </fieldset><div aria-live="polite">{busy && <p role="status">正在处理…</p>}{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{notice}</p>}</div>
   </section>;

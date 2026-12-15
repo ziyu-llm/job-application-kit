@@ -59,7 +59,7 @@ export function FillAssistant({ target, connection, lang, job, onSave, engineFac
       if (hasOwnWriting(job, question, lang)) throw new Error('这道题已有回答，里面有你自己写的内容，重新生成会丢掉。确定要重写，请先在「已生成的回答」里删除原来那条。');
       const [p, settings] = await Promise.all([readProfile(), readSettings()]); setProfile(p);
       if (!p.resumes[lang]) throw new MissingResumeError(lang);
-      if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
+      if (!settings.apiKey) throw new Error('请先在主页面填写 API key。');
       const result = await engineFactory({ apiKey: settings.apiKey }).buildOpenAnswer({ jd: job.jd, profile: p, lang, question: question.trim(), limit });
       await onSave(current => withOpenAnswer(current, result));
       if (manual) { setAdding(false); setQuestionDraft(''); }

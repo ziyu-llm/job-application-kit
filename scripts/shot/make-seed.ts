@@ -37,12 +37,12 @@ const PLAN: Plan[] = [
   { company: '望舒医疗', role: '医学影像算法工程师', group: 'ended', endReason: 'offer', days: 3, score: 62 },
 ];
 const LONG: Plan = { company: '星澜未来人工智能科技（上海）有限公司北京第二分公司大模型事业部', role: 'Senior Staff Machine Learning Engineer, 多模态大模型训练与推理基础设施方向（2027 届校园招聘提前批）', group: 'todo', days: 1, score: 100 };
-const GROUPS: JobGroup[] = ['todo', 'todo', 'submitted', 'submitted', 'ended'];
+const GROUPS: JobGroup[] = ['todo', 'submitted', 'submitted', 'submitted', 'ended'];
 
 it('生成截图用的虚构数据', async () => {
   const jds = loadJds();
   expect(jds.length, 'tests/fixtures/jds 里没有岗位描述').toBeGreaterThan(0);
-  // 大数据：面试中一个都没有，已投递和待投递各 80 个左右，第一个名字特别长
+  // 大数据：面试中一个都没有，已投递 119 个，第一个名字特别长
   const plans: Plan[] = big ? [LONG, ...Array.from({ length: 199 }, (_, i): Plan => {
     const base = PLAN[i % PLAN.length]!; const group = GROUPS[i % GROUPS.length]!;
     return { company: `${base.company} ${i + 1}`, role: base.role, group, days: i % 60, ...(i % 7 ? { score: 30 + (i * 13) % 70 } : {}), ...(group === 'ended' ? { endReason: 'rejected' as const } : {}) };

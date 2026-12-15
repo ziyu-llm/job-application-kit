@@ -44,7 +44,7 @@ export function advanceGroup<P extends GroupState & Pick<Job, 'endReason' | 'gro
 }
 
 /**
- * 手动换组（进度下拉框、管理页多选批量换组）：任何一组都能选，可以往回。
+ * 手动改投递进度（拖动、「…」菜单、旧侧边栏的下拉框）：任何一组都能选，可以往回。
  * 选「已结束」必须带原因；换到别的组时清掉原因。手动换组不动 stage（不会顺带解锁后面几步）。
  */
 export function setGroup<P extends GroupState & Pick<Job, 'endReason' | 'groupChangedAt'>>(
@@ -76,7 +76,7 @@ export function jobScore(job: Pick<Job, 'match'>): number | null {
   return isMatchV2(job.match) ? overallScore(job.match) : null;
 }
 
-/** 四组各有几个（首页四个数字、管理页左边目录） */
+/** 四种投递进度各有几个 */
 export function groupCounts(jobs: readonly Job[]): Record<JobGroup, number> {
   const out: Record<JobGroup, number> = { todo: 0, submitted: 0, interviewing: 0, ended: 0 };
   for (const p of jobs) out[groupOf(p)]++;
@@ -87,7 +87,7 @@ export type JobSort = 'recent' | 'score' | 'waiting';
 export const JOB_SORTS: readonly JobSort[] = ['recent', 'score', 'waiting'];
 export const JOB_SORT_LABELS: Record<JobSort, string> = { recent: '默认排序', score: '匹配度从高到低', waiting: '等待时间从长到短' };
 
-/** 从什么时候开始等：已投递从投出去那天算，其余从最近一次换组算，没换过从收进来算 */
+/** 从什么时候开始等：已投递从投出去那天算，其余从投递进度最近一次变化算，没变过从收进来算 */
 const waitingSince = (job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'groupChangedAt' | 'createdAt'>) =>
   (groupOf(job) === 'submitted' ? progressOf(job).formDoneAt : undefined) ?? job.groupChangedAt ?? job.createdAt;
 
@@ -98,10 +98,13 @@ export function calendarDays(since: string, now: string = new Date().toISOString
   return Number.isFinite(days) ? days : null;
 }
 
+/** 哪天投的：点「填完了」的时间，没点过就用移到「已投递」的时间 */
+const submittedAt = (job: Pick<Job, 'progress' | 'groupChangedAt'>) => progressOf(job).formDoneAt ?? job.groupChangedAt;
+
 /** 投出去满 21 天还没变化：卡片上标橙色 */
 export const LATE_DAYS = 21;
 export function isLate(job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'groupChangedAt'>, now?: string): boolean {
-  const since = progressOf(job).formDoneAt ?? job.groupChangedAt;
+  const since = submittedAt(job);
   return groupOf(job) === 'submitted' && !!since && (calendarDays(since, now) ?? 0) >= LATE_DAYS;
 }
 
@@ -229,7 +232,7 @@ export function jobStatusText(
   if (group === 'ended') return job.endReason ? END_REASON_LABELS[job.endReason] : JOB_GROUP_LABELS.ended;
   if (group === 'interviewing') return job.interviewNotes.length ? `已添加 ${job.interviewNotes.length} 篇面经` : '未添加面经';
   if (group === 'submitted') {
-    const since = progressOf(job).formDoneAt ?? job.groupChangedAt;
+    const since = submittedAt(job);
     if (!since) return '等待回复';
     const days = calendarDays(since, now);
     return days === null ? '等待回复' : `已投第 ${Math.max(days, 0) + 1} 天`;

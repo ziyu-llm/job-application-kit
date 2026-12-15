@@ -435,13 +435,13 @@ export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null
   if (!targets.length) {
     const topic = thoughtTopicsFor(field)[0];
     if (!topic || matchThoughts(field, ctx).length) return null;
-    return `资料中没有「${THOUGHT_TOPICS[topic]}」，可在管理页「开放题」中补充。`;
+    return `资料中没有「${THOUGHT_TOPICS[topic]}」，可在主页面「开放题」中补充。`;
   }
   if (targets.some((t) => candidatesFor(t, ctx, part).length)) return null;
   const top = targets[0]!;
   const where = top.startsWith('form.') ? '网申常用资料' : '简历';
   const what = part ? (part === 'year' ? '年份' : '月份') : fillTargetLabel(top);
-  return `资料中没有「${what}」，可在管理页「${where}」中补充。`;
+  return `资料中没有「${what}」，可在主页面「${where}」中补充。`;
 }
 
 /** 所有资料 key，给「在全部资料里找」用 */

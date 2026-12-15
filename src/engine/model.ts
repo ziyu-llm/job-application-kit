@@ -29,7 +29,7 @@ const TIMEOUT_MS = 15 * 60_000;
 export function createClaudeModel(options: EngineOptions): ModelCall {
   let client: Anthropic | undefined;
   return async (request) => {
-    if (!options.apiKey.trim()) throw new Error('请先在管理页填写 Claude API key');
+    if (!options.apiKey.trim()) throw new Error('请先在主页面填写 Claude API key');
     client ??= new Anthropic({ apiKey: options.apiKey, dangerouslyAllowBrowser: true });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -49,7 +49,7 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
       if (controller.signal.aborted) throw new Error('Claude 超过 15 分钟没有写完，已停止。请检查网络后重试');
       // Do not surface SDK request details: these can contain the key or resume.
       if (error instanceof Anthropic.AuthenticationError) {
-        throw new Error('Claude API key 不正确，请在管理页检查或重新填写');
+        throw new Error('Claude API key 不正确，请在主页面检查或重新填写');
       }
       if (error instanceof Anthropic.PermissionDeniedError) {
         throw new Error('没有调用 Claude 的权限，或所在地区不支持，请检查账户权限和地区限制');

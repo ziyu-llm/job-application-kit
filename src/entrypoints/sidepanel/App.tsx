@@ -150,7 +150,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       if (existing) { setNotice('这个岗位已经收过了'); return; }
       setStep('match');
       const [profile, settings] = await Promise.all([readProfile(), readSettings()]);
-      if (!settings.apiKey) throw new Error('岗位描述已保存。请在管理页填写 API key 后，点击「生成匹配度」。');
+      if (!settings.apiKey) throw new Error('岗位描述已保存。请在主页面填写 API key 后，点击「生成匹配度」。');
       await refreshMatch(draft, profile, engineFactory({ apiKey: settings.apiKey }));
       setNotice('已收进来。');
     });
@@ -198,7 +198,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
       setStep('fill'); setPage(prev => ({ ...prev, tabId: tab.id, url }));
     });
   }
-  async function retryMatch() { if (job) await run(async () => { const [profile, settings] = await Promise.all([readProfile(), readSettings()]); if (!settings.apiKey) throw new Error('请先在管理页填写 API key。'); await refreshMatch(job, profile, engineFactory({ apiKey: settings.apiKey })); }); }
+  async function retryMatch() { if (job) await run(async () => { const [profile, settings] = await Promise.all([readProfile(), readSettings()]); if (!settings.apiKey) throw new Error('请先在主页面填写 API key。'); await refreshMatch(job, profile, engineFactory({ apiKey: settings.apiKey })); }); }
   async function switchLanguage(lang: Lang) { if (job && isMatchV2(job.match) && langConflict(job.lang, job.match)?.lang === lang) await run(async () => { await updateJob(job.id, current => ({ ...current, lang, jd: { ...current.jd, lang } })); setLanguage(lang); }); }
   const status = <div className="status" aria-live="polite">{locked && <p role="status">正在处理…</p>}{error && <p role="alert" className="error">{error}</p>}{notice && <p role="status">{notice}</p>}</div>;
   const formJob = jobs?.find(p => onForm(p));
@@ -236,7 +236,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   } else if (step === 'fill') { primary = progress.formDoneAt ? '已标记填完' : '填完了'; primaryAction = () => void run(async () => { await save(current => progressOf(current).formDoneAt ? current : withFormDone(current)); setStep('interview'); }); secondary = '重新打开投递页'; secondaryAction = () => void openApply(); note = filled[job.id]?.length ? `已填 ${filled[job.id]!.length} 个框。请自行点击提交。` : '请自行点击提交。';
   } else {
     const canMark = groupOf(job) !== 'interviewing' && groupOf(job) !== 'ended';
-    const prepLabel = '到管理页准备面试';
+    const prepLabel = '到主页面准备面试';
     const openPrep = () => void openInterviewPrep(job.id);
     primary = canMark ? '拿到面试了' : prepLabel;
     primaryAction = canMark ? () => void run(() => save(current => advanceGroup(current, 'interviewing'))) : openPrep;

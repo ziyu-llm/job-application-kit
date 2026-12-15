@@ -104,7 +104,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
     return run(async () => {
       const [settings, latestProfile] = await Promise.all([readSettings(), readProfile()]);
       if (!latestProfile.resumes[targetLang]) throw new MissingResumeError(targetLang);
-      if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
+      if (!settings.apiKey) throw new Error('请先在主页面填写 API key。');
       const result = await engineFactory({ apiKey: settings.apiKey }).buildTailoring({ jd: job.jd, profile: latestProfile, lang: targetLang });
       await updateJobs([jobId], latest => withTailoring(latest, result));
       setPreferredLang(undefined);

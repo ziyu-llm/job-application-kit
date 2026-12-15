@@ -32,7 +32,7 @@ export function AutofillCard({ connection, tabId, url, title, lang, job, look, s
     show({ phase: 'filling', label: '', filled: 0, total: 0 });
     try {
       const profile = await readProfile();
-      if (isEmptyProfile(profile)) throw new Error('还没有个人资料，请先在管理页导入简历。');
+      if (isEmptyProfile(profile)) throw new Error('还没有个人资料，请先在主页面导入简历。');
       const result = await runAutofill({ connection, tabId, profile, lang, job, signal: stop.signal, onProgress: (now) => show({ phase: 'filling', ...now }) });
       const after = await connection.frames(tabId).then((frames) => lookAtForm(connection, tabId, frames, { profile, lang, job })).catch(() => null);
       show({ phase: 'done', ...result, stopped: stop.signal.aborted, look: after ?? latest.current });
@@ -42,7 +42,7 @@ export function AutofillCard({ connection, tabId, url, title, lang, job, look, s
   async function pickResume(file: File) {
     setPickError('');
     try {
-      if (!await replaceResumeFile(resumeLang, file)) throw new Error('请先在管理页导入这份简历。');
+      if (!await replaceResumeFile(resumeLang, file)) throw new Error('请先在主页面导入这份简历。');
       // 选好了就回到能点的样子：再点一次只补传简历，填过的不动
       setState({ phase: 'ready' });
     } catch (e) { setPickError(e instanceof Error ? e.message : '保存失败，请重试。'); }
@@ -64,7 +64,7 @@ export function AutofillCard({ connection, tabId, url, title, lang, job, look, s
       {state.phase === 'done' && !state.stopped && state.missing.length > 0 && <p>资料里缺{state.missing.map((key) => `「${key === 'birthDate' ? '出生日期（年月日）' : FORM_INFO_LABELS[key].label}」`).join('')}。<a href={`/manager.html${managerHash({ page: 'form' })}`} target="_blank" rel="noreferrer">补充一次</a>，以后会自动填。</p>}
       {state.phase === 'done' && !state.stopped && state.noMonth.length > 0 && <p>{state.noMonth.map((name) => `「${name}」`).join('')}的起止时间缺月份。<a href={`/manager.html${managerHash({ page: 'resume', lang })}`} target="_blank" rel="noreferrer">去简历里补上</a>，以后会自动填。</p>}
       {state.phase === 'failed' && <p className="error" role="alert">{state.message}</p>}
-      {resumeProblem && <p>{RESUME_PROBLEMS[resumeProblem](language)}{resumeProblem === 'none' && <a href={`/manager.html${managerHash({ page: 'resume', lang: resumeLang })}`} target="_blank" rel="noreferrer">去管理页导入</a>}{canPick && <button className="link" onClick={() => picker.current?.click()}>选择{language}简历</button>}</p>}
+      {resumeProblem && <p>{RESUME_PROBLEMS[resumeProblem](language)}{resumeProblem === 'none' && <a href={`/manager.html${managerHash({ page: 'resume', lang: resumeLang })}`} target="_blank" rel="noreferrer">去主页面导入</a>}{canPick && <button className="link" onClick={() => picker.current?.click()}>选择{language}简历</button>}</p>}
       {pickError && <p className="error" role="alert">{pickError}</p>}
     </div>
     <input ref={picker} className="file-input" type="file" accept=".pdf,.docx,.doc" aria-label={`选择网申上传的${language}简历`} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void pickResume(file); }} />

@@ -227,7 +227,7 @@ export function InterviewPrepPage({ job, engineFactory, onBack }: Props) {
     if (prep && !window.confirm('重新生成将覆盖当前题库，是否继续？')) return;
     return run(async () => {
       const settings = await readSettings();
-      if (!settings.apiKey) throw new Error('请先在管理页填写 API key。');
+      if (!settings.apiKey) throw new Error('请先在主页面填写 API key。');
       const result = await engineFactory({ apiKey: settings.apiKey }).buildInterviewPack({
         jd: job.jd, notes: job.interviewNotes, gaps: interviewGaps(job), profile: await readProfile(), lang: interviewLang(job),
       });

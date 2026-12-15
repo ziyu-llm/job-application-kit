@@ -960,7 +960,7 @@ describe('第 3 轮：管理页改简历', () => {
     await writeProfile({ ...eng, resumes: { zh: eng.resumes.zh } });
     await writeJobs([jobFixture('missing')]); await hash('#tailor/missing'); await render();
     await click('生成改动清单');
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('请先在管理页填写 API key');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('请先在主页面填写 API key');
     await input('这次使用的简历', 'en'); await click('生成改动清单');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('英文简历');
     expect(engine.buildTailoring).not.toHaveBeenCalled();
@@ -1302,7 +1302,7 @@ describe('面试准备页', () => {
   it('生成时缺 key 会提醒，NoResumeError 原样显示', async () => {
     await openPrep(jobFixture('no-resume'), { resumes: {}, fields: [], thoughts: [], deepNotes: [] });
     await click('生成模拟面试题库');
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('请先在管理页填写 API key。');
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('请先在主页面填写 API key。');
     expect(engine.buildInterviewPack).not.toHaveBeenCalled();
     const problem = new NoResumeError();
     vi.mocked(engine.buildInterviewPack).mockRejectedValueOnce(problem);

@@ -34,7 +34,7 @@ export function useManagerJobs() {
       if (active) { setJobs(next); setJobError(''); }
     });
     readJobs().then(next => { if (active && !changed) setJobs(next); })
-      .catch(() => { if (active && !changed) setJobError('投递记录读取失败，请重新打开管理页。'); });
+      .catch(() => { if (active && !changed) setJobError('投递记录读取失败，请重新打开主页面。'); });
     return () => { active = false; stop(); };
   }, []);
   return { jobs, jobError };

@@ -4,7 +4,7 @@ import { readProfile, readRadar, readSettings, watchRadar } from '../../storage'
 import type { ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { Icon, type IconName } from '../../ui/Icon';
-import { Toast, type ToastData } from '../../ui/Toast';
+import { Toasts, useToasts } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { FormInfoPanel } from './FormInfoPanel';
 import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
@@ -58,18 +58,16 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const jobMatch = useJobMatch(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [toast, setToast] = useState<ToastData | null>(null);
-  const toastId = useRef(0);
-  const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
+  const { toasts, notify, close: closeToast, clearNotices } = useToasts();
   const [error, setError] = useState('');
   const [pending, setPending] = useState<PendingWork | null>(null);
-  const { profile, change, load } = useProfile({ onEdit: () => setToast(null), onError: setError });
+  const { profile, change, load } = useProfile({ onEdit: clearNotices, onError: setError });
   const appliedHash = useRef(window.location.hash);
   // 雷达数据单独读，不挡着个人资料和其他页面；另一个管理页改了（不感兴趣、查询），这边也跟着变
   useEffect(() => {
     let active = true; let changed = false;
     const stop = watchRadar(next => { changed = true; if (active) setRadar(next); });
-    readRadar().then(r => { if (active && !changed) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开管理页。'); });
+    readRadar().then(r => { if (active && !changed) setRadar(r); }).catch(() => { if (active) setError('新岗位读取失败，请重新打开主页面。'); });
     return () => { active = false; stop(); };
   }, []);
   useEffect(() => { let active = true;
@@ -98,7 +96,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     };
   }, []);
   async function run(work: () => Promise<void>, task: PendingWork = 'settings') {
-    setPending(task); setError(''); setToast(null);
+    setPending(task); setError(''); clearNotices();
     try { await work(); } catch (e) { setError(errorText(e)); } finally { setPending(null); }
   }
   const engine = () => engineFactory({ apiKey: savedKey ?? '' });
@@ -112,7 +110,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const radarRun = useRadarRun({ check: radarCheck, score: radarScore ?? scoreWithEngine, onSaved: setRadar });
   const resumeImport = useResumeImport({ lang, savedKey, engine, change, setPending, setNotice: notify });
   async function restore(data: StoredData) {
-    setPending('settings'); setToast(null); setError('');
+    setPending('settings'); clearNotices(); setError('');
     try {
       const restored = await restoreManagerBackup(data);
       load(restored);
@@ -147,7 +145,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       <button type="button" className="it" title={theme === 'dark' ? '浅色模式' : '深色模式'} aria-label={theme === 'dark' ? '浅色模式' : '深色模式'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon name={theme === 'dark' ? 'light' : 'dark'} /><span>{theme === 'dark' ? '浅色模式' : '深色模式'}</span></button>
     </nav>
     <main className="page" data-panel={panel}>{content}</main>
-    <Toast toast={toast} onClose={() => setToast(null)} />
+    <Toasts toasts={toasts} onClose={closeToast} />
   </>;
   if (!profile) return shell(<p className={error ? 'fail' : 'sub'} role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p>);
   const noResume = !profile.resumes.zh && !profile.resumes.en;

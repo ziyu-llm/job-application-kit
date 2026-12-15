@@ -370,7 +370,7 @@ function savedJob(overrides: Partial<Job> = {}): Job {
 describe('侧边栏面试', () => {
   const noteText = '云帆智能后端岗一面\n聊了缓存策略和接口测试。';
   const noteUrl = 'https://notes.example.com/interview/first';
-  const prepLabel = '到管理页准备面试';
+  const prepLabel = '到主页面准备面试';
   const prepCard = () => host.querySelector('[aria-label="模拟面试题库"]');
   const railInterview = () => host.querySelector<HTMLButtonElement>('.rail button:last-child');
   const setSelection = (text: string, url = noteUrl) => {
@@ -385,7 +385,7 @@ describe('侧边栏面试', () => {
 
   it('未点我要投也能收面经，保留原文链接和语言，并自动进面试中', async () => {
     await openBeforeApplying();
-    expect(prepCard()?.textContent).toContain('到管理页生成模拟面试题库');
+    expect(prepCard()?.textContent).toContain('到主页面生成模拟面试题库');
     expect(host.querySelector('.foot .big')?.textContent).toBe('拿到面试了');
     expect(railInterview()?.textContent).toBe('面试');
     setSelection(`  ${noteText}\n`);
@@ -441,7 +441,7 @@ describe('侧边栏面试', () => {
   it('准备包生成前、生成后、面经改动后显示不同状态；有包才给面试打勾', async () => {
     const original = addInterviewNote(savedJob(), { text: noteText, url: noteUrl }, 'original');
     await openBeforeApplying(original);
-    expect(prepCard()?.textContent).toContain('到管理页生成模拟面试题库');
+    expect(prepCard()?.textContent).toContain('到主页面生成模拟面试题库');
     expect(prepCard()?.textContent).not.toContain('重新生成');
     expect(railInterview()?.textContent).toBe('面试');
     const interviewPack: InterviewPack = {
@@ -529,7 +529,7 @@ describe('方案 E 首页与投递进度', () => {
     await mount(); await click('待投递'); await click('青禾数据');
     await act(async () => { await writeJobs([setChangeDecision(target, 'c1', 'accept')]); });
     expect(host.querySelector('button[aria-pressed=true]')?.textContent).toBe('采用');
-    await click('在管理页对照修改');
+    await click('在主页面对照修改');
     expect(create).toHaveBeenCalledWith({ url: browser.runtime.getURL('/manager.html') + '#tailor/%E5%B2%97%E4%BD%8D%2F%E6%B5%8B%E8%AF%95' });
   });
   it.each(['new', 'collected', 'form'] as const)('首页顶块跟随当前网页：%s', async mode => {

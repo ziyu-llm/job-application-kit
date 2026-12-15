@@ -158,6 +158,61 @@ describe('删除和编辑', () => {
   });
 });
 
+describe('撤销和焦点的边角', () => {
+  const texts = () => [...host.querySelectorAll('.toast span')].map(t => t.textContent);
+  const undo = (text: string) => act(async () => [...host.querySelectorAll('.toast')].find(t => t.textContent?.includes(text))!.querySelector('button')!.click());
+  it('删掉以后 5 秒内再移动别的岗位、改资料，删除的「撤销」还在', async () => {
+    await open([job('甲'), job('乙')]);
+    await menuOf('甲 公司'); await press('删除岗位'); await drag('乙', 'submitted');
+    await menuOf('乙 公司'); await press('编辑岗位信息'); await press('保存');
+    expect(texts()).toEqual(['已删除「甲 公司」', '乙 公司 已移至「已投递」', '岗位信息已保存']);
+    await undo('已删除'); expect((await readJobs()).map(j => j.id)).toEqual(['甲', '乙']);
+    expect((await readJobs())[1]?.group).toBe('submitted');
+  });
+  it('撤销存不进去时，再给一次「撤销」，内容不丢', async () => {
+    await open([job('甲')]); await menuOf('甲 公司'); await press('删除岗位');
+    const set = vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('满了'));
+    await press('撤销'); expect(texts()).toEqual(['撤销失败，请重试。']); set.mockRestore();
+    await press('撤销'); expect(await readJobs()).toEqual([job('甲')]);
+  });
+  it('移动以后进度又在别处变了：撤销不盖掉新的', async () => {
+    await open([job('甲')]); await drag('甲', 'submitted');
+    await act(async () => updateJobs(['甲'], latest => ({ ...latest, group: 'interviewing', groupChangedAt: '2099-01-01T00:00:00Z' })));
+    await undo('已移至'); expect((await readJobs())[0]?.group).toBe('interviewing'); expect(texts()).toEqual(['投递进度已在别处更新，未撤销。']);
+  });
+  it('标记为已投递：详情不跳到别的岗位，能撤销', async () => {
+    const before = [job('甲', { createdAt: '2026-11-25T00:00:00Z', stage: 'applying', progress: { resume: 'done', applyOpenedAt: '2026-11-21T00:00:00Z' } }), job('乙')];
+    await open(before); await press('标记为已投递');
+    expect($('.det h2').textContent).toBe('甲 公司'); expect((await readJobs())[0]?.progress?.formDoneAt).toBeTruthy();
+    await undo('已移至'); expect(await readJobs()).toEqual(before);
+  });
+  it('用菜单移走、删掉后，焦点落在卡片上而不是丢掉', async () => {
+    await open([job('甲', { createdAt: '2026-11-25T00:00:00Z' }), job('乙')]);
+    await menuOf('甲 公司'); await act(async () => [...host.querySelectorAll<HTMLElement>('[role=menuitem]')].find(b => b.textContent === '面试中')!.click());
+    expect(document.activeElement?.closest('.job')?.textContent).toContain('甲 公司'); expect(document.activeElement?.closest('.col')?.getAttribute('data-drop')).toBe('interviewing');
+    await open([job('丙', { createdAt: '2026-11-25T00:00:00Z' }), job('乙')]);
+    await menuOf('丙 公司'); await press('删除岗位');
+    expect(document.activeElement?.closest('.job')?.textContent).toContain('乙 公司');
+  });
+  it('生成匹配度时删掉再撤销：生成好的补回来，不重新花钱', async () => {
+    await writeSettings({ apiKey: 'fixture-only' }); await writeProfile(eng);
+    let finish!: (value: Awaited<ReturnType<EngineApi['buildMatch']>>) => void;
+    engine.buildMatch.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    await open([job('甲')]); await press('生成匹配度'); await menuOf('甲 公司'); await press('删除岗位');
+    await act(async () => { finish({ company: '', role: '', summary: matchFixture() }); await new Promise(done => setTimeout(done, 5)); });
+    expect(await readJobs()).toEqual([]); await press('撤销');
+    expect((await readJobs())[0]?.match).toMatchObject({ version: 2 }); expect(engine.buildMatch).toHaveBeenCalledTimes(1);
+  });
+  it('公司名还空着也能先存投递链接；存不进去写在弹窗里；点弹窗空白处不关', async () => {
+    await open([job('甲', { company: '', role: '' })]); await menuOf('公司名待填写'); await press('编辑岗位信息');
+    await act(async () => $('dialog').click()); expect(host.querySelector('dialog')).not.toBeNull();
+    await type('dialog [type=url]', 'https://example.com/apply');
+    const set = vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('满了'));
+    await press('保存'); expect($('dialog [role=alert]').textContent).toBe('保存失败，请重试。'); set.mockRestore();
+    await press('保存'); expect((await readJobs())[0]?.applyUrl).toBe('https://example.com/apply');
+  });
+});
+
 describe('详情', () => {
   it('匹配度、四项分、分析、岗位描述、五步；同公司点了按公司搜', async () => {
     await open([job('甲', { company: '纸杉科技', match: matchFixture({ createdAt: '2026-11-20T12:00:00' }), stage: 'applying', progress: { resume: 'skipped', applyOpenedAt: '2026-11-21T12:00:00' } }), job('乙', { company: '纸杉科技 ' }), job('丙')], '#job/%E7%94%B2');

@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { useState, type Ref } from 'react';
-import { applyUrlOf, currentJobStep, groupOf, groupText, isHttpUrl, isMatchV2, JOB_STEPS, JOB_STEP_LABELS, jobScore, langConflict, lowExperienceMessage, lowExperienceScore, MATCH_VERDICT_LABELS, matchVerdict, progressOf, sameCompanyCount, withFormDone, type Job, type JobGroup, type JobStep, type ManagerRoute } from '../../contracts';
+import { applyUrlOf, currentJobStep, groupOf, groupText, isHttpUrl, isMatchV2, JOB_STEPS, JOB_STEP_LABELS, jobScore, langConflict, lowExperienceMessage, lowExperienceScore, MATCH_VERDICT_LABELS, matchVerdict, progressOf, sameCompanyCount, type Job, type JobGroup, type JobStep, type ManagerRoute } from '../../contracts';
 import { updateJobs } from '../../storage';
 import { rememberApplyTab } from '../../storage/apply-tabs';
 import { Dialog } from '../../ui/Dialog';
@@ -33,13 +33,13 @@ interface Props {
   jobs: Job[];
   match: JobMatch;
   navigate: (route: ManagerRoute) => void;
-  notify: (text: string) => void;
   onEdit: () => void;
   onEnd: () => void;
+  onSubmitted: () => Promise<void>;
   onSearch: (company: string) => void;
 }
 
-export function JobDetail({ ref, job, jobs, match: generator, navigate, notify, onEdit, onEnd, onSearch }: Props) {
+export function JobDetail({ ref, job, jobs, match: generator, navigate, onEdit, onEnd, onSubmitted, onSearch }: Props) {
   const [dialog, setDialog] = useState<'jd' | 'analysis' | 'gate' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +94,7 @@ export function JobDetail({ ref, job, jobs, match: generator, navigate, notify, 
       {group === 'ended' && <li className="ok">已结束<span>{monthDay(job.groupChangedAt)}</span></li>}</ul>
     {error && <p role="alert" className="fail">{error}</p>}
     <div className="acts"><button type="button" className="btn pri big2" disabled={busy} onClick={next}>{PRIMARY[group]}</button>
-      {group === 'todo' && progressOf(job).applyOpenedAt && <button type="button" className="btn big2" disabled={busy} onClick={() => run(async () => { await updateJobs([job.id], latest => withFormDone(latest)); notify(`${companyName(job)} 已移至「已投递」`); })}>标记为已投递</button>}</div>
+      {group === 'todo' && progressOf(job).applyOpenedAt && <button type="button" className="btn big2" disabled={busy} onClick={() => run(onSubmitted)}>标记为已投递</button>}</div>
     <div className="links">
       {urlProblem ? <button type="button" className="lnk" onClick={onEdit}>填写投递链接</button> : <button type="button" className="lnk" disabled={busy} onClick={openApply}>打开投递页</button>}
       <button type="button" className="lnk" onClick={() => setDialog('jd')}>岗位描述</button>

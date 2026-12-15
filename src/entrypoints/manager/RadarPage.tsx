@@ -176,7 +176,7 @@ export function RadarPage({ radar, onSaved, run, jobs, collect, onOpenJob, onSet
           <a className="link" href={selected.job.url} target="_blank" rel="noreferrer">查看原帖 ↗</a></div>
         {collectError && (collectError.saved ? collected && !collected.match : !collected) && <p role="alert" className="error radar-collect-note">{collectError.saved ? '岗位已收进来，匹配度生成失败：' : ''}{collectError.text}</p>}
         {(working || collected && !collected.match) && <p className="caption radar-collect-note" role="status">{working ? '正在生成匹配度…'
-          : '匹配度尚未生成，可在侧边栏中生成。'}</p>}
+          : '匹配度尚未生成，可在「我的投递」中生成。'}</p>}
       </article>}
     </div>}
   </section>;

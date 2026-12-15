@@ -183,7 +183,7 @@ it('缺资料显示所缺字段和管理页位置，未知框才说没认出；�
   for (const [label, where, what] of [['Job Title', '简历', '实习经历 · 职位'], ['First Name', '网申常用资料', '英文名（First name）']]) {
     target = { ...target, field: { ...target.field, label: label! } }; await mount(undefined, 'en');
     expect(host.textContent).toContain(`资料中没有「${what}」`);
-    expect(host.textContent).toContain(`管理页「${where}」`); expect(host.textContent).not.toContain('没认出');
+    expect(host.textContent).toContain(`主页面「${where}」`); expect(host.textContent).not.toContain('没认出');
     expect(host.querySelector('.fill-search')).toBeNull(); await click('在全部资料中查找');
     expect(host.querySelector('.fill-search h3')?.textContent).toBe('你的全部资料');
   }
@@ -251,5 +251,5 @@ it('点「自我评价」先列出自己写的答案，一键填入；超过框�
   await click('填入', rows[0]!); expect(connection.fill).toHaveBeenCalledWith(42, 7, 'f-token', text);
   await act(async () => { await writeProfile({ ...profile, thoughts: [] }); });
   target = { ...target, field: { ...target.field } }; await mount();
-  expect(host.textContent).toContain('资料中没有「自我评价」，可在管理页「开放题」中补充。');
+  expect(host.textContent).toContain('资料中没有「自我评价」，可在主页面「开放题」中补充。');
 });

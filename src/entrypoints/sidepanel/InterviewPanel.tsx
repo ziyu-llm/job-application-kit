@@ -25,7 +25,7 @@ export function InterviewPanel({ job, disabled, onCollect, onRemove }: {
     </section>
     <section className="paper step-paper" aria-label="模拟面试题库">
       <h2>面试准备</h2>
-      <p>{interviewPack ? `题库：${interviewPack.questions.length} 道题` : '到管理页生成模拟面试题库'}</p>
+      <p>{interviewPack ? `题库：${interviewPack.questions.length} 道题` : '到主页面生成模拟面试题库'}</p>
       {changes && <p className="note">之后又{changes}面经，重新生成后生效。</p>}
     </section>
   </>;
