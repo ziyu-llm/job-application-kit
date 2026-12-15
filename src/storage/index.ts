@@ -55,6 +55,27 @@ export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => 
   });
   if (before.length !== after.length || before.some((job, index) => job !== after[index])) { await writeJobs(after); await dropResumeFiles(resumeFileIds(null, before), resumeFileIds(null, after)); }
 });
+export interface RemovedJob { job: Job; index: number; files: ResumeFileData }
+/** 删一个岗位，连同它专用的简历文件。返回删掉的全部内容，撤销时用 restoreJob 原样放回去；已经没有了返回 null */
+export const removeJob = (id: string): Promise<RemovedJob | null> => withJobsLock(async () => {
+  const before = await readJobs();
+  const index = before.findIndex(job => job.id === id); const job = before[index];
+  if (!job) return null;
+  const after = before.filter(item => item.id !== id);
+  const ids = resumeFileIds(null, [job]);
+  const found = await Promise.all(ids.map(async file => [file, await readResumeFile(file)] as const));
+  await writeJobs(after); await dropResumeFiles(ids, resumeFileIds(null, after));
+  return { job, index, files: Object.fromEntries(found.filter((f): f is readonly [string, string] => f[1] !== null)) };
+});
+/** 撤销删除：文件先放回去，再放岗位。这中间新收的岗位都留着 */
+export const restoreJob = (removed: RemovedJob): Promise<void> => withJobsLock(async () => {
+  const now = await readJobs();
+  if (now.some(job => job.id === removed.job.id)) return;
+  await storage.setItems([
+    ...Object.entries(removed.files).map(([id, value]) => ({ key: resumeFileKey(id), value })),
+    { key: STORAGE_KEYS.packs, value: now.toSpliced(removed.index, 0, removed.job) },
+  ]);
+});
 /** 加一个岗位；已经有同一个（find 找到了）就不加，返回那一个。查重和写在同一次排队里，连点两下、两个页面同时收都只加一个 */
 export const addJob = (job: Job, find: (existing: Job[]) => Job | undefined) => withJobsLock(async () => {
   const all = await readJobs();

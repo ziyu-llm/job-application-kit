@@ -83,15 +83,33 @@ export function groupCounts(jobs: readonly Job[]): Record<JobGroup, number> {
   return out;
 }
 
-export type JobSort = 'recent' | 'score';
-export const JOB_SORTS: readonly JobSort[] = ['recent', 'score'];
-export const JOB_SORT_LABELS: Record<JobSort, string> = { recent: '最近收的在前', score: '分数高的在前' };
+export type JobSort = 'recent' | 'score' | 'waiting';
+export const JOB_SORTS: readonly JobSort[] = ['recent', 'score', 'waiting'];
+export const JOB_SORT_LABELS: Record<JobSort, string> = { recent: '默认排序', score: '匹配度从高到低', waiting: '等待时间从长到短' };
+
+/** 从什么时候开始等：已投递从投出去那天算，其余从最近一次换组算，没换过从收进来算 */
+const waitingSince = (job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'groupChangedAt' | 'createdAt'>) =>
+  (groupOf(job) === 'submitted' ? progressOf(job).formDoneAt : undefined) ?? job.groupChangedAt ?? job.createdAt;
+
+/** 隔了几个本机日历天（不是满 24 小时）：昨晚 11 点到今天早上算 1 天。日期读不出来是 null */
+export function calendarDays(since: string, now: string = new Date().toISOString()): number | null {
+  const day = (iso: string) => { const d = new Date(iso); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+  const days = day(now) - day(since);
+  return Number.isFinite(days) ? days : null;
+}
+
+/** 投出去满 21 天还没变化：卡片上标橙色 */
+export const LATE_DAYS = 21;
+export function isLate(job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'groupChangedAt'>, now?: string): boolean {
+  const since = progressOf(job).formDoneAt ?? job.groupChangedAt;
+  return groupOf(job) === 'submitted' && !!since && (calendarDays(since, now) ?? 0) >= LATE_DAYS;
+}
 
 const newestFirst = (a: Pick<Job, 'createdAt'>, b: Pick<Job, 'createdAt'>) => b.createdAt.localeCompare(a.createdAt);
 
 /**
  * 一组的清单：可选只看某一组；搜索看公司名和岗位名（不分大小写、去掉首尾空格，空字符串 = 不搜）；
- * 排序：最近收的在前（createdAt），或分数高的在前（没分数的排最后，同分按最近收的）。
+ * 排序：最近收的在前（createdAt）；分数高的在前（没分数的排最后，同分按最近收的）；等得久的在前。
  */
 export function filterJobs(
   jobs: readonly Job[],
@@ -106,6 +124,7 @@ export function filterJobs(
       const sa = jobScore(a), sb = jobScore(b);
       if (sa !== sb) return sa === null ? 1 : sb === null ? -1 : sb - sa;
     }
+    if (opts.sort === 'waiting') return waitingSince(a).localeCompare(waitingSince(b)) || newestFirst(a, b);
     return newestFirst(a, b);
   });
 }
@@ -189,7 +208,7 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
 
 /** 待投递的岗位停在哪一步时，列表上那句「进度」怎么说（2026-11-22 从管理页挪进来，侧边栏和管理页说法一致） */
 export const JOB_STEP_STATUS: Record<JobStep, string> = {
-  match: '还没开始', tailor: '该改简历了', go: '简历改好了', fill: '网申填到一半', interview: '准备面试',
+  match: '未开始', tailor: '待改简历', go: '简历已修改', fill: '网申未完成', interview: '准备面试',
 };
 /** 「待办事项」按钮上写的动作 */
 export const JOB_NEXT_ACTION: Record<JobStep, string> = {
@@ -198,9 +217,9 @@ export const JOB_NEXT_ACTION: Record<JobStep, string> = {
 
 /**
  * 列表行、「待办事项」卡片上的进度那句话。原型的说法：
- * 待投递 → 按停在哪一步（还没开始 / 该改简历了 / 简历改好了 / 网申填到一半）；
- * 已投递 → 「已投第 N 天，等待回复」（当天算第 1 天），当天投的写「今天已投，等待回复」，没有日期写「等待回复」；
- * 面试中 → 「已收 N 篇面经」，一篇没有写「还没收面经」；已结束 → 结束原因。
+ * 待投递 → 按停在哪一步（未开始 / 待改简历 / 简历已修改 / 网申未完成）；
+ * 已投递 → 「已投第 N 天」（当天算第 1 天），没有日期写「等待回复」；
+ * 面试中 → 「已添加 N 篇面经」，一篇没有写「未添加面经」；已结束 → 结束原因。
  */
 export function jobStatusText(
   job: Pick<Job, 'group' | 'stage' | 'progress' | 'interviewNotes' | 'endReason' | 'groupChangedAt'>,
@@ -208,15 +227,12 @@ export function jobStatusText(
 ): string {
   const group = groupOf(job);
   if (group === 'ended') return job.endReason ? END_REASON_LABELS[job.endReason] : JOB_GROUP_LABELS.ended;
-  if (group === 'interviewing') return job.interviewNotes.length ? `已收 ${job.interviewNotes.length} 篇面经` : '还没收面经';
+  if (group === 'interviewing') return job.interviewNotes.length ? `已添加 ${job.interviewNotes.length} 篇面经` : '未添加面经';
   if (group === 'submitted') {
     const since = progressOf(job).formDoneAt ?? job.groupChangedAt;
     if (!since) return '等待回复';
-    // 按本机日历算天数（不是满 24 小时）：昨晚 11 点投的，今天早上算「已投第 2 天」
-    const day = (iso: string) => { const d = new Date(iso); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
-    const days = day(now) - day(since);
-    if (!Number.isFinite(days)) return '等待回复';
-    return days <= 0 ? '今天已投，等待回复' : `已投第 ${days + 1} 天，等待回复`;
+    const days = calendarDays(since, now);
+    return days === null ? '等待回复' : `已投第 ${Math.max(days, 0) + 1} 天`;
   }
   return JOB_STEP_STATUS[currentJobStep(job)];
 }

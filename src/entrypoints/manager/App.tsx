@@ -19,6 +19,7 @@ import { RadarPage, realRadarCheck } from './RadarPage';
 import { RadarSettingsPage } from './RadarSettingsPage';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
 import { useToday } from '../sidepanel/useToday';
+import { useJobMatch } from './useJobMatch';
 import { useProfile } from './useProfile';
 import { useRadarCollect } from './useRadarCollect';
 import { useRadarRun, type RadarCheck } from './useRadarRun';
@@ -54,6 +55,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
   useToday();
   const radarCollect = useRadarCollect(engineFactory);
+  const jobMatch = useJobMatch(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -161,14 +163,20 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     return shell(<div className="old">{job ? <Page key={job.id} job={job} profile={profile} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', jobId: job.id })} />
       : <section className="tailor-page"><button className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button><p role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></section>}</div>);
   }
+  const setup = (!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始使用前，请完成两项设置</h3><ol>
+        <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>用于识别简历、生成匹配度和回答。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
+        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别内容。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
+      </ol></section>;
+  if (section === 'jobs') return shell(<>
+    {error && <p role="alert" className="fail">{error}</p>}
+    {setup && <div className="old">{setup}</div>}
+    <JobsPage jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} match={jobMatch} navigate={navigate} notify={notify} />
+  </>);
   const tabs = TABS[section];
   return shell(<div className="old">
       {tabs && <div className="tabs-old"><div className="seg-old" role="group" aria-label={section === 'me' ? '我的资料' : '设置'}>{tabs.map(tab => <a key={tab.label} {...link(tab.to)} aria-label={tab.label} aria-current={panel === tab.to.page ? 'page' : undefined}>{tab.label}</a>)}</div></div>}
       {error && <p role="alert" className="error note">{error}</p>}
-      {(!savedKey || noResume) && <section className="setup" aria-label="开始使用清单"><h3>开始使用前，请完成两项设置</h3><ol>
-        <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>用于识别简历、生成匹配度和回答。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
-        <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别内容。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
-      </ol></section>}
+      {setup}
       <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
         {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
           hasApiKey={!!savedKey} progress={resumeProgress} splitError={resumeImport.splitErrors[lang]}
@@ -189,6 +197,5 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       {panel === 'radar' && <RadarPage radar={radar} onSaved={setRadar} run={radarRun} jobs={jobs} collect={radarCollect} onOpenJob={jobId => navigate({ page: 'job', jobId })} onSettings={() => navigate({ page: 'radar-settings' })} />}
       {panel === 'radar-settings' && <RadarSettingsPage radar={radar} onSaved={setRadar} />}
       {panel === 'prep' && <PrepHome jobs={jobs} error={jobError} onOpen={jobId => navigate({ page: 'prep', jobId })} />}
-      {section === 'jobs' && <JobsPage key={route.page === 'jobs' ? route.group ?? 'all' : 'all'} jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} navigate={navigate} />}
   </div>);
 }

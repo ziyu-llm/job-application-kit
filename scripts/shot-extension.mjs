@@ -15,6 +15,8 @@
 //   --proto <参数>  同一尺寸再截一张定稿原型，和插件左右拼在一起（左原型、右插件），例如 --proto 'p=jobs'。
 //                  原型在本机 private/prototypes/home/app.html，没有就报错
 //   --big           灌大数据：200 个岗位、10 份简历文件（虚构）。看极端情况、测速度用
+//   --no-key        不填 API key，看第一次安装的引导。默认填一个假的（不会通，也不要点生成）
+//   --drag '<选择器> => <选择器>'  用真鼠标把第一个拖到第二个上，在 --click 之后做
 //   --zoom <倍数>   浏览器放大，例如 1.25、1.5
 //   --full          截整页（默认只截一屏）
 //   --no-build      不重新打包，直接用现有的 .output/chrome-mv3
@@ -39,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 参数 ----------
 const args = process.argv.slice(2);
-const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], pages: [], themes: ['dark'], proto: null, big: false, zoom: 1 };
+const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], drag: null, key: true, pages: [], themes: ['dark'], proto: null, big: false, zoom: 1 };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--seed') opt.seed = resolve(args[++i]);
@@ -51,6 +53,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--zoom') opt.zoom = Number(args[++i]);
   else if (a === '--full') opt.full = true;
   else if (a === '--no-build') opt.build = false;
+  else if (a === '--drag') opt.drag = args[++i].split('=>').map((x) => x.trim());
+  else if (a === '--no-key') opt.key = false;
   else if (a === '--click') opt.clicks.push(args[++i]);
   else if (a.startsWith('--')) fail(`不认识的选项：${a}`);
   else opt.pages.push(a);
@@ -86,7 +90,7 @@ const ext = join(work, 'ext');
 cpSync(built, ext, { recursive: true });
 const { profile, packs, settings, radar, files } = backup.data;
 // radar：岗位雷达的数据（v0.2 起备份里才有）
-writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings, ...(radar ? { radar } : {}), ...Object.fromEntries(Object.entries(files ?? {}).map(([id, data]) => [`resumeFile:${id}`, data])) }));
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings: opt.key ? { ...settings, apiKey: 'fixture-only' } : settings, ...(radar ? { radar } : {}), ...Object.fromEntries(Object.entries(files ?? {}).map(([id, data]) => [`resumeFile:${id}`, data])) }));
 writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
 writeFileSync(join(ext, 'seed.js'), `
 fetch('seed.json').then((r) => r.json())
@@ -168,6 +172,23 @@ try {
       if (!result.value) throw new Error(`${spec} 上找不到要点的：${target}`);
       await sleep(400);
     }
+    if (opt.drag) {
+      const at = async (selector) => {
+        const { result } = await tab.send('Runtime.evaluate', { expression: `(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r && { x: r.x + r.width / 3, y: r.y + 30 }; })()`, returnByValue: true });
+        if (!result.value) throw new Error(`${spec} 上找不到要拖的：${selector}`);
+        return result.value;
+      };
+      const [from, to] = [await at(opt.drag[0]), await at(opt.drag[1])];
+      await tab.send('Input.setInterceptDrags', { enabled: true });
+      const started = cdp.once('Input.dragIntercepted');
+      await tab.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, button: 'left', buttons: 1, clickCount: 1 });
+      await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from.x + 12, y: from.y + 4, button: 'left', buttons: 1 });
+      const dragged = await Promise.race([started, sleep(3000)]);
+      if (!dragged) throw new Error(`${opt.drag[0]} 拖不动`);
+      for (const type of ['dragEnter', 'dragOver', 'dragOver', 'drop']) { await tab.send('Input.dispatchDragEvent', { type, ...to, data: dragged.data }); await sleep(100); }
+      await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...to, button: 'left', clickCount: 1 });
+      await sleep(400);
+    }
     const metrics = opt.full ? await tab.send('Page.getLayoutMetrics') : null;
     const shot = await tab.send('Page.captureScreenshot', {
       format: 'png',
@@ -211,8 +232,10 @@ function connect(url) {
     const ws = new WebSocket(url);
     let nextId = 1;
     const waiting = new Map();
+    const events = new Map();
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.method && events.has(msg.method)) { events.get(msg.method)(msg.params); events.delete(msg.method); }
       const w = msg.id && waiting.get(msg.id);
       if (!w) return;
       waiting.delete(msg.id);
@@ -223,7 +246,7 @@ function connect(url) {
       waiting.set(id, { ok: resolveSend, bad: rejectSend, method });
       ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
-    ws.onopen = () => ok({ send, close: () => ws.close() });
+    ws.onopen = () => ok({ send, once: (method) => new Promise((done) => events.set(method, done)), close: () => ws.close() });
     ws.onerror = () => bad(new Error(`连不上 Chrome 调试端口 ${url}`));
   });
 }

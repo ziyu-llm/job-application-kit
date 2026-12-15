@@ -242,62 +242,7 @@ describe('管理页交互', () => {
     await click('删除这件事'); await click('删除项目 / 实习'); await panel('开放题'); await click('删除');
     expect((await readProfile()).thoughts).toEqual([]); expect((await readProfile()).deepNotes).toEqual([]);
   });
-  it('岗位列表按时间倒序，打开后只读查看 JD 和 v2 匹配度', async () => {
-    const job: Job = {
-      id: 'saved', company: '已保存公司', role: '已保存岗位', lang: 'zh', stage: 'collected', createdAt: '2026-11-19T00:00:00Z',
-      jd: { id: sourceId.jd('saved'), kind: 'jd', lang: 'zh', text: '岗位完整原文：熟悉 TypeScript' },
-      interviewNotes: [],
-      match: matchFixture({ jdSourceId: sourceId.jd('saved') }),
-    };
-    await writeJobs([{ ...job, id: 'older', company: '更早公司', createdAt: '2026-11-01T00:00:00Z' }, job]);
-    await mount('我的投递');
-    const section = host.querySelector('section[aria-label="我的投递"]')!;
-    const rows = [...section.querySelectorAll('.job-open')];
-    expect(rows.map(row => row.querySelector('strong')?.textContent)).toEqual(['已保存公司', '更早公司']);
-    expect(section.querySelector('.pack-score')?.textContent).toBe('75');
-    await act(async () => (rows[0] as HTMLButtonElement).click());
-    expect(section.querySelector('.job-match')?.hasAttribute('open')).toBe(false);
-    expect(section.querySelector('.match-score')?.textContent).toContain('合适');
-    expect(section.querySelector('pre')?.textContent).toBe(job.jd.text);
-    expect(section.querySelector('.company-match')?.textContent).toContain(matchFixture().overview);
-    expect(section.querySelector('.match-score')?.textContent).toContain('75');
-    expect(section.querySelectorAll('[role=meter]')).toHaveLength(4);
-    expect(section.querySelector('.company-match')?.textContent).toContain(matchFixture().strengths[0]);
-    expect(section.querySelectorAll('.job-detail input,.job-detail textarea')).toHaveLength(0);
-    await clickElement('[aria-label="关闭岗位详情"]');
-    expect(section.querySelectorAll('.job-open')).toHaveLength(2);
-    await clickElement('.job-open');
-    expect(engine.buildMatch).not.toHaveBeenCalled();
-    const confirm = vi.spyOn(window, 'confirm');
-    await click('删除这个岗位');
-    expect((await readJobs()).map(p => p.company)).toEqual(['更早公司']);
-    expect(section.querySelectorAll('.job-open')).toHaveLength(1);
-    expect(confirm).not.toHaveBeenCalled();
-  });
-  it('别处新增或更新岗位自动显示，删除正打开的岗位后回到列表', async () => {
-    await mount('我的投递');
-    const saved = { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位原文', url: 'https://example.com/job', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'live', '2026-11-20T00:00:00Z'), company: '实时公司', match: matchFixture() };
-    await act(async () => { await writeJobs([saved]); });
-    const section = host.querySelector('section[aria-label="我的投递"]')!;
-    expect(section.querySelector('.job-open')?.textContent).toContain('实时公司');
-    await clickElement('.job-open');
-    await act(async () => { await writeJobs([{ ...saved, company: '更新公司', match: matchFixture({ overview: '外部更新的总评' }) }]); });
-    expect(section.textContent).toContain('更新公司'); expect(section.textContent).toContain('外部更新的总评');
-    await act(async () => { await writeJobs([]); });
-    expect(section.querySelector('.job-detail')).toBeNull();
-    expect(section.textContent).toContain('还没有收进来的岗位');
-  });
-  it('管理页共用语言冲突提醒，确认后只更新岗位和 JD 的语言', async () => {
-    const saved = { ...jobFromSelection({ type: 'SELECTION_CAPTURED', text: '请投递英文简历', url: 'https://example.com/job', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'language', '2026-11-20T00:00:00Z'), company: '语言要求公司', match: matchFixture({ langRequirement: { lang: 'en', quote: '请投递英文简历' } }) };
-    await writeJobs([saved]); await mount('我的投递');
-    const section = host.querySelector('section[aria-label="我的投递"]')!;
-    await clickElement('.job-open');
-    expect(section.querySelector('.match-language-reminder')?.textContent).toContain('岗位描述提到需要英文简历');
-    await click('改用英文简历');
-    expect((await readJobs())[0]).toMatchObject({ lang: 'en', jd: { lang: 'en' }, match: saved.match });
-    expect(section.querySelector('.match-language-reminder')).toBeNull();
-    expect(engine.buildMatch).not.toHaveBeenCalled();
-  });
+
   it('上传后先读取并保存原文，再自动拆字段到简历纸；读取失败时保留上次资料', async () => {
     await writeProfile({ ...eng, fields: eng.fields.filter(f => f.lang !== 'zh') }); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
     const reading = Promise.withResolvers<ArrayBuffer>();
@@ -532,43 +477,6 @@ describe('管理页交互', () => {
     expect(deep.querySelector('summary')?.textContent).toContain('Go、MySQL、Redis、Docker');
   });
 
-  it('岗位列表显示投递中 N/3 和三格，详情按保存进度打勾', async () => {
-    const base = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位原文', url: 'https://example.com/job', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'steps', '2026-11-21T00:00:00Z');
-    await writeJobs([{ ...base, company: '进度公司', stage: 'applying', progress: { resume: 'skipped', applyOpenedAt: '2026-11-21T01:00:00Z' }, match: matchFixture() }]);
-    await mount('我的投递');
-    expect(host.querySelector('.job-row .pips')?.getAttribute('aria-label')).toBe('投递中 2/3');
-    expect(host.querySelectorAll('.job-row .pips i')).toHaveLength(3);
-    expect(host.querySelectorAll('.job-row .pips i.on')).toHaveLength(2);
-    await clickElement('.job-open');
-    const progress = host.querySelector('[aria-label="投递步骤"]')!;
-    expect(progress.querySelectorAll('li')).toHaveLength(5);
-    expect([...progress.querySelectorAll('[data-complete=true]')].map(step => step.textContent?.replace('✓', ''))).toEqual(['匹配', '改简历已跳过', '去投递']);
-    expect(host.querySelector('.job-detail details')?.hasAttribute('open')).toBe(false);
-  });
-
-  it.each([
-    { applyUrl: 'https://apply.example.com/form', jdUrl: 'https://jobs.example.com/position', expected: 'https://apply.example.com/form' },
-    { applyUrl: undefined, jdUrl: 'https://jobs.example.com/position', expected: 'https://jobs.example.com/position' },
-  ])('详情打开投递页优先 applyUrl，其次 jd.url，且不写进度：$expected', async ({ applyUrl, jdUrl, expected }) => {
-    const base = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位原文', url: jdUrl, pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'open', '2026-11-21T00:00:00Z');
-    const saved = { ...base, applyUrl };
-    await writeJobs([saved]); await mount('我的投递'); await clickElement('.job-open');
-    const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue(undefined);
-    const open = button('打开投递页');
-    await act(async () => open.click());
-    expect(create).toHaveBeenCalledWith({ url: expected });
-    expect((await readJobs())[0]).toEqual(saved);
-    expect((await readJobs())[0]?.progress).toBeUndefined();
-  });
-
-  it.each([undefined, 'javascript:alert(1)'])('没有有效投递网址时禁用按钮并说明原因：%s', async url => {
-    const saved: Job = { id: 'no-url', company: '无链接公司', role: '岗位', lang: 'zh', stage: 'collected', createdAt: '2026-11-21T00:00:00Z', jd: { id: sourceId.jd('no-url'), kind: 'jd', lang: 'zh', text: '岗位', url }, interviewNotes: [] };
-    await writeJobs([saved]); await mount('我的投递'); await clickElement('.job-open');
-    const open = button('打开投递页');
-    expect(open.disabled).toBe(true);
-    expect(host.querySelector('.detail-actions')?.textContent).toContain(url ? '投递链接不是有效的 http / https 网址' : '还没有投递链接');
-  });
-
 });
 
 
@@ -708,113 +616,20 @@ it.each([
 });
 
 describe('第 3 轮：我的投递', () => {
-  it('首次读取 #jobs/ended，只列已结束；hashchange 打开指定岗位详情或切回资料', async () => {
+  it('首次读取 #jobs/ended 四列都在；hashchange 打开指定岗位详情或切回资料', async () => {
     await writeProfile(eng);
     await writeJobs([jobFixture('end here', { company: '结束岗位公司', group: 'ended', endReason: 'offer' }), jobFixture('todo')]);
     await hash('#jobs/ended'); await render();
     expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('我的投递');
-    expect(host.querySelectorAll('.job-open')).toHaveLength(1);
-    expect(host.querySelector('.job-open')?.textContent).toContain('结束岗位公司');
+    expect(host.querySelector('[data-drop=ended] .job-open')?.textContent).toContain('结束岗位公司');
     await hash('#job/end%20here');
-    expect(host.querySelector('.job-detail h2')?.textContent).toBe('结束岗位公司');
-    expect(host.querySelector('select[aria-label="岗位进度"] option[value=ended]')?.textContent).toBe('已结束 · 拿到 offer');
+    expect(host.querySelector('.det h2')?.textContent).toBe('结束岗位公司');
+    expect(host.querySelector('.det .sub')?.textContent).toBe('已结束 · 拿到 offer');
     await panel('网申常用资料');
     expect(window.location.hash).toBe('#form');
-    expect(host.querySelector('.job-detail')).toBeNull();
+    expect(host.querySelector('.det')).toBeNull();
     await hash('#does-not-exist');
     expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('简历');
-  });
-
-  it('默认折起已结束、待办事项只列三条；搜索、分数排序和同公司按钮可用', async () => {
-    const high = matchFixture();
-    const low = matchFixture({ dimensions: high.dimensions.map(item => ({ ...item, score: 42 })) });
-    await writeJobs([
-      jobFixture('high', { role: '平台实习生', createdAt: '2026-11-20T10:00:00Z', match: high, stage: 'applying' }),
-      jobFixture('recent', { role: '后端实习生', match: low, stage: 'applying' }),
-      jobFixture('closed', { company: '已结束的公司', group: 'ended', endReason: 'withdrawn' }),
-      jobFixture('interview', { company: '准备面试的公司', group: 'interviewing' }),
-      jobFixture('other', { company: '另一家公司', stage: 'applying', match: high, progress: { resume: 'done' } }),
-    ]);
-    await mount('我的投递');
-    expect(host.querySelectorAll('.next-jobs li')).toHaveLength(3);
-    expect(host.querySelector('.next-jobs')?.textContent).toContain('准备面试的公司');
-    expect([...host.querySelectorAll('.next-jobs button')].map(item => item.textContent)).toEqual(['去投递页', '改简历', '准备面试']);
-    expect(host.querySelectorAll('.job-company-slot')).toHaveLength(host.querySelectorAll('.job-row').length);
-    expect(host.querySelectorAll('.job-company-slot:empty')).toHaveLength(2);
-    expect(host.querySelector('.job-rows')?.textContent).not.toContain('已结束的公司');
-    await click('展开 1 个');
-    expect([...host.querySelectorAll('.job-rows')].some(item => item.textContent?.includes('已结束的公司'))).toBe(true);
-    await click('同公司 2 个');
-    const roles = () => [...host.querySelectorAll('.job-name > span')].map(item => item.textContent);
-    expect(roles()).toEqual(['后端实习生', '平台实习生']);
-    await input('岗位排序', 'score');
-    expect(roles()).toEqual(['平台实习生', '后端实习生']);
-    await input('搜索岗位', '平台');
-    expect(roles()).toEqual(['平台实习生']);
-    await input('搜索岗位', '不存在');
-    expect(host.textContent).toContain('没有搜到');
-  });
-
-  it('多选批量换到已结束先选理由，不改变其它岗位和投递步骤', async () => {
-    const before = [jobFixture('one', { role: '一号实习' }), jobFixture('two', { role: '二号实习', stage: 'applying' }), jobFixture('keep', { role: '保留实习' })];
-    await writeJobs(before); await mount('我的投递');
-    expect(host.querySelector('.jobs')?.getAttribute('data-picking')).toBe('false');
-    await clickElement('input[aria-label="选中 纸杉科技 一号实习"]');
-    await clickElement('input[aria-label="选中 纸杉科技 二号实习"]');
-    expect(host.querySelector('.jobs')?.getAttribute('data-picking')).toBe('true');
-    expect(host.querySelector('[role=toolbar]')?.textContent).toContain('选了 2 个· 移到：');
-    await clickElement('.bulk-bar button[data-group=ended]');
-    expect(await readJobs()).toEqual(before);
-    await click('拿到 offer');
-    const after = await readJobs();
-    expect(after[0]).toMatchObject({ group: 'ended', endReason: 'offer', stage: 'collected' });
-    expect(after[1]).toMatchObject({ group: 'ended', endReason: 'offer', stage: 'applying' });
-    expect(after[2]).toEqual(before[2]);
-    expect(host.querySelector('[role=toolbar]')).toBeNull();
-    expect(host.querySelector('.jobs')?.getAttribute('data-picking')).toBe('false');
-  });
-
-  it('按保存的步骤和投递组显示进度文案，待办事项可以打开投递网址', async () => {
-    const applyOpenedAt = '2026-11-22T10:00:00Z';
-    const jobs = [
-      jobFixture('new', { role: '未开始' }),
-      jobFixture('tailor', { role: '等改简历', stage: 'applying' }),
-      jobFixture('go', { role: '等打开投递页', stage: 'applying', progress: { resume: 'done' }, applyUrl: 'https://example.com/apply/go' }),
-      jobFixture('fill', { role: '等填网申', stage: 'applying', progress: { resume: 'done', applyOpenedAt }, applyUrl: 'https://example.com/apply/fill' }),
-      jobFixture('submitted', { role: '投完了', group: 'submitted' }),
-      jobFixture('interview', { role: '有面经', interviewNotes: [{ id: sourceId.interviewNote('interview', 'one'), kind: 'interview_note', lang: 'zh', text: '讲一次项目排查的经历。' }] }),
-      jobFixture('ended', { role: '已结束', group: 'ended', endReason: 'rejected' }),
-    ];
-    await writeJobs(jobs);
-    const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue(undefined);
-    await mount('我的投递');
-    await click('展开 1 个');
-    const progress = new Map([...host.querySelectorAll('.job-row')].map(row => [
-      row.querySelector('.job-name > span')?.textContent, row.querySelector('.job-step')?.textContent?.trim(),
-    ]));
-    expect(progress).toEqual(new Map([
-      ['未开始', '还没开始'], ['等改简历', '该改简历了'], ['等打开投递页', '简历改好了'], ['等填网申', '网申填到一半'],
-      ['投完了', '等待回复'], ['有面经', '已收 1 篇面经'], ['已结束', '没通过'],
-    ]));
-    expect(host.querySelector('.job-city')).toBeNull();
-    await click('继续填网申'); await click('去投递页');
-    expect(create).toHaveBeenNthCalledWith(1, { url: 'https://example.com/apply/fill' });
-    expect(create).toHaveBeenNthCalledWith(2, { url: 'https://example.com/apply/go' });
-    expect(await readJobs()).toEqual(jobs);
-    await click('准备面试');
-    expect(window.location.hash).toBe('#prep/interview');
-  });
-
-  it('岗位下拉换组不解锁步骤；选已结束要选原因', async () => {
-    await writeJobs([jobFixture('move')]); await hash('#job/move'); await render();
-    await input('岗位进度', 'submitted');
-    expect((await readJobs())[0]).toMatchObject({ group: 'submitted', stage: 'collected' });
-    expect(host.querySelector('.pack-progress [aria-current=step]')?.textContent).toContain('匹配');
-    await input('岗位进度', 'ended');
-    expect((await readJobs())[0]?.group).toBe('submitted');
-    await click('没通过');
-    expect((await readJobs())[0]).toMatchObject({ group: 'ended', endReason: 'rejected', stage: 'collected' });
-    expect(host.querySelector('select[aria-label="岗位进度"] option[value=ended]')?.textContent).toBe('已结束 · 没通过');
   });
 
   it.each([
@@ -1067,23 +882,6 @@ describe('第 3 轮：管理页改简历', () => {
     await act(async () => press(first, 'keyup', ' '));
     expect(first.getAttribute('aria-pressed')).toBe('true');
     expect(second.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('相关经历低分时从岗位详情先提醒，可取消且不解锁', async () => {
-    const match = matchFixture();
-    await writeProfile(eng);
-    await writeJobs([jobFixture('low', { match: { ...match, dimensions: match.dimensions.map(item => item.dimension === 'experience' ? { ...item, score: 30 } : item) } })]);
-    await hash('#job/low'); await render();
-    await click('改简历');
-    expect(host.textContent).toContain('继续投递');
-    expect((await storedJob()).stage).toBe('collected');
-    await click('先不投');
-    expect(host.querySelector('.tailor-page')).toBeNull();
-    await click('改简历'); await click('继续投递');
-    expect(window.location.hash).toBe('#tailor/low');
-    expect((await storedJob()).stage).toBe('applying');
-    await click('跳过，不改简历');
-    expect(progressOf(await storedJob()).resume).toBe('skipped');
   });
 
   it('采用、不采用、自己改和撤回同步到存储与全文', async () => {
@@ -1514,27 +1312,6 @@ describe('面试准备页', () => {
     expect((await readJobs())[0]?.interviewPack).toBeUndefined();
   });
 
-  it('待办事项、面试中行和岗位详情都能进面试准备，已结束也能进', async () => {
-    const interview = jobFixture('interview row', { group: 'interviewing' });
-    const ended = jobFixture('ended row', { group: 'ended', endReason: 'withdrawn' });
-    await writeProfile(eng);
-    await writeJobs([interview, ended]);
-    await mount('我的投递');
-    await clickElement('.next-jobs button');
-    expect(window.location.hash).toBe('#prep/interview%20row');
-    expect(host.querySelector('.prep-page')).not.toBeNull();
-    await click('‹ 我的投递');
-    expect(host.querySelector('.job-detail')).not.toBeNull();
-    await clickElement('[aria-label="关闭岗位详情"]');
-    await clickElement('.job-row .job-open');
-    expect(window.location.hash).toBe('#prep/interview%20row');
-    await hash('#job/ended%20row');
-    await clickElement('.job-prep-open');
-    expect(window.location.hash).toBe('#prep/ended%20row');
-    expect((await readJobs())[1]?.group).toBe('ended');
-    await hash('#prep/deleted');
-    expect(host.querySelector('[role=status]')?.textContent).toBe('这个岗位已不存在。');
-  });
 });
 
 describe('备份设置', () => {

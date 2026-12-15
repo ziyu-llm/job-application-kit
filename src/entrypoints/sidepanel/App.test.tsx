@@ -209,7 +209,7 @@ describe('侧边栏交互', () => {
     expect(row.textContent).toContain('公司名待填写');
     expect(row.textContent).toContain('岗位名待填写');
     expect(row.textContent).toContain('75');
-    expect(row.querySelector('.pack-stage')?.textContent).toBe('还没开始');
+    expect(row.querySelector('.pack-stage')?.textContent).toBe('未开始');
     await click('公司名待填写');
     expect(host.querySelector('.pack-screen')?.textContent).toContain('熟悉 TypeScript');
     expect(host.querySelector('.sidebar-match')?.textContent).toContain(matchFixture().overview);
@@ -603,14 +603,14 @@ describe('方案 E 首页与投递进度', () => {
   it('待办事项保留进度小格，分组列表显示总分和当前步骤', async () => {
     await writeJobs([savedJob({ progress: { resume: 'skipped', applyOpenedAt: '2026-11-21' }, stage: 'applying' }), savedJob({ id: 'old', company: '旧数据' })]);
     await mount();
-    expect(host.querySelector('.next-up')?.textContent).toContain('网申填到一半');
+    expect(host.querySelector('.next-up')?.textContent).toContain('网申未完成');
     expect(host.querySelector('.next-up button')?.textContent).toBe('继续填网申');
     expect(host.querySelectorAll('.next-up .pips .on')).toHaveLength(2);
     await click('待投递');
     const rows = host.querySelectorAll('.job-row');
     expect(rows[0]?.querySelector('.pack-score')?.textContent).toBe('75');
-    expect(rows[0]?.querySelector('.pack-stage')?.textContent).toBe('网申填到一半');
-    expect(rows[1]?.querySelector('.pack-stage')?.textContent).toBe('还没开始');
+    expect(rows[0]?.querySelector('.pack-stage')?.textContent).toBe('网申未完成');
+    expect(rows[1]?.querySelector('.pack-stage')?.textContent).toBe('未开始');
     expect(host.querySelector('.job-list .pips')).toBeNull();
   });
   it('从分组列表打开面试中的岗位停在面试；待投递的岗位照旧（任务单 15）', async () => {

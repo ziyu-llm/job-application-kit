@@ -8,9 +8,10 @@
   --s1: color-mix(in srgb, var(--accent) 34%, var(--card));
   --s2: color-mix(in srgb, var(--accent) 66%, var(--card));
   --s3: var(--accent);
+  --c3: color-mix(in oklab, var(--ink2) 45%, var(--card));
   --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238e8e93' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
 }
-/* c0–c2、cg 是四组的颜色：待投递、已投递、面试中、已结束。wt 是橙色的小字，okt 是绿色的小字（浅色下要深一点才看得清） */
+/* c0–c3 是四组的颜色：待投递、已投递、面试中、已结束。wt 是橙色的小字，okt 是绿色的小字（浅色下要深一点才看得清） */
 :root[data-m=dark] {
   color-scheme: dark;
   --bg: #000000; --card: #1d1d1f; --card2: #2c2c2e; --line: #3a3a3c; --ink: #f5f5f7; --ink2: #a1a1a6; --ink3: #98989d;
@@ -35,7 +36,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .n { font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .sub { color: var(--ink2); font-size: 13px; }
 .dot { width: 9px; height: 9px; border-radius: 3px; flex: none; display: inline-block; background: var(--dot); }
-[data-g=todo] { --dot: var(--c0); } [data-g=submitted] { --dot: var(--c1); } [data-g=interviewing] { --dot: var(--c2); } [data-g=ended] { --dot: var(--cg); }
+[data-g=todo] { --dot: var(--c0); } [data-g=submitted] { --dot: var(--c1); } [data-g=interviewing] { --dot: var(--c2); } [data-g=ended] { --dot: var(--c3); }
 svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .tag { font-style: normal; font-size: 11.5px; color: var(--ink2); background: var(--s0); border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
 .warn { color: var(--wt); font-size: 13px; }
@@ -82,6 +83,12 @@ svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-wid
 .fd input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .acts { display: flex; gap: 10px; align-items: center; margin-top: 22px; flex-wrap: wrap; }
 
+.dm { display: grid; grid-template-columns: auto 1fr auto; gap: 9px 12px; align-items: center; font-size: 13px; color: var(--ink2); margin: 16px 0; }
+.dm i { height: 6px; border-radius: 3px; background: var(--s0); display: block; }
+.dm i b { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.dm em { font-style: normal; color: var(--ink); font-weight: 600; }
+.empty { color: var(--ink3); font-size: 13px; text-align: center; padding: 30px 0; }
+
 /* 目录 */
 .nav { position: fixed; inset: 0 auto 0 0; width: 212px; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 20px 14px 16px; background: var(--bg); overflow-y: auto; scrollbar-width: none; z-index: 5; }
 .nav .brand { display: block; padding: 0 10px 18px; border-radius: 10px; }
@@ -114,6 +121,7 @@ svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-wid
 .dlg { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 24px; width: 420px; max-width: calc(100vw - 32px); }
 .dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .dlg h3 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+.dlg.wide { width: 640px; max-height: calc(100vh - 64px); overflow: auto; }
 .dlg .fd { margin-bottom: 12px; }
 .dlg .acts { justify-content: flex-end; }
 

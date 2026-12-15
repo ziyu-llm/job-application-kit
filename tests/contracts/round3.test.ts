@@ -3,7 +3,7 @@
 // 每条改动的决定（采用 / 不采用 / 自己改，旧清单的读法）、完整文本只套用采用的、填网申优先用改后句。
 // 简历内容全部虚构。
 import { describe, expect, it } from 'vitest';
-import {
+import { isLate, type JobGroup,
   type Job,
   type FocusedField,
   type MatchSummary,
@@ -110,6 +110,18 @@ describe('列表', () => {
   it('排序：默认最近收的在前；按分数时没分数的排最后', () => {
     expect(filterJobs(all).map((p) => p.id)).toEqual([b.id, c.id, a.id, d.id]);
     expect(filterJobs(all, { sort: 'score' }).map((p) => p.id)).toEqual([b.id, a.id, d.id, c.id]);
+  });
+  it('排序：等得久的在前。已投递从投出去算，其余从换组或收进来算', () => {
+    const old = job({ createdAt: '2026-11-01T00:00:00Z', group: 'submitted', groupChangedAt: '2026-11-10T00:00:00Z', progress: { resume: 'done', formDoneAt: '2026-11-09T00:00:00Z' } });
+    const moved = job({ createdAt: '2026-10-01T00:00:00Z', group: 'submitted', groupChangedAt: '2026-11-12T00:00:00Z' });
+    const fresh = job({ createdAt: '2026-11-08T00:00:00Z' });
+    expect(filterJobs([moved, old, fresh], { sort: 'waiting' }).map((p) => p.id)).toEqual([fresh.id, old.id, moved.id]);
+  });
+  it('投出去满 21 天才算久，别的组不算', () => {
+    const at = (day: string, group: JobGroup = 'submitted') => job({ group, groupChangedAt: `2026-11-${day}T09:00:00` });
+    expect(isLate(at('02'), '2026-11-22T10:00:00')).toBe(false);
+    expect(isLate(at('01'), '2026-11-22T08:00:00')).toBe(true);
+    expect(isLate(at('01', 'interviewing'), '2026-11-22T10:00:00')).toBe(false);
   });
   it('这家共 N 个：公司名去空格、不分大小写', () => {
     expect(sameCompanyCount(all, a)).toBe(2);
@@ -304,20 +316,20 @@ describe('jobStatusText（列表上的进度那句话，两边共用）', () => 
   const base = { stage: 'collected' as const, interviewNotes: [] as Job['interviewNotes'] };
   const now = '2026-11-22T12:00:00';
   it('待投递按停在哪一步', () => {
-    expect(jobStatusText({ ...base }, now)).toBe('还没开始');
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'todo' } }, now)).toBe('该改简历了');
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done' } }, now)).toBe('简历改好了');
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', applyOpenedAt: '2026-11-21T10:00:00' } }, now)).toBe('网申填到一半');
+    expect(jobStatusText({ ...base }, now)).toBe('未开始');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'todo' } }, now)).toBe('待改简历');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done' } }, now)).toBe('简历已修改');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', applyOpenedAt: '2026-11-21T10:00:00' } }, now)).toBe('网申未完成');
   });
   it('已投递写投了几天（按日历天）', () => {
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-22T08:00:00' } }, now)).toBe('今天已投，等待回复');
-    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-20T23:00:00' } }, now)).toBe('已投第 3 天，等待回复');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-22T08:00:00' } }, now)).toBe('已投第 1 天');
+    expect(jobStatusText({ ...base, stage: 'applying', progress: { resume: 'done', formDoneAt: '2026-11-20T23:00:00' } }, now)).toBe('已投第 3 天');
     expect(jobStatusText({ ...base, group: 'submitted' }, now)).toBe('等待回复');
-    expect(jobStatusText({ ...base, group: 'submitted', groupChangedAt: '2026-11-21T09:00:00' }, now)).toBe('已投第 2 天，等待回复');
+    expect(jobStatusText({ ...base, group: 'submitted', groupChangedAt: '2026-11-21T09:00:00' }, now)).toBe('已投第 2 天');
   });
   it('面试中写面经篇数，已结束写原因', () => {
-    expect(jobStatusText({ ...base, group: 'interviewing' }, now)).toBe('还没收面经');
-    expect(jobStatusText({ ...base, group: 'interviewing', interviewNotes: [{ id: 'n', kind: 'interview_note', lang: 'zh', text: '面经' }] as Job['interviewNotes'] }, now)).toBe('已收 1 篇面经');
+    expect(jobStatusText({ ...base, group: 'interviewing' }, now)).toBe('未添加面经');
+    expect(jobStatusText({ ...base, group: 'interviewing', interviewNotes: [{ id: 'n', kind: 'interview_note', lang: 'zh', text: '面经' }] as Job['interviewNotes'] }, now)).toBe('已添加 1 篇面经');
     expect(jobStatusText({ ...base, group: 'ended', endReason: 'offer' }, now)).toBe('拿到 offer');
     expect(jobStatusText({ ...base, group: 'ended' }, now)).toBe('已结束');
   });
