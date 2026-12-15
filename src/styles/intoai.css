@@ -124,7 +124,10 @@ svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-wid
 .dlg { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 24px; width: 420px; max-width: calc(100vw - 32px); }
 .dlg::backdrop { background: rgba(0, 0, 0, .55); }
 .dlg h3 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
-.dlg.wide { width: 640px; max-height: calc(100vh - 64px); overflow: auto; }
+.dlg.wide { width: 788px; margin-top: 8vh; max-height: 84vh; overflow: auto; padding: 0 28px 28px; overflow-wrap: anywhere; }
+.dlg.wide .hd { position: sticky; top: 0; z-index: 1; background: var(--card); display: flex; align-items: center; justify-content: space-between; padding: 20px 0 16px; }
+.dlg.wide .hd h3 { margin: 0; }
+.dlg.wide .seg { background: var(--card2); }
 .dlg .fd { margin-bottom: 12px; }
 .dlg .acts { justify-content: flex-end; }
 

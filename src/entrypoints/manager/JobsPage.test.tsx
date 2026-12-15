@@ -217,10 +217,20 @@ describe('详情', () => {
   it('匹配度、四项分、分析、岗位描述、五步；同公司点了按公司搜', async () => {
     await open([job('甲', { company: '纸杉科技', match: matchFixture({ createdAt: '2026-11-20T12:00:00' }), stage: 'applying', progress: { resume: 'skipped', applyOpenedAt: '2026-11-21T12:00:00' } }), job('乙', { company: '纸杉科技 ' }), job('丙')], '#job/%E7%94%B2');
     expect($('.det .m').textContent).toBe('75'); expect(host.querySelectorAll('.det [role=meter]')).toHaveLength(4);
-    expect([...host.querySelectorAll('.st li.ok')].map(li => li.textContent)).toEqual(['匹配，已完成11/20', '改简历，已完成已跳过', '去投递，已完成11/21']);
-    await press('查看分析'); expect($('dialog').textContent).toContain(matchFixture().overview); expect($('dialog').textContent).toContain(matchFixture().strengths[0]); await press('关闭');
-    await press('岗位描述'); expect($('dialog').textContent).toContain('甲 的岗位描述全文'); await press('关闭');
+    expect([...host.querySelectorAll('.st li.ok')].map(li => li.textContent)).toEqual(['匹配，已完成11/20', '改简历，已完成已跳过修改', '去投递，已完成11/21打开投递页']);
+    await press('查看分析'); const { overview, strengths, gaps, advice } = matchFixture(); const text = $('dialog .analysis').textContent!;
+    // 建议最先看到，总评放最后
+    expect([advice, strengths[0]!, gaps[0]!, overview].map(part => text.indexOf(part))).toEqual([...[advice, strengths[0]!, gaps[0]!, overview].map(part => text.indexOf(part))].sort((a, b) => a - b));
+    expect(text).toContain(advice); expect(text).toContain(overview);
+    // 同一个弹窗里切到岗位描述，不用关掉再开
+    await press('岗位描述'); expect($('dialog').getAttribute('aria-label')).toBe('岗位描述'); expect($('dialog').textContent).toContain('甲 的岗位描述全文'); expect(host.querySelector('dialog .analysis')).toBeNull();
+    await press('匹配分析'); expect(host.querySelector('dialog .analysis')).not.toBeNull(); await click('dialog [aria-label="关闭"]'); expect(host.querySelector('dialog')).toBeNull();
+    await press('岗位描述'); expect($('dialog').textContent).toContain('甲 的岗位描述全文'); await click('dialog [aria-label="关闭"]');
     await press('同公司 2 个岗位'); expect(column('todo')).toHaveLength(2);
+  });
+  it('没有匹配度：岗位描述照样能看，没有切换', async () => {
+    await open([job('甲')], '#job/甲');
+    await press('岗位描述'); expect($('dialog').textContent).toContain('甲 的岗位描述全文'); expect(host.querySelector('dialog .seg')).toBeNull();
   });
   it('打开投递页：优先用投递链接，记下标签页和时间；再点「标记为已投递」进已投递', async () => {
     const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue({ id: 7 } as never);

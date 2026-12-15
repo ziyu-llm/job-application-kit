@@ -36,6 +36,18 @@ const PLAN: Plan[] = [
   { company: '远帆教育', role: '数据分析师', group: 'ended', endReason: 'withdrawn', days: 20, score: 55 },
   { company: '望舒医疗', role: '医学影像算法工程师', group: 'ended', endReason: 'offer', days: 3, score: 62 },
 ];
+/** 匹配分析照真实长度写：每段只有一两句时，看不出排版有没有问题 */
+const analysis = (score: number) => score >= 70 ? {
+  overview: '整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。',
+  strengths: ['做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。', '熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。', '硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。'],
+  gaps: ['没有多机多卡训练的经历，岗位把这一项写成了优先条件。', '项目用户量较小，缺少处理高并发请求的例子。', '没有发表过论文，和同类候选人相比少一项证明。'],
+  advice: '建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。',
+} : {
+  overview: '学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。',
+  strengths: ['Python 和常用机器学习工具用得熟，能较快上手基础工作。', '有完整的数据清洗和模型评测经验，可以迁移到这个岗位。'],
+  gaps: ['没有做过同类型的项目，岗位写明需要相关实习经历。', '对所在行业的业务和常用指标了解较少。', '岗位要求的部署工具只在课程里接触过。'],
+  advice: '可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。',
+};
 const LONG: Plan = { company: '星澜未来人工智能科技（上海）有限公司北京第二分公司大模型事业部', role: 'Senior Staff Machine Learning Engineer, 多模态大模型训练与推理基础设施方向（2027 届校园招聘提前批）', group: 'todo', days: 1, score: 100 };
 const GROUPS: JobGroup[] = ['todo', 'submitted', 'submitted', 'submitted', 'ended'];
 
@@ -60,7 +72,7 @@ it('生成截图用的虚构数据', async () => {
       createdAt: ago(plan.days + (plan.group === 'todo' ? 0 : 6)), group: plan.group,
       ...(plan.endReason ? { endReason: plan.endReason } : {}), groupChangedAt: at,
       ...(applied ? { progress: { resume: 'done' as const, applyOpenedAt: ago(plan.days + 1), ...(plan.group !== 'todo' ? { formDoneAt: at } : {}) } } : {}),
-      ...(plan.score === undefined ? {} : { match: matchFixture({ jdSourceId: sourceId.jd(id), dimensions: [6, -8, 4, -2].map((d, n) => ({ dimension: MATCH_DIMENSIONS[n]!, score: Math.max(5, Math.min(100, plan.score! + d)) })) }) }),
+      ...(plan.score === undefined ? {} : { match: matchFixture({ ...analysis(plan.score), jdSourceId: sourceId.jd(id), dimensions: [6, -8, 4, -2].map((d, n) => ({ dimension: MATCH_DIMENSIONS[n]!, score: Math.max(5, Math.min(100, plan.score! + d)) })) }) }),
       ...(big && i < 10 ? { resumeFile: { id: `seed-file-${i}`, name: `Resume_${i}.pdf`, type: 'application/pdf' as const } } : {}),
     };
   });

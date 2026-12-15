@@ -168,8 +168,10 @@ try {
       const find = target.startsWith('css:')
         ? `document.querySelector(${JSON.stringify(target.slice(4))})`
         : `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(target)})`;
-      const { result } = await tab.send('Runtime.evaluate', { expression: `(() => { const el = ${find}; if (!el) return false; el.click(); return true; })()`, returnByValue: true });
+      const { result } = await tab.send('Runtime.evaluate', { expression: `(() => { const el = ${find}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`, returnByValue: true });
       if (!result.value) throw new Error(`${spec} 上找不到要点的：${target}`);
+      // 用真鼠标点：代码触发的 click() 会多出键盘焦点的蓝框，人点的时候没有
+      for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, ...result.value, button: 'left', clickCount: 1 });
       await sleep(400);
     }
     if (opt.drag) {
