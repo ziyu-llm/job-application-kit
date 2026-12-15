@@ -113,7 +113,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
     {all.length > 0 && <>
       <div className="bar">{search}
         <select aria-label="岗位排序" className={sort === 'recent' ? '' : 'act'} value={sort} onChange={event => setSort(event.target.value as JobSort)}>{JOB_SORTS.map(item => <option key={item} value={item}>{JOB_SORT_LABELS[item]}</option>)}</select>
-        <span className="end" role="status">{searching ? <>显示 {shown.length} 个，共 {all.length} 个 <button type="button" className="lnk" onClick={() => setQuery('')}>清除搜索</button></> : `共 ${all.length} 个岗位`}</span>
+        <span className="end" role="status">{searching && <>显示 {shown.length} 个，共 {all.length} 个 <button type="button" className="lnk" onClick={() => setQuery('')}>清除搜索</button></>}</span>
       </div>
       <div className="jw"><div className="cols4" ref={columns}>{JOB_GROUPS.map(item => {
         const rows = shown.filter(job => groupOf(job) === item);
