@@ -99,7 +99,7 @@ export function calendarDays(since: string, now: string = new Date().toISOString
 }
 
 /** 哪天投的：点「填完了」的时间，没点过就用移到「已投递」的时间 */
-const submittedAt = (job: Pick<Job, 'progress' | 'groupChangedAt'>) => progressOf(job).formDoneAt ?? job.groupChangedAt;
+export const submittedAt = (job: Pick<Job, 'progress' | 'groupChangedAt'>) => progressOf(job).formDoneAt ?? job.groupChangedAt;
 
 /** 投出去满 21 天还没变化：卡片上标橙色 */
 export const LATE_DAYS = 21;
@@ -161,6 +161,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
 
 /**
  * 管理页里的位置，写在网址 # 后面：
+ *   #board  看板（默认首页）
  *   #jobs  我的投递（全部）    #jobs/<group>  某一组    #job/<jobId>  某个岗位的详情
  *   #tailor/<jobId>  某个岗位的改简历整页（进去就算点了「我要投」，见 withApplyStarted）
  *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）    #prep  先选岗位（v0.3）
@@ -177,9 +178,9 @@ export type ManagerRoute =
   | { page: 'prep'; jobId?: string }
   /** lang：直接打开中文版或英文版 */
   | { page: 'resume'; lang?: Lang }
-  | { page: 'radar' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
+  | { page: 'board' | 'radar' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
 
-const SIMPLE_PAGES = ['radar', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
+const SIMPLE_PAGES = ['board', 'radar', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
 
 export function managerHash(route: ManagerRoute): string {
   switch (route.page) {

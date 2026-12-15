@@ -4,6 +4,7 @@
 import type { Lang } from './common';
 import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
+import type { JobEvent } from './history';
 import type { EndReason, JobGroup } from './progress';
 import type { ResumeFile } from './resume-file';
 import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentence } from './source';
@@ -143,6 +144,8 @@ export interface Job {
   endReason?: EndReason;
   /** 最近一次换组（自动或手动）的时间 */
   groupChangedAt?: string;
+  /** 进度记录（v0.3 加）：什么时候换组、改完简历、填完网申……旧岗位没有，一律用 jobHistory 读。存岗位时自动记，不要自己写 */
+  log?: JobEvent[];
 }
 
 // ---------- 投递链接和进度 ----------

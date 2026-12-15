@@ -48,10 +48,10 @@ const groups = () => [...host.querySelectorAll('.radar-group')].map(h => h.textC
 const detail = () => host.querySelector('[aria-label="选中的岗位"]');
 
 describe('新岗位页', () => {
-  it('目录最上面是「新岗位」，在「我的投递」上面', async () => {
+  it('目录里「新岗位」在看板下面，在「我的投递」上面', async () => {
     await render(vi.fn());
     const labels = [...host.querySelectorAll('.nav .it')].map(b => b.getAttribute('aria-label'));
-    expect(labels.slice(0, 2)).toEqual(['新岗位', '我的投递']);
+    expect(labels.slice(0, 3)).toEqual(['看板', '新岗位', '我的投递']);
     expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位');
     expect(host.textContent).toContain('尚未查询');
   });

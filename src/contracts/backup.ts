@@ -10,6 +10,9 @@ import { resumeFileIds, resumeFileType, type ResumeFileData } from './resume-fil
 import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
+import { JOB_EVENT_KINDS } from './history';
+import { JOB_GROUPS } from './progress';
+import type { TodoState } from './todos';
 
 export const BACKUP_APP = 'job-application-kit';
 export const BACKUP_VERSION = 1;
@@ -142,6 +145,12 @@ function packOk(v: unknown): boolean {
       && optional(version.suggestions, textsOk)))));
 }
 
+const groupOk = (v: unknown): boolean => (JOB_GROUPS as readonly unknown[]).includes(v);
+/** 进度记录：v0.3 起才有 */
+const eventOk = (e: unknown): boolean => isObject(e) && (JOB_EVENT_KINDS as readonly unknown[]).includes(e.kind) && isText(e.at) && optional(e.from, groupOk) && (e.kind === 'group' ? groupOk(e.to) : e.to === undefined);
+const todosOk = (v: unknown): boolean => isObject(v) && isText(v.day) && textsOk(v.done) && textsOk(v.skipped) && textsOk(v.order)
+  && Array.isArray(v.manual) && v.manual.every((item) => isObject(item) && isText(item.id) && isText(item.text));
+
 function jobProblem(v: unknown): string | null {
   if (!isObject(v)) return '不是一个岗位';
   if (!isText(v.id) || !v.id) return '缺少 id';
@@ -156,6 +165,7 @@ function jobProblem(v: unknown): string | null {
   if (!optional(v.resumeFile, fileOk)) return '的简历文件记录不完整';
   if (!optional(v.tailoring, tailoringOk)) return '的改动清单不完整';
   if (!optional(v.openAnswers, (list) => Array.isArray(list) && list.every(openAnswerOk))) return '有开放题回答不完整';
+  if (!optional(v.log, (list) => Array.isArray(list) && list.every(eventOk))) return '的进度记录不完整';
   if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的模拟面试题库不完整';
   return null;
 }
@@ -249,6 +259,7 @@ export function parseBackup(text: string): ParsedBackup {
     const problem = radarProblem(data.radar);
     if (problem) return { ok: false, error: `备份文件不完整：${problem}` };
   }
+  if (!optional(data.todos, todosOk)) return { ok: false, error: '备份文件不完整：今日待办不完整' };
   if (data.files !== undefined && !(isObject(data.files) && Object.values(data.files).every((f) => isText(f) && f.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(f)))) return { ok: false, error: '备份文件不完整：简历文件读不出来' };
   // 只留资料和岗位里用到的；记录在、文件不在的，去掉记录
   const stored = (data.files ?? {}) as ResumeFileData;
@@ -260,12 +271,13 @@ export function parseBackup(text: string): ParsedBackup {
     settings: { apiKey: null },
     // v0.1 的备份没有雷达数据，就不带这一项
     ...(data.radar !== undefined ? { radar: cleanRadar(data.radar as RadarData) } : {}),
+    ...(data.todos !== undefined ? { todos: data.todos as TodoState } : {}),
   };
   return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean) };
 }
 
 /** 导入：资料、岗位、雷达数据整份换成备份里的，API key 留着现在的；旧备份没有雷达数据时留着现在的 */
 export function restoreBackup(current: StoredData, backup: StoredData): StoredData {
-  const radar = backup.radar ?? current.radar;
-  return { profile: backup.profile, packs: backup.packs, settings: { ...current.settings }, ...(radar ? { radar } : {}) };
+  const radar = backup.radar ?? current.radar; const todos = backup.todos ?? current.todos;
+  return { profile: backup.profile, packs: backup.packs, settings: { ...current.settings }, ...(radar ? { radar } : {}), ...(todos ? { todos } : {}) };
 }

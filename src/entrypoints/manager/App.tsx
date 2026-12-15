@@ -9,6 +9,7 @@ import { useTheme } from '../../ui/theme';
 import { FormInfoPanel } from './FormInfoPanel';
 import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
 import { ResumePanel } from './ResumePanel';
+import { BoardPage } from './BoardPage';
 import { JobsPage } from './JobsPage';
 import { KeyPanel } from './KeyPanel';
 import { TailorPage } from './TailorPage';
@@ -28,12 +29,13 @@ import '../../styles/theme.css';
 import '../../styles/intoai.css';
 import './old.css';
 
-type Section = 'radar' | 'jobs' | 'me' | 'prep' | 'settings';
+type Section = 'board' | 'radar' | 'jobs' | 'me' | 'prep' | 'settings';
 const SECTION_OF: Record<ManagerRoute['page'], Section> = {
-  radar: 'radar', jobs: 'jobs', job: 'jobs', tailor: 'jobs', prep: 'prep',
+  board: 'board', radar: 'radar', jobs: 'jobs', job: 'jobs', tailor: 'jobs', prep: 'prep',
   resume: 'me', form: 'me', thoughts: 'me', deep: 'me', key: 'settings', 'radar-settings': 'settings', backup: 'settings',
 };
 const NAV: { section: Section; icon: IconName; label: string; to: ManagerRoute }[] = [
+  { section: 'board', icon: 'board', label: '看板', to: { page: 'board' } },
   { section: 'radar', icon: 'radar', label: '新岗位', to: { page: 'radar' } },
   { section: 'jobs', icon: 'jobs', label: '我的投递', to: { page: 'jobs' } },
   { section: 'me', icon: 'me', label: '我的资料', to: { page: 'resume' } },
@@ -49,11 +51,10 @@ const TABS: Partial<Record<Section, { label: string; to: ManagerRoute }[]>> = {
 export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, radarScore }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck; radarScore?: ScoreBatch }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
   const [theme, setTheme] = useTheme();
-  const [defaultPage, setDefaultPage] = useState<'key' | 'resume'>('resume');
   const [lang, setLang] = useState<Lang>(() => (hashRoute?.page === 'resume' && hashRoute.lang) || 'zh');
   const { jobs, jobError } = useManagerJobs();
   // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
-  useToday();
+  const today = useToday();
   const radarCollect = useRadarCollect(engineFactory);
   const jobMatch = useJobMatch(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
@@ -74,7 +75,6 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     Promise.all([readProfile(), readSettings()]).then(([p, s]) => {
       if (!active) return;
       load(p); setSavedKey(s.apiKey);
-      if (!s.apiKey && !p.resumes.zh && !p.resumes.en) setDefaultPage('key');
     }).catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, []);
@@ -122,7 +122,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   }
   const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
     : pending === 'splitting-resume' ? '正在识别简历…' : null;
-  const route: ManagerRoute = hashRoute ?? { page: defaultPage };
+  const route: ManagerRoute = hashRoute ?? { page: 'board' };
   const panel = route.page;
   const section = SECTION_OF[panel];
   function navigate(next: ManagerRoute) {
@@ -140,7 +140,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   } });
   const shell = (content: React.ReactNode) => <>
     <nav className="nav" aria-label="目录">
-      <a className="brand" {...link({ page: 'jobs' })} aria-label="IntoAI"><b>IntoAI</b><small>AI 岗位搜索、投递与面试准备</small></a>
+      <a className="brand" {...link({ page: 'board' })} aria-label="IntoAI"><b>IntoAI</b><small>AI 岗位搜索、投递与面试准备</small></a>
       {NAV.map(item => <a key={item.section} className={`it${item.section === 'settings' ? ' bot' : ''}`} {...link(item.to)} title={item.label} aria-label={item.label} aria-current={section === item.section ? 'page' : undefined}><Icon name={item.icon} /><span>{item.label}</span></a>)}
       <button type="button" className="it" title={theme === 'dark' ? '浅色模式' : '深色模式'} aria-label={theme === 'dark' ? '浅色模式' : '深色模式'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon name={theme === 'dark' ? 'light' : 'dark'} /><span>{theme === 'dark' ? '浅色模式' : '深色模式'}</span></button>
     </nav>
@@ -165,6 +165,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
         <li className={savedKey ? 'done' : ''}><i>{savedKey ? '✓' : '1'}</i><div><b>填 API key</b><p>用于识别简历、生成匹配度和回答。</p></div>{!savedKey && panel !== 'key' && <button type="button" className="sm" onClick={() => navigate({ page: 'key' })}>去填</button>}</li>
         <li className={noResume ? '' : 'done'}><i>{noResume ? '2' : '✓'}</i><div><b>导入简历</b><p>中文、英文至少导入一份，导入后自动识别内容。</p></div>{noResume && panel !== 'resume' && <button type="button" className="sm" onClick={() => navigate({ page: 'resume' })}>去导入</button>}</li>
       </ol></section>;
+  if (section === 'board') return shell(<>
+    {error && <p role="alert" className="fail">{error}</p>}
+    {setup && <div className="old">{setup}</div>}
+    <BoardPage jobs={jobs} loadError={jobError} radar={radar} profile={profile} today={today} navigate={navigate} notify={notify} />
+  </>);
   if (section === 'jobs') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup && <div className="old">{setup}</div>}

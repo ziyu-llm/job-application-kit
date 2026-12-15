@@ -1,8 +1,7 @@
-import { browser } from 'wxt/browser';
 import { useState, type ReactNode, type Ref } from 'react';
 import { applyUrlOf, currentJobStep, groupOf, groupText, isHttpUrl, isMatchV2, JOB_STEPS, JOB_STEP_LABELS, jobScore, langConflict, lowExperienceMessage, lowExperienceScore, MATCH_VERDICT_LABELS, matchVerdict, progressOf, sameCompanyCount, type Job, type JobGroup, type JobStep, type ManagerRoute } from '../../contracts';
 import { updateJobs } from '../../storage';
-import { rememberApplyTab } from '../../storage/apply-tabs';
+import { openApplyPage } from './openApply';
 import { Dialog } from '../../ui/Dialog';
 import { Dims } from '../../ui/Dims';
 import { JobReader } from './JobReader';
@@ -65,12 +64,9 @@ export function JobDetail({ ref, job, jobs, match: generator, navigate, onEdit, 
     catch (reason) { setError(reason instanceof Error ? reason.message : '操作失败，请重试。'); }
     finally { setBusy(false); }
   }
-  /** 打开投递页，记下是哪个标签页：回到那一页就知道在填哪个岗位 */
   const openApply = () => run(async () => {
     if (!url || urlProblem) { setError(urlProblem); return; }
-    const tab = await browser.tabs.create({ url: url.trim() });
-    if (tab?.id !== undefined) await rememberApplyTab(job.id, tab.id);
-    if (group === 'todo') await updateJobs([job.id], latest => { const now = progressOf(latest); return now.applyOpenedAt ? latest : { ...latest, progress: { ...now, applyOpenedAt: new Date().toISOString() } }; });
+    await openApplyPage(job);
   });
   function next() {
     if (group === 'interviewing' || (group === 'ended' && job.interviewPack)) { prep(); return; }

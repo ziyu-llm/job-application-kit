@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
+import { emptyRadar, recordProgress, todosOn, type TodoState, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -46,12 +46,12 @@ export async function writeJobs(jobs: Job[]): Promise<void> {
 export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
 /** 「读岗位 → 改 → 存」都在这把锁里做，侧边栏和管理页同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
 export const withJobsLock = <T>(work: () => Promise<T>) => withLock('jobs', work);
-/** 改这几个岗位，以本机现在的为准；update 返回 null 就是删掉 */
+/** 改这几个岗位，以本机现在的为准；update 返回 null 就是删掉。换组、改完简历这些会自动记进进度记录 */
 export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => {
   const before = await readJobs();
   const after = before.flatMap(job => {
     const next = ids.includes(job.id) ? update(job) : job;
-    return next ? [next] : [];
+    return next ? [recordProgress(job, next)] : [];
   });
   if (before.length !== after.length || before.some((job, index) => job !== after[index])) { await writeJobs(after); await dropResumeFiles(resumeFileIds(null, before), resumeFileIds(null, after)); }
 });
@@ -135,20 +135,29 @@ export function updateRadar(update: (current: RadarData) => RadarData): Promise<
     return next;
   });
 }
+/** 今日待办存着的部分。没动过就是 null */
+export const readTodos = (): Promise<TodoState | null> => storage.getItem<TodoState>(STORAGE_KEYS.todos);
+/** 改今日待办，以本机现在的为准；昨天的勾和跳过先清掉 */
+export const updateTodos = (today: string, update: (current: TodoState) => TodoState): Promise<TodoState> => withLock('todos', async () => {
+  const next = update(todosOn(await readTodos(), today));
+  await storage.setItem(STORAGE_KEYS.todos, next);
+  return next;
+});
 /**
  * 导入备份：资料、岗位、雷达一次写进去，要么全换要么都不动。分几次写的话，写到一半关掉页面会剩下两份备份各一半。
- * 没有雷达数据（v0.1 的备份）就不碰本机的。调用的人要先拿到 withJobsLock
+ * 没有雷达数据（v0.1 的备份）、没有今日待办（v0.3 以前的备份）就不碰本机的。调用的人要先拿到 withJobsLock
  */
-export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData, files: ResumeFileData = {}): Promise<void> {
-  return withLock('profile', () => withLock('radar', async () => {
+export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData, files: ResumeFileData = {}, todos?: TodoState): Promise<void> {
+  return withLock('profile', () => withLock('radar', () => withLock('todos', async () => {
     const old = resumeFileIds(await readProfile(), await readJobs());
     await storage.setItems([
     ...Object.entries(files).map(([id, value]) => ({ key: resumeFileKey(id), value })),
     { key: STORAGE_KEYS.profile, value: profile }, { key: STORAGE_KEYS.packs, value: jobs },
     ...(radar ? [{ key: STORAGE_KEYS.radar, value: radar }] : []),
+    ...(todos ? [{ key: STORAGE_KEYS.todos, value: todos }] : []),
     ]);
     await dropResumeFiles(old, Object.keys(files));
-  }));
+  })));
 }
 /**
  * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：
@@ -167,6 +176,10 @@ export function watchProfile(callback: () => void): () => void {
 /** 雷达数据有变化时通知（侧边栏首页「今天有 N 个新岗位」）；删除整个 key 时按空的通知 */
 export function watchRadar(callback: (radar: RadarData) => void): () => void {
   return watchLocal(STORAGE_KEYS.radar, value => callback((value as RadarData | undefined) ?? emptyRadar()));
+}
+/** 今日待办有变化时通知 */
+export function watchTodos(callback: (todos: TodoState | null) => void): () => void {
+  return watchLocal(STORAGE_KEYS.todos, value => callback((value as TodoState | undefined) ?? null));
 }
 /** 深浅色换了（这个页面或别的页面换的） */
 export function watchTheme(callback: (theme: Theme) => void): () => void {

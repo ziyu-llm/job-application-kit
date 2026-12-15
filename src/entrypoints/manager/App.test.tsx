@@ -326,7 +326,7 @@ describe('管理页交互', () => {
     const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: 'https://example.com', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'nav', '2026-11-21T00:00:00Z');
     await writeJobs([job]); await mount();
     const nav = host.querySelector('nav')!;
-    expect([...nav.querySelectorAll('.it')].map(item => item.textContent)).toEqual(['新岗位', '我的投递', '我的资料', '面试准备', '设置', '浅色模式']);
+    expect([...nav.querySelectorAll('.it')].map(item => item.textContent)).toEqual(['看板', '新岗位', '我的投递', '我的资料', '面试准备', '设置', '浅色模式']);
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('我的资料');
     expect(host.querySelector('section[aria-label="简历"]')).not.toBeNull();
     expect(host.querySelector('section[aria-label="开放题"]')).toBeNull();
@@ -340,7 +340,8 @@ describe('管理页交互', () => {
   it('首次打开显示两件事清单；填好 key 并导入简历后清单消失', async () => {
     await act(async () => root.render(<App engineFactory={engineFactory} />));
     expect(host.querySelector('[aria-label="开始使用清单"]')?.textContent).toContain('开始使用前，请完成两项设置');
-    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('API key');
+    expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('看板');
+    await click('去填');
     await input('Claude API key', 'sk-ant-' + 'x'.repeat(24)); await click('保存 key');
     expect(host.querySelector('[aria-label="开始使用清单"]')).not.toBeNull();
     await click('去导入');
@@ -629,10 +630,11 @@ describe('第 3 轮：我的投递', () => {
     expect(window.location.hash).toBe('#form');
     expect(host.querySelector('.det')).toBeNull();
     await hash('#does-not-exist');
-    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('简历');
+    expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('看板');
   });
 
   it.each([
+    ['', '看板', '[aria-label="看板"]'], ['#board', '看板', '[aria-label="看板"]'],
     ['#jobs', '我的投递', '[aria-label="我的投递"]'], ['#jobs/interviewing', '我的投递', '[aria-label="我的投递"]'],
     ['#radar', '新岗位', '[aria-label="新岗位"]'], ['#prep', '面试准备', '[aria-label="选择岗位"]'],
     ['#resume', '我的资料', 'section[aria-label="简历"]'], ['#resume/en', '我的资料', 'section[aria-label="简历"]'],

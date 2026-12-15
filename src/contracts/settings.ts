@@ -3,6 +3,7 @@ import type { Job } from './job';
 import type { Profile } from './profile';
 import type { RadarData } from './radar';
 import type { ResumeFileData } from './resume-file';
+import type { TodoState } from './todos';
 
 export interface Settings {
   /** 用户自己填的 Claude API key；没填是 null */
@@ -19,6 +20,8 @@ export const STORAGE_KEYS = {
   radar: 'local:radar',
   /** 深色 / 浅色（v0.3 加）。不进备份：换电脑后按那台电脑自己选的来 */
   theme: 'local:theme',
+  /** 今日待办的顺序、打勾、跳过、手动添加的（v0.3 加） */
+  todos: 'local:todos',
 } as const;
 
 /** 界面深浅色，默认深色 */
@@ -33,6 +36,8 @@ export interface StoredData {
   radar?: RadarData;
   /** 简历文件的内容。只在备份里带着；本机上按 id 分开存（resume-file.ts） */
   files?: ResumeFileData;
+  /** 今日待办。v0.3 以前的备份、没动过待办的都没有这一项 */
+  todos?: TodoState;
 }
 
 /** 只做格式上的粗检查，真正能不能用要调一次接口 */

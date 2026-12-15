@@ -4,7 +4,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { makeBackup, MATCH_DIMENSIONS, parseBackup, sourceId, type Job, type EndReason, type JobGroup } from '../../src/contracts';
+import { makeBackup, MATCH_DIMENSIONS, parseBackup, sourceId, type Job, type EndReason, type JobGroup, type RadarCategory, type RadarData, type TailoringResult } from '../../src/contracts';
+import { localDay } from '../../src/radar';
 import { matchFixture } from '../../src/entrypoints/sidepanel/match.test-fixtures';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
 import { pivot } from '../../tests/fixtures/personas/pivot';
@@ -15,13 +16,13 @@ const big = !!process.env.SEED_BIG;
 const now = Date.now();
 const ago = (days: number) => new Date(now - days * 864e5).toISOString();
 
-type Plan = { company: string; role: string; group: JobGroup; endReason?: EndReason; days: number; score?: number; resume?: boolean; opened?: boolean; notes?: number };
+type Plan = { company: string; role: string; group: JobGroup; endReason?: EndReason; days: number; score?: number; resume?: boolean; opened?: boolean; notes?: number; /** 改动清单已生成，还没决定 */ changes?: boolean };
 /** 各种样子都有：没匹配度的、等了很久的、中英文名字、结束的三种原因。公司都是虚构的，和定稿原型里的一样 */
 const PLAN: Plan[] = [
   { company: '砚湖智能', role: '大模型算法工程师（自然语言方向）', group: 'todo', days: 8, score: 82, resume: true, opened: true },
-  { company: '栖桐科技', role: 'AI 应用开发工程师', group: 'todo', days: 6, score: 76 },
+  { company: '栖桐科技', role: 'AI 应用开发工程师', group: 'todo', days: 6, score: 76, changes: true },
   { company: 'Brindlemoor Learning', role: 'Data Scientist, Learner Analytics', group: 'todo', days: 3, score: 71 },
-  { company: '云杉机器人', role: '感知算法工程师', group: 'todo', days: 2, score: 48 },
+  { company: '云杉机器人', role: '感知算法工程师', group: 'todo', days: 2, score: 48, resume: true },
   { company: '霁川科技', role: '多模态算法工程师', group: 'todo', days: 0 },
   { company: '北渚智能', role: '大模型应用工程师', group: 'submitted', days: 2, score: 79 },
   { company: '临溪数据', role: '推荐算法工程师', group: 'submitted', days: 4, score: 74 },
@@ -51,6 +52,34 @@ const analysis = (score: number) => score >= 70 ? {
 const LONG: Plan = { company: '星澜未来人工智能科技（上海）有限公司北京第二分公司大模型事业部', role: 'Senior Staff Machine Learning Engineer, 多模态大模型训练与推理基础设施方向（2027 届校园招聘提前批）', group: 'todo', days: 1, score: 100 };
 const GROUPS: JobGroup[] = ['todo', 'submitted', 'submitted', 'submitted', 'ended'];
 
+/** 新岗位：岗位名、摘要都是虚构的，公司是插件会查的三家。[总分, 岗位, 公司, 城市, 几天前发布, 类别, 理由, 摘要] */
+const RADAR: [number, string, string, string, number, RadarCategory, string, string][] = [
+  [86, 'Deep Learning Software Engineer', 'NVIDIA', 'China, Shanghai', 0, 'tech', '要求的深度学习框架和模型部署经验，简历里的两段项目都对得上。', '负责深度学习推理框架的开发和性能优化。面向应届硕士，要求熟悉 PyTorch 和 C++，有模型部署经验更好。'],
+  [78, 'AI Software Solutions Engineer', 'Intel', 'PRC, Beijing', 0, 'tech', '技能基本对得上，但岗位偏向帮客户落地，简历里没有对接客户的经历。', '帮企业客户把 AI 模型部署到英特尔平台上，写示例代码和技术文档。要求会 Python，了解主流深度学习框架。'],
+  [71, 'Machine Learning Engineer, Siri', 'Apple', '上海', 0, 'tech', '语音和对话方向的经历偏少，学历和基础技能符合。', '参与语音助手的语言理解模型研发。要求机器学习基础扎实，有自然语言处理项目经历。'],
+  [83, 'Applied Research Engineer, Generative AI', 'NVIDIA', 'China, Beijing', 2, 'tech', '检索增强的项目和实习都和这个岗位的方向一致。', '把生成式模型的研究成果做成能用的工具。要求有大模型相关的项目，能读论文、能写工程代码。'],
+  [80, 'Machine Learning Engineer, Search', 'Apple', '北京', 3, 'tech', '实习做的就是检索模块，和搜索方向接近。', '负责搜索排序模型的训练和评测。要求了解信息检索的基本方法，有评测经验。'],
+  [74, 'Solutions Architect, AI Enterprise', 'NVIDIA', 'China, Shenzhen', 5, 'other', '需要常和客户沟通方案，这方面简历里没写。', '给企业客户设计 AI 方案并支持落地。要求技术面广，表达清楚，能出差。'],
+  [72, 'AI Product Manager, Developer Tools', 'Intel', 'PRC, Shanghai', 6, 'product', '是产品岗，简历以算法和开发经历为主。', '负责开发者工具的需求和路线。要求懂 AI 开发流程，能和工程团队配合。'],
+  [61, 'Data Scientist, Supply Analytics', 'Intel', 'PRC, Chengdu', 14, 'tech', '是数据分析方向，只有一段数据开发实习相关。', '用数据分析支持供应链决策。要求会 SQL 和 Python，有统计基础。'],
+];
+function radarSeed(): RadarData {
+  const day = (days: number) => localDay(new Date(now - days * 864e5));
+  const jobs = RADAR.map(([, title, company, location, days], i) => ({ id: `${company}:seed-${i}`, company, title, location, postedOn: day(days), url: `https://example.com/radar/${i}`, detailUrl: `https://example.com/radar/${i}` }));
+  return {
+    jobs, seen: Object.fromEntries(jobs.map(job => [job.id, job.postedOn])), details: Object.fromEntries(jobs.map((job, i) => [job.id, RADAR[i]![7]])),
+    scores: Object.fromEntries(jobs.map((job, i) => { const [score, , , , , category, reason, summary] = RADAR[i]!; return [job.id, { dimensions: [6, -8, 4, -2].map((d, n) => ({ dimension: MATCH_DIMENSIONS[n]!, score: Math.min(100, score + d) })), aiRelated: true, newGradOk: true, category, reason, summary, scoredAt: ago(0) }]; })),
+    lastCheck: { at: ago(0), companies: ['NVIDIA', 'Intel', 'Apple'].map(company => ({ company, status: 'ok' as const, found: jobs.filter(job => job.company === company).length })) },
+  };
+}
+/** 拿虚构简历里的前几行当原句 */
+const seedChanges = (): TailoringResult => ({
+  lang: 'zh', resumeImportedAt: pivot.resumes.zh!.importedAt, createdAt: ago(1), perChange: true,
+  changes: pivot.resumes.zh!.text.split('\n').map(line => line.trim()).filter(line => line.length > 20).slice(0, 3).map((before, i) => ({
+    id: `seed-change-${i}`, before, reason: '岗位描述提到这一项，改后把做法写在前面。', after: { id: `tailor:seed-change-${i}`, text: before, kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: before }], placeholder: null },
+  })),
+});
+
 it('生成截图用的虚构数据', async () => {
   const jds = loadJds();
   expect(jds.length, 'tests/fixtures/jds 里没有岗位描述').toBeGreaterThan(0);
@@ -68,15 +97,16 @@ it('生成截图用的虚构数据', async () => {
     return {
       id, company: plan.company, role: plan.role, lang, jd: { ...jdSource(jd), id: sourceId.jd(id) },
       interviewNotes: Array.from({ length: plan.notes ?? 0 }, (_, n) => ({ id: sourceId.interviewNote(id, String(n)), kind: 'interview_note' as const, lang: 'zh' as const, text: `虚构面经第 ${n + 1} 篇：问了项目里检索模块怎么评测。` })),
-      stage: plan.group === 'todo' && !applied ? 'collected' : plan.group === 'interviewing' ? 'interviewing' : 'applying',
-      createdAt: ago(plan.days + (plan.group === 'todo' ? 0 : 6)), group: plan.group,
+      stage: plan.group === 'todo' && !applied && !plan.changes ? 'collected' : plan.group === 'interviewing' ? 'interviewing' : 'applying',
+      createdAt: ago(plan.days + (plan.group === 'todo' ? 0 : 4 + (i * 5) % 19)), group: plan.group,
       ...(plan.endReason ? { endReason: plan.endReason } : {}), groupChangedAt: at,
-      ...(applied ? { progress: { resume: 'done' as const, applyOpenedAt: ago(plan.days + 1), ...(plan.group !== 'todo' ? { formDoneAt: at } : {}) } } : {}),
+      ...(applied ? { progress: { resume: 'done' as const, ...(plan.opened || plan.group !== 'todo' ? { applyOpenedAt: ago(plan.days + 1) } : {}), ...(plan.group !== 'todo' ? { formDoneAt: at } : {}) } } : {}),
+      ...(plan.changes ? { tailoring: seedChanges() } : {}),
       ...(plan.score === undefined ? {} : { match: matchFixture({ ...analysis(plan.score), jdSourceId: sourceId.jd(id), dimensions: [6, -8, 4, -2].map((d, n) => ({ dimension: MATCH_DIMENSIONS[n]!, score: Math.max(5, Math.min(100, plan.score! + d)) })) }) }),
       ...(big && i < 10 ? { resumeFile: { id: `seed-file-${i}`, name: `Resume_${i}.pdf`, type: 'application/pdf' as const } } : {}),
     };
   });
-  const backup = makeBackup({ profile: pivot, packs: jobs, settings: { apiKey: null }, ...(big ? { files } : {}) });
+  const backup = makeBackup({ profile: pivot, packs: jobs, settings: { apiKey: null }, radar: radarSeed(), ...(big ? { files } : {}) });
   const parsed = parseBackup(JSON.stringify(backup));
   expect(parsed.ok ? '' : parsed.error).toBe('');
 

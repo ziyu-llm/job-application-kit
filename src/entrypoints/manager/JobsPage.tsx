@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { filterJobs, groupOf, isHttpUrl, applyUrlOf, END_REASONS, END_REASON_LABELS, isLate, JOB_GROUPS, JOB_GROUP_LABELS, JOB_SORTS, JOB_SORT_LABELS, jobScore, jobStatusText, progressOf, setGroup, withFormDone, type EndReason, type Job, type JobGroup, type JobSort, type Lang, type ManagerRoute } from '../../contracts';
+import { filterJobs, groupOf, isHttpUrl, applyUrlOf, END_REASONS, END_REASON_LABELS, isLate, JOB_GROUPS, JOB_GROUP_LABELS, JOB_SORTS, JOB_SORT_LABELS, jobScore, jobStatusText, progressOf, recordProgress, setGroup, withFormDone, withoutProgress, type EndReason, type Job, type JobGroup, type JobSort, type Lang, type ManagerRoute } from '../../contracts';
 import { removeJob, restoreJob, updateJobs } from '../../storage';
 import { Dialog } from '../../ui/Dialog';
 import { DotsIcon, Icon } from '../../ui/Icon';
@@ -60,7 +60,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
   function move(job: Job, target: JobGroup, change: (latest: Job) => Job) {
     return attempt(async () => {
       let before: Job | undefined; let after: Job | undefined;
-      await updateJobs([job.id], latest => { before = latest; after = change(latest); return after; });
+      await updateJobs([job.id], latest => { before = latest; after = recordProgress(latest, change(latest)); return after; });
       if (!before || !after) { notify('这个岗位已不存在。'); return; }
       const [old, moved] = [before, after];
       undoable(`${companyName(job)} 已移至「${JOB_GROUP_LABELS[target]}」`, async () => {
@@ -78,7 +78,7 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
             const { formDoneAt: _f, ...progress } = progressOf(latest);
             next.progress = progressOf(old).formDoneAt ? { ...progress, formDoneAt: progressOf(old).formDoneAt } : progress;
           }
-          return next;
+          return withoutProgress(next, old, moved);
         });
         if (newer) notify('投递进度已在别处更新，未撤销。');
       });
