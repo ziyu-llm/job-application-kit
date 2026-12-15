@@ -296,7 +296,8 @@ describe('管理页网址：面试准备整页、备份页', () => {
   it('#prep/<jobId>', () => {
     expect(managerHash({ page: 'prep', jobId: 'a b/c' })).toBe('#prep/a%20b%2Fc');
     expect(parseManagerHash('#prep/a%20b%2Fc')).toEqual({ page: 'prep', jobId: 'a b/c' });
-    expect(parseManagerHash('#prep')).toBeNull();
+    expect(parseManagerHash('#prep')).toEqual({ page: 'prep' });
+    expect(managerHash({ page: 'prep' })).toBe('#prep');
     expect(parseManagerHash('#prep/x/y')).toBeNull();
   });
 });

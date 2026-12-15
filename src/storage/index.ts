@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings } from '../contracts';
+import { emptyRadar, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -91,6 +91,12 @@ export async function readSettings(): Promise<Settings> {
 export async function writeSettings(settings: Settings): Promise<void> {
   await storage.setItem(STORAGE_KEYS.settings, settings);
 }
+export async function readTheme(): Promise<Theme> {
+  return (await storage.getItem<Theme>(STORAGE_KEYS.theme)) === 'light' ? 'light' : 'dark';
+}
+export async function writeTheme(theme: Theme): Promise<void> {
+  await storage.setItem(STORAGE_KEYS.theme, theme);
+}
 export async function readRadar(): Promise<RadarData> {
   return (await storage.getItem<RadarData>(STORAGE_KEYS.radar)) ?? emptyRadar();
 }
@@ -140,6 +146,10 @@ export function watchProfile(callback: () => void): () => void {
 /** 雷达数据有变化时通知（侧边栏首页「今天有 N 个新岗位」）；删除整个 key 时按空的通知 */
 export function watchRadar(callback: (radar: RadarData) => void): () => void {
   return watchLocal(STORAGE_KEYS.radar, value => callback((value as RadarData | undefined) ?? emptyRadar()));
+}
+/** 深浅色换了（这个页面或别的页面换的） */
+export function watchTheme(callback: (theme: Theme) => void): () => void {
+  return watchLocal(STORAGE_KEYS.theme, value => callback(value === 'light' ? 'light' : 'dark'));
 }
 
 function watchLocal(storageKey: string, callback: (value: unknown) => void): () => void {

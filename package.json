@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Job Application：求职用的 Chrome 插件",
+  "description": "IntoAI：AI 岗位搜索、投递与面试准备",
   "type": "module",
   "scripts": {
     "dev": "wxt",

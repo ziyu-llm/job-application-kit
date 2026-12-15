@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: 'Job Application',
+    name: 'IntoAI',
     // scripting：装好或更新插件时已经开着的网页里没有读取脚本，侧边栏用它补放，见 docs/tech.md 第 3 节
     // unlimitedStorage：简历文件存在本机，每个岗位还能各存一份，默认的 10 MB 不够
     permissions: ['sidePanel', 'storage', 'unlimitedStorage', 'scripting'],
@@ -20,6 +20,6 @@ export default defineConfig({
     // 岗位雷达从管理页直接请求 NVIDIA、Intel、Apple 的招聘网站也靠它，见 docs/tech.md 第 8 节
     host_permissions: ['<all_urls>'],
     // 工具栏图标：background 里设置了「点图标打开侧边栏」，需要 action 才有可点的图标
-    action: { default_title: '打开 Job Application 侧边栏' },
+    action: { default_title: '打开 IntoAI' },
   },
 });

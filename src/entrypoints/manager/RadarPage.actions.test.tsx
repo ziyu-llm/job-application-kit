@@ -34,7 +34,6 @@ const groups = () => [...host.querySelectorAll('.radar-group')].map(h => h.textC
 const detail = () => host.querySelector('[aria-label="选中的岗位"]')!;
 const headline = () => host.querySelector('.radar-meta [role=status]')!.textContent;
 const filters = () => [...host.querySelectorAll('[aria-label="按类别看"] button')].map(b => b.textContent);
-const navText = (label: string) => host.querySelector(`nav [aria-label="${label}"]`)?.textContent;
 
 beforeEach(async () => {
   fakeBrowser.reset();
@@ -64,7 +63,6 @@ describe('筛选按钮', () => {
     await click('产品1');
     expect(titles()).toEqual(['Fixture product-new']);
     expect(detail().querySelector('h2')?.textContent).toBe('Fixture product-new');
-    expect(navText('新岗位')).toBe('新岗位4');
     await click('全部4');
     expect(titles()).toHaveLength(4);
     expect(await readRadar()).toEqual(before);
@@ -105,7 +103,7 @@ describe('收进来', () => {
     expect(isMatchV2(saved[0]!.match)).toBe(true);
     expect(engine.buildMatch).toHaveBeenCalledTimes(1);
     expect(engine.buildMatch).toHaveBeenCalledWith({ jd: saved[0]!.jd, profile: eng });
-    expect(navText('待投递')).toBe('待投递1');
+    expect((await readJobs()).map(groupOf)).toEqual(['todo']);
     expect(titles()).toHaveLength(4);
     expect(host.querySelector('.radar-row')?.textContent).toContain('已收进来');
     expect(button('收进来')).toBeUndefined();
@@ -192,7 +190,7 @@ describe('不感兴趣', () => {
     root = createRoot(host);
     await render();
     expect(titles()).not.toContain('Fixture tech-new');
-    expect(navText('新岗位')).toBe('新岗位3');
+    expect(filters()[0]).toBe('全部3');
   });
 
   it('查询要跑好几分钟：这中间点的「不感兴趣」，查完不会被盖掉', async () => {

@@ -17,7 +17,12 @@ export const STORAGE_KEYS = {
   settings: 'local:settings',
   /** 岗位雷达（v0.2 加） */
   radar: 'local:radar',
+  /** 深色 / 浅色（v0.3 加）。不进备份：换电脑后按那台电脑自己选的来 */
+  theme: 'local:theme',
 } as const;
+
+/** 界面深浅色，默认深色 */
+export type Theme = 'dark' | 'light';
 
 export interface StoredData {
   profile: Profile;

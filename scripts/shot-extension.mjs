@@ -11,6 +11,11 @@
 //                  不给就用虚构数据（scripts/shot/make-seed.ts 现生成：虚构人物 + fixtures 里的岗位）
 //   --out <目录>    截图放哪，默认 private/shot/
 //   --height <像素> 窗口高度，默认 900
+//   --theme dark|light|both   深浅色，默认 dark；both 各截一张
+//   --proto <参数>  同一尺寸再截一张定稿原型，和插件左右拼在一起（左原型、右插件），例如 --proto 'p=jobs'。
+//                  原型在本机 private/prototypes/home/app.html，没有就报错
+//   --big           灌大数据：200 个岗位、10 份简历文件（虚构）。看极端情况、测速度用
+//   --zoom <倍数>   浏览器放大，例如 1.25、1.5
 //   --full          截整页（默认只截一屏）
 //   --no-build      不重新打包，直接用现有的 .output/chrome-mv3
 //   --click <按钮字>  截图前按顺序点一下（可以给多个）：文字完全相同的按钮；写成 css:<选择器> 就点第一个匹配的元素。
@@ -34,12 +39,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 参数 ----------
 const args = process.argv.slice(2);
-const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], pages: [] };
+const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], pages: [], themes: ['dark'], proto: null, big: false, zoom: 1 };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--seed') opt.seed = resolve(args[++i]);
   else if (a === '--out') opt.out = resolve(args[++i]);
   else if (a === '--height') opt.height = Number(args[++i]);
+  else if (a === '--theme') { const t = args[++i]; opt.themes = t === 'both' ? ['dark', 'light'] : [t]; }
+  else if (a === '--proto') opt.proto = args[++i];
+  else if (a === '--big') opt.big = true;
+  else if (a === '--zoom') opt.zoom = Number(args[++i]);
   else if (a === '--full') opt.full = true;
   else if (a === '--no-build') opt.build = false;
   else if (a === '--click') opt.clicks.push(args[++i]);
@@ -60,11 +69,13 @@ function run(cmd, cmdArgs, env = {}) {
 // ---------- 1. 打包、准备数据 ----------
 if (opt.build) run('npm', ['run', 'build']);
 const built = join(root, '.output/chrome-mv3');
+const protoFile = join(root, 'private/prototypes/home/app.html');
+if (opt.proto && !existsSync(protoFile)) fail(`没有原型 ${protoFile}`);
 if (!existsSync(join(built, 'manifest.json'))) fail('没找到 .output/chrome-mv3，先 npm run build');
 
 if (!opt.seed) {
-  opt.seed = join(root, 'private/shot/seed.backup.json');
-  run('npx', ['vitest', 'run', '--config', 'scripts/shot/vitest.config.ts', '--reporter=dot', '--disableConsoleIntercept'], { SEED_OUT: opt.seed });
+  opt.seed = join(root, `private/shot/seed${opt.big ? '-big' : ''}.backup.json`);
+  run('npx', ['vitest', 'run', '--config', 'scripts/shot/vitest.config.ts', '--reporter=dot', '--disableConsoleIntercept'], { SEED_OUT: opt.seed, ...(opt.big ? { SEED_BIG: '1' } : {}) });
 }
 const backup = JSON.parse(readFileSync(opt.seed, 'utf8'));
 if (backup?.app !== 'job-application-kit' || !backup.data) fail(`${opt.seed} 不是备份文件`);
@@ -73,9 +84,9 @@ if (backup?.app !== 'job-application-kit' || !backup.data) fail(`${opt.seed} 不
 const work = mkdtempSync(join(tmpdir(), 'jak-shot-'));
 const ext = join(work, 'ext');
 cpSync(built, ext, { recursive: true });
-const { profile, packs, settings, radar } = backup.data;
+const { profile, packs, settings, radar, files } = backup.data;
 // radar：岗位雷达的数据（v0.2 起备份里才有）
-writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings, ...(radar ? { radar } : {}) }));
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings, ...(radar ? { radar } : {}), ...Object.fromEntries(Object.entries(files ?? {}).map(([id, data]) => [`resumeFile:${id}`, data])) }));
 writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
 writeFileSync(join(ext, 'seed.js'), `
 fetch('seed.json').then((r) => r.json())
@@ -136,9 +147,14 @@ try {
   // ---------- 5. 逐页截图 ----------
   mkdirSync(opt.out, { recursive: true });
   const saved = [];
-  for (const spec of opt.pages) {
+  for (const theme of opt.themes) for (const spec of opt.pages) {
     const [page, w] = spec.split('@');
     const width = Number(w) || 1280;
+    // 深浅色存在本机，先写好再打开页面
+    const setter = await openTab(cdp, `chrome-extension://${extId}/seed.html`, 400);
+    await waitFor(setter, 'document.title', (t) => t === 'seeded', 15000);
+    await setter.send('Runtime.evaluate', { expression: `localStorage.setItem('theme', '${theme}'); chrome.storage.local.set({ theme: '${theme}' })`, awaitPromise: true });
+    await cdp.send('Target.closeTarget', { targetId: setter.targetId });
     const tab = await openTab(cdp, `chrome-extension://${extId}/${page}`, width);
     // 等到页面有字、并且不再显示「正在读取…」
     const text = await waitFor(tab, 'document.body ? document.body.innerText : ""', (t) => t.trim().length > 0 && !t.includes('正在读取'), 15000);
@@ -157,10 +173,24 @@ try {
       format: 'png',
       ...(metrics ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: Math.ceil(metrics.cssContentSize.height), scale: 1 } } : {}),
     });
-    const name = `${page.replace(/\.html/, '').replace(/[^\w-]+/g, '-').replace(/-+$/, '')}-${width}.png`;
+    const name = `${page.replace(/\.html/, '').replace(/[^\w-]+/g, '-').replace(/-+$/, '')}-${width}${opt.zoom === 1 ? '' : `-x${opt.zoom}`}${/^manager/.test(page) ? `-${theme}` : ''}.png`;
     const file = join(opt.out, name);
     writeFileSync(file, Buffer.from(shot.data, 'base64'));
     saved.push(file);
+    if (opt.proto) {
+      const proto = await openTab(cdp, `file://${protoFile}?${opt.proto}&m=${theme}`, width);
+      await sleep(900);
+      // 藏起原型自己的切换工具
+      await proto.send('Runtime.evaluate', { expression: "document.getElementById('sw').style.display='none'" });
+      const left = await proto.send('Page.captureScreenshot', { format: 'png' });
+      await cdp.send('Target.closeTarget', { targetId: proto.targetId });
+      const pair = await openTab(cdp, 'about:blank', width * 2 + 12);
+      await pair.send('Runtime.evaluate', { awaitPromise: true, expression: `document.body.style.cssText = 'margin:0;display:flex;gap:12px;background:#f0f'; Promise.all(${JSON.stringify([left.data, shot.data])}.map((d) => { const i = new Image(); i.src = 'data:image/png;base64,' + d; document.body.append(i); return i.decode(); }))` });
+      const both = await pair.send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(file.replace(/\.png$/, '-vs.png'), Buffer.from(both.data, 'base64'));
+      saved.push(file.replace(/\.png$/, '-vs.png'));
+      await cdp.send('Target.closeTarget', { targetId: pair.targetId });
+    }
     await cdp.send('Target.closeTarget', { targetId: tab.targetId });
   }
   cdp.close();
@@ -203,7 +233,7 @@ async function openTab(cdp, url, width) {
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const tab = { targetId, send: (m, p) => cdp.send(m, p, sessionId) };
   await tab.send('Page.enable');
-  await tab.send('Emulation.setDeviceMetricsOverride', { width, height: opt.height, deviceScaleFactor: 1, mobile: false });
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / opt.zoom), height: Math.round(opt.height / opt.zoom), deviceScaleFactor: opt.zoom, mobile: false });
   await tab.send('Page.navigate', { url });
   return tab;
 }

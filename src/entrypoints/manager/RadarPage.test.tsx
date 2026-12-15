@@ -50,7 +50,7 @@ const detail = () => host.querySelector('[aria-label="选中的岗位"]');
 describe('新岗位页', () => {
   it('目录最上面是「新岗位」，在「我的投递」上面', async () => {
     await render(vi.fn());
-    const labels = [...host.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'));
+    const labels = [...host.querySelectorAll('.nav .it')].map(b => b.getAttribute('aria-label'));
     expect(labels.slice(0, 2)).toEqual(['新岗位', '我的投递']);
     expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位');
     expect(host.textContent).toContain('尚未查询');
@@ -78,7 +78,7 @@ describe('新岗位页', () => {
       ['Compiler Engineer', 'Intel·2 个城市·发布时间不明'],
     ]);
     expect(host.querySelector('.radar-meta')?.textContent).toContain('今天新增 3 个');
-    expect(host.querySelector('nav [aria-label="新岗位"]')?.textContent).toBe('新岗位3');
+    expect(host.querySelector('[aria-label="按类别看"] button')?.textContent ?? `全部${host.querySelectorAll('.radar-row').length}`).toBe('全部3');
     const saved = await readRadar();
     expect(saved.jobs).toHaveLength(3);
     expect(saved.seen).toEqual({ 'NVIDIA:a': today, 'Intel:b': today, 'Intel:c': today });
@@ -246,7 +246,7 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     expect(scores).toEqual([74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50]);
     expect(rows()[0]![0]).toBe('Fixture Role j24');
     expect(host.querySelector('.radar-hidden')?.textContent).toBe('今天已筛除 12 个与 AI 无关或不面向应届生的岗位。');
-    expect(host.querySelector('nav [aria-label="新岗位"]')?.textContent).toBe('新岗位13');
+    expect(host.querySelector('[aria-label="按类别看"] button')?.textContent).toBe('全部13');
     // 右边：总分和结论档、类别、4 个维度、一句理由、岗位描述摘要
     expect(detail()?.querySelector('.radar-score-big')?.textContent).toContain('74');
     expect(detail()?.textContent).toContain('合适');
@@ -373,10 +373,9 @@ describe('设置 → 新岗位设置', () => {
   it('设置下面有「新岗位设置」，默认三家都勾着', async () => {
     window.history.replaceState(null, '', '#radar-settings');
     await render(vi.fn());
-    const labels = [...host.querySelectorAll('nav button')].map(b => b.getAttribute('aria-label'));
-    expect(labels.slice(labels.indexOf('API key'))).toEqual(['API key', '新岗位设置', '备份']);
-    expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位设置');
-    expect(host.querySelector('nav [aria-label="新岗位设置"]')?.textContent).toBe('新岗位设置查 3 家');
+    const labels = [...host.querySelectorAll('.seg-old a')].map(b => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['API key', '新岗位设置', '备份']);
+    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位设置');
     expect([...host.querySelectorAll('.radar-company')].map(l => l.textContent)).toEqual(['NVIDIA', 'Intel', 'Apple']);
     expect(boxes().every(box => box.checked)).toBe(true);
   });
@@ -392,7 +391,6 @@ describe('设置 → 新岗位设置', () => {
     await act(async () => boxes()[2]!.click());
     expect(boxes().map(box => box.checked)).toEqual([true, true, false]);
     expect((await readRadar()).off).toEqual(['Apple']);
-    expect(host.querySelector('nav [aria-label="新岗位设置"]')?.textContent).toBe('新岗位设置查 2 家');
 
     await act(async () => window.location.hash = '#radar');
     await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });

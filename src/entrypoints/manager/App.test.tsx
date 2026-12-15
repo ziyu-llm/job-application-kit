@@ -8,7 +8,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { jobFromSelection } from '../sidepanel/model';
 import { matchFixture } from '../sidepanel/match.test-fixtures';
 import { App } from './App';
-import { readJobs, readProfile, writeProfile, writeJobs, readSettings, writeSettings } from '../../storage';
+import { readJobs, readProfile, writeProfile, writeJobs, readSettings, readTheme, writeSettings, writeTheme } from '../../storage';
 import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import {
@@ -54,9 +54,11 @@ async function input(label: string, value: string) {
     element.dispatchEvent(new Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
   });
 }
+/** 先点左边目录，里面有小标签的再点小标签 */
 async function panel(label: string) {
-  const nav = host.querySelector(`nav button[aria-label="${label}"]`) as HTMLButtonElement;
-  await act(async () => nav.click());
+  const parent = ['简历', '网申常用资料', '开放题', '深度履历'].includes(label) ? '我的资料' : ['API key', '新岗位设置', '备份'].includes(label) ? '设置' : null;
+  if (parent) await act(async () => host.querySelector<HTMLElement>(`.nav [aria-label="${parent}"]`)!.click());
+  await act(async () => host.querySelector<HTMLElement>(parent ? `.seg-old [aria-label="${label}"]` : `.nav [aria-label="${label}"]`)!.click());
 }
 async function render() { await act(async () => { root.render(<App engineFactory={engineFactory} />); }); }
 async function mount(selected = '简历') { await render(); await panel(selected); }
@@ -101,7 +103,7 @@ describe('管理页交互', () => {
     await clickElement('[aria-label="编辑个人信息"]');
     await input(FORM_INFO_LABELS.gender.label, '');
     expect((await readProfile()).formInfo).toEqual({ linkedin: 'https://example.com/profile' });
-    expect(host.querySelector('.mg-main')?.textContent).not.toContain('已保存');
+    expect(host.querySelector('.page')?.textContent).not.toContain('已保存');
     await act(async () => root.unmount()); root = createRoot(host); await mount('网申常用资料');
     await clickElement('[aria-label="编辑链接"]');
     const link = [...host.querySelectorAll('input')].find(i => i.placeholder === FORM_INFO_LABELS.linkedin.placeholder);
@@ -373,30 +375,27 @@ describe('管理页交互', () => {
     expect(host.querySelector('.resume-sheet [role=alert]')).toBeNull();
     expect(host.querySelector('.resume-sheet .resume-read')?.textContent).toContain(eng.fields[0]!.value);
   });
-  it('目录显示真实状态，并只呈现选中的一个面板', async () => {
+  it('目录按定好的顺序，只呈现选中的一个面板', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map((field, index) => ({ ...field, confirmed: index > 1 })), formInfo: { gender: '女', hukou: '上海' } });
     await writeSettings({ apiKey: 'fixture-state' });
     const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: 'https://example.com', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'nav', '2026-11-21T00:00:00Z');
     await writeJobs([job]); await mount();
     const nav = host.querySelector('nav')!;
-    expect([...nav.querySelectorAll('button')].map(button => button.textContent)).toEqual([
-      '新岗位0', '我的投递1', '待投递1', '已投递0', '面试中0', '已结束0',
-      expect.stringMatching(/^简历\d+ 处未填$/), '网申常用资料2 / 28', `开放题${eng.thoughts.length} 条`, `深度履历${eng.deepNotes.length} 段`, 'API key已保存', '新岗位设置查 3 家', '备份',
-    ]);
+    expect([...nav.querySelectorAll('.it')].map(item => item.textContent)).toEqual(['新岗位', '我的投递', '我的资料', '面试准备', '设置', '浅色模式']);
+    expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('我的资料');
     expect(host.querySelector('section[aria-label="简历"]')).not.toBeNull();
     expect(host.querySelector('section[aria-label="开放题"]')).toBeNull();
     await panel('开放题');
     expect(host.querySelector('section[aria-label="简历"]')).toBeNull();
     expect(host.querySelector('section[aria-label="开放题"]')).not.toBeNull();
+    await panel('API key');
     expect(host.textContent).toContain('数据仅存本机，自动保存');
-    await act(async () => writeJobs([]));
-    expect(nav.querySelector('[aria-label="我的投递"]')?.textContent).toBe('我的投递0');
   });
 
   it('首次打开显示两件事清单；填好 key 并导入简历后清单消失', async () => {
     await act(async () => root.render(<App engineFactory={engineFactory} />));
     expect(host.querySelector('[aria-label="开始使用清单"]')?.textContent).toContain('开始使用前，请完成两项设置');
-    expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('API key');
+    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('API key');
     await input('Claude API key', 'sk-ant-' + 'x'.repeat(24)); await click('保存 key');
     expect(host.querySelector('[aria-label="开始使用清单"]')).not.toBeNull();
     await click('去导入');
@@ -405,7 +404,6 @@ describe('管理页交互', () => {
     await panel('API key'); await click('删除 key');
     expect((await readSettings()).apiKey).toBeNull();
     expect(host.querySelector('input[type=password]')).not.toBeNull();
-    expect(host.querySelector('nav [aria-label="API key"]')?.textContent).toContain('未填');
   });
 
   it('中英文标签只显示各自字段，中英共用字段两边都有', async () => {
@@ -714,7 +712,7 @@ describe('第 3 轮：我的投递', () => {
     await writeProfile(eng);
     await writeJobs([jobFixture('end here', { company: '结束岗位公司', group: 'ended', endReason: 'offer' }), jobFixture('todo')]);
     await hash('#jobs/ended'); await render();
-    expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('已结束1');
+    expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('我的投递');
     expect(host.querySelectorAll('.job-open')).toHaveLength(1);
     expect(host.querySelector('.job-open')?.textContent).toContain('结束岗位公司');
     await hash('#job/end%20here');
@@ -724,7 +722,7 @@ describe('第 3 轮：我的投递', () => {
     expect(window.location.hash).toBe('#form');
     expect(host.querySelector('.job-detail')).toBeNull();
     await hash('#does-not-exist');
-    expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('简历');
+    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('简历');
   });
 
   it('默认折起已结束、待办事项只列三条；搜索、分数排序和同公司按钮可用', async () => {
@@ -772,7 +770,6 @@ describe('第 3 轮：我的投递', () => {
     expect(after[0]).toMatchObject({ group: 'ended', endReason: 'offer', stage: 'collected' });
     expect(after[1]).toMatchObject({ group: 'ended', endReason: 'offer', stage: 'applying' });
     expect(after[2]).toEqual(before[2]);
-    expect(host.querySelector('nav [aria-label="已结束"]')?.textContent).toBe('已结束2');
     expect(host.querySelector('[role=toolbar]')).toBeNull();
     expect(host.querySelector('.jobs')?.getAttribute('data-picking')).toBe('false');
   });
@@ -820,32 +817,28 @@ describe('第 3 轮：我的投递', () => {
     expect(host.querySelector('select[aria-label="岗位进度"] option[value=ended]')?.textContent).toBe('已结束 · 没通过');
   });
 
-  it('窄屏目录的开关和选页会更新折叠状态', async () => {
-    await mount('我的投递');
-    const toggle = host.querySelector('.nav-toggle')!;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    await clickElement('.nav-toggle');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await panel('面试中');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(window.location.hash).toBe('#jobs/interviewing');
+  it.each([
+    ['#jobs', '我的投递', '[aria-label="我的投递"]'], ['#jobs/interviewing', '我的投递', '[aria-label="我的投递"]'],
+    ['#radar', '新岗位', '[aria-label="新岗位"]'], ['#prep', '面试准备', '[aria-label="选择岗位"]'],
+    ['#resume', '我的资料', 'section[aria-label="简历"]'], ['#resume/en', '我的资料', 'section[aria-label="简历"]'],
+    ['#form', '我的资料', 'section[aria-label="网申常用资料"]'], ['#thoughts', '我的资料', 'section[aria-label="开放题"]'], ['#deep', '我的资料', 'section[aria-label="深度履历"]'],
+    ['#key', '设置', 'section[aria-label="API key"]'], ['#radar-settings', '设置', '.radar-settings'], ['#backup', '设置', '.backup-panel'],
+  ])('旧网址 %s 打开对的页', async (url, section, selector) => {
+    await writeProfile(eng); await hash(url); await render();
+    expect(host.querySelector('.nav [aria-current=page]')?.textContent).toBe(section);
+    expect(host.querySelector(`.page ${selector}`)).not.toBeNull();
   });
 
-  it('已经处理过的 hash 事件不会收起目录，真正换页才会收起', async () => {
-    const previousUrl = window.location.href;
-    await mount('我的投递');
-    const toggle = host.querySelector<HTMLButtonElement>('.nav-toggle')!;
-    await act(async () => {
-      toggle.click();
-      window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: previousUrl, newURL: window.location.href }));
-    });
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await act(async () => writeJobs([jobFixture('received')]));
-    expect(host.querySelector('nav [aria-label="我的投递"]')?.textContent).toBe('我的投递1');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    await hash('#jobs/interviewing');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('面试中');
+  it('默认深色；切换后马上生效、存进本机、留同步副本；别的页面换了这边也跟着换', async () => {
+    delete document.documentElement.dataset.m; localStorage.clear();
+    await writeProfile(eng); await render();
+    expect(document.documentElement.dataset.m).toBe('dark');
+    await clickElement('[aria-label="浅色模式"]');
+    expect(document.documentElement.dataset.m).toBe('light');
+    expect(await readTheme()).toBe('light'); expect(localStorage.getItem('theme')).toBe('light');
+    await act(async () => writeTheme('dark'));
+    expect(document.documentElement.dataset.m).toBe('dark');
+    expect(host.querySelector('[aria-label="浅色模式"]')).not.toBeNull();
   });
 });
 
@@ -1533,7 +1526,6 @@ describe('面试准备页', () => {
     await click('‹ 我的投递');
     expect(host.querySelector('.job-detail')).not.toBeNull();
     await clickElement('[aria-label="关闭岗位详情"]');
-    await panel('面试中');
     await clickElement('.job-row .job-open');
     expect(window.location.hash).toBe('#prep/interview%20row');
     await hash('#job/ended%20row');
@@ -1599,7 +1591,7 @@ describe('备份设置', () => {
     expect(await readJobs()).toEqual(incoming);
     expect(await readSettings()).toEqual(settings);
     expect(host.querySelector('.backup-panel [role=status]')?.textContent).toBe('备份已导入。');
-    expect(host.querySelector('nav [aria-label="我的投递"]')?.textContent).toBe('我的投递2');
+    expect(await readJobs()).toHaveLength(2);
     await panel('简历');
     expect(host.querySelector('.resume-sheet')?.textContent).toContain(algo.fields[0]!.value);
   });

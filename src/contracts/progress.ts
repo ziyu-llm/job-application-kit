@@ -141,7 +141,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
  * 管理页里的位置，写在网址 # 后面：
  *   #jobs  我的投递（全部）    #jobs/<group>  某一组    #job/<jobId>  某个岗位的详情
  *   #tailor/<jobId>  某个岗位的改简历整页（进去就算点了「我要投」，见 withApplyStarted）
- *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）
+ *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）    #prep  先选岗位（v0.3）
  *   #resume  #form  #thoughts  #deep  #key  #backup  我的资料和设置里的各页（#backup = 导出 / 导入备份，第 4 轮）
  *   #radar  新岗位（岗位雷达）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
  * 侧边栏打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
@@ -151,7 +151,8 @@ export type ManagerRoute =
   | { page: 'jobs'; group?: JobGroup }
   | { page: 'job'; jobId: string }
   | { page: 'tailor'; jobId: string }
-  | { page: 'prep'; jobId: string }
+  /** 不带岗位：左边目录「面试准备」进来的 */
+  | { page: 'prep'; jobId?: string }
   /** lang：直接打开中文版或英文版 */
   | { page: 'resume'; lang?: Lang }
   | { page: 'radar' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
@@ -161,7 +162,8 @@ const SIMPLE_PAGES = ['radar', 'radar-settings', 'resume', 'form', 'thoughts', '
 export function managerHash(route: ManagerRoute): string {
   switch (route.page) {
     case 'jobs': return route.group ? `#jobs/${route.group}` : '#jobs';
-    case 'job': case 'tailor': case 'prep': return `#${route.page}/${encodeURIComponent(route.jobId)}`;
+    case 'prep': return route.jobId ? `#prep/${encodeURIComponent(route.jobId)}` : '#prep';
+    case 'job': case 'tailor': return `#${route.page}/${encodeURIComponent(route.jobId)}`;
     case 'resume': return route.lang ? `#resume/${route.lang}` : '#resume';
     default: return `#${route.page}`;
   }
@@ -176,6 +178,7 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
     return (JOB_GROUPS as readonly string[]).includes(rest) ? { page: 'jobs', group: rest as JobGroup } : null;
   }
   if (page === 'job' || page === 'tailor' || page === 'prep') {
+    if (page === 'prep' && rest === undefined) return { page };
     if (!rest) return null;
     try { return { page, jobId: decodeURIComponent(rest) }; } catch { return null; }
   }

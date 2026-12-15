@@ -242,7 +242,7 @@ export function InterviewPrepPage({ job, engineFactory, onBack }: Props) {
     setView({ mode: 'flash', scope: 'all', index: Math.max(0, fullDeck.findIndex(match)), flipped });
   }
 
-  return <main className="tailor-page prep-page">
+  return <section className="tailor-page prep-page">
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
       <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
@@ -318,5 +318,5 @@ export function InterviewPrepPage({ job, engineFactory, onBack }: Props) {
           onStart={() => startAt(card => card.kind === 'drill' && card.drill.projectId === drill.projectId)} />)}</div>
       </section>}
     </>}
-  </main>;
+  </section>;
 }

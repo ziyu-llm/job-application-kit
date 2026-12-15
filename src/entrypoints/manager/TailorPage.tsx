@@ -142,7 +142,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
   const languagePicker = <label className="tailor-language">这次使用<select aria-label="这次使用的简历" value={lang} onChange={event => setPreferredLang(event.target.value as Lang)}>
     <option value="zh">中文简历</option><option value="en">英文简历</option>
   </select></label>;
-  return <main className="tailor-page">
+  return <section className="tailor-page">
     <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
     <header className="tailor-head">
       <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>改简历</h1>
@@ -201,7 +201,7 @@ export function TailorPage({ job, profile, engineFactory, onBack }: Props) {
         {tailoring && <details className="regenerate"><summary>重新生成或换一种语言</summary>{languagePicker}<button type="button" className="secondary" disabled={busy} onClick={() => generate()}>重新生成</button></details>}
       </aside>
     </div>
-  </main>;
+  </section>;
 }
 
 function RevisionDecision({ job, change, index, count, location, sources, busy, onPrevious, onNext, onDecision }: {
