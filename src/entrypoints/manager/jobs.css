@@ -21,7 +21,7 @@
 
 .det { background: var(--card); border-radius: var(--r); padding: 22px; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .det h2 { font-size: 19px; font-weight: 700; line-height: 1.3; }
-.det .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.det .row { padding: 0; border: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .det .lnk { flex: none; white-space: nowrap; }
 .det .m { font-size: 46px; font-weight: 700; line-height: 1; margin: 18px 0 2px; font-variant-numeric: tabular-nums; }
 .det .m + .sub { display: flex; justify-content: space-between; gap: 10px; }

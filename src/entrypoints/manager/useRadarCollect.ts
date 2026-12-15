@@ -32,7 +32,7 @@ export function useRadarCollect(engineFactory: (opts: EngineOptions) => EngineAp
 
   async function collect(radarJob: RadarJob, text: string | undefined) {
     const fail = (text: string, saved = false) => setErrors(current => ({ ...current, [radarJob.id]: { saved, text } }));
-    if (!text?.trim()) { fail('岗位描述尚未获取，请先点击「查询近 14 天发布的岗位」。'); return; }
+    if (!text?.trim()) { fail('岗位描述尚未获取，请先点击「查询新岗位」。'); return; }
     const job = jobFromRadar(radarJob, text, crypto.randomUUID(), new Date().toISOString());
     try {
       if (await addJob(job, existing => collectedFrom(radarJob, existing))) return;

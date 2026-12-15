@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 「新岗位」页（岗位雷达，任务单 07）：目录最上面有这一项，点「查询近 14 天发布的岗位」列出清单，查到的存进本机。
+// 「新岗位」页（岗位雷达，任务单 07）：目录最上面有这一项，点「查询新岗位」列出清单，查到的存进本机。
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,8 +43,8 @@ const fromResults = (results: SiteResult[]): RadarCheck => async (before, { save
 const render = (radarCheck: Parameters<typeof App>[0]['radarCheck'], radarScore?: ScoreBatch) => act(async () => { root.render(<App engineFactory={engineFactory} radarCheck={radarCheck} radarScore={radarScore} />); });
 const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent === text)!;
 /** 左边清单每一行：[岗位名, 第二行「公司 · 城市 · N 天前发布」] */
-const rows = () => [...host.querySelectorAll('.radar-row')].map(row => [row.querySelector('strong')!.textContent, row.querySelector('.radar-meta-line')!.textContent]);
-const groups = () => [...host.querySelectorAll('.radar-group')].map(h => h.textContent);
+const rows = () => [...host.querySelectorAll('.nr')].map(row => [row.querySelector('b')!.textContent, row.querySelector('.meta')!.textContent]);
+const groups = () => [...host.querySelectorAll('.ph')].map(h => h.textContent);
 const detail = () => host.querySelector('[aria-label="选中的岗位"]');
 
 describe('新岗位页', () => {
@@ -53,32 +53,32 @@ describe('新岗位页', () => {
     const labels = [...host.querySelectorAll('.nav .it')].map(b => b.getAttribute('aria-label'));
     expect(labels.slice(0, 3)).toEqual(['看板', '新岗位', '我的投递']);
     expect(host.querySelector('nav [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位');
-    expect(host.textContent).toContain('尚未查询');
+    expect(host.querySelector('.none h3')?.textContent).toBe('查询新岗位');
   });
 
-  it('点「查询近 14 天发布的岗位」：列出岗位名、公司、城市、发布了几天，存进本机并记下见过的岗位', async () => {
+  it('点「查询新岗位」：列出岗位名、公司、城市、发布了几天，存进本机并记下见过的岗位', async () => {
     let finish!: (results: SiteResult[]) => void;
     const check = vi.fn<RadarCheck>((before, hooks) => {
       hooks.onProgress('正在查 NVIDIA…');
       return new Promise<SiteResult[]>(ok => { finish = ok; }).then(results => fromResults(results)(before, hooks));
     });
     await render(check);
-    await act(async () => button('查询近 14 天发布的岗位').click());
+    await act(async () => button('查询新岗位').click());
     expect(button('查询中…').disabled).toBe(true);
-    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在查 NVIDIA…');
+    expect(host.querySelector('.rt')?.textContent).toContain('正在查 NVIDIA…');
     await act(async () => finish([
       { company: 'NVIDIA', status: 'ok', jobs: [job('a', 'NVIDIA', 'Deep Learning Compiler Engineer', 'China, Shanghai', 3)], dropped: none },
       { company: 'Intel', status: 'ok', jobs: [job('b', 'Intel', 'AI Software Engineer', 'PRC, Beijing', 0), { ...job('c', 'Intel', 'Compiler Engineer', '2 Locations', 0), postedOn: null }], dropped: { ...none, unreadable: 1 } },
     ]));
     expect(check).toHaveBeenCalledTimes(1);
-    expect(groups()).toEqual(['今天新出现 · 3 个']);
+    expect(groups()).toEqual(['今天新出现3 个']);
     expect(rows()).toEqual([
-      ['AI Software Engineer', 'Intel·北京·今天发布'],
-      ['Deep Learning Compiler Engineer', 'NVIDIA·上海·3 天前发布'],
-      ['Compiler Engineer', 'Intel·2 个城市·发布时间不明'],
+      ['AI Software Engineer', 'Intel，北京，今天发布'],
+      ['Deep Learning Compiler Engineer', 'NVIDIA，上海，3 天前发布'],
+      ['Compiler Engineer', 'Intel，2 个城市，发布时间不明'],
     ]);
-    expect(host.querySelector('.radar-meta')?.textContent).toContain('今天新增 3 个');
-    expect(host.querySelector('[aria-label="按类别看"] button')?.textContent ?? `全部${host.querySelectorAll('.radar-row').length}`).toBe('全部3');
+    expect(host.querySelector('.rt')?.textContent).toContain('今天新增 3 个');
+    expect(host.querySelector('[aria-label="按类别看"] button')?.textContent ?? `全部${host.querySelectorAll('.nr').length}`).toBe('全部3');
     const saved = await readRadar();
     expect(saved.jobs).toHaveLength(3);
     expect(saved.seen).toEqual({ 'NVIDIA:a': today, 'Intel:b': today, 'Intel:c': today });
@@ -91,20 +91,20 @@ describe('新岗位页', () => {
       { company: 'NVIDIA', status: 'rate-limited', jobs: [], dropped: none, error: '招聘网站说请求太多（429），今天先不查这家了，明天再查' },
       { company: 'Intel', status: 'failed', jobs: [], dropped: none, error: '招聘网站返回的格式变了' },
     ]));
-    await act(async () => button('查询近 14 天发布的岗位').click());
+    await act(async () => button('查询新岗位').click());
     const alert = host.querySelector('[role=alert]')?.textContent ?? '';
     expect(alert).toContain('NVIDIA 今天查询失败：招聘网站说请求太多（429），今天先不查这家了，明天再查');
     expect(alert).toContain('Intel 今天查询失败：招聘网站返回的格式变了。当前显示上次的查询结果。');
-    expect(groups()).toEqual(['更早（14 天内发布的） · 1 个']);
-    expect(rows()).toEqual([['Compiler Engineer', 'Intel·上海·5 天前发布']]);
+    expect(groups()).toEqual(['更早（14 天内发布的）1 个']);
+    expect(rows()).toEqual([['Compiler Engineer', 'Intel，上海，5 天前发布']]);
   });
 
   it('查过但 14 天内没有岗位时说清楚', async () => {
     await render(fromResults([
       { company: 'NVIDIA', status: 'ok', jobs: [], dropped: none }, { company: 'Intel', status: 'ok', jobs: [], dropped: none },
     ]));
-    await act(async () => button('查询近 14 天发布的岗位').click());
-    expect(host.textContent).toContain('14 天内没有新发布的岗位');
+    await act(async () => button('查询新岗位').click());
+    expect(host.textContent).toContain('近 14 天暂无新发布的岗位');
   });
 
   it('某家没拉到、清单又是空的：大字写「XX 今天没拉到」，不显示成「没有新岗位」', async () => {
@@ -112,8 +112,8 @@ describe('新岗位页', () => {
       { company: 'NVIDIA', status: 'ok', jobs: [], dropped: none },
       { company: 'Apple', status: 'failed', jobs: [], dropped: none, error: '招聘网站返回 503' },
     ]));
-    await act(async () => button('查询近 14 天发布的岗位').click());
-    expect(host.querySelector('.radar-empty h2')?.textContent).toBe('Apple 今天查询失败');
+    await act(async () => button('查询新岗位').click());
+    expect(host.querySelector('.none h3')?.textContent).toBe('Apple 今天查询失败');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('Apple 今天查询失败：招聘网站返回 503');
     expect(host.textContent).not.toContain('没有新发布的岗位');
   });
@@ -127,7 +127,7 @@ describe('新岗位页', () => {
     };
     await writeRadar(data);
     await render(vi.fn());
-    const note = host.querySelector('.radar-alert[role=status]')?.textContent ?? '';
+    const note = host.querySelector('.note[role=status]')?.textContent ?? '';
     expect(note).toContain('NVIDIA 有 1 个岗位的描述未获取，请明天再查询');
     expect(note).toContain('Intel 有 1 个岗位的描述未获取，下次查询时继续');
   });
@@ -138,9 +138,9 @@ describe('新岗位页', () => {
       onProgress('正在拉岗位描述 12 / 70（NVIDIA），还要约 4 分钟…');
       return new Promise<RadarData>(ok => { finish = () => ok(before); });
     });
-    await act(async () => button('查询近 14 天发布的岗位').click());
-    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在拉岗位描述 12 / 70（NVIDIA），还要约 4 分钟…');
-    expect(host.textContent).toContain('查询期间请勿关闭此页面');
+    await act(async () => button('查询新岗位').click());
+    expect(host.querySelector('.rt')?.textContent).toContain('正在拉岗位描述 12 / 70（NVIDIA），还要约 4 分钟…');
+    expect(host.textContent).toContain('完成前请勿关闭此页面');
     await act(async () => finish());
   });
 });
@@ -156,24 +156,24 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
   });
 
   it('第 1 页：两段标题带各自总数，一页 20 个，默认选中第一个', async () => {
-    expect(groups()).toEqual(['今天新出现 · 3 个', '更早（14 天内发布的） · 22 个']);
+    expect(groups()).toEqual(['今天新出现3 个', '更早（14 天内发布的）22 个']);
     expect(rows()).toHaveLength(20);
-    expect(rows()[0]).toEqual(['Fixture Role 00', 'NVIDIA·上海·今天发布']);
-    expect(host.querySelector('.radar-pager')?.textContent).toContain('第 1 / 2 页');
+    expect(rows()[0]).toEqual(['Fixture Role 00', 'NVIDIA，上海，今天发布']);
+    expect(host.querySelector('.pager')?.textContent).toContain('第 1 / 2 页');
     expect(button('上一页').disabled).toBe(true);
-    expect(host.querySelector('.radar-row[aria-current=true] strong')?.textContent).toBe('Fixture Role 00');
+    expect(host.querySelector('.nr[aria-current=true] b')?.textContent).toBe('Fixture Role 00');
     expect(detail()?.querySelector('h2')?.textContent).toBe('Fixture Role 00');
     expect(detail()?.textContent).toContain('NVIDIA');
-    expect(detail()?.textContent).toContain('上海·今天发布');
+    expect(detail()?.textContent).toContain('上海，今天发布');
     expect(detail()?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/j00');
   });
 
   it('点另一行，右边换成那个岗位', async () => {
-    const third = host.querySelectorAll<HTMLButtonElement>('.radar-row')[4]!;
-    const title = third.querySelector('strong')!.textContent;
+    const third = host.querySelectorAll<HTMLButtonElement>('.nr')[4]!;
+    const title = third.querySelector('b')!.textContent;
     await act(async () => third.click());
     expect(third.getAttribute('aria-current')).toBe('true');
-    expect(host.querySelectorAll('.radar-row[aria-current=true]')).toHaveLength(1);
+    expect(host.querySelectorAll('.nr[aria-current=true]')).toHaveLength(1);
     expect(detail()?.querySelector('h2')?.textContent).toBe(title);
   });
 
@@ -192,9 +192,9 @@ describe('新岗位页：左右分栏、两段、翻页', () => {
 
   it('下一页：只剩「更早」那段的 5 个，选中回到这一页第一个；再翻回第 1 页', async () => {
     await act(async () => button('下一页').click());
-    expect(groups()).toEqual(['更早（14 天内发布的） · 22 个']);
+    expect(groups()).toEqual(['更早（14 天内发布的）22 个']);
     expect(rows()).toHaveLength(5);
-    expect(host.querySelector('.radar-pager')?.textContent).toContain('第 2 / 2 页');
+    expect(host.querySelector('.pager')?.textContent).toContain('第 2 / 2 页');
     expect(button('下一页').disabled).toBe(true);
     expect(detail()?.querySelector('h2')?.textContent).toBe(rows()[0]![0]);
     await act(async () => button('上一页').click());
@@ -218,8 +218,8 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     const n = Number(j.id.slice(-2));
     return [j.id, result(50 + n, n % 2 === 0, n % 4 === 2 ? 'product' : 'tech')];
   })) }));
-  const scoreNote = () => host.querySelector('.radar-score')?.textContent ?? '';
-  const QUERY = '查询近 14 天发布的岗位';
+  const scoreNote = () => host.querySelector('.score')?.textContent ?? '';
+  const QUERY = '查询新岗位';
   /** 界面上不出现调用次数、每 10 个一批、每天上限这些说法 */
   const page = () => host.querySelector('section[aria-label="新岗位"]')?.textContent ?? '';
   const noCallTalk = () => expect(page()).not.toMatch(/调用|每 10 个|上限|5 次/);
@@ -241,24 +241,24 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     expect(Object.keys((await readRadar()).scores!)).toHaveLength(25);
     expect(scoreNote()).toBe('');
     // 13 个双数通过，12 个单数没通过
-    expect(groups()).toEqual(['今天新出现 · 13 个']);
-    const scores = [...host.querySelectorAll('.radar-row .radar-total')].map(el => Number(el.textContent));
+    expect(groups()).toEqual(['今天新出现13 个']);
+    const scores = [...host.querySelectorAll('.nr em.n')].map(el => Number(el.textContent));
     expect(scores).toEqual([74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50]);
     expect(rows()[0]![0]).toBe('Fixture Role j24');
-    expect(host.querySelector('.radar-hidden')?.textContent).toBe('今天已筛除 12 个与 AI 无关或不面向应届生的岗位。');
+    expect(host.querySelector('.hid')?.textContent).toBe('今天已筛除 12 个与 AI 无关或不面向应届生的岗位。');
     expect(host.querySelector('[aria-label="按类别看"] button')?.textContent).toBe('全部13');
     // 右边：总分和结论档、类别、4 个维度、一句理由、岗位描述摘要
-    expect(detail()?.querySelector('.radar-score-big')?.textContent).toContain('74');
+    expect(detail()?.querySelector('.big')?.textContent).toContain('74');
     expect(detail()?.textContent).toContain('合适');
-    expect(detail()?.querySelector('.radar-category')?.textContent).toBe('技术岗');
+    expect(detail()?.querySelector('.meta')?.textContent).toContain('技术岗');
     expect(detail()?.querySelectorAll('[role=meter]')).toHaveLength(4);
     expect(detail()?.textContent).toContain('虚构理由 74');
     expect(detail()?.textContent).toContain('岗位摘要');
     expect(detail()?.textContent).toContain('虚构摘要 74');
     // j18 是产品岗
-    const product = [...host.querySelectorAll<HTMLButtonElement>('.radar-row')].find(r => r.textContent?.includes('Fixture Role j18'))!;
+    const product = [...host.querySelectorAll<HTMLButtonElement>('.nr')].find(r => r.textContent?.includes('Fixture Role j18'))!;
     await act(async () => product.click());
-    expect(detail()?.querySelector('.radar-category')?.textContent).toBe('产品岗');
+    expect(detail()?.querySelector('.meta')?.textContent).toContain('产品岗');
   });
 
   it('一天超过 50 个也全部打完，不弹窗', async () => {
@@ -288,7 +288,7 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     await query(); await tick();
     expect(score).toHaveBeenCalledTimes(1);
     expect(rows()).toHaveLength(5);
-    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在拉岗位描述，已拉 10 / 13 个 · 已评分 10 个…');
+    expect(host.querySelector('.rt')?.textContent).toContain('正在拉岗位描述，已拉 10 / 13 个 · 已评分 10 个…');
     // 后面拉到的存的时候，不把打好的分盖掉
     await act(async () => finish()); await tick(); await tick();
     expect(score).toHaveBeenCalledTimes(2);
@@ -304,7 +304,7 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     await query();
     const go = (hash: string) => act(async () => { window.history.replaceState(null, '', hash); window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await go('#jobs'); await go('#radar');
-    expect(host.querySelector('.radar-meta')?.textContent).toContain('正在查 NVIDIA…');
+    expect(host.querySelector('.rt')?.textContent).toContain('正在查 NVIDIA…');
     expect(button('查询中…').disabled).toBe(true);
     await act(async () => finish()); await tick();
     expect(check).toHaveBeenCalledTimes(1);
@@ -320,7 +320,7 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     await render(checkWithDetails(15), score);
     await query();
     expect(score).toHaveBeenCalledTimes(3);
-    expect(host.querySelector('.radar-hidden')).toBeNull();
+    expect(host.querySelector('.hid')).toBeNull();
     expect(rows()).toHaveLength(14);
     expect(scoreNote()).toContain('1 个岗位待评分，其中 1 个上次评分失败');
     noCallTalk();
@@ -350,37 +350,36 @@ describe('新岗位打分（任务单 09，假的模型回复）', () => {
     expect(page()).toContain('NVIDIA 有 2 个岗位的描述未获取');
   });
 
-  it('按钮叫「查询近 14 天发布的岗位」，界面上没有「自动查」的说法', async () => {
+  it('按钮叫「查询新岗位」，界面上没有「自动查」的说法', async () => {
     await render(vi.fn());
     expect(button(QUERY)).toBeTruthy();
-    expect(page()).toContain('尚未查询');
+    expect(page()).toContain('首次查询约需 8 分钟');
     expect(page()).not.toMatch(/现在查一下|自动查|每天/);
   });
 });
 
-describe('设置 → 新岗位设置', () => {
-  const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.radar-company input[type=checkbox]')];
+describe('设置 → 新岗位来源', () => {
+  const switches = () => [...host.querySelectorAll<HTMLButtonElement>('#set-radar [role=switch]')];
+  const on = () => switches().map(s => s.getAttribute('aria-checked') === 'true');
 
-  it('说明里用新的按钮名「查询近 14 天发布的岗位」', async () => {
+  it('说明里用新的按钮名「查询新岗位」', async () => {
     window.history.replaceState(null, '', '#radar-settings');
     await writeRadar({ seen: {}, jobs: [], off: ['NVIDIA', 'Intel', 'Apple'] });
     await render(vi.fn());
-    const text = host.querySelector('section[aria-label="新岗位设置"]')?.textContent ?? '';
+    const text = host.querySelector('section[aria-label="新岗位来源"]')?.textContent ?? '';
     expect(text).toContain('请至少选择一家公司。');
     expect(text).not.toMatch(/现在查一下|自动|每次/);
   });
 
-  it('设置下面有「新岗位设置」，默认三家都勾着', async () => {
+  it('设置是一页，四块都在，默认三家都开着', async () => {
     window.history.replaceState(null, '', '#radar-settings');
     await render(vi.fn());
-    const labels = [...host.querySelectorAll('.seg-old a')].map(b => b.getAttribute('aria-label'));
-    expect(labels).toEqual(['API key', '新岗位设置', '备份']);
-    expect(host.querySelector('.seg-old [aria-current=page]')?.getAttribute('aria-label')).toBe('新岗位设置');
-    expect([...host.querySelectorAll('.radar-company')].map(l => l.textContent)).toEqual(['NVIDIA', 'Intel', 'Apple']);
-    expect(boxes().every(box => box.checked)).toBe(true);
+    expect([...host.querySelectorAll('.set2 > .tile')].map(t => t.getAttribute('aria-label'))).toEqual(['API key', '新岗位来源', '外观', '备份']);
+    expect(switches().map(s => s.getAttribute('aria-label'))).toEqual(['NVIDIA', 'Intel', 'Apple']);
+    expect(on()).toEqual([true, true, true]);
   });
 
-  it('取消勾选 Apple：存进本机；再点「查询近 14 天发布的岗位」不请求 Apple，只请求另外两家', async () => {
+  it('取消勾选 Apple：存进本机；再点「查询新岗位」不请求 Apple，只请求另外两家', async () => {
     window.history.replaceState(null, '', '#radar-settings');
     const sent: string[] = [];
     const check: RadarCheck = (before, { onProgress, save }) => runRadar(before, {
@@ -388,14 +387,14 @@ describe('设置 → 新岗位设置', () => {
       fetch: async input => { sent.push(new URL(String(input)).host); return new Response('', { status: 500 }); },
     }, save);
     await render(check);
-    await act(async () => boxes()[2]!.click());
-    expect(boxes().map(box => box.checked)).toEqual([true, true, false]);
+    await act(async () => switches()[2]!.click());
+    expect(on()).toEqual([true, true, false]);
     expect((await readRadar()).off).toEqual(['Apple']);
 
     await act(async () => window.location.hash = '#radar');
     await act(async () => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
-    expect(host.querySelector('.kicker')?.textContent).toContain('NVIDIA、Intel ·');
-    await act(async () => button('查询近 14 天发布的岗位').click());
+    expect(host.querySelector('.top')?.textContent).toContain('NVIDIA、Intel，');
+    await act(async () => button('查询新岗位').click());
     expect(sent.length).toBeGreaterThan(0);
     expect(sent.some(h => h.includes('apple'))).toBe(false);
     expect(new Set(sent)).toEqual(new Set(['nvidia.wd5.myworkdayjobs.com', 'intel.wd1.myworkdayjobs.com']));

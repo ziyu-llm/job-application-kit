@@ -17,6 +17,10 @@
 //   --big           灌大数据：200 个岗位、10 份简历文件（虚构）。看极端情况、测速度用
 //   --no-key        不填 API key，看第一次安装的引导。默认填一个假的（不会通，也不要点生成）
 //   --drag '<选择器> => <选择器>'  用真鼠标把第一个拖到第二个上，在 --click 之后做
+//   --host '<网站> <去哪>'  把一个网站指到别处（可以给多个），看断网和等待时的样子，不会真的请求：
+//                  '* ~NOTFOUND' 是断网，'* 10.255.255.1' 是一直没有回应
+//   --file '<选择器> => <文件>'  在选文件的框里选一个文件，在 --click 之后做
+//   --wait <毫秒>    点完以后再等多久才截图
 //   --zoom <倍数>   浏览器放大，例如 1.25、1.5
 //   --full          截整页（默认只截一屏）
 //   --no-build      不重新打包，直接用现有的 .output/chrome-mv3
@@ -41,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 参数 ----------
 const args = process.argv.slice(2);
-const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], drag: null, key: true, pages: [], themes: ['dark'], proto: null, big: false, zoom: 1 };
+const opt = { seed: null, out: join(root, 'private/shot'), height: 900, full: false, build: true, clicks: [], drag: null, key: true, pages: [], themes: ['dark'], proto: null, big: false, zoom: 1, hosts: [], wait: 0, file: null };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--seed') opt.seed = resolve(args[++i]);
@@ -51,6 +55,9 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--proto') opt.proto = args[++i];
   else if (a === '--big') opt.big = true;
   else if (a === '--zoom') opt.zoom = Number(args[++i]);
+  else if (a === '--host') opt.hosts.push(args[++i]);
+  else if (a === '--file') opt.file = args[++i].split('=>').map((x) => x.trim());
+  else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--full') opt.full = true;
   else if (a === '--no-build') opt.build = false;
   else if (a === '--drag') opt.drag = args[++i].split('=>').map((x) => x.trim());
@@ -114,6 +121,7 @@ const profileDir = join(work, 'profile');
 const chrome = spawn(findChrome(), [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   `--user-data-dir=${profileDir}`, `--load-extension=${ext}`, `--disable-extensions-except=${ext}`,
+  ...(opt.hosts.length ? [`--host-resolver-rules=${opt.hosts.map((h) => `MAP ${h}`).join(', ')}`] : []),
   '--remote-debugging-port=0', `--window-size=1280,${opt.height}`, 'about:blank',
 ], { stdio: 'ignore' });
 
@@ -191,6 +199,14 @@ try {
       await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...to, button: 'left', clickCount: 1 });
       await sleep(400);
     }
+    if (opt.file) {
+      const { root: page0 } = await tab.send('DOM.getDocument');
+      const { nodeId } = await tab.send('DOM.querySelector', { nodeId: page0.nodeId, selector: opt.file[0] });
+      if (!nodeId) throw new Error(`${spec} 上找不到选文件的框：${opt.file[0]}`);
+      await tab.send('DOM.setFileInputFiles', { nodeId, files: [resolve(opt.file[1])] });
+      await sleep(600);
+    }
+    await sleep(opt.wait);
     const metrics = opt.full ? await tab.send('Page.getLayoutMetrics') : null;
     const shot = await tab.send('Page.captureScreenshot', {
       format: 'png',

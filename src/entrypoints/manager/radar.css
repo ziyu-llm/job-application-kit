@@ -1,0 +1,37 @@
+/* 新岗位。数值照原型 app.html 的新岗位页（?p=new）抄 */
+.radar .list { grid-column: span 5; align-self: start; }
+.radar .one { grid-column: span 7; position: sticky; top: 20px; align-self: start; overflow-wrap: anywhere; }
+.nr { display: flex; gap: 12px; align-items: center; width: calc(100% + 24px); padding: 10px 12px; border: 0; border-radius: 12px; margin: 0 -12px; background: none; text-align: left; }
+.nr:hover { background: var(--s0); }
+.nr[aria-current=true] { background: var(--card2); }
+.nr div { flex: 1; min-width: 0; }
+.nr b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nr .meta { display: block; color: var(--ink2); font-size: 12.5px; }
+.nr em.n { font-style: normal; font-size: 17px; font-weight: 600; min-width: 30px; text-align: right; flex: none; }
+.ph { font-size: 12.5px; font-weight: 400; color: var(--ink2); margin: 18px 0 6px; display: flex; gap: 8px; }
+.list > section:first-child .ph { margin-top: 0; }
+.list .hid { margin-top: 18px; }
+.pager { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.dh { font-size: 21px; font-weight: 700; line-height: 1.3; margin: 2px 0 4px; }
+.big { display: flex; align-items: baseline; gap: 8px; margin-top: 18px; }
+.big b { font-size: 46px; font-weight: 700; line-height: 1; }
+.big span { color: var(--ink3); }
+.big em { font-style: normal; color: var(--lk); font-weight: 600; margin-left: 6px; }
+.one h4 { font-size: 13px; color: var(--ink2); font-weight: 600; margin: 18px 0 6px; }
+.one .acts .lnk { margin-left: auto; }
+.one .fail { margin-top: 12px; }
+.radar .wait { margin: -6px 0 16px; }
+.radar .note { padding: 14px 22px; margin-bottom: 16px; font-size: 13.5px; display: grid; gap: 8px; }
+.radar .score { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.radar .none h3 { margin-bottom: 6px; }
+.radar .none .acts { margin-top: 18px; }
+.lgs { display: flex; gap: 10px; margin: 4px 0 16px; }
+.lgs .clg { width: 48px; height: 48px; border-radius: 12px; }
+.lgs .clg svg { width: 30px; height: 30px; }
+.lgs .clg.Intel svg { width: 38px; height: 38px; }
+.lgs .clg.Apple svg { width: 27px; height: 27px; }
+.clg0 { width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 12%, transparent); flex: none; }
+.sk .nr:hover { background: none; }
+.sk i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 12%, transparent); margin: 6px 0; animation: pu 1.1s ease-in-out infinite alternate; }
+@keyframes pu { to { opacity: .4; } }
+@media (max-width: 960px) { .radar :is(.list, .one) { grid-column: 1 / -1; position: static; } }

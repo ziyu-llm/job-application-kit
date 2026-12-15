@@ -1,0 +1,20 @@
+/* 设置和首次引导。数值照原型 app.html 的设置页（?p=set）抄；引导原型没画，用同样的行 */
+.set2 { columns: 2; column-gap: 16px; }
+.set2 .tile { break-inside: avoid; margin-bottom: 16px; }
+.set2 h3 { display: flex; align-items: baseline; gap: 10px; }
+.set2 h3 .ok2 { margin-left: auto; }
+.set2 .sub + .row, .set2 .sub + div { margin-top: 6px; }
+.set2 .tile > div + p { margin-top: 10px; }
+.keyf { margin-top: 14px; }
+.keyf .acts { margin-top: 12px; }
+.keyf .lnk { margin-left: auto; }
+.set2 .fail { margin-top: 10px; }
+.tg { width: 42px; height: 26px; border-radius: 99px; border: 0; background: color-mix(in srgb, var(--ink) 22%, var(--card)); position: relative; padding: 0; flex: none; }
+.tg::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+.tg[aria-checked=true] { background: var(--c2); }
+.tg[aria-checked=true]::after { left: 19px; }
+.bkp dl { margin: 0 0 14px; font-size: 13.5px; }
+.bkp dt { color: var(--ink2); font-size: 12px; margin-bottom: 3px; }
+.bkp dd { margin: 0 0 14px; }
+.bkp small { display: block; color: var(--ink2); font-size: 12.5px; }
+@media (max-width: 1160px) { .set2 { columns: 1; } }

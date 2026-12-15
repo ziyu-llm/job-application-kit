@@ -56,7 +56,8 @@ async function input(label: string, value: string) {
 }
 /** 先点左边目录，里面有小标签的再点小标签 */
 async function panel(label: string) {
-  const parent = ['简历', '网申常用资料', '开放题', '深度履历'].includes(label) ? '我的资料' : ['API key', '新岗位设置', '备份'].includes(label) ? '设置' : null;
+  if (['API key', '备份'].includes(label)) { await act(async () => host.querySelector<HTMLElement>('.nav [aria-label="设置"]')!.click()); return; }
+  const parent = ['简历', '网申常用资料', '开放题', '深度履历'].includes(label) ? '我的资料' : null;
   if (parent) await act(async () => host.querySelector<HTMLElement>(`.nav [aria-label="${parent}"]`)!.click());
   await act(async () => host.querySelector<HTMLElement>(parent ? `.seg-old [aria-label="${label}"]` : `.nav [aria-label="${label}"]`)!.click());
 }
@@ -341,10 +342,10 @@ describe('管理页交互', () => {
     await act(async () => root.render(<App engineFactory={engineFactory} />));
     expect(host.querySelector('[aria-label="开始使用清单"]')?.textContent).toContain('开始使用前，请完成两项设置');
     expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('看板');
-    await click('去填');
+    await click('填写');
     await input('Claude API key', 'sk-ant-' + 'x'.repeat(24)); await click('保存 key');
     expect(host.querySelector('[aria-label="开始使用清单"]')).not.toBeNull();
-    await click('去导入');
+    await click('导入');
     await input('粘贴中文原文', eng.resumes.zh!.text); await click('使用这份原文');
     expect(host.querySelector('[aria-label="开始使用清单"]')).toBeNull();
     await panel('API key'); await click('删除 key');
@@ -639,7 +640,7 @@ describe('第 3 轮：我的投递', () => {
     ['#radar', '新岗位', '[aria-label="新岗位"]'], ['#prep', '面试准备', '[aria-label="选择岗位"]'],
     ['#resume', '我的资料', 'section[aria-label="简历"]'], ['#resume/en', '我的资料', 'section[aria-label="简历"]'],
     ['#form', '我的资料', 'section[aria-label="网申常用资料"]'], ['#thoughts', '我的资料', 'section[aria-label="开放题"]'], ['#deep', '我的资料', 'section[aria-label="深度履历"]'],
-    ['#key', '设置', 'section[aria-label="API key"]'], ['#radar-settings', '设置', '.radar-settings'], ['#backup', '设置', '.backup-panel'],
+    ['#key', '设置', 'section[aria-label="API key"]'], ['#radar-settings', '设置', 'section[aria-label="新岗位来源"]'], ['#backup', '设置', 'section[aria-label="备份"]'],
   ])('旧网址 %s 打开对的页', async (url, section, selector) => {
     await writeProfile(eng); await hash(url); await render();
     expect(host.querySelector('.nav [aria-current=page]')?.textContent).toBe(section);
@@ -1326,8 +1327,7 @@ describe('备份设置', () => {
     await writeSettings(settings);
     await writeProfile(eng);
     await writeJobs(original);
-    await mount('备份');
-    expect(window.location.hash).toBe('#backup');
+    await hash('#backup'); await render();
   }
 
   async function chooseBackup(text = JSON.stringify(makeBackup({ profile: algo, packs: incoming, settings }, exportedAt))) {
@@ -1343,7 +1343,7 @@ describe('备份设置', () => {
     const downloaded = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { downloaded(this.download); });
     await click('导出备份');
-    expect(host.querySelector('.backup-panel')?.textContent).toContain('不包含 API key');
+    expect(host.querySelector('#set-backup')?.textContent).toContain('不包含 API key');
     expect(downloaded).toHaveBeenCalledWith(expect.stringMatching(/^job-application-kit-backup-\d{8}\.json$/));
     const contents = await (objectUrl.mock.calls[0]![0] as Blob).text();
     expect(JSON.parse(contents)).toMatchObject({ data: { profile: eng, packs: original, settings: { apiKey: null } } });
@@ -1354,7 +1354,7 @@ describe('备份设置', () => {
   it('确认之前显示两份摘要；取消不写入，确认后换掉资料和岗位并刷新界面', async () => {
     await openBackup();
     await chooseBackup();
-    const preview = host.querySelector('.backup-preview')!;
+    const preview = host.querySelector('.bkp')!;
     expect(preview.textContent).toContain('备份内容' + summaryText(backupSummary({ profile: algo, packs: incoming })));
     expect(preview.textContent).toContain('现有内容' + summaryText(backupSummary({ profile: eng, packs: original })));
     expect(preview.querySelector('time')?.dateTime).toBe(exportedAt);
@@ -1362,14 +1362,14 @@ describe('备份设置', () => {
     expect(await readProfile()).toEqual(eng);
     await click('取消');
     expect(await readJobs()).toEqual(original);
-    expect(host.querySelector('.backup-preview')).toBeNull();
+    expect(host.querySelector('.bkp')).toBeNull();
 
     await chooseBackup();
     await click('确认导入');
     expect(await readProfile()).toEqual(algo);
     expect(await readJobs()).toEqual(incoming);
     expect(await readSettings()).toEqual(settings);
-    expect(host.querySelector('.backup-panel [role=status]')?.textContent).toBe('备份已导入。');
+    expect(host.querySelector('.toasts')?.textContent).toContain('备份已导入。');
     expect(await readJobs()).toHaveLength(2);
     await panel('简历');
     expect(host.querySelector('.resume-sheet')?.textContent).toContain(algo.fields[0]!.value);
@@ -1382,8 +1382,8 @@ describe('备份设置', () => {
     await chooseBackup(invalid);
     const parsed = parseBackup(invalid);
     expect(parsed.ok).toBe(false);
-    expect(host.querySelector('.backup-panel [role=alert]')?.textContent).toBe(!parsed.ok && parsed.error);
-    expect(host.querySelector('.backup-preview')).toBeNull();
+    expect(host.querySelector('#set-backup [role=alert]')?.textContent).toBe(!parsed.ok && parsed.error);
+    expect(host.querySelector('.bkp')).toBeNull();
     expect(await readProfile()).toEqual(eng);
     expect(await readJobs()).toEqual(original);
     expect(await readSettings()).toEqual(settings);
@@ -1399,8 +1399,8 @@ describe('备份设置', () => {
       await set(items);
     });
     await click('确认导入');
-    expect(host.querySelector('.backup-panel [role=alert]')?.textContent).toBe('无法写入岗位');
-    expect(host.querySelector('.backup-preview')).not.toBeNull();
+    expect(host.querySelector('#set-backup [role=alert]')?.textContent).toBe('无法写入岗位');
+    expect(host.querySelector('.bkp')).not.toBeNull();
     expect(await readProfile()).toEqual(eng);
     expect(await readJobs()).toEqual(original);
   });

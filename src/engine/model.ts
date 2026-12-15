@@ -54,6 +54,10 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
       if (error instanceof Anthropic.PermissionDeniedError) {
         throw new Error('没有调用 Claude 的权限，或所在地区不支持，请检查账户权限和地区限制');
       }
+      // 余额用完：接口给 billing_error，也会给 400 加一句英文说明
+      if (error instanceof Anthropic.APIError && (error.type === 'billing_error' || error.status === 402 || /credit balance/i.test(error.message))) {
+        throw new Error('Claude 账户余额不足，请充值后重试');
+      }
       if (error instanceof Anthropic.RateLimitError) {
         throw new Error('Claude 请求太频繁或额度不够，请稍后重试并检查账户额度');
       }

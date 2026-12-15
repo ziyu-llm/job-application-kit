@@ -1,5 +1,4 @@
 /* 看板。数值照原型 app.html 的看板（?p=board）抄 */
-.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
 .t-todo { grid-column: span 5; grid-row: span 2; } .t-donut { grid-column: span 3; } .t-wait { grid-column: span 4; } .t-weeks { grid-column: span 7; }
 :is(.t-news, .t-funnel, .t-heat) { grid-column: span 4; }
 .grid.none :is(.t-first, .t-news) { grid-column: span 7; }

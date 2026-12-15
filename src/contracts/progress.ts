@@ -166,7 +166,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
  *   #tailor/<jobId>  某个岗位的改简历整页（进去就算点了「我要投」，见 withApplyStarted）
  *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）    #prep  先选岗位（v0.3）
  *   #resume  #form  #thoughts  #deep  #key  #backup  我的资料和设置里的各页（#backup = 导出 / 导入备份，第 4 轮）
- *   #radar  新岗位（岗位雷达）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
+ *   #radar  新岗位（岗位雷达）    #radar/<新岗位 id>  直接打开那一个（v0.3）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
  * 侧边栏打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
  * 管理页已经开着时，hashchange 也要跟着切页。
  */
@@ -178,15 +178,18 @@ export type ManagerRoute =
   | { page: 'prep'; jobId?: string }
   /** lang：直接打开中文版或英文版 */
   | { page: 'resume'; lang?: Lang }
-  | { page: 'board' | 'radar' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
+  /** radarId：直接打开某个新岗位 */
+  | { page: 'radar'; radarId?: string }
+  | { page: 'board' | 'radar-settings' | 'form' | 'thoughts' | 'deep' | 'key' | 'backup' };
 
-const SIMPLE_PAGES = ['board', 'radar', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
+const SIMPLE_PAGES = ['board', 'radar-settings', 'resume', 'form', 'thoughts', 'deep', 'key', 'backup'] as const;
 
 export function managerHash(route: ManagerRoute): string {
   switch (route.page) {
     case 'jobs': return route.group ? `#jobs/${route.group}` : '#jobs';
     case 'prep': return route.jobId ? `#prep/${encodeURIComponent(route.jobId)}` : '#prep';
     case 'job': case 'tailor': return `#${route.page}/${encodeURIComponent(route.jobId)}`;
+    case 'radar': return route.radarId ? `#radar/${encodeURIComponent(route.radarId)}` : '#radar';
     case 'resume': return route.lang ? `#resume/${route.lang}` : '#resume';
     default: return `#${route.page}`;
   }
@@ -204,6 +207,10 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
     if (page === 'prep' && rest === undefined) return { page };
     if (!rest) return null;
     try { return { page, jobId: decodeURIComponent(rest) }; } catch { return null; }
+  }
+  if (page === 'radar') {
+    if (rest === undefined) return { page };
+    try { return rest ? { page, radarId: decodeURIComponent(rest) } : null; } catch { return null; }
   }
   if (page === 'resume' && (rest === 'zh' || rest === 'en')) return { page, lang: rest };
   if ((SIMPLE_PAGES as readonly string[]).includes(page ?? '') && rest === undefined) return { page: page as (typeof SIMPLE_PAGES)[number] };

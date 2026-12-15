@@ -3,14 +3,25 @@ import { isPlausibleApiKey } from '../../contracts';
 import { writeSettings } from '../../storage';
 import { maskApiKey } from './model';
 
-export function KeyPanel({ savedKey, onSaved, run, setNotice }: { savedKey: string | null; onSaved: (key: string | null) => void; run: (work: () => Promise<void>) => void; setNotice: (text: string) => void }) {
-  const [keyInput, setKeyInput] = useState('');
-  const [keyEditing, setKeyEditing] = useState(false);
-  return <section aria-label="API key" className="key-panel"><header className="page-head"><h1>API key</h1><p className="mg-lead">用于调用 Claude 模型，仅保存在本机。</p></header><div className="paper settings-paper">
-          {savedKey && !keyEditing ? <div className="key-saved"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output><span className="saved">✓ 已保存</span><button type="button" className="secondary sm" onClick={() => setKeyEditing(true)}>更换 key</button><button type="button" className="secondary sm" onClick={() => run(async () => { await writeSettings({ apiKey: null }); onSaved(null); setKeyInput(''); setKeyEditing(false); setNotice('API key 已删除。'); })}>删除 key</button></div>
-          : <form className="key-form" onSubmit={event => { event.preventDefault(); run(async () => {
-            if (!isPlausibleApiKey(keyInput)) throw new Error('API key 格式不正确，请检查 sk-ant- 开头和完整内容。');
-            const key = keyInput.trim(); await writeSettings({ apiKey: key }); onSaved(key); setKeyInput(''); setKeyEditing(false); setNotice('API key 已保存。');
-          }); }}><label className="cell"><span>Claude API key</span><input aria-label="Claude API key" type="password" value={keyInput} autoComplete="off" spellCheck={false} onChange={event => setKeyInput(event.target.value)} placeholder="sk-ant-…" /></label><div className="btns"><button type="submit">保存 key</button>{savedKey && <button type="button" className="secondary" onClick={() => { setKeyInput(''); setKeyEditing(false); }}>取消更换</button>}</div></form>}
-        </div></section>;
+export function KeyPanel({ savedKey, onSaved, notify }: { savedKey: string | null; onSaved: (key: string | null) => void; notify: (text: string) => void }) {
+  const [input, setInput] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(key: string | null) {
+    setBusy(true); setError('');
+    try { await writeSettings({ apiKey: key }); onSaved(key); setInput(''); setEditing(false); notify(key ? 'API key 已保存。' : 'API key 已删除。'); }
+    catch { setError('保存失败，请重试。'); } finally { setBusy(false); }
+  }
+  return <section className="tile" id="set-key" aria-label="API key"><h3>API key{savedKey && <span className="ok2">已保存</span>}</h3><p className="sub">用于调用 Claude 模型，仅保存在本机。</p>
+    {savedKey && !editing ? <div className="row"><div className="n"><output aria-label="已保存的 API key">{maskApiKey(savedKey)}</output></div><button type="button" className="btn" disabled={busy} onClick={() => setEditing(true)}>更换 key</button><button type="button" className="btn" disabled={busy} onClick={() => void save(null)}>删除 key</button></div>
+      : <form className="keyf" onSubmit={event => {
+        event.preventDefault();
+        if (!isPlausibleApiKey(input)) { setError('API key 格式不正确，请检查 sk-ant- 开头和完整内容。'); return; }
+        void save(input.trim());
+      }}><label className="fd"><span>Claude API key</span><input aria-label="Claude API key" type="password" value={input} autoComplete="off" spellCheck={false} placeholder="sk-ant-…" onChange={event => setInput(event.target.value)} /></label>
+        <div className="acts"><button className="btn pri" disabled={busy}>保存 key</button>{savedKey && <button type="button" className="btn" onClick={() => { setInput(''); setEditing(false); setError(''); }}>取消更换</button>}
+          <a className="lnk" href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">获取 API key</a></div></form>}
+    {error && <p role="alert" className="fail">{error}</p>}
+  </section>;
 }

@@ -75,6 +75,8 @@ describe('Claude 调用层：SDK 完全模拟，不发送网络请求', () => {
     [new Anthropic.RateLimitError(429, {}, 'sensitive request details', new Headers()), 'Claude 请求太频繁或额度不够，请稍后重试并检查账户额度'],
     [new Anthropic.APIConnectionError({ message: 'sensitive request details' }), '无法连接 Claude，请检查网络；中国大陆需要配置代理'],
     [new Anthropic.APIError(500, {}, 'sensitive request details', new Headers()), 'Claude API 请求失败（状态码：500），请稍后重试'],
+    [new Anthropic.APIError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low. sensitive request details' } }, undefined, new Headers()), 'Claude 账户余额不足，请充值后重试'],
+    [new Anthropic.APIError(402, {}, 'sensitive request details', new Headers()), 'Claude 账户余额不足，请充值后重试'],
     [new Anthropic.APIError(400, {}, 'sensitive request details', new Headers()), 'Claude API 请求失败（状态码：400），请稍后重试'],
   ])('SDK %s 分类提示且不暴露原始信息', async (error, expected) => {
     sdk.create.mockRejectedValue(error);

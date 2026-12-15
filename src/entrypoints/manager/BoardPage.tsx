@@ -107,7 +107,7 @@ function News({ radar, today, navigate }: { radar?: RadarData; today: string; na
       : kind === 'unknown' ? ['部分公司今天未查到。', '查看详情'] : ['今天暂无新岗位。', '查看更早的岗位'];
     return <div className="nonews"><p className="sub">{text}</p>{go(label)}</div>;
   }
-  return <>{rows.rows.slice(0, NEWS).map(({ job, score }) => <a key={job.id} className="nj" {...link({ page: 'radar' })} title={job.title}><CompanyLogo company={job.company} />
+  return <>{rows.rows.slice(0, NEWS).map(({ job, score }) => <a key={job.id} className="nj" {...link({ page: 'radar', radarId: job.id })} title={job.title}><CompanyLogo company={job.company} />
     <div><b>{job.title}</b><span className="sub">{job.company}，{cityText(job.location)}</span></div><em className="n" aria-label={`匹配度 ${score}`}>{score}</em></a>)}
     {rows.total > NEWS && <a className="lnk more" {...link({ page: 'radar' })}>另有 {rows.total - NEWS} 个</a>}</>;
 }
