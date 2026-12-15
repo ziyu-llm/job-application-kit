@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import './cv.css';
 import { descriptionLines, FIELD_SECTION_LABELS, fieldSegments, withoutBullet, type ChangeSpot, type DescriptionLine, type Lang, type Profile, type ProfileField } from '../../contracts';
 
 export const RESUME_SECTIONS = Object.keys(FIELD_SECTION_LABELS) as ProfileField['section'][];

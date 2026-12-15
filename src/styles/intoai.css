@@ -104,6 +104,7 @@ svg.ic { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-wid
 .row .clg { width: 36px; height: 36px; }
 .ok2 { color: var(--okt); font-size: 13px; font-weight: 600; }
 .fail .lnk { margin-left: 8px; }
+.page > .fail { margin-bottom: 14px; }
 .setup { margin-bottom: 20px; }
 .setup h3 { margin-bottom: 4px; }
 .setup ol { list-style: none; margin: 0; padding: 0; }

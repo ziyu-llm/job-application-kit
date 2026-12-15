@@ -3,7 +3,7 @@ import type { ManagerRoute } from '../../contracts';
 /** 出错以后去哪补：缺 key、key 不对去设置，没有简历去我的资料。别的错误（断网、额度用完）重试就行，没有要去的地方 */
 export function fixFor(text: string): { label: string; to: ManagerRoute } | null {
   if (/API key|权限/.test(text)) return { label: '前往设置', to: { page: 'key' } };
-  if (/导入.{0,6}简历|简历.{0,4}导入/.test(text)) return { label: '导入简历', to: { page: 'resume' } };
+  if (/请先.{0,12}导入.{0,6}简历/.test(text)) return { label: '导入简历', to: { page: 'resume' } };
   return null;
 }
 

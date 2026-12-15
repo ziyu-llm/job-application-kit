@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type ProfileField, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
+import { managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
 import { readProfile, readRadar, readSettings, watchRadar } from '../../storage';
 import type { ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Toasts, useToasts } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
-import { FormInfoPanel } from './FormInfoPanel';
-import { ThoughtsPanel, DeepNotesPanel } from './ProfilePanels';
+import { MePage } from './MePage';
 import { ResumePanel } from './ResumePanel';
 import { BoardPage } from './BoardPage';
 import { JobsPage } from './JobsPage';
@@ -41,11 +40,6 @@ const NAV: { section: Section; icon: IconName; label: string; to: ManagerRoute }
   { section: 'prep', icon: 'prep', label: '面试准备', to: { page: 'prep' } },
   { section: 'settings', icon: 'settings', label: '设置', to: { page: 'key' } },
 ];
-/** 合并成一页之前（05、06）先用一排小标签切换 */
-const TABS: Partial<Record<Section, { label: string; to: ManagerRoute }[]>> = {
-  me: [{ label: '简历', to: { page: 'resume' } }, { label: '网申常用资料', to: { page: 'form' } }, { label: '开放题', to: { page: 'thoughts' } }, { label: '深度履历', to: { page: 'deep' } }],
-};
-
 export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, radarScore }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck; radarScore?: ScoreBatch }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
   const [theme, setTheme] = useTheme();
@@ -60,6 +54,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const { toasts, notify, close: closeToast, clearNotices } = useToasts();
   const [error, setError] = useState('');
   const [pending, setPending] = useState<PendingWork | null>(null);
+  const [busyLang, setBusyLang] = useState<Lang>();
   const { profile, change, load } = useProfile({ onEdit: clearNotices, onError: setError });
   const appliedHash = useRef(window.location.hash);
   // 雷达数据单独读，不挡着个人资料和其他页面；另一个管理页改了（不感兴趣、查询），这边也跟着变
@@ -118,20 +113,28 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       setPending(null);
     }
   }
-  const resumeProgress = pending === 'reading-resume' ? '正在读取简历…'
+  /** 正在读取、识别的是哪一份。等的时候能切到另一种语言看，进度只显示在自己那一页 */
+  const runResume = (work: () => Promise<void>, task: PendingWork) => { setBusyLang(lang); return run(work, task); };
+  /** 删掉的开放题、深度履历能撤销：放回本机现在的资料里，这中间改的都留着 */
+  function removed(text: string, restoreTo: (latest: Profile) => Profile) {
+    const undo = async () => { if (!await change(restoreTo(await readProfile()))) notify('撤销失败，请重试。', () => void undo()); };
+    notify(text, () => void undo());
+  }
+  const resumeProgress = busyLang !== lang ? null : pending === 'reading-resume' ? '正在读取简历…'
     : pending === 'splitting-resume' ? '正在识别简历…' : null;
   const route: ManagerRoute = hashRoute ?? { page: 'board' };
   const panel = route.page;
   const section = SECTION_OF[panel];
   function navigate(next: ManagerRoute) {
     setHashRoute(next);
+    if (next.page === 'resume' && next.lang) setLang(next.lang);
     setError('');
     const hash = managerHash(next);
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
     appliedHash.current = hash;
     window.scrollTo?.(0, 0);
   }
-  /** 目录和小标签都是真链接：能用新标签页打开；直接点就在这一页换 */
+  /** 目录和分页都是真链接：能用新标签页打开；直接点就在这一页换 */
   const link = (to: ManagerRoute) => ({ href: managerHash(to), onClick: (event: React.MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
     event.preventDefault(); navigate(to);
@@ -180,24 +183,21 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     {setup}
     <SettingsPage page={panel} savedKey={savedKey} onKey={setSavedKey} radar={radar} onRadar={setRadar} theme={theme} onTheme={setTheme} onRestore={restore} notify={notify} />
   </>);
-  const tabs = TABS[section];
+  if (section === 'me') return shell(<>
+    {setup}
+    <MePage error={error} navigate={navigate} route={route} lang={lang} profile={profile} onChange={next => void change(next)} link={link} busy={pending !== null} onRemoved={removed}
+      resume={<ResumePanel key={lang} profile={profile} lang={lang} navigate={navigate} onChange={change} onField={updateField}
+        progress={resumeProgress} splitError={resumeImport.splitErrors[lang]}
+        changed={resumeImport.changedResume?.lang === lang} onKeep={resumeImport.keepOld} onReread={() => runResume(resumeImport.rereadResume, 'splitting-resume')}
+        onSplit={() => runResume(async () => {
+          const resume = profile.resumes[lang];
+          if (resume) await resumeImport.splitResume(resume);
+        }, 'splitting-resume')}
+        onPaste={text => runResume(() => resumeImport.importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
+        onUpload={file => runResume(() => resumeImport.pickResume(file), 'reading-resume')} />} />
+  </>);
   return shell(<>{setup}<div className="old">
-      {tabs && <div className="tabs-old"><div className="seg-old" role="group" aria-label="我的资料">{tabs.map(tab => <a key={tab.label} {...link(tab.to)} aria-label={tab.label} aria-current={panel === tab.to.page ? 'page' : undefined}>{tab.label}</a>)}</div></div>}
-      {error && <p role="alert" className="error note">{error}</p>}
-      <fieldset disabled={pending !== null} className="workspace"><legend className="sr-only">编辑个人资料</legend>
-        {panel === 'resume' && <ResumePanel profile={profile} lang={lang} onLang={setLang} onChange={change} onField={updateField}
-          hasApiKey={!!savedKey} progress={resumeProgress} splitError={resumeImport.splitErrors[lang]}
-          changed={resumeImport.changedResume?.lang === lang} onKeep={resumeImport.keepOld} onReread={() => run(resumeImport.rereadResume, 'splitting-resume')}
-          onSplit={() => run(async () => {
-            const resume = profile.resumes[lang];
-            if (resume) await resumeImport.splitResume(resume);
-          }, 'splitting-resume')}
-          onPaste={text => run(() => resumeImport.importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
-          onUpload={file => run(() => resumeImport.pickResume(file), 'reading-resume')} />}
-        {panel === 'form' && <FormInfoPanel value={profile.formInfo} onChange={formInfo => change({ ...profile, formInfo })} />}
-        {panel === 'thoughts' && <ThoughtsPanel profile={profile} onChange={change} />}
-        {panel === 'deep' && <DeepNotesPanel profile={profile} onChange={change} />}
-      </fieldset>
-      {panel === 'prep' && <PrepHome jobs={jobs} error={jobError} onOpen={jobId => navigate({ page: 'prep', jobId })} />}
+    {error && <p role="alert" className="error note">{error}</p>}
+    <PrepHome jobs={jobs} error={jobError} onOpen={jobId => navigate({ page: 'prep', jobId })} />
   </div></>);
 }

@@ -46,9 +46,12 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     // 还没识别出内容的，没有东西会被冲掉，和第一次导入一样
     if (!before.resumes[lang] || !before.fields.some(field => field.lang === lang)) {
       const resume = await read();
-      // 存不下（太大）不挡着导入
-      const kept = await saveResumeFile(file).catch(() => undefined);
-      return importResume({ ...resume, ...(kept ? { file: kept } : {}) });
+      // 存不下（太大）不挡着导入，导完再说明
+      let unsaved = '';
+      const kept = await saveResumeFile(file).catch(problem => { unsaved = errorText(problem); return undefined; });
+      await importResume({ ...resume, ...(kept ? { file: kept } : {}) });
+      if (unsaved) throw new Error(`简历内容已导入，文件未保存：${unsaved}`);
+      return;
     }
     setChangedResume(undefined);
     const kept = await saveResumeFile(file);

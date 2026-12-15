@@ -1,0 +1,97 @@
+/* 我的资料。数值照原型 app.html 的 ?p=me 抄 */
+.me fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.sheet { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 24px; }
+.fds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.fds.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fds > .two { grid-column: span 2; }
+.fds > :is(.all, .wide) { grid-column: 1 / -1; }
+.fd textarea { display: block; width: 100%; border: 1px solid transparent; border-radius: 8px; background: var(--card2); padding: 8px 12px; font-size: 13.5px; line-height: 1.6; resize: vertical; }
+.fd textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.fd small { display: block; margin-top: 4px; font-size: 12px; color: var(--ink2); }
+.fd .nil, .me .fd input:placeholder-shown { background-color: transparent; border: 1px dashed var(--ink3); color: var(--ink3); }
+.pbar { height: 6px; border-radius: 3px; background: var(--s0); overflow: hidden; margin: 12px 0; }
+.pbar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.pbar.run i { width: 35%; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+.me > .fail { margin-bottom: 14px; font-size: 13.5px; }
+
+/* 简历分页 */
+.drop { padding: 80px 24px; text-align: center; }
+.drop h3 { font-size: 15px; font-weight: 600; }
+.drop > .btn { margin-top: 16px; }
+.drop .pbar { max-width: 280px; margin: 16px auto 0; }
+.drop details { max-width: 640px; margin: 18px auto 0; }
+.drop summary { display: inline-block; cursor: pointer; list-style: none; }
+.drop details .fd { text-align: left; margin: 14px 0; }
+.drop .fail { margin-bottom: 10px; }
+.me .filec { grid-column: span 4; position: sticky; top: 20px; align-self: start; overflow-wrap: anywhere; }
+.me .cv { grid-column: span 8; }
+.filec b { font-size: 14px; font-weight: 600; }
+.filec p { margin: 4px 0 0; }
+.filec .acts.more { margin-top: 16px; gap: 18px; }
+.filec .ask { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.filec .ask .acts { margin-top: 12px; }
+.dlg pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 13.5px; }
+.cv .state { display: grid; justify-items: start; gap: 8px; margin-bottom: 18px; padding: 14px 16px; border-radius: 8px; background: var(--card2); }
+.cv .state .btn { background: #fff; }
+.cv .raw { white-space: pre-wrap; }
+.resume-read { display: block; width: 100%; border: 0; background: none; padding: 2px 0; text-align: left; border-radius: 2px; }
+.resume-read:hover { outline: 1px dashed #8e8e96; outline-offset: 4px; }
+.cv .edited { font-size: 12px; color: var(--ink2); }
+.resume-blanks { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-bottom: 10px; }
+.resume-blanks button { border: 0; background: none; padding: 2px 0; font-size: 12px; color: var(--ink2); }
+.resume-blanks button:hover { color: var(--lk); }
+.resume-editor { margin: 8px -16px 16px; padding: 14px 16px 16px; border-radius: 10px; outline: 2px solid var(--accent); }
+.resume-editor h3 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+.resume-editor .fd label { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 5px; }
+.resume-shared-note { margin-top: 10px; }
+.quote { margin: 12px 0; font-size: 12.5px; color: var(--ink2); }
+.quote blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--ink); }
+
+/* 个人资料分页 */
+.doc { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; }
+.toc { position: sticky; top: 20px; align-self: start; padding: 0 12px; }
+.toc a { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 9px 12px; margin: 0 -12px; border-radius: 10px; font-size: 14px; }
+.toc a:hover { background: var(--card); }
+.toc a span { color: var(--ink3); font-size: 12.5px; }
+.docb { min-width: 0; }
+.docb > section { margin-bottom: 44px; scroll-margin-top: 24px; }
+.docb h2 { font-size: 18px; font-weight: 700; margin: 0 0 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.docb h2 .sub { font-weight: 400; }
+.docb h2 .rt { margin-left: auto; align-self: center; }
+.fg { display: grid; grid-template-columns: 120px 1fr; gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.fg:last-child { border: 0; }
+.fg h3 { margin: 24px 0 0; font-size: 13.5px; font-weight: 600; }
+.qa { border-bottom: 1px solid var(--line); padding: 16px 0; }
+.qa:last-child { border: 0; }
+.qa summary { cursor: pointer; list-style: none; border-radius: 4px; }
+.qa summary b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.qa .mt2 { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--ink3); }
+.qa .end, .dp .end { margin-left: auto; }
+.qa .fds { margin-top: 14px; }
+.qa .acts { margin-top: 14px; }
+.dp { padding: 20px 24px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.dp h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+.dp h3 .sub { font-weight: 400; }
+.dp h3 .btn { margin-left: auto; align-self: center; }
+.ev { display: flex; gap: 12px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+:not(.ev) + .ev { margin-top: 18px; }
+.ev p { white-space: pre-wrap; min-width: 0; flex: 1; }
+.ev .tag { flex: none; min-width: 52px; text-align: center; }
+.ev.edit { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: start; }
+.ev.edit > .btn { margin-top: 26px; }
+.dp .acts { margin-top: 14px; }
+@media (max-width: 1160px) {
+  .me .filec, .me .cv { grid-column: 1 / -1; position: static; }
+  .fg { grid-template-columns: 1fr; gap: 12px; }
+  .fg h3 { margin: 0; }
+}
+@media (max-width: 860px) {
+  .doc { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; }
+  .fds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cv { padding: 28px 24px; }
+  .ev.edit { grid-template-columns: minmax(0, 1fr); }
+  .ev.edit > .btn { margin: 0; justify-self: start; }
+}
