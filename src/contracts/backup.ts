@@ -2,6 +2,7 @@
 // 备份是一个 JSON 文件：全部资料、岗位和岗位雷达的数据，不含 API key。导入 = 整份换掉现在的资料、岗位和雷达数据，API key 留着现在的（旧备份没有雷达数据时，雷达数据也留着现在的）。
 // 导入的文件当成不可信的数据：格式不对整份拒绝；岗位里的网址只留 http / https。
 import type { Lang } from './common';
+import { PREP_MARKS } from './interview';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
 import { RADAR_CATEGORIES } from './radar';
@@ -136,9 +137,11 @@ const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && Ar
 const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isText(a.question) && isLang(a.lang) && sentencesOk(a.sentences)
   && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);
 
+/** 练习标记：v0.3 起才有 */
+const marksOk = (v: unknown): boolean => isObject(v) && Object.values(v).every((mark) => (PREP_MARKS as readonly unknown[]).includes(mark));
 /** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
 function packOk(v: unknown): boolean {
-  return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && Array.isArray(v.questions) && v.questions.every((q) =>
+  return isObject(v) && Array.isArray(v.drillDowns) && v.drillDowns.every(drillOk) && Array.isArray(v.noteIds) && optional(v.marks, marksOk) && Array.isArray(v.questions) && v.questions.every((q) =>
     isObject(q) && isText(q.id) && isText(q.question) && basisOk(q.basis) && Array.isArray(q.outline) && q.outline.every(isText) && sentencesOk(q.answer)
     && (q.versions === undefined || (Array.isArray(q.versions) && q.versions.every((version) =>
       isObject(version) && (version.experience === null || sentenceOk(version.experience)) && sentencesOk(version.outline) && sentencesOk(version.answer)

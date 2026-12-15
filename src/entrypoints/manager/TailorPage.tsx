@@ -151,10 +151,10 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
       {tailoring && <div className="rt"><span className="sub counts">采用 {counts.accepted}，不采用 {counts.rejected}，未决定 {counts.undecided}</span>
         <button type="button" className="btn big2" disabled={busy || !resume} onClick={copy}>复制改后全文</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => finish('done')}>完成修改</button></div>}
     </header>
-    {error && <p role="alert" className="fail tip">{error}</p>}
-    {lowScore !== null && !tailoring && <p className="warn tip">{lowExperienceMessage(lowScore)}</p>}
-    {blankCount > 0 && <p className="warn tip">有 {blankCount} 条改动含有【填：…】，提交前请补充或删除。</p>}
-    {!!result?.dropped && <p className="sub tip" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
+    {error && <p role="alert" className="fail tipline">{error}</p>}
+    {lowScore !== null && !tailoring && <p className="warn tipline">{lowExperienceMessage(lowScore)}</p>}
+    {blankCount > 0 && <p className="warn tipline">有 {blankCount} 条改动含有【填：…】，提交前请补充或删除。</p>}
+    {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
     {stale && <div className="tile note stale" role="status"><p>简历已更新，{tailoring.changes.length - list.length} 条与原文不符的改动已隐藏。</p>
       <button type="button" className="btn" disabled={generating} onClick={() => counts.accepted + counts.rejected ? setRedo(true) : generate(resumeLang)}>{generating ? '正在生成…' : '重新生成'}</button></div>}
     <div className="grid">

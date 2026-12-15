@@ -12,7 +12,6 @@ import { BoardPage } from './BoardPage';
 import { JobsPage } from './JobsPage';
 import { TailorPage } from './TailorPage';
 import { InterviewPrepPage } from './InterviewPrepPage';
-import { PrepHome } from './PrepHome';
 import { SettingsPage } from './SettingsPage';
 import { SetupGuide } from './SetupGuide';
 import { RadarPage, realRadarCheck } from './RadarPage';
@@ -21,6 +20,7 @@ import { useToday } from '../sidepanel/useToday';
 import { useJobMatch } from './useJobMatch';
 import { useProfile } from './useProfile';
 import { useTailoring } from './useTailoring';
+import { useInterviewPack } from './useInterviewPack';
 import { useRadarCollect } from './useRadarCollect';
 import { useRadarRun, type RadarCheck } from './useRadarRun';
 import { errorText, useResumeImport, type PendingWork } from './useResumeImport';
@@ -51,6 +51,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const radarCollect = useRadarCollect(engineFactory);
   const jobMatch = useJobMatch(engineFactory);
   const tailoring = useTailoring(engineFactory);
+  const interviewPack = useInterviewPack(engineFactory);
   const [radar, setRadar] = useState<RadarData>();
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const { toasts, notify, close: closeToast, clearNotices } = useToasts();
@@ -158,13 +159,11 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     if (fields.some(item => item.id === field.id)) change({ ...profile!, fields: fields.map(item => item.id === field.id ? nextField : item) });
     else if (nextField.value.trim()) change({ ...profile!, fields: [...fields, nextField] });
   }
-  if ((route.page === 'tailor' || route.page === 'prep') && route.jobId) {
+  if (route.page === 'tailor') {
     const job = jobs?.find(item => item.id === route.jobId);
-    const missing = <p className={jobError ? 'fail' : 'sub'} role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p>;
-    if (route.page === 'tailor') return shell(job ? <TailorPage key={job.id} job={job} profile={profile} tailoring={tailoring} navigate={navigate} notify={notify} />
-      : <section className="tailor"><button type="button" className="lnk back" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button>{missing}</section>);
-    return shell(<div className="old">{job ? <InterviewPrepPage key={job.id} job={job} engineFactory={engineFactory} onBack={() => navigate({ page: 'job', jobId: job.id })} />
-      : <section><button type="button" className="link back-link" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button>{missing}</section>}</div>);
+    return shell(job ? <TailorPage key={job.id} job={job} profile={profile} tailoring={tailoring} navigate={navigate} notify={notify} />
+      : <section className="tailor"><button type="button" className="lnk back" onClick={() => navigate({ page: 'jobs' })}>‹ 我的投递</button>
+        <p className={jobError ? 'fail' : 'sub'} role={jobError ? 'alert' : 'status'}>{jobError || (jobs ? '这个岗位已不存在。' : '正在读取投递记录…')}</p></section>);
   }
   const setup = <SetupGuide hasKey={!!savedKey} hasResume={!noResume} here={panel} navigate={navigate} />;
   if (section === 'board') return shell(<>
@@ -200,8 +199,9 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
         onPaste={text => runResume(() => resumeImport.importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
         onUpload={file => runResume(() => resumeImport.pickResume(file), 'reading-resume')} />} />
   </>);
-  return shell(<>{setup}<div className="old">
-    {error && <p role="alert" className="error note">{error}</p>}
-    <PrepHome jobs={jobs} error={jobError} onOpen={jobId => navigate({ page: 'prep', jobId })} />
-  </div></>);
+  return shell(<>
+    {error && <p role="alert" className="fail">{error}</p>}
+    {setup}
+    <InterviewPrepPage jobs={jobs} loadError={jobError} jobId={route.page === 'prep' ? route.jobId : undefined} generator={interviewPack} navigate={navigate} notify={notify} />
+  </>);
 }

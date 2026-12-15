@@ -2,7 +2,7 @@
 // 内容全是虚构的。
 import { describe, expect, it } from 'vitest';
 import {
-  basisLine, prepDeck, prepGroups, questionGroup, PREP_GROUP_LABELS, QUESTION_TYPE_LABELS, QUESTION_TYPES,
+  basisLine, makeBackup, parseBackup, prepCardKey, prepDeck, prepMarkCounts, setPrepMark, prepGroups, questionGroup, PREP_GROUP_LABELS, QUESTION_TYPE_LABELS, QUESTION_TYPES,
   type InterviewPack, type InterviewQuestion,
 } from '../../src/contracts';
 
@@ -69,5 +69,31 @@ describe('依据缩成一行', () => {
     expect(basisLine({ kind: 'interview_note', sourceId: 'interview:p1:n1', quote: '一面\n  讲一下 LoRA' })).toBe('出自面经：一面 讲一下 LoRA');
     expect(basisLine({ kind: 'jd', sourceId: 'jd:p1', quote: '负责对话模型的训练' })).toBe('岗位描述写了：负责对话模型的训练');
     expect(basisLine(gapBasis)).toBe('差距：没有线上部署经验');
+  });
+});
+
+describe('练习标记', () => {
+  const marked = () => setPrepMark({ interviewPack: pack([question('q1'), question('q2')]) }, '2026-12-10T00:00:00.000Z', 'q1', 'ok');
+
+  it('每张卡片一个键，题目和项目追问不重名', () => {
+    expect(prepDeck(pack([question('q1')]), 'all').map(prepCardKey)).toEqual(['q1', 'drill:project.0']);
+  });
+
+  it('能改标记；这中间换了新题库就不记；只数题库里还有的题', () => {
+    const job = marked();
+    expect(job.interviewPack!.marks).toEqual({ q1: 'ok' });
+    expect(setPrepMark(job, job.interviewPack!.createdAt, 'q1', 'again').interviewPack!.marks).toEqual({ q1: 'again' });
+    expect(setPrepMark(job, '2026-12-01T00:00:00.000Z', 'q2', 'ok')).toBe(job);
+    expect(prepMarkCounts({ ...job.interviewPack!, marks: { q1: 'ok', 'drill:project.0': 'again', gone: 'ok' } })).toEqual({ ok: 1, again: 1 });
+    expect(prepMarkCounts(pack([question('q1')]))).toEqual({ ok: 0, again: 0 });
+  });
+
+  it('导出再导入还在；标记写坏的备份整份拒绝', () => {
+    const job = { id: 'p1', company: '虚构公司', role: '工程师', lang: 'zh' as const, stage: 'collected' as const, createdAt: '2026-12-10T00:00:00.000Z', interviewNotes: [],
+      jd: { id: 'jd:p1', kind: 'jd' as const, text: '负责对话模型的训练', lang: 'zh' as const }, interviewPack: marked().interviewPack };
+    const backup = JSON.stringify(makeBackup({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] }, packs: [job], settings: { apiKey: null } }, '2026-12-15T00:00:00.000Z'));
+    const read = parseBackup(backup);
+    expect(read.ok && read.data.packs[0]!.interviewPack!.marks).toEqual({ q1: 'ok' });
+    expect(parseBackup(backup.replace('"q1":"ok"', '"q1":"perfect"')).ok).toBe(false);
   });
 });

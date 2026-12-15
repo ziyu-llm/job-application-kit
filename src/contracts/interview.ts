@@ -155,7 +155,13 @@ export interface InterviewPack {
   createdAt: string;
   /** 生成时用到的面经（Source.id）。之后又加、又删了面经，界面提示「重新生成后生效」 */
   noteIds: string[];
+  /** 练习标记（v0.3 加），键是 prepCardKey。跟着题库存，重新生成题库后自然清空；旧题库没有 */
+  marks?: Record<string, PrepMark>;
 }
+
+export const PREP_MARKS = ['ok', 'again'] as const;
+export type PrepMark = (typeof PREP_MARKS)[number];
+export const PREP_MARK_LABELS: Record<PrepMark, string> = { ok: '已掌握', again: '待巩固' };
 
 /** 准备包里所有参考回答的句子 id 都以它开头 */
 export const PREP_SENTENCE_PREFIX = 'prep:';
@@ -492,6 +498,20 @@ export function prepDeck(pack: Pick<InterviewPack, 'questions' | 'drillDowns'>, 
 }
 
 const BASIS_LINE_PREFIX: Record<QuestionBasis['kind'], string> = { interview_note: '出自面经', jd: '岗位描述写了', gap: '差距' };
+
+/** 一张卡片在练习标记里的键。题目 id（q1）和项目 id 可能重名，所以项目追问带前缀 */
+export const prepCardKey = (card: PrepCard): string => card.kind === 'question' ? card.question.id : `drill:${card.drill.projectId}`;
+/** 标记一张卡片。packCreatedAt 是用户看着的那份题库：这中间换了新题库就不记，免得标到别的题上 */
+export function setPrepMark<P extends Pick<Job, 'interviewPack'>>(job: P, packCreatedAt: string, key: string, mark: PrepMark): P {
+  const pack = job.interviewPack;
+  if (!pack || pack.createdAt !== packCreatedAt) return job;
+  return { ...job, interviewPack: { ...pack, marks: { ...pack.marks, [key]: mark } } };
+}
+/** 已掌握几道、待巩固几道。只数题库里还有的卡片 */
+export function prepMarkCounts(pack: Pick<InterviewPack, 'questions' | 'drillDowns' | 'marks'>): Record<PrepMark, number> {
+  const marks = prepDeck(pack, 'all').map((card) => pack.marks?.[prepCardKey(card)]);
+  return { ok: marks.filter((mark) => mark === 'ok').length, again: marks.filter((mark) => mark === 'again').length };
+}
 
 /** 依据缩成一行小字（红线要求每道题都注明依据）：写明是哪种依据，换行和多余空白收成一个空格 */
 export function basisLine(basis: QuestionBasis): string {

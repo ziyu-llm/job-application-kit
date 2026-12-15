@@ -126,7 +126,7 @@ export const MATCH_VERDICT_LABELS: Record<MatchVerdict, Record<Lang, string>> = 
 };
 
 /** 一个简历都没导入时 buildMatch 抛这个错误；ui 照样保存岗位（不带 match），并显示这句话 */
-export const NO_RESUME_MESSAGE = '还没有导入简历：请先在主页面导入简历，再看匹配度。';
+export const NO_RESUME_MESSAGE = '尚未导入简历，请先导入简历。';
 export class NoResumeError extends Error {
   constructor() {
     super(NO_RESUME_MESSAGE);

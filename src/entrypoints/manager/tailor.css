@@ -4,7 +4,7 @@
 .tailor .side { grid-column: span 5; position: sticky; top: 20px; align-self: start; display: flex; flex-direction: column; gap: 16px; min-width: 0; max-height: calc(100vh - 40px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: var(--r); }
 .side > * { flex: none; }
 .tailor .note { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 14px 22px; font-size: 13.5px; }
-.tailor .tip { margin-bottom: 14px; }
+.tipline { margin-bottom: 14px; }
 .tailor h4 { font-size: 13px; color: var(--ink2); font-weight: 600; margin: 18px 0 6px; }
 .tailor .tile p { overflow-wrap: anywhere; }
 .tailor .card h3 { display: flex; align-items: center; gap: 10px; }

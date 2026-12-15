@@ -1,322 +1,180 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  addInterviewNote, answerVersions, basisLine, DRILL_GROUP_LABEL, INTERVIEW_NOTES_MAX, interviewGaps, interviewLang, isHttpUrl,
-  notesChangedSince, noteTitle, PLACEHOLDER_PATTERN, PREP_GROUP_LABELS, prepDeck, prepGroups,
-  removeInterviewNote, versionSentences, withInterviewPack,
-  type AnswerVersion, type DrillDown, type EngineApi, type EngineOptions, type InterviewQuestion, type Job, type Lang, type PrepCard,
-  type PrepDeckScope, type SourcedSentence,
+  addInterviewNote, DRILL_GROUP_LABEL, groupOf, INTERVIEW_NOTES_MAX, isHttpUrl, JOB_GROUP_LABELS, jobScore, notesChangedSince, noteTitle,
+  PREP_MARK_LABELS, prepCardKey, prepDeck, prepGroups, prepMarkCounts, removeInterviewNote, setPrepMark,
+  type InterviewPack, type Job, type ManagerRoute, type PrepDeckScope, type PrepMark, type Source,
 } from '../../contracts';
-import { readProfile, readSettings } from '../../storage';
 import { updateJobs } from '../../storage';
+import { Dialog } from '../../ui/Dialog';
+import { ScoreRing } from '../../ui/ScoreRing';
+import { companyName, roleName } from './JobDetail';
+import { PrepCard } from './PrepCard';
+import { Problem } from './problem';
+import type { InterviewPackGenerator } from './useInterviewPack';
+import './radar.css';
+import './prep.css';
 
 interface Props {
-  job: Job;
-  engineFactory: (options: EngineOptions) => EngineApi;
-  onBack: () => void;
+  jobs?: Job[];
+  loadError: string;
+  /** 网址里指定的岗位；没有就看第一个 */
+  jobId?: string;
+  generator: InterviewPackGenerator;
+  navigate: (route: ManagerRoute) => void;
+  notify: (text: string, undo?: () => void) => void;
 }
 
-/** 卡片墙，或者「进入练习模式」（抽认卡）：哪个范围、第几张 */
-type View = { mode: 'wall' } | { mode: 'flash'; scope: PrepDeckScope; index: number; flipped?: boolean };
-
-const scopeLabel = (scope: PrepDeckScope) => (scope === 'all' ? '全部' : scope === 'drill' ? DRILL_GROUP_LABEL : PREP_GROUP_LABELS[scope]);
-const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim();
-const pad = (n: number) => String(n).padStart(2, '0');
-function shortTime(iso: string) {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-/** 以前生成的回答里夹在句子中间的【填：……】绿底高亮 */
-function withPlaceholders(text: string) {
-  let offset = 0;
-  const parts = [...text.matchAll(PLACEHOLDER_PATTERN)].map(match => {
-    const before = text.slice(offset, match.index);
-    offset = match.index + match[0].length;
-    return <span key={match.index}>{before}<mark className="prep-placeholder">{match[0]}</mark></span>;
-  });
-  return <>{parts}{text.slice(offset)}</>;
-}
-/** 卡片上的按钮、链接自己管点击，不算「点这张卡片」 */
-const fromControl = (event: MouseEvent) => !!(event.target as Element).closest('button, a, summary');
-
-function Basis({ text }: { text: string }) {
-  return <p className="prep-basis" title={text}>{text}</p>;
+export function InterviewPrepPage({ jobs, loadError, jobId, generator, navigate, notify }: Props) {
+  const all = jobs ?? [];
+  const asked = all.find(job => job.id === jobId);
+  // 面试中的排在前面；已经有题库的、从岗位详情点过来的，不在面试中也列出来
+  const list = all.filter(job => groupOf(job) === 'interviewing' || job.interviewPack || job === asked)
+    .sort((a, b) => Number(groupOf(b) === 'interviewing') - Number(groupOf(a) === 'interviewing'));
+  const job = jobId ? asked : list[0];
+  const status = (item: Job) => [groupOf(item) !== 'interviewing' && JOB_GROUP_LABELS[groupOf(item)],
+    generator.working.includes(item.id) ? '正在生成题库' : item.interviewPack ? '题库已生成' : item.interviewNotes.length ? `已添加 ${item.interviewNotes.length} 篇面经` : '未准备'].filter(Boolean).join('，');
+  const picker = <section className="tile" aria-label="选择岗位"><h3>准备面试的岗位<span className="sub">{list.length} 个</span></h3>
+    {loadError ? <p role="alert" className="fail">{loadError}</p> : !jobs ? <p className="sub" role="status">正在读取投递记录…</p>
+      : list.length ? list.map(item => <button type="button" key={item.id} className="nr" title={`${companyName(item)}，${roleName(item)}`} aria-current={item === job ? 'true' : undefined} onClick={() => navigate({ page: 'prep', jobId: item.id })}>
+        {jobScore(item) === null ? <span className="ring none">—</span> : <ScoreRing score={jobScore(item)!} />}<div><b>{companyName(item)}</b><span className="meta">{roleName(item)}</span><span className="meta">{status(item)}</span></div></button>)
+        : <div className="empty">暂无面试中的岗位<div className="acts"><button type="button" className="btn" onClick={() => navigate({ page: 'jobs' })}>前往我的投递</button></div></div>}
+    <p className="sub foot">进度为「面试中」的岗位显示在这里</p></section>;
+  // 换岗位、换了新题库，练习和筛选都从头来
+  return <JobPrep key={`${job?.id}:${job?.interviewPack?.createdAt}`} job={job} missing={!!jobs && !!jobId && !asked} picker={picker} generator={generator} navigate={navigate} notify={notify} />;
 }
 
-/** 回答思路：一条一行 */
-function Outline({ lines }: { lines: SourcedSentence[] }) {
-  return lines.length > 0 ? <ol className="prep-outline">{lines.map(line => <li key={line.id}>{withPlaceholders(line.text)}</li>)}</ol> : null;
-}
+function JobPrep({ job, missing, picker, generator, navigate, notify }: Pick<Props, 'generator' | 'navigate' | 'notify'> & { job?: Job; missing: boolean; picker: React.ReactNode }) {
+  const [scope, setScope] = useState<PrepDeckScope>('all');
+  const [practice, setPractice] = useState<{ scope: PrepDeckScope; index: number } | null>(null);
+  const [flipped, setFlipped] = useState<readonly string[]>([]);
+  const [confirm, setConfirm] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const pack = job?.interviewPack;
+  const deck = pack ? prepDeck(pack, 'all') : [];
+  if (job && pack && practice) return <Practice job={job} pack={pack} scope={practice.scope} start={practice.index} notify={notify} onExit={() => setPractice(null)} />;
 
-/** 参考回答：一段连续的话，不带「通用知识」这类标签和出处（标签和出处照存，只是不显示） */
-function Answer({ sentences, lang }: { sentences: SourcedSentence[]; lang: Lang }) {
-  if (sentences.length === 0) return <p className="caption">这道题没有生成参考回答</p>;
-  return <div className="prep-answer"><p className="prep-answer-run">{sentences.map((sentence, position) =>
-    <span key={sentence.id}>{position > 0 && lang === 'en' && ' '}{withPlaceholders(sentence.text)}</span>)}</p></div>;
-}
+  const busy = !!job && generator.working.includes(job.id);
+  const result = job && generator.results[job.id];
+  const changes = job ? notesChangedSince(job) : { added: 0, removed: 0 };
+  const made = new Date(pack?.createdAt ?? '');
+  const ok = pack ? prepMarkCounts(pack).ok : 0;
+  const groups = pack ? [{ key: 'all' as PrepDeckScope, label: '全部', count: deck.length },
+    ...prepGroups(pack).map(group => ({ key: group.key as PrepDeckScope, label: group.label, count: group.questions.length })),
+    ...(pack.drillDowns.length ? [{ key: 'drill' as PrepDeckScope, label: DRILL_GROUP_LABEL, count: pack.drillDowns.length }] : [])] : [];
+  const generate = () => { setConfirm(false); if (job) void generator.generate(job); };
+  const waiting = busy && <><p className="sub" role="status">正在生成模拟面试题库，可切换到其他页面。</p><div className="pbar run" aria-hidden="true"><i /></div></>;
+  const problem = result?.error && <Problem text={result.error} navigate={navigate} />;
 
-/** 标记行：几版回答、要你补（所有版本加起来） */
-function Flags({ question }: { question: InterviewQuestion }) {
-  const versions = answerVersions(question);
-  const fills = versions.flatMap(versionSentences).reduce((n, sentence) => n + (sentence.text.match(PLACEHOLDER_PATTERN)?.length ?? 0), 0);
-  if (versions.length < 2 && !fills) return null;
-  return <p className="prep-flags">
-    {versions.length > 1 && <span className="ver">{versions.length} 版回答</span>}
-    {fills > 0 && <span className="fill">{fills} 处待补充</span>}
-  </p>;
-}
-
-/** 版本切换上的短名：用的经历截短，完整的放 title 里 */
-const VERSION_LABEL_MAX = 16;
-function versionLabel(version: AnswerVersion, position: number) {
-  const text = version.experience ? oneLine(version.experience.text) : '';
-  const chars = Array.from(text);
-  const short = chars.length > VERSION_LABEL_MAX ? `${chars.slice(0, VERSION_LABEL_MAX).join('')}…` : text;
-  return { short: short ? `第 ${position + 1} 版 · ${short}` : `第 ${position + 1} 版`, full: text };
-}
-
-/**
- * 卡片墙上的一道题：题目；依据一行小字；要你补（回答思路只在抽认卡翻面里，2026-12-11 定）。
- * 点卡片从这张开始练习；点「看参考回答」打开这张抽认卡、直接翻到回答面，墙上的卡片不展开（2026-12-10 产品负责人定）
- */
-function QuestionCard({ question, onStart, onAnswer }: {
-  question: InterviewQuestion; onStart: () => void; onAnswer: () => void;
-}) {
-  return <article className="paper prep-card" onClick={event => { if (!fromControl(event)) onStart(); }}>
-    <h3><button type="button" className="prep-card-q" title="从这张开始练习" onClick={onStart}>{question.question}</button></h3>
-    {/* 依据、标记、「看参考回答」贴卡片底部（照原型）；同一行卡片一样高 */}
-    <div className="prep-card-foot">
-      <Basis text={basisLine(question.basis)} />
-      <Flags question={question} />
-      <button type="button" className="link prep-answer-toggle" onClick={onAnswer}>看参考回答</button>
+  return <section className="prep" aria-label="面试准备">
+    <header className="top"><h1>面试准备</h1>
+      {job && <span className="sub">{companyName(job)}，{roleName(job)}{pack && <>，{deck.length} 道模拟题{!Number.isNaN(made.getTime()) && `，生成于 ${made.getMonth() + 1}/${made.getDate()}`}{ok > 0 && `，已掌握 ${ok} 道`}</>}</span>}
+      {pack && <div className="rt"><button type="button" className="btn big2" disabled={busy} onClick={() => setConfirm(true)}>{busy ? '正在生成…' : '重新生成'}</button>
+        {deck.length > 0 && <button type="button" className="btn pri big2" onClick={() => setPractice({ scope, index: 0 })}>开始练习</button>}</div>}
+    </header>
+    <div className="grid">
+      <div className="left">{picker}{job && <Notes job={job} notify={notify} onAdd={() => setAdding(true)} />}</div>
+      <div className="right">
+        {missing && <section className="tile"><div className="empty"><b>这个岗位已不存在</b></div></section>}
+        {job && pack && <>
+          {(waiting || problem) && <section className="tile note">{waiting}{problem}</section>}
+          {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 道题缺少依据，已移除。</p>}
+          {(changes.added > 0 || changes.removed > 0) && <p className="warn tipline changed" role="status">题库生成后{[changes.added && `新增 ${changes.added} 篇`, changes.removed && `删除 ${changes.removed} 篇`].filter(Boolean).join('、')}面经，重新生成后生效。</p>}
+          {deck.length ? <><div className="tabs"><div className="seg" role="group" aria-label="题目类型">{groups.map(group => <button type="button" key={group.key} aria-pressed={scope === group.key} onClick={() => setScope(group.key)}>{group.label}<span className="n">{group.count}</span></button>)}</div></div>
+            <div className="fw">{prepDeck(pack, scope).map((card, index) => { const key = prepCardKey(card); return <PrepCard key={key} card={card} lang={pack.lang} mark={pack.marks?.[key]} flipped={flipped.includes(key)}
+              onFlip={() => setFlipped(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])} onPractice={() => setPractice({ scope, index })} />; })}</div></>
+            : <section className="tile"><div className="empty tall"><b>未生成可用的题目</b>可添加面经后重新生成。</div></section>}
+        </>}
+        {job && !pack && <section className="tile"><div className="empty tall"><b>{companyName(job)} 尚未开始准备</b>
+          面经为可选项。未添加面经也可生成题库，但题目针对性较弱。{waiting}{problem}
+          <div className="acts"><button type="button" className="btn big2" onClick={() => setAdding(true)}>添加面经</button><button type="button" className="btn pri big2" disabled={busy} onClick={generate}>{busy ? '正在生成…' : problem ? '重试' : '生成模拟面试题库'}</button></div></div></section>}
+      </div>
     </div>
-  </article>;
+    {job && adding && <AddNote job={job} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); notify('面经已保存'); }} />}
+    {confirm && <Dialog title="重新生成题库" onClose={() => setConfirm(false)}><p>生成后将替换当前题库，练习标记一并清空。</p><div className="acts"><button type="button" className="btn big2" onClick={() => setConfirm(false)}>取消</button><button type="button" className="btn pri big2" onClick={generate}>重新生成</button></div></Dialog>}
+  </section>;
 }
 
-/** 卡片墙上的追问链：三层全摊开 */
-function DrillCard({ drill, onStart }: { drill: DrillDown; onStart: () => void }) {
-  return <article className="paper prep-card prep-drill" onClick={event => { if (!fromControl(event)) onStart(); }}>
-    <h3><button type="button" className="prep-card-q" title="从这张开始练习" onClick={onStart}>{drill.projectTitle}</button></h3>
-    <Basis text={`依据：${oneLine(drill.basis.quote)}`} />
-    <ol className="prep-outline">{drill.chain.map((step, position) => <li key={position}>{step}</li>)}</ol>
-  </article>;
+/** 收了哪几篇面经：能看全文、打开原文、删除（能撤销） */
+function Notes({ job, notify, onAdd }: { job: Job; notify: Props['notify']; onAdd: () => void }) {
+  const [reading, setReading] = useState<Source>();
+  const [error, setError] = useState('');
+  async function remove(note: Source) {
+    const at = job.interviewNotes.indexOf(note);
+    setError('');
+    try { await updateJobs([job.id], latest => removeInterviewNote(latest, note.id)); } catch { setError('删除失败，请重试。'); return; }
+    const undo = () => void updateJobs([job.id], latest => latest.interviewNotes.some(item => item.id === note.id) ? latest
+      : { ...latest, interviewNotes: [...latest.interviewNotes.slice(0, at), note, ...latest.interviewNotes.slice(at)] }).catch(() => notify('撤销失败，请重试。', undo));
+    notify('已删除面经', undo);
+  }
+  return <section className="tile notes" aria-label="面经"><h3>面经<span className="sub">已收 {job.interviewNotes.length} 篇，可选</span></h3>
+    {job.interviewNotes.length > 0 && <ul>{job.interviewNotes.map(note => <li key={note.id}><button type="button" className="name" title={noteTitle(note, 80)} onClick={() => setReading(note)}>{noteTitle(note)}</button>
+      {note.url && isHttpUrl(note.url) && <a className="lnk" href={note.url.trim()} target="_blank" rel="noreferrer" aria-label={`打开原文：${noteTitle(note)}`}>原文</a>}
+      <button type="button" className="lnk del" aria-label={`删除面经：${noteTitle(note)}`} onClick={() => void remove(note)}>删除</button></li>)}</ul>}
+    {error && <p role="alert" className="fail">{error}</p>}
+    <div className="acts"><button type="button" className="lnk" disabled={job.interviewNotes.length >= INTERVIEW_NOTES_MAX} onClick={onAdd}>＋ 添加</button>{job.interviewNotes.length >= INTERVIEW_NOTES_MAX && <span className="sub">最多 {INTERVIEW_NOTES_MAX} 篇</span>}</div>
+    {reading && <Dialog wide title="面经" onClose={() => setReading(undefined)}><pre className="raw">{reading.text}</pre></Dialog>}
+  </section>;
 }
 
-/** 抽认卡：正面是题目和一行依据，翻面是回答思路和参考回答；追问链一层一层露出来 */
-function Flashcards({ cards, scope, index, startFlipped, lang, onMove, onExit }: {
-  cards: PrepCard[]; scope: PrepDeckScope; index: number; startFlipped: boolean; lang: Lang;
-  onMove: (index: number) => void; onExit: () => void;
-}) {
-  const [flipped, setFlipped] = useState(startFlipped);
-  const [layer, setLayer] = useState(1);
-  /** 回答面看的是第几版（从 0 数）。换到别的卡片回到第 1 版（任务单 14） */
-  const [version, setVersion] = useState(0);
-  const card = cards[index];
-  const turn = () => (card?.kind === 'drill' ? setLayer(current => Math.min(3, current + 1)) : setFlipped(current => !current));
-  function move(to: number) {
-    if (to < 0 || to >= cards.length) return;
-    setFlipped(false); setLayer(1); setVersion(0); onMove(to);
+function AddNote({ job, onClose, onSaved }: { job: Job; onClose: () => void; onSaved: () => void }) {
+  const [text, setText] = useState(''); const [url, setUrl] = useState('');
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setError('');
+    try { const id = crypto.randomUUID(); await updateJobs([job.id], latest => addInterviewNote(latest, { text, url }, id)); onSaved(); }
+    catch (problem) { setError(problem instanceof Error ? problem.message : '保存失败，请重试。'); setBusy(false); }
+  }
+  return <Dialog title="添加面经" onClose={onClose}><form className="addnote" onSubmit={event => { event.preventDefault(); if (!busy) void save(); }}>
+    <label className="fd"><span>面经内容</span><textarea aria-label="面经内容" rows={9} value={text} onChange={event => setText(event.target.value)} /></label>
+    <label className="fd"><span>原文链接（可选）</span><input value={url} onChange={event => setUrl(event.target.value)} /></label>
+    <p className="sub">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p>
+    {error && <p role="alert" className="fail">{error}</p>}
+    <div className="acts"><button type="button" className="btn big2" onClick={onClose}>取消</button><button type="submit" className="btn pri big2" disabled={busy}>保存</button></div></form></Dialog>;
+}
+
+/** 练习模式：一次一张大卡，标「已掌握 / 待巩固」后自动到下一张 */
+function Practice({ job, pack, scope, start, notify, onExit }: { job: Job; pack: InterviewPack; scope: PrepDeckScope; start: number; notify: Props['notify']; onExit: () => void }) {
+  const [index, setIndex] = useState(start);
+  const [flipped, setFlipped] = useState(false);
+  const saving = useRef(false);
+  const deck = prepDeck(pack, scope);
+  const card = deck[index];
+  const marks = pack.marks ?? {};
+  const count = (mark: PrepMark, all = marks) => deck.filter(item => all[prepCardKey(item)] === mark).length;
+  function move(to: number) { if (to >= 0 && to < deck.length) { setFlipped(false); setIndex(to); } }
+  async function rate(mark: PrepMark) {
+    if (saving.current || !card) return;
+    saving.current = true;
+    const key = prepCardKey(card);
+    try {
+      await updateJobs([job.id], latest => setPrepMark(latest, pack.createdAt, key, mark));
+      if (index + 1 < deck.length) move(index + 1);
+      else { const done = { ...marks, [key]: mark }; notify(`本轮练习完成：已掌握 ${count('ok', done)} 道，待巩固 ${count('again', done)} 道`); onExit(); }
+    } catch { notify('标记未保存，请重试。'); }
+    finally { saving.current = false; }
   }
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as Element | null;
-      if (target?.closest?.('input, textarea, select')) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || target?.closest?.('input, textarea, select, dialog')) return;
       if (event.key === 'ArrowRight') move(index + 1);
       else if (event.key === 'ArrowLeft') move(index - 1);
+      else if (event.key === '1') void rate('again');
+      else if (event.key === '2') void rate('ok');
       // 焦点在按钮上时空格是按那个按钮，不翻面
-      else if (event.key === ' ' && !target?.closest?.('button, a')) { event.preventDefault(); turn(); }
+      else if (event.key === ' ' && !target?.closest?.('button, a')) { event.preventDefault(); setFlipped(current => !current); }
       else if (event.key === 'Escape') onExit();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
   if (!card) return null;
-  const noun = card.kind === 'drill' ? '个' : '题';
-  let body;
-  if (card.kind === 'drill') {
-    body = <article className="paper prep-fc prep-fc-drill">
-      <p className="prep-kicker">{DRILL_GROUP_LABEL}</p>
-      <p className="prep-fc-q">{card.drill.projectTitle}</p>
-      <Basis text={`依据：${oneLine(card.drill.basis.quote)}`} />
-      <ol className="prep-layers">{card.drill.chain.map((step, position) => <li key={position}
-        className={position + 1 < layer ? 'done' : position + 1 === layer ? 'now' : 'next'}>
-        <span className="lv">第 {position + 1} 层</span><p>{position + 1 <= layer ? step : '……'}</p>
-      </li>)}</ol>
-      <p className="prep-fc-hint">{layer < 3
-        ? <button type="button" className="secondary" onClick={turn}>再追问一层（{layer + 1} / 3）</button>
-        : '追问已结束'}</p>
-    </article>;
-  } else if (!flipped) {
-    body = <article className="paper prep-fc prep-fc-front" onClick={event => { if (!fromControl(event)) turn(); }}>
-      <p className="prep-fc-no">{index + 1}<small>/ {cards.length}</small></p>
-      <p className="prep-fc-q">{card.question.question}</p>
-      <Basis text={basisLine(card.question.basis)} />
-      <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>点击翻面</button>查看思路和参考回答</p>
-    </article>;
-  } else {
-    const versions = answerVersions(card.question);
-    const shown = versions[Math.min(version, versions.length - 1)]!;
-    body = <article className="paper prep-fc prep-fc-back">
-      <p className="prep-fc-q-small">{card.question.question}</p>
-      {versions.length > 1 && <div className="prep-versions" role="tablist" aria-label="几版回答">{versions.map((entry, position) => {
-        const label = versionLabel(entry, position);
-        return <button type="button" role="tab" key={position} className="prep-version" aria-selected={entry === shown}
-          title={label.full || undefined} onClick={() => setVersion(position)}>{label.short}</button>;
-      })}</div>}
-      {shown.experience && <section className="prep-exp"><h4>这版用的经历</h4>
-        <p>{withPlaceholders(shown.experience.text)}</p>
-      </section>}
-      {shown.outline.length > 0 && <section><h4>回答思路</h4><Outline lines={shown.outline} /></section>}
-      <section><h4>参考回答</h4>
-        <Answer sentences={shown.answer} lang={lang} />
-      </section>
-      {!!shown.suggestions?.length && <section className="suggestions" aria-label="可自行补充"><h4>可自行补充</h4>
-        <ul>{shown.suggestions.map(line => <li key={line}>{line}</li>)}</ul>
-      </section>}
-      <p className="prep-fc-hint"><button type="button" className="link" onClick={turn}>翻回题目</button></p>
-    </article>;
-  }
-  return <section className="prep-flash" aria-label="练习模式">
-    <div className="prep-flash-bar">
-      <button type="button" className="link" onClick={onExit}>‹ 返回全部题目</button>
-      <span className="caption prep-flash-count">{scopeLabel(scope)} · 第 {index + 1} / {cards.length} 张</span>
-    </div>
-    {body}
-    <nav className="prep-flash-nav" aria-label="切换卡片">
-      <button type="button" className="secondary" disabled={index === 0} onClick={() => move(index - 1)}>‹ 上一{noun}</button>
-      <div className="prep-dots" aria-hidden="true">{cards.map((_, position) => <i key={position} className={position === index ? 'on' : undefined} />)}</div>
-      <button type="button" className="secondary" disabled={index === cards.length - 1} onClick={() => move(index + 1)}>下一{noun} ›</button>
-    </nav>
-    <p className="prep-keys">← → 切换　空格翻面</p>
-  </section>;
-}
-
-export function InterviewPrepPage({ job, engineFactory, onBack }: Props) {
-  const [text, setText] = useState('');
-  const [url, setUrl] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState<'generate' | 'other' | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [view, setView] = useState<View>({ mode: 'wall' });
-  const inFlight = useRef(false);
-  const prep = job.interviewPack;
-  const changes = notesChangedSince(job);
-  const groups = prep ? prepGroups(prep) : [];
-  const fullDeck = prep ? prepDeck(prep, 'all') : [];
-  const deck = prep && view.mode === 'flash' ? prepDeck(prep, view.scope) : [];
-  const flash = view.mode === 'flash' && deck.length > 0 ? { scope: view.scope, index: Math.min(view.index, deck.length - 1) } : null;
-  /** 面经可以不加：一篇都没有时也先收起来，别让人以为必须先填 */
-  const hasNotes = job.interviewNotes.length > 0;
-
-  async function run(work: () => Promise<void>, task: 'generate' | 'other' = 'other') {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(task); setError(''); setNotice('');
-    try {
-      await work();
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : '操作失败，请重试。');
-    } finally {
-      inFlight.current = false;
-      setBusy(null);
-    }
-  }
-
-  function generate() {
-    if (inFlight.current) return;
-    if (prep && !window.confirm('重新生成将覆盖当前题库，是否继续？')) return;
-    return run(async () => {
-      const settings = await readSettings();
-      if (!settings.apiKey) throw new Error('请先在主页面填写 API key。');
-      const result = await engineFactory({ apiKey: settings.apiKey }).buildInterviewPack({
-        jd: job.jd, notes: job.interviewNotes, gaps: interviewGaps(job), profile: await readProfile(), lang: interviewLang(job),
-      });
-      await updateJobs([job.id], current => withInterviewPack(current, result));
-      setView({ mode: 'wall' });
-      setNotice(result.dropped > 0 ? `有 ${result.dropped} 道题缺少依据，已移除` : '模拟面试题库已生成。');
-    }, 'generate');
-  }
-
-  /** 点一张卡片：在「全部」里从这张开始；flipped 时直接翻到回答面 */
-  function startAt(match: (card: PrepCard) => boolean, flipped = false) {
-    setView({ mode: 'flash', scope: 'all', index: Math.max(0, fullDeck.findIndex(match)), flipped });
-  }
-
-  return <section className="tailor-page prep-page">
-    <button type="button" className="link back-link" onClick={onBack}>‹ 我的投递</button>
-    <header className="tailor-head">
-      <div><p className="role-line"><strong>{job.company || '公司名待填写'}</strong>　{job.role || '岗位名待填写'}</p><h1>准备面试</h1></div>
-      <div className="prep-head-btns">
-        {!flash && fullDeck.length > 0 && <button type="button" onClick={() => setView({ mode: 'flash', scope: 'all', index: 0 })}>进入练习模式 ›</button>}
-      </div>
-    </header>
-    {notice && <p className="note prep-feedback" role="status">{notice}</p>}
-    {error && <p className="note error prep-feedback" role="alert">{error}</p>}
-    <section className="paper prep-strip" aria-label="面经和生成">
-      <div className="prep-notes">
-        <div className="prep-note-row">
-          <h2>面经{!hasNotes && <small className="caption">（可选）</small>}</h2>
-          {hasNotes && <ul className="prep-note-list">{job.interviewNotes.map(note => <li key={note.id}>
-            <span>{noteTitle(note)}</span>
-            <span className="prep-note-acts">
-              {note.url && isHttpUrl(note.url) && <a href={note.url.trim()} target="_blank" rel="noreferrer" aria-label={`打开原文：${noteTitle(note)}`}>原文</a>}
-              <button type="button" className="link" disabled={!!busy} aria-label={`删除面经：${noteTitle(note)}`} onClick={() => {
-                if (window.confirm('删除这篇面经？')) void run(() => updateJobs([job.id], current => removeInterviewNote(current, note.id)));
-              }}>删除</button>
-            </span>
-          </li>)}</ul>}
-          <button type="button" className="link prep-add-note" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-            {adding ? '收起' : '＋ 加一篇'}</button>
-        </div>
-        {adding && <form className="prep-note-form" onSubmit={event => {
-          event.preventDefault();
-          void run(async () => {
-            const noteId = crypto.randomUUID();
-            await updateJobs([job.id], current => addInterviewNote(current, { text, url }, noteId));
-            setText(''); setUrl(''); setAdding(false);
-            setNotice('面经已保存。');
-          });
-        }}>
-          <label className="cell"><span>面经文字</span><textarea rows={3} value={text} onChange={event => setText(event.target.value)} disabled={!!busy} /></label>
-          <div className="prep-note-actions">
-            <label className="cell"><span>原文链接（可选）</span><input value={url} onChange={event => setUrl(event.target.value)} disabled={!!busy} /></label>
-            <button type="submit" className="secondary" disabled={!!busy}>保存面经</button>
-          </div>
-          <p className="caption">已收 {job.interviewNotes.length} 篇，最多 {INTERVIEW_NOTES_MAX} 篇</p>
-        </form>}
-      </div>
-      <div className="prep-gen">
-        <span className="caption">{busy === 'generate' ? '正在生成，请稍候。'
-          : prep ? `${prep.questions.length} 道题 · ${prep.drillDowns.length} 条项目追问 · 生成于 ${shortTime(prep.createdAt)}`
-            : ''}</span>
-        <button type="button" className={prep ? 'secondary sm' : undefined} disabled={!!busy} onClick={generate}>
-          {busy === 'generate' ? '正在生成模拟面试题库…' : prep ? '重新生成' : '生成模拟面试题库'}</button>
-      </div>
-    </section>
-    {(changes.added > 0 || changes.removed > 0) && <p className="note prep-note-change" role="status">
-      生成以后{[changes.added ? `又加了 ${changes.added} 篇` : '', changes.removed ? `删了 ${changes.removed} 篇` : ''].filter(Boolean).join('、')}面经，重新生成后生效
-    </p>}
-    {prep && fullDeck.length === 0 && <p className="caption">这次没有生成可用的题目。</p>}
-    {prep && flash && <Flashcards cards={deck} scope={flash.scope} index={flash.index} startFlipped={view.mode === 'flash' && !!view.flipped} lang={prep.lang}
-      onMove={index => setView({ mode: 'flash', scope: flash.scope, index })} onExit={() => setView({ mode: 'wall' })} />}
-    {prep && !flash && <>
-      {groups.map(group => <section className="prep-group" key={group.key} aria-label={group.label}>
-        <div className="prep-group-head">
-          <h2>{group.label}</h2><span className="display-count">{group.questions.length}</span>
-          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: group.key, index: 0 })}>进入练习模式 ›</button>
-        </div>
-        <div className="prep-wall">{group.questions.map(question => <QuestionCard key={question.id} question={question}
-          onStart={() => startAt(card => card.kind === 'question' && card.question.id === question.id)}
-          onAnswer={() => startAt(card => card.kind === 'question' && card.question.id === question.id, true)} />)}</div>
-      </section>)}
-      {prep.drillDowns.length > 0 && <section className="prep-group" aria-label={DRILL_GROUP_LABEL}>
-        <div className="prep-group-head">
-          <h2>{DRILL_GROUP_LABEL}</h2><span className="display-count">{prep.drillDowns.length}</span>
-          <button type="button" className="link" onClick={() => setView({ mode: 'flash', scope: 'drill', index: 0 })}>进入练习模式 ›</button>
-        </div>
-        <div className="prep-wall">{prep.drillDowns.map(drill => <DrillCard key={drill.projectId} drill={drill}
-          onStart={() => startAt(card => card.kind === 'drill' && card.drill.projectId === drill.projectId)} />)}</div>
-      </section>}
-    </>}
+  return <section className="prac" aria-label="练习模式">
+    <div className="top"><button type="button" className="lnk" onClick={onExit}>‹ 退出练习</button><span className="sub rt">{companyName(job)}，{roleName(job)}</span></div>
+    <div className="pdots">{deck.map((item, at) => { const mark = marks[prepCardKey(item)]; return <button type="button" key={prepCardKey(item)} className={mark} title={`第 ${at + 1} 题`} aria-label={`第 ${at + 1} 题${mark ? `，${PREP_MARK_LABELS[mark]}` : ''}`} aria-current={at === index ? 'true' : undefined} onClick={() => move(at)} />; })}
+      <span className="sub count" role="status">第 {index + 1} / {deck.length} 题，已掌握 {count('ok')} 道</span></div>
+    <PrepCard key={prepCardKey(card)} big card={card} lang={pack.lang} mark={marks[prepCardKey(card)]} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
+    <p className="sub hint">点击卡片翻面。快捷键：← → 切换，空格翻面，1 待巩固，2 已掌握</p>
+    <div className="pbtn"><button type="button" className="btn big2" disabled={index === 0} onClick={() => move(index - 1)}>上一题</button><button type="button" className="btn big2 again" onClick={() => void rate('again')}>待巩固</button><button type="button" className="btn pri big2" onClick={() => void rate('ok')}>已掌握</button><button type="button" className="btn big2" disabled={index === deck.length - 1} onClick={() => move(index + 1)}>下一题</button></div>
   </section>;
 }
