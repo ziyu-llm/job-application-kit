@@ -16,7 +16,7 @@ document.getElementById('next').onclick = () => { // 网站沿用同一个框，
 };
 if (q.includes('stubborn')) document.getElementById('why').addEventListener('input', (e) => { e.target.value = ''; });
 if (q.includes('trap')) { // 照常见组件库的三种做法：焦点跑到外面就拉回来、一离开就拉回来、隔 50 毫秒看一眼
-  const box = document.createElement('div'); box.setAttribute('role', 'dialog'); box.tabIndex = -1; box.append(page); document.body.append(box); window.stolen = 0;
+  const box = document.createElement('div'); box.setAttribute('role', 'dialog'); box.tabIndex = -1; box.append(page); document.body.append(box); window.stolen = 0; window.left = 0; document.getElementById('why').addEventListener('blur', () => { window.left++; });
   let last = document.getElementById('why'); const back = () => { window.stolen++; last.focus(); };
   document.addEventListener('focusin', (e) => { if (box.contains(e.target)) last = e.target; else back(); });
   box.addEventListener('focusout', () => requestAnimationFrame(() => { if (!box.contains(document.activeElement)) back(); }));

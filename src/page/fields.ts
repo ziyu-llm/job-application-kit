@@ -1,4 +1,4 @@
-import { questionTitle, type FocusedField, type PageMessage } from '../contracts';
+import { isAskingHint, questionTitle, type FocusedField, type PageMessage } from '../contracts';
 
 type Fillable = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLElement;
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -83,11 +83,11 @@ export function fieldLabel(element: HTMLElement, max = 60): string {
   return (picker && titleBefore(picker, max)) || titleBefore(element, max);
 }
 
-/** 多行框的题目，不截断 */
+/** 题目，不截断。没有标题时看灰字像不像一道题 */
 export function questionText(element: HTMLElement): string {
   const wrapping = element.closest('label');
-  if (!wrapping) return questionTitle(fieldLabel(element, 2000));
-  return questionTitle(textWithoutErrors(wrapping, element)) || questionTitle(fieldLabel(element, 2000));
+  const title = (wrapping && questionTitle(textWithoutErrors(wrapping, element))) || questionTitle(fieldLabel(element, 2000)); if (title) return title;
+  const hint = element.getAttribute('placeholder') ?? ''; return isAskingHint(hint) ? questionTitle(hint) : '';
 }
 
 /** 不是输入框、只显示「YYYY-MM」的时间（飞书的起止月份）：点它才弹出年月 */
@@ -228,7 +228,7 @@ export function createFieldController(doc: Document, questionToken?: (element: H
         : element.tagName === 'TEXTAREA' ? 'textarea' : element.tagName === 'SELECT' ? 'select' : 'contenteditable';
       const limit = tag === 'input' || tag === 'textarea' ? (element as HTMLInputElement).maxLength : -1;
       return {
-        type: 'FIELD_FOCUSED', url: doc.URL, fieldToken: token, label,
+        type: 'FIELD_FOCUSED', url: doc.URL, fieldToken: token, label, question: tag === 'select' ? '' : questionText(element),
         placeholder: element.getAttribute('placeholder') ?? '', name: element.getAttribute('name') ?? '', tag,
         inputType: tag === 'input' ? (element as HTMLInputElement).type : null,
         maxLength: limit > 0 ? limit : null,

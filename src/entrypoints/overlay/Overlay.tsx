@@ -39,13 +39,14 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   const { focused, forget } = useFocused(tabId, page?.url);
   // 没认出是网申表的投递页：点中的框认得出要填什么，或者是多行框，也列出能填的
-  const wanted = !!job && !!focused && !focused.field.filled && (focused.field.questionToken !== undefined || matchFillTargets(focused.field).length > 0);
+  const asks = form.look?.questions ?? [];
+  const wanted = !!focused && !focused.field.filled && (asks.some(one => one.fieldToken === focused.field.questionToken) || (!!job && (focused.field.questionToken !== undefined || matchFillTargets(focused.field).length > 0)));
   // 网页一开始常是空壳，表单出来以后再认一次语言
   const shape = form.look?.keys.length;
   useEffect(() => { if (shape) reread(); }, [shape]);
   if (!page || !form.checked && !busy || !checked && !busy && !form.onForm || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
   // 收过的岗位交完表、跳到没有表单的页面：留在这里，好点「标记为已投递」
-  if (busy || form.onForm || wanted || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} jobs={jobs.value ?? []} focused={focused} forget={forget} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
+  if (busy || form.onForm || wanted || (job && (form.seen || (!jd && asks.length > 0)))) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} jobs={jobs.value ?? []} focused={focused} forget={forget} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
   if (collected || jd || read?.jobLike || looksLikeJobUrl(page.url)) return <JobPage connection={connection} tabId={tabId} page={page} read={read} job={collected} openMain={openMain} />;
   return <OtherPage openMain={openMain} before={<CollectRow connection={connection} tabId={tabId} page={page} read={read} />} />;
 }

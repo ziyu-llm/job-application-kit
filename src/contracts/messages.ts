@@ -85,6 +85,8 @@ export interface FocusedField {
   fieldToken: string;
   /** 框的标题：<label for>、包着它的 <label>、aria-label、aria-labelledby，或框前面最近的一段文字。都没有就是空字符串 */
   label: string;
+  /** 当成开放题时的题目：label 太长会截断，这个不截 */
+  question?: string;
   placeholder: string;
   /** name 属性，没有就是空字符串 */
   name: string;
@@ -144,7 +146,7 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
       return typeof m.fieldToken === 'string' && typeof m.value === 'string';
     case 'FIELD_FOCUSED':
       return typeof m.url === 'string' && typeof m.fieldToken === 'string' && typeof m.label === 'string' &&
-        typeof m.placeholder === 'string' && typeof m.name === 'string' &&
+        (m.question === undefined || typeof m.question === 'string') && typeof m.placeholder === 'string' && typeof m.name === 'string' &&
         ['input', 'textarea', 'contenteditable', 'select'].includes(m.tag as string) &&
         (m.inputType === null || typeof m.inputType === 'string') &&
         (m.maxLength === null || (typeof m.maxLength === 'number' && m.maxLength > 0)) &&

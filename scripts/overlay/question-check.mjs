@@ -56,7 +56,7 @@ export async function checkQuestions({ chrome, base, out, shots, profile, check,
   await tap(tab, 'yesno'); await click(tab, '在全部资料中查找'); await type(tab, '.find input', email.slice(0, 5)); check('在全部资料中查找', !!await shows(tab, email), await says(tab)); await tab.close();
 
   tab = await visit('ask?trap'); await click(tab, row('生成回答', WHY)); await ready(tab); const stolen = await tab.ev('window.stolen'); await type(tab, 'textarea.pan', '抢不走的字'); await sleep(500);
-  check('抢焦点的对话框：浮窗里照样能打字', (await pan(tab)).includes('抢不走的字') && !(await values(tab)).why.includes('抢不走'), { 抢了: await tab.ev('window.stolen') - stolen }); await click(tab, '填入网页'); await shows(tab, '已填入网页'); check('　　能填进去', (await values(tab)).why.includes('抢不走的字')); await tab.close();
+  check('抢焦点的对话框：浮窗里照样能打字', (await pan(tab)).includes('抢不走的字') && !(await values(tab)).why.includes('抢不走'), { 抢了: await tab.ev('window.stolen') - stolen }); await tab.ev('window.left = 0'); await click(tab, '填入网页'); await shows(tab, '已填入网页'); check('　　能填进去', (await values(tab)).why.includes('抢不走的字')); check('　　填的时候网页照样知道光标离开了', await tab.ev('window.left') > 0); await tab.close();
 
   // 两个标签页：同一张表，点中的框、填的内容不串
   await fresh(); const a = await visit('ask?one'); const b = await visit(); await tap(b, 'project'); check('两个标签页：点中的框不串', !(await says(a)).includes(PROJECT) && (await says(b)).includes(PROJECT)); await a.close(); await b.close();

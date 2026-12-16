@@ -65,3 +65,6 @@ it('标题里包着下拉框：选项的字不算标题', () => {
   document.body.innerHTML = '<label>学历<select><option>请选择</option><option>本科</option></select></label>'; const select = document.querySelector('select')!;
   Object.defineProperty(select, 'getClientRects', { value: () => [{}] }); expect(createFieldController(document).focus(select)?.label).toBe('学历');
 });
+it('自我评价算开放题；题目只写在灰字里的也算，「请输入」不算', () => {
+  expect(read(box('自我评价') + '<textarea placeholder="为什么想来我们公司？"></textarea><textarea placeholder="请输入"></textarea>').list().map(q => q.question)).toEqual(['自我评价', '为什么想来我们公司？']);
+});

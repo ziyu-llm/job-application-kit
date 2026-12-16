@@ -2,6 +2,7 @@
 import { MissingResumeError, openAnswerText, type AnswerAsk, type EngineApi, type Job, type OpenAnswer } from '../contracts';
 import { answerTo, hasOwnWriting, withOpenAnswer } from './answers';
 import { readJobs, readProfile, readSettings, updateJobs } from './index';
+import { withLock } from './lock';
 import { createRuns, lateSlot, type RunProblem } from './runs';
 
 /** 一个岗位、一种语言、一道题是一件事 */
@@ -29,7 +30,8 @@ export const runAnswer = (ask: AnswerAsk, engineFor: (apiKey: string) => EngineA
   let found: 'gone' | 'kept' | 'saved' = 'gone';
   await updateJobs([jobId], latest => { if (keep(latest)) { found = 'kept'; return latest; } found = 'saved'; return withOpenAnswer(latest, result); });
   if (found as string === 'kept') return { text: '生成期间你修改了回答，已保留你的版本，未替换。' };
-  if (found as string === 'gone') await late(jobId).write([...(await late(jobId).read() ?? []), result.answer]);
+  // 两道题可能同时生成完，排队写
+  if (found as string === 'gone') await withLock(`answerLate:${jobId}`, async () => late(jobId).write([...(await late(jobId).read() ?? []), result.answer]));
   return null;
 }, error => error instanceof MissingResumeError ? { text: error.message, fix: 'resume', lang: error.lang } : { text: error instanceof Error ? error.message : '回答生成失败，请重试。' });
 

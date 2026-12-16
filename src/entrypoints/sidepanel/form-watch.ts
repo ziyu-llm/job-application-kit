@@ -37,8 +37,10 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     const { scan } = answer; const plan = planAutofill(scan, ctx);
     const known = scan.fields.filter((f) => f.tag === 'file' || strictTargets(fieldTitle(f)).targets.length).length + scan.adders.length;
     // 网页里别家的小框（订阅邮件、客服）常常只有一个邮箱，和 runAutofill 一样不算
-    if (frameId !== 0 && known < 2) continue;
-    if (known >= 2) look.formLike = true;
+    // 一页全是开放题、没几个资料框的也算
+    const asks = scan.questions?.length ?? 0; const formLike = known >= 2 || (known === 1 && asks > 0) || asks >= 2;
+    if (frameId !== 0 && !formLike) continue;
+    if (formLike) look.formLike = true;
     // 有的网站翻页时沿用同一个框、只换标题，所以连标题一起记
     const names = new Map([...scan.fields.map((f) => [f.fieldToken, `${frameId} ${f.fieldToken} ${fieldTitle(f)}`] as const), ...scan.adders.map((a) => [a.token, `${frameId} ${a.token}`] as const)]);
     if (plan.resumeProblem && !look.resumeProblem) { look.resumeProblem = plan.resumeProblem; look.resumeLang = plan.resumeLang; }

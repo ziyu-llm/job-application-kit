@@ -82,8 +82,8 @@ it('改过的回答：重新生成前先问；确认了才换，没改过的直�
 });
 it('自己写好的排最前，能直接填；超出字数会提示', async () => {
   await writeProfile({ ...eng, thoughts: [{ id: 't1', topic: 'other', lang: 'zh', title: WHY, text: '很长'.repeat(160) }] as typeof eng.thoughts }); await show();
-  await click(`查看回答：${WHY}`); expect(build).not.toHaveBeenCalled(); expect(body()).toContain('超出 20 字'); expect(body().indexOf('你写的回答')).toBeLessThan(body().indexOf('生成回答'));
-  await click('填入你写的回答'); expect(questions[0]!.value).toContain('很长');
+  await click(`查看回答：${WHY}`); expect(build).not.toHaveBeenCalled(); expect(body()).toContain('超出 20 字'); expect(body().indexOf('我写的开放题')).toBeLessThan(body().indexOf('生成回答'));
+  await click('填入我写的开放题'); expect(questions[0]!.value).toContain('很长');
 });
 it('缺的内容放「可自行补充」，补了接在最后；有【填：…】不能填', async () => {
   await writeJobs([job({ openAnswers: [answer(WHY, { ask: '你了解的一个具体产品' }), answer(PROJECT, { sentences: [{ id: 's', text: '我做过【填：项目名】。', sources: [] }] as unknown as OpenAnswer['sentences'] })] })]);
@@ -137,4 +137,25 @@ it('生成时切去改别的：不覆盖别处刚写的内容', async () => {
 it('单行框里的开放题：不自动列，点中后能生成并填进那个框', async () => {
   const title = 'What is your most significant technical achievement?'; await show(); await focus({ label: title }); await click('作为开放题生成回答'); expect(build).not.toHaveBeenCalled(); await click('生成回答'); await click('填入网页');
   expect(fill).toHaveBeenCalledWith(7, 0, 'f1', '生成的虚构回答。'); expect(body()).toContain('已填入网页');
+});
+it('别的标签页后来改的，离开时不拿旧稿盖掉', async () => {
+  await writeJobs([job({ openAnswers: [answer()] })]); await show(); await click(`查看回答：${WHY}`); await type('回答', '这边先改的'); await wait(350);
+  await act(async () => { await updateJobs(['one'], now => ({ ...now, openAnswers: [answer(WHY, { userText: '那边后改的' })] })); }); await wait(); expect(editor().value).toBe('那边后改的'); await click('返回'); expect((await saved())[0]!.userText).toBe('那边后改的');
+});
+it('补了一句没点「加入回答」就填：也带上，存下来', async () => {
+  await writeJobs([job({ openAnswers: [answer(WHY, { ask: '一个具体产品' })] })]); await show(); await click(`查看回答：${WHY}`); await type('可自行补充', '补的一句。'); await click('填入网页');
+  expect(questions[0]!.value).toBe('生成的虚构回答。补的一句。'); expect((await saved())[0]!.userAddition).toBe('补的一句。');
+});
+it('粘贴到一半点了别的框：写好的题目还在', async () => {
+  await show(); await click('其他开放题'); await type('题目', '写到一半'); await focus({ label: '邮箱' }); await click('返回'); await click('其他开放题'); expect(host.querySelector<HTMLTextAreaElement>('[aria-label="题目"]')!.value).toBe('写到一半');
+});
+it('旧回答重新生成：照原来的字数限制', async () => {
+  await writeJobs([job({ openAnswers: [answer('旧题目', { limit: { max: 200, unit: 'chars' } as never })] })]); await show(); await click('其他开放题'); await click('查看回答：旧题目'); await click('重新生成'); expect(build).toHaveBeenCalledWith(expect.objectContaining({ limit: { max: 200, unit: 'chars' } }));
+});
+it('两道题标题一样、网站重画过：认不准就只给复制', async () => {
+  await writeJobs([job({ openAnswers: [answer('请说明')] })]); questions = [ask('请说明', { fieldToken: 'a' }), ask('请说明', { fieldToken: 'b' })]; await show(); await act(async () => host.querySelectorAll<HTMLElement>('[aria-label="查看回答：请说明"]')[1]!.click()); await wait(); expect(find('填入网页')).toBeTruthy();
+  questions = [ask('请说明', { fieldToken: 'c' }), ask('请说明', { fieldToken: 'd' })]; await wait(1100); expect(find('填入网页')).toBeUndefined(); expect(find('复制回答')).toBeTruthy();
+});
+it('一页只有开放题、没收过岗位：也列出来', async () => {
+  formOn = false; await writeJobs([]); await show(); expect(body()).toContain(WHY);
 });

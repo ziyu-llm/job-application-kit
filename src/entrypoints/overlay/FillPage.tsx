@@ -1,6 +1,6 @@
 // 网申页上的浮窗：点一下整页填好。照原型 app.html 的 ?p=side&pg2=fill
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, limitFromField, openAnswerText, resumeFileFor, sameTitle, withApplyStarted, withFormDone, type AnswerAsk, type FormInfoKey, type Job, type JobPageRead, type Lang, type PageMessage } from '../../contracts';
+import { answerLimit, FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, limitFromField, openAnswerText, resumeFileFor, sameTitle, withApplyStarted, withFormDone, type AnswerAsk, type FormInfoKey, type Job, type JobPageRead, type Lang, type PageMessage } from '../../contracts';
 import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfile } from '../../storage';
 import { answerKey, clearAnswerRun, readAnswerRuns, watchAnswerRuns } from '../../storage/answer-run';
 import { answerTo } from '../../storage/answers';
@@ -43,6 +43,7 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   const profile = useStored(readProfile, watchProfile).value;
   const runs = useRuns(readAnswerRuns, watchAnswerRuns);
   const [view, setView] = useState<View>(null); const [notice, setNotice] = useState('');
+  const [pasted, setPasted] = useState(''); const [draft, setDraft] = useState('');
   const questions = form.look?.questions ?? [];
   // 点中开放题就打开那道题，点中别的空框列出能填的；点中已经有内容的框，不打断
   const seen = useRef<FocusedBox | null>(null);
@@ -66,15 +67,16 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   if (form.look?.noProfile) return <>{heading}<Status icon={<Line className="ic bi">{IMPORT}</Line>} title="导入简历" note="用于自动填写网申" /><a className="btn pri cta" {...openMain({ page: 'resume' })}>去导入</a><div className="pgl">{jobRow}</div></>;
 
   if (view && !busy && profile) {
-    if (view.kind === 'field' && focused) return <FieldPage connection={connection} tabId={tabId} target={focused} profile={profile} lang={lang} job={job} onBack={() => back()} onAsk={question => open({ question, lang, limit: limitFromField(focused.field) }, false)} />;
-    if (view.kind === 'more' && job) return <MorePage job={job} lang={lang} answers={(job.openAnswers ?? []).filter(one => !questions.some(q => one.lang === lang && sameTitle(q.question, one.question)))} onBack={() => back()} onOpen={(asked, start) => open(asked, start && !answerTo(job, asked.question, asked.lang))} />;
+    if (view.kind === 'field' && focused) return <FieldPage connection={connection} tabId={tabId} target={focused} profile={profile} lang={lang} job={job} onBack={() => back()} onAsk={question => open({ question, lang, limit: limitFromField({ ...focused.field, label: question }) }, false)} />;
+    if (view.kind === 'more' && job) return <MorePage draft={draft} setDraft={setDraft} job={job} lang={lang} answers={(job.openAnswers ?? []).filter(one => !questions.some(q => one.lang === lang && sameTitle(q.question, one.question)))} onBack={() => back()} onOpen={(asked, start) => open(asked, start && !answerTo(job, asked.question, asked.lang))} />;
     if (view.kind === 'answer') {
       // 网站重画以后框的编号会变，翻页时又可能沿用同一个框、换了题目，所以题目一定要对得上
-      const same = questions.filter(one => sameTitle(one.question, view.asked.question)); const spot = same.find(one => one.fieldToken === view.token) ?? same[0];
-      const loose = !spot && focused && sameTitle(focused.field.label, view.asked.question) ? focused : null;
+      const same = questions.filter(one => sameTitle(one.question, view.asked.question)); const spot = same.find(one => one.fieldToken === view.token) ?? (same.length === 1 ? same[0] : undefined);
+      const loose = !spot && !same.length && focused && sameTitle(focused.field.question ?? focused.field.label, view.asked.question) ? focused : null;
       const onPage = spot ? { value: spot.value, fill: (text: string) => connection.ask(tabId, spot.frameId, { type: 'ANSWER_FIELD', fieldToken: spot.fieldToken, question: spot.question, value: text }).then(asFilled) }
         : loose ? { value: '', fill: (text: string) => connection.fill(tabId, loose.frameId, loose.field.fieldToken, text) } : undefined;
-      return <AnswerPage key={view.asked.question} {...view.asked} lang={view.asked.lang} limit={spot?.limit ?? view.asked.limit} source={{ connection, tabId, page }} read={read} job={job} jobs={jobs} profile={profile} state={runs.of(keyOf(view.asked))} openMain={openMain} run={extra => generate({ ...view.asked, limit: spot?.limit ?? view.asked.limit }, extra)} onPage={onPage} onBack={back} />;
+      const old = answerTo(job, view.asked.question, view.asked.lang); const limit = spot?.limit ?? view.asked.limit ?? (old ? answerLimit(old) : null);
+      return <AnswerPage key={view.asked.question} {...view.asked} lang={view.asked.lang} limit={limit} source={{ connection, tabId, page }} read={read} job={job} jobs={jobs} profile={profile} state={runs.of(keyOf(view.asked))} openMain={openMain} run={extra => generate({ ...view.asked, limit }, extra)} onPage={onPage} onBack={back} pasted={pasted} setPasted={setPasted} />;
     }
   }
 
