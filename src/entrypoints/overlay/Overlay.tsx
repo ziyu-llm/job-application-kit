@@ -51,10 +51,15 @@ export function Overlay({ tabId }: { tabId: number }) {
     const bar = event.currentTarget; const from = { x: event.screenX, y: event.screenY };
     const moved = (to: globalThis.PointerEvent) => ({ dx: (to.screenX - from.x) / zoom.current, dy: (to.screenY - from.y) / zoom.current });
     bar.setPointerCapture(event.pointerId);
-    tell({ type: 'OVERLAY_DRAG', phase: 'start', dx: 0, dy: 0 });
-    const move = (next: globalThis.PointerEvent) => tell({ type: 'OVERLAY_DRAG', phase: 'move', ...moved(next) });
+    // 只点了一下不算拖：记了位置以后，窗口变宽就不再跟着右上角
+    let dragging = false;
+    const move = (next: globalThis.PointerEvent) => {
+      const by = moved(next);
+      if (!dragging) { if (Math.hypot(by.dx, by.dy) < 3) return; dragging = true; tell({ type: 'OVERLAY_DRAG', phase: 'start', dx: 0, dy: 0 }); }
+      tell({ type: 'OVERLAY_DRAG', phase: 'move', ...by });
+    };
     const end = (last: globalThis.PointerEvent) => {
-      tell({ type: 'OVERLAY_DRAG', phase: 'end', ...moved(last) });
+      if (dragging) tell({ type: 'OVERLAY_DRAG', phase: 'end', ...moved(last) });
       bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', end); bar.removeEventListener('pointercancel', end);
     };
     bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);

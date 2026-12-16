@@ -1,5 +1,5 @@
 // 主页面里的查询和打分（任务单 16）。过程在 storage/radar-run.ts，和后台共用。
-// 状态放在管理页的 App 里：查的时候切到别的页再回来，进度还在，也不会又点一次、重复花钱。
+// 状态放在主页面的 App 里：查的时候切到别的页再回来，进度还在，也不会又点一次、重复花钱。
 import { useRef, useState } from 'react';
 import type { RadarData } from '../../contracts';
 import type { ScoreBatch } from '../../radar';

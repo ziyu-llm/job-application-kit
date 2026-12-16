@@ -42,18 +42,18 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 
 describe('开关', () => {
   it('点一下开，再点一下关；连点不会开出两个', async () => {
-    await toggle(); expect(shown).toEqual(new Set([1]));
+    await toggle(); expect(shown).toEqual(new Set([1])); await hello(token());
     await toggle(); expect(shown.size).toBe(0); expect(session).toEqual({});
     await Promise.all([toggle(), toggle(), toggle()]);
-    expect(shown).toEqual(new Set([1])); expect(urls).toHaveLength(3);
+    expect(shown).toEqual(new Set([1])); expect(urls).toHaveLength(2);
   });
   it('网页不让放：打开主页面，不记成开着；已经在主页面上什么都不做', async () => {
     refuse = true; await toggle();
     expect(opened).toEqual(['chrome-extension://me/manager.html']); expect(session).toEqual({});
     await toggle(2, 'chrome-extension://me/manager.html#jobs'); expect(opened).toHaveLength(1);
   });
-  it('放进去了却没来核对口令（例如 COEP）：收掉，打开主页面', async () => {
-    await toggle(); await vi.advanceTimersByTimeAsync(3100);
+  it('放进去了却没来核对口令（例如 COEP）：收掉，打开主页面；等的时候又点一下也一样', async () => {
+    await toggle(); await toggle(); await vi.advanceTimersByTimeAsync(3100);
     expect(shown.size).toBe(0); expect(opened).toHaveLength(1); expect(session).toEqual({});
   });
 });

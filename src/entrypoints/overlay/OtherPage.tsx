@@ -1,5 +1,5 @@
 // 在和求职无关的网页上：最近更新的岗位；没查过给「开始查询」；近 14 天没有新岗位给今日待办
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { applyUrlOf, isHttpUrl, RADAR_COMPANIES, todayTodos, todosOn, type Job, type ManagerRoute, type OverlayMessage, type RadarData, type Todo, type TodoState } from '../../contracts';
 import { cityText, localDay, radarPageView, scoreTodo, todayStatus } from '../../radar';
 import { readJobs, readRadar, readTodos, watchJobs, watchRadar, watchTodos } from '../../storage';
@@ -39,7 +39,7 @@ export function OtherPage({ openMain }: { openMain: OpenMain }) {
 
   const companies = RADAR_COMPANIES.filter(company => !radar.value!.off?.includes(company));
   const check = () => { setAsked(true); void browser.runtime.sendMessage({ type: 'RADAR_CHECK' } satisfies OverlayMessage); };
-  const rows = radarPageView(radar.value, today, 1).rows.slice(0, ROWS);
+  const rows = latestRows(radar.value, today);
   const error = run.value.error && <Trouble text={run.value.error} openMain={openMain} />;
 
   if (rows.length) return <Latest rows={rows} radar={radar.value} today={today} openMain={openMain} />;
@@ -51,8 +51,11 @@ export function OtherPage({ openMain }: { openMain: OpenMain }) {
   // 查到了、还没评完分：说「暂无新岗位」就不对了
   const pending = scoreTodo(radar.value, today).length;
   if (pending) return <><div className="jh"><b>{pending} 个岗位待评分</b><small>评分后显示符合条件的岗位</small></div>{error}<a className="btn pri cta" {...openMain({ page: 'radar' })}>继续评分</a></>;
-  return <Today jobs={jobs.value} stored={todos.value} radar={radar.value} today={today} openMain={openMain} />;
+  return <Today jobs={jobs.value} stored={todos.value} radar={radar.value} today={today} openMain={openMain} problem={error} onCheck={check} />;
 }
+
+/** 发布得最近的几个；同一天的匹配度高的在前，发布时间不明的排最后 */
+const latestRows = (radar: RadarData, today: string) => radarPageView(radar, today, 1).rows.toSorted((a, b) => (a.daysAgo ?? Infinity) - (b.daysAgo ?? Infinity) || (b.score ?? 0) - (a.score ?? 0)).slice(0, ROWS);
 
 function Latest({ rows, radar, today, openMain }: { rows: ReturnType<typeof radarPageView>['rows']; radar: RadarData; today: string; openMain: OpenMain }) {
   const status = todayStatus(radar, today);
@@ -66,15 +69,18 @@ function checkedText(radar: RadarData, today: string): string {
   return Number.isNaN(at.getTime()) ? '' : `更新于${localDay(at) === today ? '今天' : ` ${at.getMonth() + 1} 月 ${at.getDate()} 日`}`;
 }
 
-function Today({ jobs, stored, radar, today, openMain }: { jobs: Job[]; stored: TodoState | null; radar: RadarData; today: string; openMain: OpenMain }) {
+/** 查了但没查全，不能说成「暂无新岗位」 */
+const PARTIAL: Partial<Record<string, string>> = { unknown: '部分公司今天未查到', pending: '部分岗位描述未获取' };
+function Today({ jobs, stored, radar, today, openMain, problem, onCheck }: { jobs: Job[]; stored: TodoState | null; radar: RadarData; today: string; openMain: OpenMain; problem: ReactNode; onCheck: () => void }) {
   const [error, setError] = useState('');
   const todos = todayTodos(jobs, todosOn(stored, today)).filter(todo => !todo.done).slice(0, TODOS);
-  const checkedToday = todayStatus(radar, today).kind !== 'not-today';
-  return <><div className="pht"><div><b>今日待办</b><small>{checkedToday ? '近 14 天暂无新岗位' : `新岗位${checkedText(radar, today)}`}</small></div></div>
-    {error && <p role="alert" className="fail">{error}</p>}
+  const { kind } = todayStatus(radar, today); const partial = PARTIAL[kind];
+  return <><div className="pht"><div><b>今日待办</b><small>{partial ?? (kind === 'not-today' ? `新岗位${checkedText(radar, today)}` : '近 14 天暂无新岗位')}</small></div></div>
+    {problem}{error && <p role="alert" className="fail">{error}</p>}
     <div className="ztd">{todos.map(todo => <TodoRow key={todo.id} todo={todo} jobs={jobs} openMain={openMain} onError={setError} />)}
       {!todos.length && <p className="sub">暂无待办事项</p>}</div>
-    {!checkedToday && <a className="btn cta" {...openMain({ page: 'radar' })}>查询新岗位</a>}</>;
+    {partial && <button type="button" className="btn cta" onClick={onCheck}>重新查询</button>}
+    {kind === 'not-today' && <a className="btn cta" {...openMain({ page: 'radar' })}>查询新岗位</a>}</>;
 }
 
 function TodoRow({ todo, jobs, openMain, onError }: { todo: Todo; jobs: Job[]; openMain: OpenMain; onError: (text: string) => void }) {

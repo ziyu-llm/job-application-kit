@@ -68,6 +68,30 @@ it('近 14 天没有新岗位：给今日待办；还没评分的不说成没有
   expect(body()).toContain('2 个岗位待评分'); expect(body()).not.toContain('暂无新岗位');
 });
 
+it('今天没查全：说清楚，能重新查，不说成没有新岗位', async () => {
+  await writeRadar(radarWith(0, { lastCheck: { at: new Date().toISOString(), companies: [{ company: 'Intel', status: 'failed', found: 0 }] } } as unknown as Partial<RadarData>));
+  await writeRadarProgress({ text: null, error: '网络连接失败，请重试。' }); await show();
+  expect(body()).toContain('部分公司今天未查到'); expect(body()).not.toContain('暂无新岗位'); expect(body()).toContain('网络连接失败');
+  await click('重新查询'); expect(sent).toHaveBeenCalledWith({ type: 'RADAR_CHECK' });
+});
+
+it('最近更新按发布时间排，不按匹配度', async () => {
+  const radar = radarWith(7); radar.scores = Object.fromEntries(radar.jobs.map((job, i) => [job.id, score(70 + i)]));
+  await writeRadar(radar); await show();
+  expect([...host.querySelectorAll('.pnj b')].map(one => one.textContent)).toEqual([0, 1, 2, 3, 4].map(i => `虚构岗位 ${i}`));
+});
+
+it('查询时后台被停掉、再没有消息来：自己看出来断了', async () => {
+  vi.useFakeTimers();
+  try {
+    await writeRadarProgress({ text: '正在查询…', error: '' });
+    await act(async () => { root.render(<Overlay tabId={7} />); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); }); expect(body()).toContain('正在查询');
+    Object.assign(navigator.locks, { query: async () => ({ held: [] }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); }); expect(body()).toContain('查询中断');
+  } finally { vi.useRealTimers(); }
+});
+
 it('点 × 告诉后台关掉', async () => {
   await show(); await act(async () => { host.querySelector<HTMLElement>('[aria-label="关闭"]')!.click(); });
   expect(sent).toHaveBeenCalledWith({ type: 'OVERLAY_CLOSE' });

@@ -28,7 +28,7 @@ function inTurn<T>(tabId: number, work: () => Promise<T>): Promise<T> {
 
 type World = { __intoaiOverlay?: OverlayHost };
 const openMain = () => browser.tabs.create({ url: browser.runtime.getURL('/manager.html') });
-const remove = (tabId: number) => browser.scripting.executeScript({ target: { tabId }, func: () => (globalThis as World).__intoaiOverlay?.destroy() }).catch(() => {});
+const remove = (tabId: number) => browser.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: () => (globalThis as World).__intoaiOverlay?.destroy() }).catch(() => {});
 
 /** byUser：用户点的图标，放不进去就打开主页面；自动放回去的放不进去就算了 */
 async function mount(tabId: number, pos: OverlayPos, byUser: boolean): Promise<void> {
@@ -50,7 +50,7 @@ async function mount(tabId: number, pos: OverlayPos, byUser: boolean): Promise<v
 }
 
 async function isShown(tabId: number): Promise<boolean> {
-  const [found] = await browser.scripting.executeScript({ target: { tabId }, func: () => !!(globalThis as World).__intoaiOverlay?.isOpen() }).catch(() => []);
+  const [found] = await browser.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: () => !!(globalThis as World).__intoaiOverlay?.isOpen() }).catch(() => []);
   return !!found?.result;
 }
 
@@ -60,7 +60,10 @@ export function toggleOverlay(tab: { id?: number; url?: string }): Promise<void>
   if (tabId === undefined || tab.url?.startsWith(browser.runtime.getURL('/manager.html'))) return Promise.resolve();
   return inTurn(tabId, async () => {
     const open = await read(tabId);
-    if (open && await isShown(tabId)) { await forget(tabId); await remove(tabId); } else await mount(tabId, open?.pos ?? null, true);
+    const shown = open && await isShown(tabId);
+    // 还没露出来就又点了一下：接着等。当成「关」的话，放不了浮窗的网页上会什么都不发生
+    if (shown && open.token) return;
+    if (shown) { await forget(tabId); await remove(tabId); } else await mount(tabId, open?.pos ?? null, true);
   });
 }
 

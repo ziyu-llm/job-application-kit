@@ -105,8 +105,10 @@ export function PrepCard({ card, lang, mark, flipped, onFlip }: { card: Card; la
   // 焦点放在整张卡片上，不放在某个按钮上：换题、翻面后空格接着翻面，也不会有按钮带着蓝框
   useEffect(() => { box.current!.focus({ preventScroll: true }); }, [flipped]);
   function click(event: MouseEvent) {
-    // 卡片里的按钮自己管点击；正在选中文字时不翻面
-    if ((event.target as Element).closest('button') || window.getSelection()?.toString()) return;
+    // 卡片里的按钮自己管点击。鼠标点过以后焦点还给卡片，空格接着翻面；用键盘按的（detail 是 0）留在原处
+    if ((event.target as Element).closest('button')) { if (event.detail) box.current!.focus({ preventScroll: true }); return; }
+    // 正在选中文字时不翻面
+    if (window.getSelection()?.toString()) return;
     onFlip();
   }
   return <article className={`fc${flipped ? ' flip' : ''}`} aria-label={title} ref={box} tabIndex={-1} onClick={click}><div className="fi">

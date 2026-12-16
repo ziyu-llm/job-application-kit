@@ -12,5 +12,5 @@ export function useStored<T>(read: () => Promise<T>, watch: (changed: () => void
     load();
     return () => { active = false; stop(); };
   }, [turn]);
-  return { value, failed, retry: () => { setFailed(false); setTurn(turn + 1); } };
+  return { value, failed, retry: () => { setFailed(false); setTurn(now => now + 1); } };
 }
