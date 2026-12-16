@@ -8,11 +8,11 @@ export interface AutofillRun {
   /** 按 id 取简历文件的内容 */
   readFile?: (id: string) => Promise<string | null>;
   /** done 是试过几格，没填进去的也算，进度才走得完 */
-  onProgress?: (now: { label: string; done: number; total: number }) => void;
+  onProgress?: (now: { label: string; done: number; total: number; filled: number }) => void;
 }
 /** 简历没传上的原因：前几种见 AutofillPlan；failed 传了但网站没收下 */
 export type ResumeProblem = NonNullable<AutofillPlan['resumeProblem']> | 'failed';
-export interface AutofillResult { filled: number; missing: FormInfoKey[]; /** 起止时间缺月份、所以没填上的几段 */ noMonth: string[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang; /** 传上的那份 */ uploaded?: ResumeFile }
+export interface AutofillResult { filled: number; missing: FormInfoKey[]; /** 起止时间缺月份、所以没填上的几段 */ noMonth: string[]; resumeProblem?: ResumeProblem; /** 没传上的是哪种语言的简历 */ resumeLang?: Lang; /** 传上的几份：中文、英文分开两个框时会有两份 */ uploaded?: ResumeFile[] }
 /** 填到一半网页不回话了：刷新、跳走，或者嵌在里面的小框架换掉了。不能当成「已填好」 */
 export const PAGE_GONE = '网页已刷新或跳转，请重试。';
 const ADDING: Partial<Record<AutofillPlan['adds'][number]['section'], string>> = { website: '添加一个网址', social: '添加一个社交账号', works: '添加作品', language: '添加一门语言', self: '添加自我评价', award: '添加一个奖项' };
@@ -25,8 +25,8 @@ const MAX_ROUNDS = 48;
  * 例外：网站写明收到简历会自动解析、改写表单的（Moka），先传，等它改完再填，不然填好的会被冲掉。
  */
 export async function runAutofill({ connection, tabId, profile, lang, job, signal, readFile = readResumeFile, onProgress }: AutofillRun): Promise<AutofillResult> {
-  let filled = 0; let done = 0; let total = 0; let uploaded: ResumeFile | undefined; const missing = new Set<FormInfoKey>(); const noMonth = new Set<string>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
-  const result = (): AutofillResult => ({ filled, missing: [...missing], noMonth: [...noMonth], ...(uploaded ? { uploaded } : {}), ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
+  let filled = 0; let done = 0; let total = 0; const uploaded: ResumeFile[] = []; const missing = new Set<FormInfoKey>(); const noMonth = new Set<string>(); let resumeProblem: ResumeProblem | undefined; let resumeLang: Lang | undefined;
+  const result = (): AutofillResult => ({ filled, missing: [...missing], noMonth: [...noMonth], ...(uploaded.length ? { uploaded } : {}), ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
   for (const frameId of await connection.frames(tabId)) {
     const failed = new Set<string>(); const stuck = new Set<string>(); const added = new Map<string, number>();
     const ask: typeof connection.ask = async (...message) => {
@@ -48,7 +48,7 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       for (const a of plan.adds) if (a.left >= (added.get(a.section) ?? Infinity)) stuck.add(a.section);
       const add = plan.adds.find((a) => !stuck.has(a.section));
       if (add && !upload?.parses) {
-        onProgress?.({ label: ADDING[add.section] ?? '添加一段经历', done, total: Math.max(total, done + plan.fills.length) });
+        onProgress?.({ label: ADDING[add.section] ?? '添加一段经历', done, filled, total: Math.max(total, done + plan.fills.length) });
         const answer = await ask(tabId, frameId, { type: 'ADD_ENTRY', token: add.token });
         if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section); else added.set(add.section, add.left);
         continue;
@@ -59,19 +59,19 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && !resumeProblem && frameOk(frameId, form)) { resumeProblem = plan.resumeProblem; resumeLang = plan.resumeLang; } break; }
       if (upload && (!todo.length || upload.parses)) {
         failed.add(upload.fieldToken);
-        onProgress?.({ label: `上传简历 · ${upload.file.name}`, done, total });
+        onProgress?.({ label: `上传简历 · ${upload.file.name}`, done, filled, total });
         const data = await readFile(upload.file.id);
         if (data === null) { resumeProblem = 'missing'; resumeLang = upload.lang; continue; }
         if (signal.aborted) break;
         const answer = await ask(tabId, frameId, { type: 'UPLOAD_FILE', fieldToken: upload.fieldToken, name: upload.file.name, mime: upload.file.type, data });
-        if (answer?.type === 'FILL_RESULT' && answer.ok) { filled++; done++; uploaded = upload.file; if (upload.parses) await settled(scan, signal); } else { resumeProblem = 'failed'; resumeLang = upload.lang; }
+        if (answer?.type === 'FILL_RESULT' && answer.ok) { filled++; done++; uploaded.push(upload.file); if (upload.parses) await settled(scan, signal); } else { resumeProblem = 'failed'; resumeLang = upload.lang; }
         continue;
       }
       // 换了国家，州、地址这些框会整个重画：先填国家，再重新扫
       const country = todo.find((f) => f.target === 'form.country'); if (country) todo = [country];
       for (const item of todo) {
         if (signal.aborted) return result();
-        onProgress?.({ label: autofillLabel(item), done, total });
+        onProgress?.({ label: autofillLabel(item), done, filled, total });
         const answer = await ask(tabId, frameId, { type: 'AUTOFILL_FIELD', fieldToken: item.fieldToken, value: valueOf(item) });
         done++;
         if (answer?.type === 'FILL_RESULT' && answer.ok) filled++;

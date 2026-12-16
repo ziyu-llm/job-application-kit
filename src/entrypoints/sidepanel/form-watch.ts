@@ -17,6 +17,8 @@ export interface FormLook {
   upload?: string;
   /** 有空着的简历上传框但传不了，原因见 AutofillPlan */
   resumeProblem?: AutofillPlan['resumeProblem'];
+  /** 上传框写明了要中文还是英文简历：只传资料里那种语言的，不用岗位专用的 */
+  langSlot?: boolean;
   /** 上传框要的是哪种语言的简历 */
   resumeLang?: Lang;
 }
@@ -37,6 +39,7 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     // 有的网站翻页时沿用同一个框、只换标题，所以连标题一起记
     const names = new Map([...scan.fields.map((f) => [f.fieldToken, `${frameId} ${f.fieldToken} ${fieldTitle(f)}`] as const), ...scan.adders.map((a) => [a.token, `${frameId} ${a.token}`] as const)]);
     if (plan.resumeProblem && !look.resumeProblem) { look.resumeProblem = plan.resumeProblem; look.resumeLang = plan.resumeLang; }
+    if (scan.fields.some((f) => f.fileLang)) look.langSlot = true;
     if (plan.uploads[0]) { look.upload ??= plan.uploads[0].file.name; look.resumeLang ??= plan.uploads[0].lang; }
     look.keys.push(...names.values());
     look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));

@@ -8,7 +8,7 @@ import { pageConnection, type PanelConnection } from '../sidepanel/connection';
 import { useFormWatch } from '../sidepanel/form-watch';
 import { FillPage } from './FillPage';
 import { Loading, OtherPage } from './OtherPage';
-import { jobOnPage, useApplyTabs, usePage } from './usePage';
+import { jobOnPage, langOn, useApplyTabs, usePage } from './usePage';
 import { useStored } from './useStored';
 import '../../styles/intoai.css';
 import './overlay.css';
@@ -26,7 +26,7 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const [busy, setBusy] = useState(false);
   const job = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
-  const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', job ? job.tailoring?.lang ?? job.lang : page?.lang ?? 'zh', job, seen);
+  const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   // 网页一开始常是空壳，表单出来以后再认一次语言
   const shape = form.look?.keys.length;
   useEffect(() => { if (shape) reread(); }, [shape]);

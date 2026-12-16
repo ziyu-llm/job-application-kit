@@ -8,13 +8,14 @@ import { eng } from '../../../tests/fixtures/personas/eng';
 import { groupOf, type Job } from '../../contracts';
 import { readJobs, readProfile, saveResumeFile, writeJobs, writeProfile } from '../../storage';
 import { rememberApplyTab } from '../../storage/apply-tabs';
+import { fillSlot } from '../../storage/fill-tabs';
 import type { PanelConnection } from '../sidepanel/connection';
 import { Overlay } from './Overlay';
 
-type Box = { fieldToken: string; label: string; value?: string; tag?: string };
+type Box = { fieldToken: string; label: string; value?: string; tag?: string; fileLang?: string };
 let host: HTMLDivElement; let root: Root; let connection: PanelConnection;
 /** 每个标签页里有哪些框；null 是网页不回话了 */
-let pages: Record<number, Box[] | null>; let urls: Record<number, string>;
+let pages: Record<number, Box[] | null>; let urls: Record<number, string>; let titles: Record<number, string>;
 /** 放一个进来，填写就停在那一格等着 */
 let hold: Promise<void> | null;
 const wait = (ms: number) => act(async () => { await new Promise(done => setTimeout(done, ms)); });
@@ -33,14 +34,14 @@ const pick = async (name: string) => {
 };
 
 beforeEach(async () => {
-  fakeBrowser.reset(); hold = null;
+  fakeBrowser.reset(); hold = null; titles = {};
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   urls = { 7: 'https://jobs.example.com/apply/7', 8: 'https://jobs.example.com/apply/8' };
   pages = Object.fromEntries([7, 8].map(id => [id, [{ fieldToken: 'a', label: '邮箱' }, { fieldToken: 'b', label: '姓名' }]]));
   Object.assign(fakeBrowser.runtime, { sendMessage: vi.fn(async () => undefined) });
   Object.assign(fakeBrowser.tabs, {
-    get: vi.fn(async (id: number) => ({ id, url: urls[id], title: `虚构网申 ${id}` })), create: vi.fn(async () => ({})),
+    get: vi.fn(async (id: number) => ({ id, url: urls[id], title: titles[id] ?? `虚构网申 ${id}` })), create: vi.fn(async () => ({})),
     sendMessage: vi.fn(async (id: number, message: { type: string }) => message.type === 'GET_PAGE_LANG' ? { type: 'PAGE_LANG', url: urls[id], lang: { lang: 'zh', confidence: 'high' } } : undefined),
     getZoom: vi.fn(async () => 1), onZoomChange: { addListener() {}, removeListener() {} },
   });
@@ -71,7 +72,7 @@ it('收过的岗位：显示岗位名，填好后标记为已投递', async () =
 });
 
 it('点「打开投递页」开的标签页，网址对不上也认得；网址对得上别的岗位时听网址的', async () => {
-  await writeJobs([job({ applyUrl: 'https://company.example.com/careers' }), job({ id: 'two', role: '数据工程师', applyUrl: 'https://jobs.example.com/apply/8' })]);
+  titles[7] = '云杉智能 校园招聘'; await writeJobs([job({ applyUrl: 'https://company.example.com/careers' }), job({ id: 'two', role: '数据工程师', applyUrl: 'https://jobs.example.com/apply/8' })]);
   await rememberApplyTab('one', 7);
   await show(7); expect(body()).toContain('算法工程师'); await rememberApplyTab('one', 8);
   await show(8); expect(body()).toContain('数据工程师');
@@ -153,4 +154,48 @@ it('填的时候切去别的标签页：填完还是「已填好」，不会被�
   pages[7]!.push({ fieldToken: 'c', label: '手机' }, { fieldToken: 'd', label: '期望薪资' }, { fieldToken: 'e', label: '民族' }, { fieldToken: 'f', label: '籍贯' }, { fieldToken: 'g', label: '政治面貌' });
   pages[7]!.splice(0, 0, ...['x', 'y', 'z'].map(fieldToken => ({ fieldToken, label: '学历' }))); hold = null; go(); await wait(1300);
   expect(body()).toContain('已填好'); hidden.mockRestore(); await wait(1300); expect(body()).toContain('已填好');
+});
+
+it('从岗位打开的标签页后来去了别家网站：不再当成那个岗位', async () => {
+  await writeJobs([job({ applyUrl: 'https://company.example.com/careers' })]); await rememberApplyTab('one', 7);
+  await show(); expect(body()).toContain('虚构网申 7'); expect(body()).not.toContain('算法工程师');
+});
+
+it('断了以后那一页变成没有网申表的页：重试不说「已填好」', async () => {
+  await fillSlot(7).write({ url: urls[7], state: { phase: 'filling', label: '', percent: 40, filled: 3 } });
+  await show(); expect(body()).toContain('填写中断'); pages[7] = [{ fieldToken: 'x', label: '为什么想加入我们' }]; await click('重试');
+  expect(body()).not.toContain('已填好');
+});
+
+it('断了以后自己填完、翻到下一页：不再停在「填写中断」', async () => {
+  await fillSlot(7).write({ url: urls[7], state: { phase: 'filling', label: '', percent: 40, filled: 1 } });
+  await show(); expect(body()).toContain('填写中断');
+  pages[7] = [{ fieldToken: 'c', label: '姓名' }, { fieldToken: 'd', label: '邮箱' }]; await wait(1300);
+  expect(find('自动填写这一页')).toBeTruthy();
+});
+
+it('传过以后再传没成功：不再写「已上传」', async () => {
+  const file = await saveResumeFile(new File(['x'], '原来的.pdf'));
+  await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, file } } });
+  pages[7]!.push({ fieldToken: 'u', label: '简历', tag: 'file' }); await show(); await click('自动填写这一页'); expect(body()).toContain('已上传');
+  pages[7]!.at(-1)!.value = ''; const answer = vi.mocked(connection.ask).getMockImplementation()!;
+  vi.mocked(connection.ask).mockImplementation(async (tab, frame, m) => m.type === 'UPLOAD_FILE' ? { type: 'FILL_RESULT', ok: false } : answer(tab, frame, m));
+  await click('再填一次'); expect(body()).toContain('未确认上传成功'); expect(body()).not.toContain('已上传');
+});
+
+it('中文、英文简历分开两个框：两份都传了，不说网页上是旧的；岗位专用的用不上就不显示', async () => {
+  const [zh, en, own] = await Promise.all(['中文.pdf', 'English.pdf', '专用.pdf'].map(name => saveResumeFile(new File(['x'], name))));
+  await writeProfile({ ...eng, resumes: { zh: { ...eng.resumes.zh!, file: zh }, en: { ...eng.resumes.en!, file: en } } });
+  await writeJobs([job({ resumeFile: own })]);
+  pages[7]!.push({ fieldToken: 'u', label: '中文简历', tag: 'file', fileLang: 'zh' }, { fieldToken: 'v', label: '英文简历', tag: 'file', fileLang: 'en' });
+  await show(); expect(body()).toContain('中文.pdf'); expect(body()).not.toContain('专用.pdf');
+  await click('自动填写这一页'); expect(pages[7]!.slice(-2).map(one => one.value)).toEqual(['中文.pdf', 'English.pdf']);
+  expect(body()).toContain('已上传'); expect(body()).not.toContain('更换前');
+});
+
+it('没有上传框的表填好后换简历：「已填好」和缺资料的提醒都还在', async () => {
+  const file = await saveResumeFile(new File(['x'], '原来的.pdf'));
+  await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, file } } });
+  pages[7]!.push({ fieldToken: 'c', label: '期望薪资' }); await show(); await click('自动填写这一页'); await pick('新的.pdf');
+  expect(body()).toContain('新的.pdf'); expect(body()).toContain('已填好'); expect(body()).toContain('资料中缺少此项');
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isApplyPageUrl, isExtensionMessage, type Job, type Lang, type PanelRequest } from '../../contracts';
+import { applyUrlOf, isApplyPageUrl, isExtensionMessage, type Job, type Lang, type PanelRequest } from '../../contracts';
 import { readApplyTabs, watchApplyTabs } from '../../storage/apply-tabs';
 
 export interface Page { url: string; title: string; lang: Lang }
@@ -31,10 +31,21 @@ export function usePage(tabId: number): { page: Page | null; reread: () => void 
   return { page, reread: () => setTurn(now => now + 1) };
 }
 
-/** 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的），再看是不是从这个岗位点「打开投递页」开的 */
-export function jobOnPage(jobs: readonly Job[], page: { url: string }, tabId: number, tabs: Record<string, number>): Job | undefined {
-  const length = (job: Job) => (job.applyUrl ?? job.jd.url ?? '').length;
-  return jobs.filter(job => isApplyPageUrl(page.url, job)).sort((a, b) => length(b) - length(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId);
+const originOf = (url: string) => { try { return new URL(url).origin; } catch { return ''; } };
+const plain = (text: string) => text.toLowerCase().replace(/[\s\-_]+/g, '');
+/** 网页标题或网址里提到了这家公司或这个岗位 */
+function mentions(page: { url: string; title: string }, job: Job): boolean {
+  const text = plain(`${page.title} ${page.url}`);
+  return [job.company, job.role].map(plain).some(name => name.length >= 2 && text.includes(name));
+}
+export const langOn = (page: Page, job?: Job): Lang => job ? job.tailoring?.lang ?? job.lang : page.lang;
+/**
+ * 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的），再看是不是从这个岗位点「打开投递页」开的标签页。
+ * 那个标签页后来可能去了别家网站：换了网站的，要网页上提到这家公司或这个岗位才算，不然会传错简历、标错岗位
+ */
+export function jobOnPage(jobs: readonly Job[], page: { url: string; title: string }, tabId: number, tabs: Record<string, number>): Job | undefined {
+  const length = (job: Job) => (applyUrlOf(job) ?? '').length;
+  return jobs.filter(job => isApplyPageUrl(page.url, job)).sort((a, b) => length(b) - length(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId && (originOf(page.url) === originOf(applyUrlOf(job) ?? '') || mentions(page, job)));
 }
 export function useApplyTabs(): Record<string, number> | undefined {
   const [tabs, setTabs] = useState<Record<string, number>>();
