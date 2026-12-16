@@ -38,6 +38,8 @@ export type PanelRequest =
   | { type: 'ANSWER_FIELD'; fieldToken: string; question: string; value: string }
   /** v0.3 自动填写：点一次「＋ 添加」，等新的框出来，回 FILL_RESULT */
   | { type: 'ADD_ENTRY'; token: string }
+  /** 一段经历填完，点「保存」收进列表 */
+  | { type: 'KEEP_ENTRY'; token: string }
   /** v0.3 自动填写：把简历文件放进扫出来的上传框，回 FILL_RESULT。data 是 base64 */
   | { type: 'UPLOAD_FILE'; fieldToken: string; name: string; mime: string; data: string };
 
@@ -121,6 +123,7 @@ const TYPES: readonly ExtensionMessage['type'][] = [
   'AUTOFILL_FIELD',
   'ANSWER_FIELD',
   'ADD_ENTRY',
+  'KEEP_ENTRY',
   'UPLOAD_FILE',
   'FORM_SCANNED',
 ];
@@ -158,6 +161,7 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
     case 'UPLOAD_FILE':
       return [m.fieldToken, m.name, m.mime, m.data].every((v) => typeof v === 'string');
     case 'ADD_ENTRY':
+    case 'KEEP_ENTRY':
       return typeof m.token === 'string';
     case 'FORM_SCANNED': {
       const scan = m.scan as FormScan | undefined;

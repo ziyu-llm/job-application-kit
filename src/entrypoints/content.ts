@@ -21,7 +21,7 @@ export default defineContentScript({
       if (isExtensionMessage(msg)) {
         if (msg.type === 'SCAN_FORM') { sendResponse({ type: 'FORM_SCANNED', scan: autofill.scan() } satisfies PageMessage); return; }
         if (msg.type === 'ANSWER_FIELD') { sendResponse(autofill.answer(msg.fieldToken, msg.question, msg.value)); return; }
-        const later = msg.type === 'AUTOFILL_FIELD' ? autofill.fill(msg.fieldToken, msg.value) : msg.type === 'ADD_ENTRY' ? autofill.addEntry(msg.token) : msg.type === 'UPLOAD_FILE' ? autofill.upload(msg.fieldToken, msg) : null;
+        const later = msg.type === 'AUTOFILL_FIELD' ? autofill.fill(msg.fieldToken, msg.value) : msg.type === 'ADD_ENTRY' ? autofill.addEntry(msg.token) : msg.type === 'KEEP_ENTRY' ? autofill.keepEntry(msg.token) : msg.type === 'UPLOAD_FILE' ? autofill.upload(msg.fieldToken, msg) : null;
         // 返回 true：告诉 Chrome 回复要等一会儿
         if (later) { void later.then(sendResponse, () => sendResponse({ type: 'FILL_RESULT', ok: false })); return true; }
       }

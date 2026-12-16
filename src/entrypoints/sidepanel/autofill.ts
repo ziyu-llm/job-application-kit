@@ -55,6 +55,13 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
       }
       let todo = plan.fills.filter((f) => !failed.has(keyOf(f)));
       total = Math.max(total, done + todo.length + (upload ? 1 : 0));
+      // 这一段能填的都填过了：必填的没空着才收进列表，空着就留给用户自己补
+      const keep = plan.keeps.find((k) => !stuck.has(k.token)); const open = keep && form.fields.filter((f) => keep.fields.includes(f.fieldToken));
+      if (keep && open && !todo.some((f) => keep.fields.includes(f.fieldToken))) {
+        const answer = open.some((f) => f.required && !f.value.trim()) ? null : await ask(tabId, frameId, { type: 'KEEP_ENTRY', token: keep.token });
+        if (answer?.type === 'FILL_RESULT' && answer.ok) { keep.fields.forEach((token) => failed.delete(token)); continue; }
+        stuck.add(keep.token);
+      }
       // 嵌在网页里的别家小框（订阅邮件、客服）常常只有一个邮箱，不当成网申表
       if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && !resumeProblem && frameOk(frameId, form)) { resumeProblem = plan.resumeProblem; resumeLang = plan.resumeLang; } break; }
       if (upload && (!todo.length || upload.parses)) {

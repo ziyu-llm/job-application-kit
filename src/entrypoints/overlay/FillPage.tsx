@@ -54,6 +54,10 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   const generate = (asked: Asked, extra?: Pick<AnswerAsk, 'again' | 'dropOwn'>) => { if (job) runs.ask(keyOf(asked), { type: 'ANSWER_RUN', ask: { jobId: job.id, ...asked, ...extra } }); };
   const back = (said = '') => { if (view?.kind === 'answer' && job && answerTo(job, view.asked.question, view.asked.lang)) void clearAnswerRun(keyOf(view.asked)); forget(); setView(null); setNotice(said); };
   function open(asked: Asked, start: boolean, token?: string) { setNotice(''); setView({ kind: 'answer', asked, token }); if (start) generate(asked); }
+  // 刚填完时 form.look 还是填之前看的那一眼，先用填完那一刻看到的，免得列出已经填上的
+  const atDone = useRef<FormWatch['look']>(null); const phase = useRef(state.phase);
+  if (phase.current !== state.phase) { if (phase.current === 'filling' && state.phase === 'done') atDone.current = form.look; phase.current = state.phase; }
+  const look = state.phase === 'done' && state.look && form.look === atDone.current ? state.look : form.look;
   if (!restored) return <>{skeleton}</>;
 
   const group = job && groupOf(job);
@@ -83,7 +87,7 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   return <>{heading}
     <div aria-live="polite">{nothing ? reading ? <Status icon={<Ring percent={26} kind="spin" />} title="正在读取网页" note="加载完成后可自动填写" />
       : <NothingToFill />
-      : <Progress state={state} blank={form.look?.blank ?? []} onStart={() => void start()} onStop={stop} />}</div>
+      : <Progress state={state} blank={look?.blank ?? []} onStart={() => void start()} onStop={stop} />}</div>
     <div className="pgl">
       {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
       {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}

@@ -33,6 +33,8 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
   parsed?: true;
   /** 只有上传框有：网站收到简历会自己解析、改写表单 */
   parses?: true;
+  /** 电子签名：本人签，不替用户填 */
+  signature?: true;
   /** 能选好几项的搜索框（Workday 的技能），一项一项填 */
   many?: true;
   section: FormSection | null;
@@ -42,7 +44,9 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
 /** 「＋ 添加」按钮 */
 export interface ScannedAdder { token: string; section: FormSection }
 /** page = 网页标题和网址，用来认这是哪家公司的表 */
-export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string; /** 岗位名和它旁边的地点，用来认岗位在不在美国 */ header?: string; /** 开放题。不参与自动填写 */ questions?: PageQuestion[] }
+/** 一段经历的小表单，填完要点「保存」才收进列表、才能加下一段。ours = 是我们点「添加」打开的，只有这种替用户点 */
+export interface ScannedDraft { token: string; section: EntrySection; block: number; ours: boolean }
+export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; drafts?: ScannedDraft[]; /** 「添加」那一块里写着的短句，用来认哪几段已经收进列表 */ listed?: string[]; page?: string; /** 岗位名和它旁边的地点，用来认岗位在不在美国 */ header?: string; /** 开放题。不参与自动填写 */ questions?: PageQuestion[] }
 
 export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true; /** 接在已经选好的几项后面 */ append?: true };
 export interface AutoFill extends AutoValue { fieldToken: string; title: string; /** 起止时间只有年份的那一段叫什么。没填上，多半就是缺月份 */ yearOnly?: string }
@@ -50,6 +54,8 @@ export interface AutofillPlan {
   fills: AutoFill[];
   /** 要先点的「添加」按钮：这一类的空格不够放下所有经历 */
   adds: { token: string; section: EntrySection | 'website' | 'social' | 'works' | 'language' | 'self'; /** 资料里还有几条没地方放。点完「添加」没变少，说明新框认不出来，不能接着点 */ left: number }[];
+  /** 填完了、要点「保存」收进列表的那一段 */
+  keeps: { token: string; section: EntrySection; fields: string[] }[];
   /** 这一页问到、网申常用资料里还没填的 */
   missing: FormInfoKey[];
   /** 表要月份、资料里的起止时间只有年份：是哪几段（学校、公司、项目的名字） */
@@ -124,6 +130,8 @@ function asksUS(title: string, scan: FormScan): boolean {
   const where = title.match(/\b(?:work|employment|sponsorship|visa)\b.*?\bin (?:the )?([A-Z][\w.]*(?: [A-Z][\w.]*)*)/)?.[1];
   if (US.test(title) || /united states|\busa\b/i.test(title)) return true;
   if (where) return false;
+  // 没写哪国：同一张表里另一道许可题写了美国，问的就是美国
+  if (scan.fields.some((f) => { const other = fieldTitle(f); return (AUTH_QUESTION.test(other) || SPONSOR_QUESTION.test(other)) && (US.test(other) || /united states|\busa\b/i.test(other)); })) return true;
   const near = scan.header ?? '';
   return US.test(near) || near.split(/[,，|·•\-–/()\n]+/).map((s) => s.trim()).some((s) => (/^[A-Z]{2}$/.test(s) && !!US_STATES[s.toLowerCase()]) || Object.values(US_STATES).includes(s.toLowerCase()));
 }
@@ -476,7 +484,7 @@ export const fieldTitle = (f: Pick<ScannedField, 'label' | 'placeholder' | 'name
 export function blankRequired(scan: FormScan): string[] {
   const used = new Set(scan.fields.filter((f) => f.value.trim()).map((f) => f.block));
   const names = scan.fields.filter((f) => f.required && !f.value.trim() && (!f.section || f.section === 'person' || used.has(f.block)))
-    .map((f) => (f.tag === 'file' ? f.label : fieldTitle(f)).replace(/[*＊✱]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    .map((f) => (f.signature ? '电子签名' : f.tag === 'file' ? f.label : fieldTitle(f)).replace(/[*＊✱]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
   return [...new Set(names)];
 }
 
@@ -487,7 +495,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const toEntry = (s: FormSection | null): EntrySection | null =>
     s === 'internship' ? 'experience' : s === 'experience' ? (split ? null : s) : s === 'education' || s === 'project' || s === 'award' ? s : null;
 
-  const plan: AutofillPlan = { fills: [], adds: [], missing: [], noMonth: [], uploads: [] };
+  const plan: AutofillPlan = { fills: [], adds: [], keeps: [], missing: [], noMonth: [], uploads: [] };
   const put = (k: Known, target: FillTargetKey, entry: number | null) => {
     const now = k.field.value.trim();
     if (now && !k.field.preset && !k.field.parsed) return;
@@ -537,7 +545,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   const soloEducation = scan.fields.filter((f) => f.section === null && strictTargets(fieldTitle(f)).targets.includes('education.school')).length <= 1;
   const asked = new Set<string>(); // 语言只填第一条
   for (const [i, scanned] of scan.fields.entries()) {
-    if (scanned.tag === 'file') continue;
+    if (scanned.tag === 'file' || scanned.signature) continue;
     // 「Websites」那一块里只写着 URL 的框；写明是 GitHub、LinkedIn 的照普通框处理
     if (scanned.section === 'website' && /^(website )?(url|link|网址|链接)$/.test(normalizeTitle(fieldTitle(scanned)))) { webs.push(scanned); continue; }
     if (scanned.section === 'social' && !strictTargets(fieldTitle(scanned)).targets.length) { socials.push(scanned); continue; }
@@ -576,6 +584,17 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     const adder = scan.adders.find((a) => toEntry(a.section) === section);
     const entries = entriesOf(ctx, section);
     const left = new Set(entries);
+    const draft = scan.drafts?.find((d) => d.section === section);
+    // 收进列表的只剩几行字，没有框：按学校、公司的名字认，时间短的只显示职位。同一个名字写着几次，就当收了几段
+    if (scan.listed && mine.every((g) => g.block === draft?.block)) {
+      const listed = [...scan.listed];
+      for (const i of entries) {
+        for (const key of [ANCHOR[section], ...(section === 'experience' ? ['title'] : [])]) {
+          const at = listed.findIndex((text) => usable(ctx.profile, ctx.lang, section, key).some((f) => f.index === i && sameText(f.value, text)));
+          if (at >= 0) { listed.splice(at, 1); left.delete(i); }
+        }
+      }
+    }
     const used = new Map<Group, number>();
     const empty: Group[] = [];
     for (const g of mine) {
@@ -597,7 +616,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
     if (!unknown && !unclear) {
       const queue = [...left];
       for (const g of empty) { const i = queue.shift(); if (i !== undefined) used.set(g, i); }
-      if (queue.length && adder) plan.adds.push({ token: adder.token, section, left: queue.length });
+      if (queue.length && adder && !scan.drafts) plan.adds.push({ token: adder.token, section, left: queue.length });
     }
     for (const g of mine) {
       const entry = used.get(g);
@@ -605,6 +624,7 @@ export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
       // 有「至今」勾选框的，勾它就行，不用再去日历里找
       const box = [...g.items.values()].some((k) => k.field.tag === 'checkbox');
       for (const k of g.items.values()) { const target = k.targets.find((t) => t.startsWith(`${section}.`))!; if (!(box && target.endsWith('.end') && ongoing(ctx, section, entry))) put(k, target, entry); }
+      if (draft?.ours && g.block === draft.block) plan.keeps.push({ token: draft.token, section, fields: scan.fields.filter((f) => f.block === g.block).map((f) => f.fieldToken) });
     }
   }
   // ---------- 网址：有几个填几个，别处已经有的不重复 ----------

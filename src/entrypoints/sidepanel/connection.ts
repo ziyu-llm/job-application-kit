@@ -10,7 +10,7 @@ export interface PanelConnection {
   /** v0.3 自动填写：这个标签页里有哪些 frame（网申表常在 iframe 里）。顺便给还没有脚本的网页补上 */
   frames(tabId: number): Promise<number[]>;
   /** v0.3 自动填写：问某一个 frame。网页没回话就返回 null */
-  ask(tabId: number, frameId: number, message: Extract<PanelRequest, { type: 'SCAN_FORM' | 'AUTOFILL_FIELD' | 'ANSWER_FIELD' | 'ADD_ENTRY' | 'UPLOAD_FILE' }>): Promise<PageMessage | null>;
+  ask(tabId: number, frameId: number, message: Extract<PanelRequest, { type: 'SCAN_FORM' | 'AUTOFILL_FIELD' | 'ANSWER_FIELD' | 'ADD_ENTRY' | 'KEEP_ENTRY' | 'UPLOAD_FILE' }>): Promise<PageMessage | null>;
   /** v0.3 一键收岗位：取某一个 frame 里的岗位描述。网页没回话就返回 null */
   readJob(tabId: number, frameId: number): Promise<JobPageRead | null>;
   /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
