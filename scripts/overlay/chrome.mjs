@@ -78,6 +78,9 @@ export async function launch(built, data, { size = '1280,900', hosts = '' } = {}
   /** 真鼠标点浮窗里的一个按钮。selector 找不到、或者字对不上就返回 false。浮窗只认浏览器确认看得见时的真点击 */
   const press = async (tab, text) => {
     const frame = await overlay(tab); if (!frame) return false;
+    // 浮窗变高变矮有动画，等它停下来再点
+    const look = () => tab.ev("(() => { const r = document.querySelector('intoai-overlay')?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].join() : ''; })()");
+    for (let was = await look(), same = 0, i = 0; i < 20 && same < 3; i++) { await sleep(60); const now = await look(); same = now === was ? same + 1 : 0; was = now; }
     const spot = await frame.ev(`(() => { const b = [...document.querySelectorAll('button, a')].find((b) => !b.disabled && (b.textContent === ${JSON.stringify(text)} || b.getAttribute('aria-label') === ${JSON.stringify(text)})); if (!b || document.getElementById('root').dataset.visible !== 'true') return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     if (!spot) return false;
     const at = await tab.ev("(() => { const r = document.querySelector('intoai-overlay').getBoundingClientRect(); return { x: r.x, y: r.y }; })()");

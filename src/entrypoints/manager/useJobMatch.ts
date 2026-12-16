@@ -1,6 +1,7 @@
 // 给已经收进来的岗位生成匹配度。过程在 storage/match-run.ts，和浮窗共用：浮窗里点的、后台在跑的，这里也看得到。
 import { useEffect, useRef, useState } from 'react';
 import type { EngineApi, EngineOptions, Job } from '../../contracts';
+import { recoverAnswers } from '../../storage/answer-run';
 import { readMatchRuns, recoverMatch, runMatch, watchMatchRuns, type MatchProblem, type MatchRuns } from '../../storage/match-run';
 
 export type { MatchProblem };
@@ -9,7 +10,7 @@ export interface JobMatch {
   problems: Readonly<Record<string, MatchProblem>>;
   /** 出错时返回原因；已经在生成的不重复，返回 null */
   generate: (job: Job) => Promise<MatchProblem | null>;
-  /** 撤销删除以后调：删掉期间生成好的匹配度补回去，不用再花一次钱 */
+  /** 撤销删除以后调：删掉期间生成好的匹配度、开放题回答补回去，不用再花一次钱 */
   recover: (jobId: string) => Promise<unknown>;
 }
 
@@ -33,5 +34,5 @@ export function useJobMatch(engineFactory: (opts: EngineOptions) => EngineApi): 
     finally { await look(); running.current.delete(job.id); setMine([...running.current]); }
   }
   const working = [...new Set([...mine, ...runs.working])];
-  return { working, problems: Object.fromEntries(Object.entries(runs.problems).filter(([id]) => !working.includes(id))), generate, recover: recoverMatch };
+  return { working, problems: Object.fromEntries(Object.entries(runs.problems).filter(([id]) => !working.includes(id))), generate, recover: jobId => Promise.all([recoverMatch(jobId), recoverAnswers(jobId)]) };
 }

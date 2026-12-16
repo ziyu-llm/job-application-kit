@@ -16,6 +16,7 @@ export * from './apply';
 export * from './fill';
 export * from './autofill';
 export * from './limit';
+export * from './questions';
 export * from './tailor-map';
 export * from './interview';
 export * from './backup';

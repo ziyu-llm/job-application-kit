@@ -1,34 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { FORM_INFO_KEYS, FORM_INFO_LABELS, MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, fillTargetLabel, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, limitOverBy, countByUnit, thoughtCandidate, parseLimitText, withTailoredText, type AnswerLimit, type FillCandidate, type FillTargetKey, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
+import { MissingResumeError, STORAGE_KEYS, suggestFill, fillMissingMessage, matchCandidateOption, openAnswerBlocked, openAnswerText, limitFromField, limitOverBy, countByUnit, parseLimitText, withTailoredText, type AnswerLimit, type FillCandidate, type Job, type EngineApi, type EngineOptions, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { readProfile, readSettings } from '../../storage';
 import { getEngine } from '../../storage/engine-client';
-import { hasOwnWriting, withOpenAnswer, withoutOpenAnswer } from './apply-model';
+import { hasOwnWriting, withOpenAnswer, withoutOpenAnswer } from '../../storage/answers';
+import { allFillCandidates, candidateDetail, candidateKey } from '../overlay/candidates';
 import { AnswerCard } from './AnswerCard';
 import type { FocusedTarget, PanelConnection } from './connection';
 import './fill.css';
 
-export function allFillCandidates(profile: Profile, lang: Lang, job?: Job): FillCandidate[] {
-  const candidates: FillCandidate[] = [
-    ...profile.fields.filter(f => f.value.trim()).map(f => ({ label: `${fillTargetLabel(`${f.section}.${f.key}` as FillTargetKey)} · 第 ${f.index + 1} 条`, value: f.value, from: 'field' as const, refId: f.id, blocked: false, ...(f.lang !== lang && f.lang !== 'shared' ? { otherLang: f.lang } : {}) })),
-    ...FORM_INFO_KEYS.flatMap(key => { const value = profile.formInfo?.[key]?.trim(); return value ? [{ label: FORM_INFO_LABELS[key].label, value, from: 'form' as const, refId: key, blocked: false }] : []; }),
-    ...profile.thoughts.filter(t => t.text.trim()).map(t => { const c = thoughtCandidate(t, lang); return { ...c, label: `我写的开放题：${c.label}` }; }),
-    ...(job?.openAnswers ?? []).map(a => ({ label: `开放题：${a.question}`, value: openAnswerText(a), from: 'answer' as const, refId: a.id, blocked: openAnswerBlocked(a), ...(a.lang !== lang ? { otherLang: a.lang } : {}) })),
-  ];
-  return candidates.sort((a, b) => Number(!!a.otherLang) - Number(!!b.otherLang));
-}
-const candidateKey = (c: FillCandidate) => `${c.from}:${c.refId}`;
-function candidateDetail(c: FillCandidate, profile: Profile | undefined, lang: Lang): string {
-  if (c.from !== 'field' || !profile) return '';
-  const field = profile.fields.find(f => f.id === c.refId);
-  if (!field || !['education', 'experience', 'project'].includes(field.section)) return '';
-  const detailLang = field.lang === 'shared' ? lang : field.lang;
-  const siblings = profile.fields.filter(f => f.section === field.section && f.index === field.index && (f.lang === detailLang || f.lang === 'shared'));
-  const value = (key: string) => (siblings.find(f => f.key === key && f.lang === detailLang) ?? siblings.find(f => f.key === key))?.value.trim() ?? '';
-  const description = (field.section === 'education' ? [value('major'), value('degree')] : [value(field.section === 'experience' ? 'title' : 'role')]).filter(Boolean).join(' ');
-  const period = [value('start'), value('end')].filter(Boolean).join(' – ');
-  return [description, period].filter(Boolean).join('，');
-}
 export function FillAssistant({ target, connection, lang, job, onSave, engineFactory = getEngine, onFilled, onBusyChange, brief = false }: {
   target: FocusedTarget | null; connection: PanelConnection; lang: Lang; job?: Job;
   onSave?: (update: (job: Job) => Job) => Promise<void>; engineFactory?: (options: EngineOptions) => EngineApi;

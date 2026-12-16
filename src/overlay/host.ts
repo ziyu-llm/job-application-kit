@@ -19,7 +19,7 @@ const MAX_REPAIRS = 20;
 
 export function createHost(runtime: HostRuntime, repairs: number[] = []): OverlayHost {
   let el: HTMLElement | null = null; let frame: HTMLIFrameElement | null = null;
-  let pos: OverlayPos = null; let content = 320; let shown = false; let expected = '';
+  let pos: OverlayPos = null; let content = 320; let shown = false; let expected = ''; let hovered = false;
   let dragFrom = { x: 0, y: 0 };
   let stops: (() => void)[] = [];
 
@@ -86,6 +86,7 @@ export function createHost(runtime: HostRuntime, repairs: number[] = []): Overla
   function listen(message: unknown) {
     if (!isOverlayMessage(message) || !frame) return;
     if (message.type === 'OVERLAY_THEME') paint(message.theme);
+    else if (message.type === 'OVERLAY_HOVER') hovered = message.on;
     else if (message.type === 'OVERLAY_SIZE') {
       content = message.height; place();
       if (shown) return;
@@ -113,7 +114,7 @@ export function createHost(runtime: HostRuntime, repairs: number[] = []): Overla
     destroy();
     // 插件重新加载之前留下的、已经没人管的外壳
     document.querySelectorAll(OVERLAY_TAG).forEach(old => old.remove());
-    pos = at; shown = false;
+    pos = at; shown = false; hovered = false;
     el = document.createElement(OVERLAY_TAG);
     el.setAttribute('popover', 'manual');
     const root = el.attachShadow({ mode: 'closed' });
@@ -138,10 +139,18 @@ export function createHost(runtime: HostRuntime, repairs: number[] = []): Overla
     window.addEventListener('resize', place);
     const back = (event: PageTransitionEvent) => { if (event.persisted) runtime.send({ type: 'OVERLAY_CHECK' }); };
     window.addEventListener('pageshow', back);
+    // 有的网站对话框一发现光标离开就抢回来，浮窗里就打不了字。用户点进浮窗时，光标离开对话框这件事不告诉网页
+    const onPage = () => { hovered = false; };
+    window.addEventListener('pointermove', onPage, true);
+    const leaving = (event: FocusEvent) => {
+      if (event.relatedTarget || !hovered || !(event.target instanceof Element)) return;
+      if (event.target.closest('[role="dialog"],[role="alertdialog"],[aria-modal="true"]')) event.stopImmediatePropagation();
+    };
+    for (const type of ['blur', 'focusout'] as const) window.addEventListener(type, leaving, true);
     const unlisten = runtime.listen(listen);
     // 插件更新、重新加载以后，开着的浮窗已经失效，收掉
     const pulse = setInterval(() => { if (!runtime.alive()) destroy(); }, 2000);
-    stops = [() => guard.disconnect(), () => page.disconnect(), () => window.removeEventListener('resize', place), () => window.removeEventListener('pageshow', back), unlisten, () => clearInterval(pulse)];
+    stops = [() => guard.disconnect(), () => page.disconnect(), () => window.removeEventListener('resize', place), () => window.removeEventListener('pageshow', back), () => window.removeEventListener('pointermove', onPage, true), () => { for (const type of ['blur', 'focusout'] as const) window.removeEventListener(type, leaving, true); }, unlisten, () => clearInterval(pulse)];
   }
 
   return { open, isOpen: () => !!el?.isConnected, destroy, repairs };

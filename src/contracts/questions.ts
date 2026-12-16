@@ -1,0 +1,24 @@
+// 网申页上的开放题：哪些算，题目怎么对得上。网页那边扫（src/page/autofill.ts），浮窗里用
+import type { AnswerLimit } from './job';
+import { strictTargets } from './autofill';
+
+/** 网页上的一道开放题 */
+export interface PageQuestion { fieldToken: string; question: string; limit: AnswerLimit | null; /** 框里现在的内容 */ value: string }
+
+/** 题目去掉必填标记和框旁边的计数（0 / 300） */
+export const questionTitle = (text: string) => text.replace(/\s+/g, ' ').replace(/\s*\d+\s*[/／]\s*\d+\s*(字|words?|characters?)?\s*$/i, '').replace(/[（(]\s*(必填|选填|required|optional)\s*[)）]/gi, '').replace(/^[\s*＊✱]+|[\s*＊✱]+$/g, '').trim();
+/** 同一道题：不看空格和必填标记 */
+export const sameTitle = (a: string, b: string) => questionTitle(a).replace(/\s/g, '') === questionTitle(b).replace(/\s/g, '');
+
+/** 要写理由、写经过的 */
+const ASKS = /为什么|为何|原因|理由|说明|描述|介绍|谈谈|讲讲|讲述|举例|分享|如何|怎样|怎么|哪些|什么|\b(why|how|what|which|describe|explain|tell|share|elaborate|if (so|yes)|provide|details?)\b/i;
+const YES_NO = /是否|有无|能否|可否|会不会|能不能|有没有|是不是|愿不愿意|[吗么][？?]?$|^(are|is|do|does|did|have|has|had|will|would|can|could|were|was|may|should)\b|yes\s*\/\s*no/i;
+const NOT_QUESTION = /^(备注|留言|评论|附言|其他|其它|地址|链接|网址|简历(内容|全文|文本)?|comments?|notes?|remarks?|address|links?|urls?|resume|cv|resume\s*\/\s*cv)$/i;
+/** 多行框的这个题目算不算开放题。是非题、认得出的资料、经历里的描述不算 */
+export function isOpenQuestion(title: string, inEntry: boolean): boolean {
+  const text = questionTitle(title);
+  if ((text.match(/[\p{L}\p{N}]/gu) ?? []).length < 2 || NOT_QUESTION.test(text.replace(/[:：]$/, ''))) return false;
+  if (YES_NO.test(text) && !ASKS.test(text.replace(/(有|是)没有|什么时候/g, ''))) return false;
+  if (inEntry && !/[?？]|为什么|\bwhy\b/i.test(text)) return false;
+  return !strictTargets(text).targets.length;
+}

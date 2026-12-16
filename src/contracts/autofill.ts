@@ -5,6 +5,7 @@ import type { Lang } from './common';
 import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
 import type { Job } from './job';
 import type { FocusedField } from './messages';
+import type { PageQuestion } from './questions';
 import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, languageLevel, optionCountry, provinceOf, sameChinaCity, splitChineseName, splitPhone } from './places';
 import { acceptsFile, resumeFileFor, type ResumeUpload } from './resume-file';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
@@ -39,7 +40,7 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
 /** 「＋ 添加」按钮 */
 export interface ScannedAdder { token: string; section: FormSection }
 /** page = 网页标题和网址，用来认这是哪家公司的表 */
-export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string }
+export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string; /** 开放题。不参与自动填写 */ questions?: PageQuestion[] }
 
 export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true; /** 接在已经选好的几项后面 */ append?: true };
 export interface AutoFill extends AutoValue { fieldToken: string; title: string; /** 起止时间只有年份的那一段叫什么。没填上，多半就是缺月份 */ yearOnly?: string }
@@ -122,7 +123,7 @@ const FILLER_ZH = /请?(输入|填写|选择|确认)|您的|你的|本人|真实
 export function normalizeTitle(text: string): string {
   // 框没有标题、只有 name 时是「firstName」这种写法，拆开；「LinkedIn」不拆
   const words = /^[a-z][A-Za-z]*$/.test(text) ? text.replace(/([a-z])([A-Z])/g, '$1 $2') : text;
-  return words.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").replace(/[*:•_/()[\]【】,.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return words.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").replace(/[*✱:•_/()[\]【】,.\-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const DATE_PART: [DatePart, RegExp][] = [['month', /\bmonth\b|月份|^月$|\bmm\b/g], ['year', /\byear\b|年份|^年$|\byyyy\b/g]];
 

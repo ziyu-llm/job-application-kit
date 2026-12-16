@@ -13,7 +13,7 @@ async function run(profile: Profile = pivot) {
   const web = createAutofill(document);
   return runAutofill({
     tabId: 1, profile, lang: 'zh', signal: new AbortController().signal, readFile: async () => btoa('%PDF-'),
-    connection: { frames: async () => [0], ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: web.scan() } : m.type === 'AUTOFILL_FIELD' ? web.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? web.addEntry(m.token) : web.upload(m.fieldToken, m) },
+    connection: { frames: async () => [0], ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: web.scan() } : m.type === 'AUTOFILL_FIELD' ? web.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? web.addEntry(m.token) : m.type === 'UPLOAD_FILE' ? web.upload(m.fieldToken, m) : null },
   });
 }
 const val = (id: string) => (document.getElementById(id) as HTMLInputElement).value;

@@ -12,7 +12,7 @@ afterEach(() => { document.body.replaceChildren(); Reflect.deleteProperty(HTMLIn
 const page = () => createAutofill(document);
 const run = (web = page(), readFile: (id: string) => Promise<string | null> = async () => btoa('%PDF-')) => runAutofill({
   tabId: 1, profile: en, lang: 'en', signal: new AbortController().signal, readFile,
-  connection: { frames: async () => [0], ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: web.scan() } : m.type === 'AUTOFILL_FIELD' ? web.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? web.addEntry(m.token) : web.upload(m.fieldToken, m) },
+  connection: { frames: async () => [0], ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: web.scan() } : m.type === 'AUTOFILL_FIELD' ? web.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? web.addEntry(m.token) : m.type === 'UPLOAD_FILE' ? web.upload(m.fieldToken, m) : null },
 });
 const file = (id: string) => (document.getElementById(id) as HTMLInputElement).files?.[0];
 const greenhouse = `<form><label for="e">Email</label><input id="e">

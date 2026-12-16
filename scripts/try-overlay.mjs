@@ -4,6 +4,7 @@
 //   npm run try-overlay              本机测试网页，逐条写「过 / 不过」，有一条不过就以 1 退出
 //   npm run try-overlay -- --fill    只试自动填写：三个标签页各填各的、填到一半关掉 / 刷新 / 跳转 / 断网 / 更新插件。加 --shots 给每种状态截图
 //   npm run try-overlay -- --job     只试一键收岗位、匹配度：模型是假的，不花钱。加 --shots 截图
+//   npm run try-overlay -- --ask     只试开放题、点框填框：模型是假的，不花钱。加 --shots 截图
 //   npm run try-overlay -- --shots   另外给三种内容各截深浅色一张，存 private/shot/overlay/
 //   npm run try-overlay -- --sites '<网址>' '<网址>'   真招聘网站：比打开前后网页的排版，看关掉后留没留东西。只看不点
 //
@@ -14,9 +15,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep, until } from './overlay/chrome.mjs';
 import { checkJobs } from './overlay/job-check.mjs';
+import { checkQuestions } from './overlay/question-check.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = process.argv.slice(2); const shots = args.includes('--shots'); const onlyFill = args.includes('--fill'); const onlyJob = args.includes('--job'); const sites = args.includes('--sites') ? args.filter((a) => /^https?:/.test(a)) : [];
+const args = process.argv.slice(2); const shots = args.includes('--shots'); const onlyFill = args.includes('--fill'); const onlyJob = args.includes('--job'); const onlyAsk = args.includes('--ask'); const sites = args.includes('--sites') ? args.filter((a) => /^https?:/.test(a)) : [];
 const out = join(root, 'private/shot/overlay'); mkdirSync(out, { recursive: true });
 const { profile, packs, radar } = JSON.parse(readFileSync(join(root, 'private/shot/seed.backup.json'), 'utf8')).data;
 // 上传用的简历也是虚构的
@@ -30,6 +32,7 @@ const check = (name, ok, seen) => { if (!ok) failed++; console.log(`${ok ? '过 
 
 const hostile = readFileSync(join(root, 'scripts/overlay/hostile.html'), 'utf8');
 const apply = readFileSync(join(root, 'scripts/overlay/apply.html'), 'utf8');
+const askPage = readFileSync(join(root, 'scripts/overlay/questions.html'), 'utf8');
 const jobPage = readFileSync(join(root, 'scripts/overlay/job.html'), 'utf8');
 const plain = '<!doctype html><meta charset="utf-8"><title>普通网页</title><body style="font:16px sans-serif"><h1>普通网页</h1><input id="typing"><p style="height:2400px">很长的内容</p>';
 const server = createServer((request, reply) => {
@@ -37,7 +40,7 @@ const server = createServer((request, reply) => {
   const headers = { 'content-type': 'text/html; charset=utf-8' };
   if (request.url.startsWith('/coep')) { headers['cross-origin-embedder-policy'] = 'require-corp'; headers['cross-origin-opener-policy'] = 'same-origin'; }
   if (request.url.startsWith('/csp')) headers['content-security-policy'] = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
-  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : request.url.startsWith('/apply') ? apply : request.url.startsWith('/job-stuck') ? `${jobPage}<script src="/never.js"></script>` : request.url.startsWith('/job') ? jobPage : plain);
+  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : request.url.startsWith('/apply') ? apply : request.url.startsWith('/ask') ? askPage : request.url.startsWith('/job-stuck') ? `${jobPage}<script src="/never.js"></script>` : request.url.startsWith('/job') ? jobPage : plain);
 });
 await new Promise((ok) => server.listen(0, ok));
 const base = `http://localhost:${server.address().port}`;
@@ -82,7 +85,8 @@ const inForm = (tab) => tab.ev('values()');
 
 try {
   const tryJobs = () => checkJobs({ chrome, base, out, shots, profile, check, shows, says, click, size, gone });
-  if (sites.length) await trySites(); else if (onlyJob) await tryJobs(); else if (onlyFill) { if (shots) await fillStates(); await fill(); } else { await basics(); await manyTabs(); await hostilePage(); await odd(); if (shots) await states(); await tryJobs(); await chrome.tools.ev(`chrome.storage.local.set(${JSON.stringify(seed)})`); if (shots) await fillStates(); /* 最后一步会重新加载插件，放最后 */ await fill(); }
+  const tryAsk = () => checkQuestions({ chrome, base, out, shots, profile, check, shows, says, click, size, gone });
+  if (sites.length) await trySites(); else if (onlyJob) await tryJobs(); else if (onlyAsk) await tryAsk(); else if (onlyFill) { if (shots) await fillStates(); await fill(); } else { await basics(); await manyTabs(); await hostilePage(); await odd(); if (shots) await states(); await tryJobs(); await tryAsk(); await chrome.tools.ev(`chrome.storage.local.set(${JSON.stringify(seed)})`); if (shots) await fillStates(); /* 最后一步会重新加载插件，放最后 */ await fill(); }
   check('插件后台没有报错', chrome.problems.length === 0, chrome.problems);
 } catch (error) { console.error(error); failed++; }
 finally { await chrome.close(); server.closeAllConnections(); server.close(); }

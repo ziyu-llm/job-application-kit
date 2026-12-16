@@ -82,8 +82,35 @@ body { font-size: 14px; line-height: 1.5; }
 .pop .duo .btn { height: 44px; border-radius: 12px; font-size: 14.5px; }
 .wide small { overflow-wrap: anywhere; }
 .jdt { display: block; width: 100%; height: 320px; margin-top: 16px; border: 1px solid transparent; border-radius: 12px; background: var(--card2); padding: 12px 14px; font-size: 13.5px; line-height: 1.6; resize: none; }
-.jdt:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .pgr:first-child:has(+ .pht, + .jh, + .lgs) { margin-bottom: 14px; }
+
+/* 开放题、点框填框 */
+.bk { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 12px -6px; padding: 4px 10px 4px 4px; border: 0; border-radius: 99px; background: none; color: var(--ink2); font-size: 13px; font-weight: 600; }
+.bk:hover { background: var(--card2); }
+.bk .ic { width: 16px; height: 16px; }
+.pq { font-size: 18px; font-weight: 700; letter-spacing: -.015em; line-height: 1.35; overflow-wrap: anywhere; max-height: 6.75em; overflow-y: auto; }
+.pan { display: block; width: 100%; background: var(--card2); border: 0; border-radius: 14px; padding: 14px 16px; margin-top: 14px; font-size: 14px; line-height: 1.75; outline: 0; min-height: 132px; resize: none; overflow: hidden; }
+.jdt:focus, .pan:focus, .pad textarea:focus, .find input:focus { outline: 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink2) 55%, transparent); }
+.pam { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; height: 32px; }
+.pam > span { display: flex; }
+.pad { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pad b { font-size: 13px; }
+.pad textarea { display: block; width: 100%; margin-top: 8px; border: 0; border-radius: 12px; background: var(--card2); padding: 10px 12px; font-size: 13.5px; line-height: 1.6; resize: none; }
+.pad .lnk { margin-top: 8px; }
+.pan.sk i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 12%, transparent); margin: 7px 0 14px; animation: pu 1.1s ease-in-out infinite alternate; }
+.pop small.wn { color: var(--wt); }
+.pop .note { margin: 10px 0 0; }
+.pgr .r.done { color: var(--ink2); }
+.pgr.cand { gap: 8px; }
+.pgr.cand b { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.pgl.own { margin-bottom: 4px; }
+.lnk.find { margin-top: 16px; }
+div.find { margin-top: 16px; }
+.find input { width: 100%; height: 38px; border: 0; border-radius: 12px; background: var(--card2); padding: 0 14px; font-size: 14px; }
+.stp { margin-top: 16px; }
+.stp b { display: block; font-size: 16px; }
+.pickj { display: block; margin-top: 16px; }
+.pickj select { display: block; width: 100%; height: 38px; margin-top: 6px; border: 0; border-radius: 12px; background-color: var(--card2); padding: 0 12px; font-size: 13.5px; }
 
 .lgs { display: flex; gap: 10px; margin: 4px 0 16px; }
 .lgs .clg { width: 48px; height: 48px; border-radius: 12px; }

@@ -1,7 +1,7 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
 // 上传框只认交简历的那个，文件由侧边栏给。这里只会点这几种东西：网站自己画的下拉框和日历、它弹出来的选项（和弹窗里的「确认」「添加学校全称」）、单选题里的一项、「目前在职」、「＋ 添加」。提交、下一步一律不碰。
-import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, jobSource, normalizeTitle, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, searchText, splitChinaPlace, strictTargets, type AutoValue, type FormScan, type FormSection, type PageMessage, type ScannedField } from '../contracts';
-import { compact, dateTextPair, fieldLabel, fieldToken, isDateText, pickerEdge, pickerOf, shownText, textWithoutErrors, titleBefore, visible, wrappingLabel } from './fields';
+import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, isOpenQuestion, jobSource, limitFromField, normalizeTitle, parseLimitText, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, sameTitle, searchText, splitChinaPlace, strictTargets, type AnswerLimit, type AutoValue, type FormScan, type FormSection, type PageMessage, type PageQuestion, type ScannedField } from '../contracts';
+import { compact, dateTextPair, fieldLabel, fieldToken, isDateText, questionText, writeInto, pickerEdge, pickerOf, shownText, textWithoutErrors, titleBefore, visible, wrappingLabel } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
 const ok: FillResult = { type: 'FILL_RESULT', ok: true };
@@ -17,6 +17,8 @@ const TEXT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'mo
 /** Workday 的搜索框：选中的内容显示成小标签，选项只画看得见的几个 */
 const PROMPT = '[data-uxi-widget-type="selectinput"]';
 const FIELDS = 'input, textarea, select, [role="combobox"], button[aria-haspopup="listbox"], [class*="picker" i]';
+/** 网站自己做的多行输入框 */
+const EDITOR = '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, legend, [role="heading"]';
 /** 中文网站常用 div 当小标题；只有认得出是哪一块经历的才算 */
 const SOFT_HEADINGS = '[class*="title" i], [class*="header" i], [class*="heading" i]';
@@ -43,6 +45,8 @@ export function createAutofill(doc: Document) {
   const controls = new Map<string, Control>();
   const adders = new Map<string, HTMLElement>();
   const tokens = new WeakMap<HTMLElement, string>();
+  /** 扫到过的开放题 */
+  const asked = new Map<string, HTMLElement>();
   let busy = false;
   // 用户亲手动过的框，里面的内容一律不换
   const touched = new WeakSet<Element>();
@@ -68,10 +72,18 @@ export function createAutofill(doc: Document) {
     let section: FormSection | null = null; let scope: Element | null = null; let block = 0; let lastLabel = '';
     const unnamed: HTMLElement[] = []; // 没有小标题的「添加」按钮
     const at = (element: Element): FormSection | null => (scope?.contains(element) ? section : null);
-    const groups = new Set<string>();
+    const groups = new Set<string>(); const questions: PageQuestion[] = [];
+    const addQuestion = (node: HTMLElement, section: FormSection | null) => {
+      if ((node as HTMLTextAreaElement).disabled || (node as HTMLTextAreaElement).readOnly || node.parentElement?.closest(EDITOR) || !seen(node) || node.closest('[aria-hidden="true"]') || inLogin(node)) return;
+      const question = questionText(node); if (!isOpenQuestion(question, section !== null && section !== 'self')) return;
+      const token = tokenOf(node); asked.set(token, node);
+      questions.push({ fieldToken: token, question, limit: limitOf(node, question), value: textIn(node) });
+    };
     const shared = new Map<ScannedField, ScannedField[]>(); let leader: ScannedField | null = null; // 一个标题管着好几个框
     result.page = `${doc.title} ${doc.URL}`;
-    for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}`)) {
+    for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${EDITOR}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}`)) {
+      if (node.matches(`textarea, ${EDITOR}`)) addQuestion(node, at(node));
+      if (node.matches(EDITOR)) continue;
       if (node.matches('input[type="radio"]')) {
         const radio = node as HTMLInputElement; const items = radioItems(radio);
         if (!radio.name || groups.has(radio.name) || !items.some((i) => seen(i.input) || (i.label && seen(i.label)))) continue;
@@ -159,7 +171,21 @@ export function createAutofill(doc: Document) {
       mine.forEach((f) => { f.section = about; });
       const token = tokenOf(button); adders.set(token, button); result.adders.push({ token, section: about });
     }
+    if (questions.length) result.questions = questions;
     return result;
+  }
+
+  /** 把回答填进那道题。点了「填入」才会调，所以框里已有的内容直接换掉；题目对不上就不填 */
+  function answer(token: string, question: string, value: string): FillResult {
+    const element = asked.get(token);
+    if (!element?.isConnected || !seen(element)) return fail('这道题已不在网页上');
+    if (!sameTitle(questionText(element), question)) return fail('网页上的题目已变化，请返回后重新选择');
+    busy = true;
+    try {
+      element.scrollIntoView?.({ block: 'center' }); focus(element);
+      const result = writeInto(element, value); blur(element);
+      return result.ok && textIn(element).replace(/\s/g, '') !== value.replace(/\s/g, '') ? fail('网页没有保留填入的内容，请改用复制') : result;
+    } finally { busy = false; }
   }
 
   /** 小标题管到哪：往外找到第一个装着框或「添加」按钮的盒子 */
@@ -573,7 +599,25 @@ export function createAutofill(doc: Document) {
     for (const type of ['mousedown', 'mouseup']) element.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
     element.click();
   }
-  return { scan, fill, addEntry, upload, isBusy: () => busy };
+  return { scan, fill, answer, tokenOf, addEntry, upload, isBusy: () => busy };
+}
+
+const textIn = (element: HTMLElement) => element.matches('textarea') ? (element as HTMLTextAreaElement).value : (element.innerText ?? element.textContent ?? '').replace(/\u200b/g, '').trim();
+/** 字数限制：框自己写的优先，没有再看框旁边的说明和计数（0 / 300） */
+function limitOf(element: HTMLElement, question: string): AnswerLimit | null {
+  const max = (element as HTMLTextAreaElement).maxLength ?? -1;
+  const own = limitFromField({ maxLength: max > 0 ? max : null, label: fieldLabel(element, 2000), placeholder: element.getAttribute('placeholder') ?? element.getAttribute('data-placeholder') ?? '' }) ?? parseLimitText(question);
+  if (own) return own;
+  const doc = element.ownerDocument;
+  const described = (element.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => (id && doc.getElementById(id)?.textContent) || '').join(' ');
+  const around: string[] = [described];
+  for (let box = element.parentElement, i = 0; box && i < 4 && box.querySelectorAll(`input:not([type="hidden"]), select, textarea, ${EDITOR}`).length <= 1; box = box.parentElement, i++) around.push(shownText(box));
+  for (const text of around) {
+    const written = parseLimitText(text); if (written) return written;
+    const count = /(?:^|[^\d/／])\d+\s*[/／]\s*(\d{2,5})(?![\d/／])\s*(words?)?/i.exec(text);
+    if (count) return { max: Number(count[1]), unit: count[2] ? 'words' : 'chars' };
+  }
+  return null;
 }
 
 async function waitFor(done: () => boolean, ms: number): Promise<boolean> {

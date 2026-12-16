@@ -4,6 +4,7 @@ import { createClaudeModel } from '../engine/model';
 import { closeAllOverlays, startOverlay, toggleOverlay } from '../overlay/background';
 import { readOverlayOn, readProfile, readSettings, watchOverlayOn } from '../storage';
 import { getEngine } from '../storage/engine-client';
+import { runAnswer } from '../storage/answer-run';
 import { runMatch } from '../storage/match-run';
 import { realRadarCheck, runRadarCheck, writeRadarProgress, type RadarProgress } from '../storage/radar-run';
 
@@ -50,6 +51,7 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown) => {
     if (!isOverlayMessage(message)) return;
     if (message.type === 'RADAR_CHECK') void checkRadar();
+    if (message.type === 'ANSWER_RUN') void keepAwake(() => runAnswer(message.ask, apiKey => getEngine({ apiKey }))).catch(console.error);
     if (message.type === 'MATCH_RUN') void keepAwake(() => runMatch(message.jobId, apiKey => getEngine({ apiKey }))).catch(console.error);
   });
 });

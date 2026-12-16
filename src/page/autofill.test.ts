@@ -14,7 +14,7 @@ async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().sign
     tabId: 1, profile, lang, signal, onProgress,
     connection: {
       frames: async () => [0],
-      ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? page.addEntry(m.token) : page.upload(m.fieldToken, m),
+      ask: async (_t, _f, m) => m.type === 'SCAN_FORM' ? { type: 'FORM_SCANNED', scan: page.scan() } : m.type === 'AUTOFILL_FIELD' ? page.fill(m.fieldToken, m.value) : m.type === 'ADD_ENTRY' ? page.addEntry(m.token) : m.type === 'UPLOAD_FILE' ? page.upload(m.fieldToken, m) : null,
     },
   })).filled;
 }
@@ -194,4 +194,9 @@ it('只剩别的块有「添加」时，不把网址、技能的按钮当成加�
   const clicked = vi.fn(); document.querySelectorAll('.other').forEach((b) => b.addEventListener('click', clicked));
   await run();
   expect(clicked).not.toHaveBeenCalled();
+});
+
+it('必填标记是「✱」的（Lever）也认得出', async () => {
+  document.body.innerHTML = '<form><label>Full name ✱<input id="n"></label><label>Email ✱<input id="e"></label></form>';
+  expect(await run()).toBe(2); expect(val('e')).toContain('@');
 });

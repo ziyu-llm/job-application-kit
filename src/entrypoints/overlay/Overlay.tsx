@@ -1,6 +1,6 @@
 // 浮窗：顶部能拖、中间随网页变、底部两个入口。照原型 app.html 的 ?p=side
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { managerHash, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
+import { managerHash, matchFillTargets, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
 import { looksLikeJobUrl } from '../../page/job-page';
 import { useTheme } from '../../ui/theme';
 import { readJobs, watchJobs } from '../../storage';
@@ -11,6 +11,7 @@ import { collectedOn, sameJd } from '../../storage/jobs';
 import { FillPage } from './FillPage';
 import { CollectRow, JobPage } from './JobPage';
 import { Loading, OtherPage } from './OtherPage';
+import { useFocused } from './useFocused';
 import { jobOnPage, langOn, useApplyTabs, usePage } from './usePage';
 import { pickedOn, usePageJob } from './usePageJob';
 import { useStored } from './useStored';
@@ -36,12 +37,15 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const job = collected ?? (guessed && jd && textLang(jd) === textLang(guessed.jd.text) && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
+  const { focused, forget } = useFocused(tabId, page?.url);
+  // 没认出是网申表的投递页：点中的框认得出要填什么，或者是多行框，也列出能填的
+  const wanted = !!job && !!focused && !focused.field.filled && (focused.field.questionToken !== undefined || matchFillTargets(focused.field).length > 0);
   // 网页一开始常是空壳，表单出来以后再认一次语言
   const shape = form.look?.keys.length;
   useEffect(() => { if (shape) reread(); }, [shape]);
   if (!page || !form.checked && !busy || !checked && !busy && !form.onForm || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
   // 收过的岗位交完表、跳到没有表单的页面：留在这里，好点「标记为已投递」
-  if (busy || form.onForm || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
+  if (busy || form.onForm || wanted || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} jobs={jobs.value ?? []} focused={focused} forget={forget} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
   if (collected || jd || read?.jobLike || looksLikeJobUrl(page.url)) return <JobPage connection={connection} tabId={tabId} page={page} read={read} job={collected} openMain={openMain} />;
   return <OtherPage openMain={openMain} before={<CollectRow connection={connection} tabId={tabId} page={page} read={read} />} />;
 }
@@ -55,6 +59,11 @@ export function Overlay({ tabId, connection = pageConnection }: { tabId: number;
   const tell = (message: OverlayMessage) => void browser.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {});
 
   useEffect(() => tell({ type: 'OVERLAY_THEME', theme }), [theme]);
+  useEffect(() => {
+    const page = document.documentElement; const enter = () => tell({ type: 'OVERLAY_HOVER', on: true }); const leave = () => tell({ type: 'OVERLAY_HOVER', on: false });
+    page.addEventListener('pointerenter', enter); page.addEventListener('pointerleave', leave);
+    return () => { page.removeEventListener('pointerenter', enter); page.removeEventListener('pointerleave', leave); };
+  }, []);
   useEffect(() => {
     const changed = (info: { tabId: number; newZoomFactor: number }) => { if (info.tabId === tabId) zoom.current = info.newZoomFactor; };
     browser.tabs.onZoomChange.addListener(changed);

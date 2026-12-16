@@ -1,12 +1,12 @@
 // 这一页是哪个岗位、收过没有、匹配度生成到哪了
-import { useEffect, useRef, useState } from 'react';
-import { isMatchV2, sourceId, textLang, type Job, type JobPageRead, type OverlayMessage } from '../../contracts';
+import { useEffect, useState } from 'react';
+import { isMatchV2, sourceId, textLang, type Job, type JobPageRead } from '../../contracts';
 import { addJob } from '../../storage';
 import { collectedOn } from '../../storage/jobs';
 import { readMatchRuns, watchMatchRuns, type MatchProblem } from '../../storage/match-run';
 import type { PanelConnection } from '../sidepanel/connection';
 import type { Page } from './usePage';
-import { useStored } from './useStored';
+import { useRuns } from './useRuns';
 
 /** 网页刚打开时隔多久再读一次（毫秒）：很多招聘网站先给空壳，过几秒才放内容 */
 const EARLY = [400, 800, 1_200, 1_600]; const LATER = 2_000;
@@ -53,36 +53,23 @@ export function usePageJob(connection: Reads, tabId: number, url: string | undef
 }
 
 /** 收下这一页的岗位，接着在后台生成匹配度。点的时候重新读一遍：网页可能刚换了岗位 */
-export async function collectPage(connection: Reads, tabId: number, page: Page): Promise<Job> {
+/** given：网页上没有岗位描述时，用户粘贴的那段 */
+export async function collectPage(connection: Reads, tabId: number, page: Page, given?: string): Promise<Job> {
   const [read, tab] = await Promise.all([readPage(connection, tabId), browser.tabs.get(tabId).catch(() => null)]);
-  const text = read?.jd ?? pickedOn(read);
-  if (!read || !text) throw new Error('未能读取岗位描述，请在网页上选中后重试。');
+  const text = given?.trim() || (read?.jd ?? pickedOn(read));
+  if (!text) throw new Error('未能读取岗位描述，请在网页上选中后重试。');
   const id = crypto.randomUUID(); const lang = textLang(text); const url = tab?.url ?? page.url;
   const draft: Job = {
-    id, company: read.company, role: read.role, lang, jd: { id: sourceId.jd(id), kind: 'jd', lang, text, url },
+    id, company: read?.company ?? '', role: read?.role ?? '', lang, jd: { id: sourceId.jd(id), kind: 'jd', lang, text, url },
     interviewNotes: [], stage: 'collected', createdAt: new Date().toISOString(),
   };
   return await addJob(draft, all => collectedOn(all, { url, jd: text })) ?? draft;
 }
 
 export interface MatchState { working: boolean; problem?: MatchProblem; run: (jobId: string) => void }
-/** 这个岗位的匹配度在后台生成到哪了。run 只发一句话给后台，浮窗关了也会跑完 */
+/** 这个岗位的匹配度在后台生成到哪了 */
 export function useMatch(job: Job | undefined): MatchState {
-  const runs = useStored(readMatchRuns, watchMatchRuns);
-  const [asked, setAsked] = useState<string | null>(null);
-  const [lost, setLost] = useState(false);
-  const giveUp = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const id = job?.id ?? ''; const working = !!runs.value?.working.includes(id);
-  useEffect(() => { setAsked(null); clearTimeout(giveUp.current); }, [runs.value]);
-  // 后台万一被停掉，不会有人来说一声，隔一会儿自己看看
-  useEffect(() => { if (!working) return; const timer = setInterval(runs.retry, 5000); return () => clearInterval(timer); }, [working]);
-  useEffect(() => () => clearTimeout(giveUp.current), []);
-  const run = (jobId: string) => {
-    const failed = () => { setAsked(null); setLost(true); };
-    setAsked(jobId); setLost(false);
-    clearTimeout(giveUp.current); giveUp.current = setTimeout(failed, 5000);
-    browser.runtime.sendMessage({ type: 'MATCH_RUN', jobId } satisfies OverlayMessage).catch(failed);
-  };
-  const done = isMatchV2(job?.match);
-  return { working: !done && (working || (asked !== null && asked === id)), problem: done ? undefined : runs.value?.problems[id] ?? (lost ? { text: '未能开始生成，请重试。' } : undefined), run };
+  const runs = useRuns(readMatchRuns, watchMatchRuns);
+  const { working, problem } = runs.of(job?.id ?? ''); const done = isMatchV2(job?.match);
+  return { working: !done && working, problem: done ? undefined : problem, run: jobId => runs.ask(jobId, { type: 'MATCH_RUN', jobId }) };
 }

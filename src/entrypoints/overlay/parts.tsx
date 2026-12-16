@@ -7,6 +7,11 @@ export const DOC = <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />;
 export const IMPORT = <path d="M6 3h8l4 4v14H6zM14 3v4h4M12 17v-6M9.5 13.500L12 11l2.500 2.500" />;
 export const AGAIN = <path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15" />;
 
+export const PEN = <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />;
+export const BACK = <path d="M14.500 6l-6 6 6 6" />;
+export const COPY = <><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6.500A2.500 2.500 0 0013.500 4h-7A2.500 2.500 0 004 6.500v7A2.500 2.500 0 006.500 16H8" /></>;
+export const TRASH = <path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10 11v5M14 11v5" />;
+
 /** 进度圆环；ok 是打勾，spin 是一直转，score 是匹配度（不带 %） */
 export function Ring({ percent, kind }: { percent: number; kind?: 'ok' | 'spin' | 'score' }) {
   const around = 2 * Math.PI * 25;
@@ -15,5 +20,12 @@ export function Ring({ percent, kind }: { percent: number; kind?: 'ok' | 'spin' 
 }
 export const Status = ({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children?: ReactNode }) => <div className="stt">{icon}<div><b>{title}</b><small>{note}</small></div>{children}</div>;
 export const Heading = ({ title, note }: { title: string; note: string }) => <div className="jh"><b>{title}</b><small>{note}</small></div>;
+export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="bk" onClick={onClick}><Line>{BACK}</Line>返回</button>;
 export const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 export const words = (text: string) => `${text.length.toLocaleString()} 字`;
+/** 复制。http 网页里的浮窗用不了 navigator.clipboard，退回老办法 */
+export async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 往下用老办法 */ }
+  const box = document.createElement('textarea'); box.value = text; box.style.cssText = 'position:fixed;opacity:0'; document.body.append(box); box.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
+}

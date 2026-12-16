@@ -1,15 +1,22 @@
 // 网申页上的浮窗：点一下整页填好。照原型 app.html 的 ?p=side&pg2=fill
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, resumeFileFor, withApplyStarted, withFormDone, type FormInfoKey, type Job, type JobPageRead, type Lang } from '../../contracts';
+import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, limitFromField, openAnswerText, resumeFileFor, sameTitle, withApplyStarted, withFormDone, type AnswerAsk, type FormInfoKey, type Job, type JobPageRead, type Lang, type PageMessage } from '../../contracts';
 import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfile } from '../../storage';
+import { answerKey, clearAnswerRun, readAnswerRuns, watchAnswerRuns } from '../../storage/answer-run';
+import { answerTo } from '../../storage/answers';
 import { fillSlot } from '../../storage/fill-tabs';
 import type { PanelConnection } from '../sidepanel/connection';
-import type { FormWatch } from '../sidepanel/form-watch';
+import type { FormQuestion, FormWatch } from '../sidepanel/form-watch';
 import { useAutofill, type FillRecord, type FillState } from '../sidepanel/useAutofill';
+import { AnswerPage, limitText, ownWritings, type Asked } from './AnswerPage';
+import { FieldPage } from './FieldPage';
+import { MorePage } from './MorePage';
 import type { OpenMain } from './Overlay';
 import { CollectRow, MatchRow } from './JobPage';
-import { AGAIN, ALERT, DOC, Heading, hostOf, IMPORT, Line, Ring, Status } from './parts';
+import { AGAIN, ALERT, DOC, Heading, hostOf, IMPORT, Line, PEN, Ring, Status } from './parts';
+import type { FocusedBox } from './useFocused';
 import { langOn, type Page } from './usePage';
+import { useRuns, type RunState } from './useRuns';
 import { useStored } from './useStored';
 
 const NothingToFill = ({ children }: { children?: ReactNode }) => <Status icon={<Line className="ic bi">{DOC}</Line>} title="没有可自动填写的框" note="其余内容请在网页上填写">{children}</Status>;
@@ -23,8 +30,9 @@ function Lacking({ names, one, many, link }: { names: string[]; one: string; man
   return <>{rows.map(row => <div className={`pgr${row.wrap ? ' wrap' : ''}`} key={row.title}><Line>{ALERT}</Line><div title={row.title}><b>{row.title}</b><small>{row.note}</small></div><a className="r" aria-label={`去补充：${row.title}`} {...link}>去补充</a></div>)}</>;
 }
 
-interface Props { connection: PanelConnection; tabId: number; page: Page; form: FormWatch; /** 这一页上读到的岗位描述 */ read: JobPageRead | null; job?: Job; openMain: OpenMain; onBusy: (busy: boolean) => void; skeleton: ReactNode }
-export function FillPage({ connection, tabId, page, form, read, job, openMain, onBusy, skeleton }: Props) {
+interface Props { connection: PanelConnection; tabId: number; page: Page; form: FormWatch; /** 这一页上读到的岗位描述 */ read: JobPageRead | null; job?: Job; jobs: readonly Job[]; /** 用户在网页上点中的框 */ focused: FocusedBox | null; forget: () => void; openMain: OpenMain; onBusy: (busy: boolean) => void; skeleton: ReactNode }
+type View = { kind: 'answer'; asked: Asked; token?: string } | { kind: 'field' } | { kind: 'more' } | null;
+export function FillPage({ connection, tabId, page, form, read, job, jobs, focused, forget, openMain, onBusy, skeleton }: Props) {
   const lang = langOn(page, job);
   const memory = useMemo(() => fillSlot<FillRecord>(tabId), [tabId]);
   const { state, restored, start, stop, reset } = useAutofill({ connection, tabId, url: page.url, lang, job, look: form.look, memory });
@@ -32,6 +40,23 @@ export function FillPage({ connection, tabId, page, form, read, job, openMain, o
   const [marked, setMarked] = useState(false);
   const busy = state.phase === 'filling';
   useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy]);
+  const profile = useStored(readProfile, watchProfile).value;
+  const runs = useRuns(readAnswerRuns, watchAnswerRuns);
+  const [view, setView] = useState<View>(null); const [notice, setNotice] = useState('');
+  const questions = form.look?.questions ?? [];
+  // 点中开放题就打开那道题，点中别的空框列出能填的；点中已经有内容的框，不打断
+  const seen = useRef<FocusedBox | null>(null);
+  useEffect(() => {
+    if (!focused || busy || seen.current === focused) return;
+    seen.current = focused; setNotice('');
+    const asked = questions.find(one => one.frameId === focused.frameId && one.fieldToken === focused.field.questionToken);
+    if (asked) setView({ kind: 'answer', asked: { question: asked.question, lang, limit: asked.limit }, token: asked.fieldToken });
+    else setView(old => !focused.field.filled ? { kind: 'field' } : old?.kind === 'field' ? null : old);
+  }, [focused, busy]);
+  const keyOf = (asked: Pick<Asked, 'question' | 'lang'>) => job ? answerKey({ jobId: job.id, ...asked }) : '';
+  const generate = (asked: Asked, extra?: Pick<AnswerAsk, 'again' | 'dropOwn'>) => { if (job) runs.ask(keyOf(asked), { type: 'ANSWER_RUN', ask: { jobId: job.id, ...asked, ...extra } }); };
+  const back = (said = '') => { if (view?.kind === 'answer' && job && answerTo(job, view.asked.question, view.asked.lang)) void clearAnswerRun(keyOf(view.asked)); forget(); setView(null); setNotice(said); };
+  function open(asked: Asked, start: boolean, token?: string) { setNotice(''); setView({ kind: 'answer', asked, token }); if (start) generate(asked); }
   if (!restored) return <>{skeleton}</>;
 
   const group = job && groupOf(job);
@@ -39,6 +64,19 @@ export function FillPage({ connection, tabId, page, form, read, job, openMain, o
   // 网申表和岗位描述在同一页时，没导入简历也能先收岗位
   const jobRow = !job ? <CollectRow connection={connection} tabId={tabId} page={page} read={read} /> : read?.jd && <MatchRow job={job} openMain={openMain} />;
   if (form.look?.noProfile) return <>{heading}<Status icon={<Line className="ic bi">{IMPORT}</Line>} title="导入简历" note="用于自动填写网申" /><a className="btn pri cta" {...openMain({ page: 'resume' })}>去导入</a><div className="pgl">{jobRow}</div></>;
+
+  if (view && !busy && profile) {
+    if (view.kind === 'field' && focused) return <FieldPage connection={connection} tabId={tabId} target={focused} profile={profile} lang={lang} job={job} onBack={() => back()} onAsk={question => open({ question, lang, limit: limitFromField(focused.field) }, false)} />;
+    if (view.kind === 'more' && job) return <MorePage job={job} lang={lang} answers={(job.openAnswers ?? []).filter(one => !questions.some(q => one.lang === lang && sameTitle(q.question, one.question)))} onBack={() => back()} onOpen={(asked, start) => open(asked, start && !answerTo(job, asked.question, asked.lang))} />;
+    if (view.kind === 'answer') {
+      // 网站重画以后框的编号会变，翻页时又可能沿用同一个框、换了题目，所以题目一定要对得上
+      const same = questions.filter(one => sameTitle(one.question, view.asked.question)); const spot = same.find(one => one.fieldToken === view.token) ?? same[0];
+      const loose = !spot && focused && sameTitle(focused.field.label, view.asked.question) ? focused : null;
+      const onPage = spot ? { value: spot.value, fill: (text: string) => connection.ask(tabId, spot.frameId, { type: 'ANSWER_FIELD', fieldToken: spot.fieldToken, question: spot.question, value: text }).then(asFilled) }
+        : loose ? { value: '', fill: (text: string) => connection.fill(tabId, loose.frameId, loose.field.fieldToken, text) } : undefined;
+      return <AnswerPage key={view.asked.question} {...view.asked} lang={view.asked.lang} limit={spot?.limit ?? view.asked.limit} source={{ connection, tabId, page }} read={read} job={job} jobs={jobs} profile={profile} state={runs.of(keyOf(view.asked))} openMain={openMain} run={extra => generate({ ...view.asked, limit: spot?.limit ?? view.asked.limit }, extra)} onPage={onPage} onBack={back} />;
+    }
+  }
 
   const nothing = state.phase === 'ready' && !form.look?.pending.length; const reading = form.settling || !form.look;
   const finished = state.phase === 'done' && !state.stopped;
@@ -54,12 +92,29 @@ export function FillPage({ connection, tabId, page, form, read, job, openMain, o
       {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
       {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}
       <ResumeRow state={state} look={form.look} lang={lang} job={job} openMain={openMain} onPicked={() => { /* 刚才缺文件没传上的，回到能点的样子，再点一次补传。没有上传框的不动，提醒还在 */ if (state.phase === 'done' && state.resumeProblem) reset(); }} />
+      {profile && questions.map(one => {
+        const asked = { question: one.question, lang, limit: one.limit };
+        return <QuestionRow key={`${one.frameId} ${one.fieldToken}`} one={one} job={job} lang={lang} own={ownWritings(profile, asked, job)[0]?.value} state={runs.of(keyOf(asked))} disabled={busy} onOpen={start => open(asked, start, one.fieldToken)} />;
+      })}
+      {job && !busy && <div className="pgr"><Line>{PEN}</Line><div><b>其他开放题</b><small>网页上未列出的题目和已有回答</small></div><button type="button" className="r" aria-label="其他开放题" onClick={() => { setNotice(''); setView({ kind: 'more' }); }}>查看</button></div>}
       {jobRow}
     </div>
+    <p role="status" className={notice ? 'sub moved' : 'sr-only'}>{notice}</p>
     {error && <p role="alert" className="fail">{error}</p>}
     {group === 'todo' && (finished || (nothing && !reading)) && <button type="button" className="btn cta" onClick={() => void mark()}>标记为已投递</button>}
     {marked && group === 'submitted' && <p role="status" className="sub moved">已移到「已投递」</p>}
   </>;
+}
+
+const asFilled = (answer: PageMessage | null) => answer?.type === 'FILL_RESULT' ? answer : { ok: false, error: '网页没有响应' };
+/** 列表里的一道开放题。没有回答时点了就开始生成；写过、生成过的先打开看 */
+function QuestionRow({ one, job, lang, own, state, disabled, onOpen }: { one: FormQuestion; job?: Job; lang: Lang; own?: string; state: RunState; disabled: boolean; onOpen: (start: boolean) => void }) {
+  const answer = answerTo(job, one.question, lang); const there = one.value.trim();
+  const placed = !!there && [own, answer && openAnswerText(answer)].some(text => text?.trim() === there);
+  const label = state.working ? '查看' : placed ? '已填入' : answer || own ? '查看回答' : '生成回答';
+  const note = state.working ? '正在生成回答' : state.problem && !answer ? '回答未生成' : `开放题，${limitText(one.limit)}${there && !placed ? '，网页上已有内容' : ''}`;
+  return <div className="pgr"><Line>{PEN}</Line><div title={one.question}><b>{one.question}</b><small className={state.problem && !answer && !state.working ? 'wn' : undefined} aria-live="polite">{note}</small></div>
+    {!disabled && <button type="button" className={`r${placed ? ' done' : ''}`} aria-label={`${label}：${one.question}`} onClick={() => onOpen(!answer && !own && !state.working && !state.problem && !!job)}>{label}</button>}</div>;
 }
 
 function Progress({ state, onStart, onStop }: { state: FillState; onStart: () => void; onStop: () => void }) {

@@ -34,6 +34,8 @@ export type PanelRequest =
   | { type: 'SCAN_FORM' }
   /** v0.3 自动填写：填扫出来的某一格，回 FILL_RESULT。框里已经有内容的不动 */
   | { type: 'AUTOFILL_FIELD'; fieldToken: string; value: AutoValue }
+  /** v0.3 开放题：把回答填进扫出来的那道题，回 FILL_RESULT。题目和 question 对不上就不填 */
+  | { type: 'ANSWER_FIELD'; fieldToken: string; question: string; value: string }
   /** v0.3 自动填写：点一次「＋ 添加」，等新的框出来，回 FILL_RESULT */
   | { type: 'ADD_ENTRY'; token: string }
   /** v0.3 自动填写：把简历文件放进扫出来的上传框，回 FILL_RESULT。data 是 base64 */
@@ -93,6 +95,12 @@ export interface FocusedField {
   maxLength: number | null;
   /** 只有原生 <select> 有：每个选项的文字。自己画的下拉框认不出来，侧边栏退回成复制 */
   options: string[] | null;
+  /** 不是用户点进去的，是网站自己把光标放进来的 */
+  auto?: true;
+  /** 框里已经有内容 */
+  filled?: true;
+  /** 多行框：和开放题清单（FormScan.questions）里的 fieldToken 对得上 */
+  questionToken?: string;
 }
 
 export type ExtensionMessage = PanelRequest | PageMessage;
@@ -109,6 +117,7 @@ const TYPES: readonly ExtensionMessage['type'][] = [
   'FILL_RESULT',
   'SCAN_FORM',
   'AUTOFILL_FIELD',
+  'ANSWER_FIELD',
   'ADD_ENTRY',
   'UPLOAD_FILE',
   'FORM_SCANNED',
@@ -142,6 +151,8 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
         (m.options === null || (Array.isArray(m.options) && m.options.every((o) => typeof o === 'string')));
     case 'AUTOFILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof (m.value as AutoValue | undefined)?.value === 'string' && typeof (m.value as AutoValue).target === 'string';
+    case 'ANSWER_FIELD':
+      return [m.fieldToken, m.question, m.value].every((v) => typeof v === 'string');
     case 'UPLOAD_FILE':
       return [m.fieldToken, m.name, m.mime, m.data].every((v) => typeof v === 'string');
     case 'ADD_ENTRY':
@@ -149,7 +160,8 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
     case 'FORM_SCANNED': {
       const scan = m.scan as FormScan | undefined;
       return !!scan && Array.isArray(scan.fields) && Array.isArray(scan.adders) &&
-        scan.fields.every((f) => !!f && typeof f.fieldToken === 'string' && typeof f.label === 'string' && typeof f.value === 'string');
+        scan.fields.every((f) => !!f && typeof f.fieldToken === 'string' && typeof f.label === 'string' && typeof f.value === 'string') &&
+        (scan.questions === undefined || (Array.isArray(scan.questions) && scan.questions.every((q) => !!q && typeof q.fieldToken === 'string' && typeof q.question === 'string' && typeof q.value === 'string')));
     }
     case 'FILL_RESULT':
       return typeof m.ok === 'boolean';

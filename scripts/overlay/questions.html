@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>虚构网申：附加问题</title>
+<!-- 测试用的网申表：开放题。内容都是虚构的。?none 没有开放题；?one 一道；?trap 表在抢焦点的对话框里；?stubborn 网页不让改；默认三道，加上不该算的 -->
+<style>body{font:15px/1.6 sans-serif;max-width:640px;margin:32px}label{display:block;margin:12px 0}input,select,textarea,[contenteditable]{display:block;width:360px;min-height:28px;border:1px solid #999}dialog{width:420px}</style>
+<h1>申请职位</h1><form onsubmit="window.submitted = true; return false"><div id="page"></div><button>提交申请</button><button type="button" id="next">下一步</button></form>
+<script>
+const q = location.search; const page = document.getElementById('page');
+const basics = ['姓名', '邮箱', '手机'].map((n) => `<label>${n}<input name="${n}"></label>`).join('');
+const WHY = '<label for="why" id="t1">为什么想加入我们 *</label><textarea id="why" maxlength="300"></textarea>';
+const MORE = `<div><div class="field-label">请讲一个你做过的项目，说明你负责的部分</div><div><textarea id="project"></textarea><span>0 / 500</span></div></div>
+<label id="l3">What would you build in your first month? (max 120 words)</label><div id="build" contenteditable="true" role="textbox" aria-labelledby="l3"></div>`;
+const NOT = '<label>是否接受调剂<textarea id="yesno"></textarea></label><label>为什么选这个城市<select id="city"><option value="">请选择</option><option>离家近</option></select></label><label>学历<select id="degree"><option value="">请选择</option><option>本科</option><option>硕士</option><option>博士</option></select></label>';
+page.innerHTML = basics + (q.includes('none') ? '' : q.includes('one') ? WHY : WHY + MORE + NOT);
+document.getElementById('next').onclick = () => { // 网站沿用同一个框，只换题目
+  if (q.includes('reuse')) { document.getElementById('t1').textContent = '讲一次你失败的经历'; document.getElementById('why').value = ''; return; }
+  page.innerHTML = '<label>讲一次你失败的经历<textarea id="fail"></textarea></label>';
+};
+if (q.includes('stubborn')) document.getElementById('why').addEventListener('input', (e) => { e.target.value = ''; });
+if (q.includes('trap')) { // 照常见组件库的三种做法：焦点跑到外面就拉回来、一离开就拉回来、隔 50 毫秒看一眼
+  const box = document.createElement('div'); box.setAttribute('role', 'dialog'); box.tabIndex = -1; box.append(page); document.body.append(box); window.stolen = 0;
+  let last = document.getElementById('why'); const back = () => { window.stolen++; last.focus(); };
+  document.addEventListener('focusin', (e) => { if (box.contains(e.target)) last = e.target; else back(); });
+  box.addEventListener('focusout', () => requestAnimationFrame(() => { if (!box.contains(document.activeElement)) back(); }));
+  setInterval(() => { if (document.activeElement === document.body) back(); }, 50);
+  last.focus();
+}
+const values = () => Object.fromEntries(['why', 'project', 'build', 'yesno', 'fail'].map((id) => { const e = document.getElementById(id); return [id, e ? e.value ?? e.textContent : null]; }));
+const title = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.x + 20, y: r.y + 12 }; };
+</script></html>

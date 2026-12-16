@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { fieldTitle, planAutofill, strictTargets, type AutofillPlan, type Job, type Lang, type Profile } from '../../contracts';
+import { fieldTitle, planAutofill, strictTargets, type AutofillPlan, type Job, type Lang, type PageQuestion, type Profile } from '../../contracts';
 import { readProfile } from '../../storage';
 import type { PanelConnection } from './connection';
 
+export interface FormQuestion extends PageQuestion { frameId: number }
 /** 看一眼当前网页：有哪些框，其中哪些现在就能填 */
 export interface FormLook {
   /** 每个框、每个「添加」按钮一个记号。网站翻页时换框不换网址，靠它认出已经是另一页 */
@@ -11,6 +12,8 @@ export interface FormLook {
   pending: string[];
   /** 认得出两个以上的资料框或「添加」按钮，像网申表 */
   formLike: boolean;
+  /** 这一页的开放题，和在哪个框架里 */
+  questions: FormQuestion[];
   /** 一点资料都没有：照样给按钮，点了再提醒去导入 */
   noProfile: boolean;
   /** 会上传的简历文件名 */
@@ -27,7 +30,7 @@ export const isEmptyProfile = (profile: Profile) => !profile.fields.length && !O
 type Watched = Pick<PanelConnection, 'frames' | 'ask'>;
 export async function lookAtForm(connection: Watched, tabId: number, frames: number[], ctx: { profile: Profile; lang: Lang; job?: Job }): Promise<FormLook | null> {
   const answers = await Promise.all(frames.map(async (frameId) => ({ frameId, answer: await connection.ask(tabId, frameId, { type: 'SCAN_FORM' }) })));
-  const look: FormLook = { keys: [], pending: [], formLike: false, noProfile: isEmptyProfile(ctx.profile) }; let read = false;
+  const look: FormLook = { keys: [], pending: [], questions: [], formLike: false, noProfile: isEmptyProfile(ctx.profile) }; let read = false;
   for (const { frameId, answer } of answers) {
     if (answer?.type !== 'FORM_SCANNED') continue;
     read = true;
@@ -42,6 +45,7 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     if (scan.fields.some((f) => f.fileLang)) look.langSlot = true;
     if (plan.uploads[0]) { look.upload ??= plan.uploads[0].file.name; look.resumeLang ??= plan.uploads[0].lang; }
     look.keys.push(...names.values());
+    look.questions.push(...(scan.questions ?? []).map((q) => ({ ...q, frameId })));
     look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));
   }
   return read ? look : null;
@@ -99,7 +103,7 @@ export function useFormWatch(connection: Watched, tabId: number | undefined, url
           if (look && shape !== look.keys.join()) { shape = look.keys.join(); changed = Date.now(); }
           const settling = !!look && !look.pending.length && Date.now() - changed < SETTLED_AFTER;
           const before = seen.current?.tabId === tabId ? seen.current.url : null;
-          const onForm = !!look && (look.formLike || (before !== null && ((look.pending.length > 0 && origin(before) === origin(url)) || ((look.keys.length > 0 || settling) && place(before) === place(url)))));
+          const onForm = !!look && (look.formLike || (before !== null && (((look.pending.length > 0 || look.questions.length > 0) && origin(before) === origin(url)) || ((look.keys.length > 0 || settling) && place(before) === place(url)))));
           const next = { look, onForm, settling, checked: true, seen: before !== null && origin(before) === origin(url) };
           setWatch((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
         } catch { frames = []; if (active) setWatch((old) => (old.look || !old.checked ? { ...NOTHING, checked: true } : old)); }
