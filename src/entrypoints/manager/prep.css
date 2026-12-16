@@ -28,28 +28,37 @@
 .dlg .addnote { display: grid; gap: 14px; }
 .dlg .addnote .acts { margin-top: 4px; }
 
-/* 题目卡片，能翻面 */
+/* 题目墙上的小卡片 */
 .fw { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.fc { height: 216px; perspective: 1400px; cursor: pointer; min-width: 0; }
-.fi { position: relative; height: 100%; transition: transform .5s cubic-bezier(.3, .7, .2, 1); transform-style: preserve-3d; }
-.fc.flip .fi { transform: rotateY(180deg); }
-.ff, .fb { position: absolute; inset: 0; backface-visibility: hidden; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: flex; flex-direction: column; overflow: hidden; overflow-wrap: anywhere; }
-.fb { transform: rotateY(180deg); background: var(--card2); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
-.fb > * { flex: none; }
-.fc:hover :is(.ff, .fb) { border-color: var(--ink3); }
+.qc { height: 216px; min-width: 0; display: flex; flex-direction: column; text-align: left; overflow: hidden; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; }
+.qc:hover { border-color: var(--ink3); }
+.fw .qc:focus-visible { outline: 0; border-color: var(--ink2); }
+.qc :is(.q, .bs) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+.qc .q { -webkit-line-clamp: 3; font-size: 15px; font-weight: 600; line-height: 1.5; margin-top: 14px; }
+.qc .bs { -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.5; color: var(--ink2); margin-top: auto; }
+.qc .flags { font-size: 12px; color: var(--ink2); margin-top: 4px; }
 .fh { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex: none; }
-.ff .q { border: 0; background: none; padding: 0; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.5; margin-top: 14px; color: var(--ink); border-radius: 4px; }
-.fc:not(.bigc) .ff .q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
-.ff .bs { font-size: 12.5px; line-height: 1.5; color: var(--ink2); margin-top: auto; }
-.fc:not(.bigc) .ff .bs { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
-.ff .flags { font-size: 12px; color: var(--ink2); margin-top: 4px; }
-.fb h4 { font-size: 12.5px; color: var(--ink2); font-weight: 600; margin: 14px 0 4px; }
-.fb p, .fb ol, .fb ul { font-size: 14px; line-height: 1.6; margin: 0; }
-.fb :is(ol, ul) { padding-left: 20px; }
-.fb .suggestions { color: var(--wt); }
-.fb .suggestions ul { font-size: 13px; }
-.fb .fill { background: none; color: var(--wt); }
-.fb section > .btn { margin-top: 12px; }
+
+/* 回答内容：点开的大卡片和练习卡背面共用 */
+.ans h4 { font-size: 13px; color: var(--ink2); font-weight: 600; margin: 22px 0 6px; }
+.ans :is(p, ol, ul) { font-size: 16px; line-height: 1.7; margin: 0; }
+.ans :is(ol, ul) { padding-left: 22px; }
+.ans .bs { font-size: 13px; line-height: 1.5; color: var(--ink2); margin-top: 8px; }
+.ans .suggestions { color: var(--wt); }
+.ans .suggestions ul { font-size: 15px; }
+.ans .fill { background: none; color: var(--wt); }
+.ans section > .btn { margin-top: 12px; }
+
+/* 点开的大卡片。高度固定，换题时底下的按钮不挪位置 */
+.dlg.qa { width: 800px; height: min(84vh, 720px); padding: 0; border-radius: 20px; overflow: hidden; overflow-wrap: anywhere; }
+.dlg.qa[open] { display: flex; flex-direction: column; }
+.qa .hd { flex: none; display: flex; align-items: center; gap: 12px; padding: 18px 22px 12px 36px; }
+.qa .count { margin-left: auto; }
+.qa .ans { flex: 1; min-height: 0; overflow: auto; padding: 8px 36px 32px; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
+.qa .ans:focus-visible { outline: 0; }
+.qa .ans h3 { font-size: 21px; line-height: 1.45; margin: 0; }
+.qa .ft { flex: none; display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 36px; border-top: 1px solid var(--line); }
+.qa .ft .pri { margin-left: auto; }
 .mk { font-size: 12px; font-weight: 600; }
 .mk.ok { color: var(--okt); }
 .mk.again { color: var(--wt); }
@@ -67,22 +76,21 @@
 .pdots button.again::before { background: var(--c0); }
 .pdots button[aria-current=true]::before { background: var(--ink); }
 .pdots .count { margin-left: auto; flex: none; padding-left: 12px; }
-.fc.bigc { height: 400px; }
-.bigc :is(.ff, .fb) { padding: 36px 44px; border-radius: 24px; }
-.bigc .ff { overflow: auto; }
-.bigc .ff .q { font-size: 26px; line-height: 1.4; margin-top: auto; padding-top: 14px; }
-.bigc .ff .bs { font-size: 14px; margin-top: 16px; }
-.bigc .ff > :last-child { margin-bottom: auto; }
-.bigc .ff .flags { font-size: 13px; margin-top: 8px; }
-.bigc .q2 { font-size: 15px; font-weight: 600; margin-top: 16px; }
-.bigc .fb h4 { font-size: 13px; margin-top: 20px; }
-.bigc .fb :is(.answer, .exp p, ol) { font-size: 16px; line-height: 1.65; }
-.bigc .fb .suggestions ul { font-size: 15px; }
+.fc { height: 400px; perspective: 1400px; cursor: pointer; min-width: 0; }
+.prac .fc:focus-visible { outline: 0; }
+.fi { position: relative; height: 100%; transition: transform .5s cubic-bezier(.3, .7, .2, 1); transform-style: preserve-3d; }
+.fc.flip .fi { transform: rotateY(180deg); }
+.ff, .fb { position: absolute; inset: 0; backface-visibility: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 36px 44px; display: flex; flex-direction: column; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; scrollbar-color: var(--ink3) transparent; }
+.fb { transform: rotateY(180deg); background: var(--card2); }
+.fb > * { flex: none; }
+.fc:hover :is(.ff, .fb) { border-color: var(--ink3); }
+.ff .q { border: 0; background: none; padding: 14px 0 0; text-align: left; font-size: 26px; font-weight: 600; line-height: 1.4; margin: auto 0; color: var(--ink); border-radius: 4px; }
+.fb .q2 { font-weight: 600; margin-top: 16px; }
 .prac .hint { text-align: center; margin: 18px 0 22px; }
 .pbtn { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .pbtn .btn { min-width: 108px; }
 .pbtn .btn:not(.pri) { background: var(--card); border: 1px solid var(--line); }
 .pbtn .btn.again { color: var(--wt); }
 @media (max-width: 1250px) { .prep .left { grid-column: span 4; } .prep .right { grid-column: span 8; } .fw { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 820px) { .prep :is(.left, .right) { grid-column: 1 / -1; } .prep .left { position: static; max-height: none; } .bigc :is(.ff, .fb) { padding: 24px; } .bigc .ff .q { font-size: 21px; } }
+@media (max-width: 820px) { .prep :is(.left, .right) { grid-column: 1 / -1; } .prep .left { position: static; max-height: none; } .ff, .fb { padding: 24px; } .ff .q { font-size: 21px; } .qa .hd { padding: 14px 14px 10px 20px; } .qa .ans { padding: 8px 20px 24px; } .qa .ft { padding: 12px 20px; } }
 @media (max-width: 560px) { .fw { grid-template-columns: minmax(0, 1fr); } }

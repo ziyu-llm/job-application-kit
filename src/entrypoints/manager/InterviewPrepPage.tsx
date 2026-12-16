@@ -8,7 +8,7 @@ import { updateJobs } from '../../storage';
 import { Dialog } from '../../ui/Dialog';
 import { ScoreRing } from '../../ui/ScoreRing';
 import { companyName, roleName } from './JobDetail';
-import { PrepCard } from './PrepCard';
+import { PrepCard, PrepDialog, PrepTile } from './PrepCard';
 import { Problem } from './problem';
 import type { InterviewPackGenerator } from './useInterviewPack';
 import './prep.css';
@@ -48,10 +48,12 @@ export function InterviewPrepPage({ jobs, loadError, jobId, generator, navigate,
 function JobPrep({ job, missing, picker, onAdd, generator, navigate, notify }: Pick<Props, 'generator' | 'navigate' | 'notify'> & { job?: Job; missing: boolean; picker: React.ReactNode; onAdd: () => void }) {
   const [scope, setScope] = useState<PrepDeckScope>('all');
   const [practice, setPractice] = useState<{ scope: PrepDeckScope; index: number } | null>(null);
-  const [flipped, setFlipped] = useState<readonly string[]>([]);
+  /** 点开看的是当前筛选里的第几张 */
+  const [open, setOpen] = useState<number | null>(null);
   const [confirm, setConfirm] = useState(false);
   const pack = job?.interviewPack;
   const deck = pack ? prepDeck(pack, 'all') : [];
+  const shown = pack ? prepDeck(pack, scope) : [];
   if (job && pack && practice) return <Practice job={job} pack={pack} scope={practice.scope} start={practice.index} notify={notify} onExit={() => setPractice(null)} />;
 
   const busy = !!job && generator.working.includes(job.id);
@@ -81,8 +83,7 @@ function JobPrep({ job, missing, picker, onAdd, generator, navigate, notify }: P
           {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 道题缺少依据，已移除。</p>}
           {(changes.added > 0 || changes.removed > 0) && <p className="warn tipline changed" role="status">题库生成后{[changes.added && `新增 ${changes.added} 篇`, changes.removed && `删除 ${changes.removed} 篇`].filter(Boolean).join('、')}面经，重新生成后生效。</p>}
           {deck.length ? <><div className="tabs"><div className="seg" role="group" aria-label="题目类型">{groups.map(group => <button type="button" key={group.key} aria-pressed={scope === group.key} onClick={() => setScope(group.key)}>{group.label}<span className="n">{group.count}</span></button>)}</div></div>
-            <div className="fw">{prepDeck(pack, scope).map((card, index) => { const key = prepCardKey(card); return <PrepCard key={key} card={card} lang={pack.lang} mark={pack.marks?.[key]} flipped={flipped.includes(key)}
-              onFlip={() => setFlipped(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])} onPractice={() => setPractice({ scope, index })} />; })}</div></>
+            <div className="fw">{shown.map((card, index) => { const key = prepCardKey(card); return <PrepTile key={key} card={card} mark={pack.marks?.[key]} onOpen={() => setOpen(index)} />; })}</div></>
             : <section className="tile"><div className="empty tall"><b>未生成可用的题目</b>可添加面经后重新生成。</div></section>}
         </>}
         {job && !pack && <section className="tile"><div className="empty tall"><b>{companyName(job)} 尚未开始准备</b>
@@ -90,6 +91,7 @@ function JobPrep({ job, missing, picker, onAdd, generator, navigate, notify }: P
           <div className="acts"><button type="button" className="btn big2" onClick={onAdd}>添加面经</button><button type="button" className="btn pri big2" disabled={busy} onClick={generate}>{busy ? '正在生成…' : problem ? '重试' : '生成模拟面试题库'}</button></div></div></section>}
       </div>
     </div>
+    {pack && open !== null && shown[open] && <PrepDialog deck={shown} index={open} lang={pack.lang} marks={pack.marks ?? {}} onMove={setOpen} onClose={() => setOpen(null)} onPractice={() => { setOpen(null); setPractice({ scope, index: open }); }} />}
     {confirm && <Dialog title="重新生成题库" onClose={() => setConfirm(false)}><p>生成后将替换当前题库，练习标记一并清空。</p><div className="acts"><button type="button" className="btn big2" onClick={() => setConfirm(false)}>取消</button><button type="button" className="btn pri big2" onClick={generate}>重新生成</button></div></Dialog>}
   </section>;
 }
@@ -173,7 +175,7 @@ function Practice({ job, pack, scope, start, notify, onExit }: { job: Job; pack:
     <div className="top"><button type="button" className="lnk" onClick={onExit}>‹ 退出练习</button><span className="sub rt">{companyName(job)}，{roleName(job)}</span></div>
     <div className="pdots">{deck.map((item, at) => { const mark = marks[prepCardKey(item)]; return <button type="button" key={prepCardKey(item)} className={mark} title={`第 ${at + 1} 题`} aria-label={`第 ${at + 1} 题${mark ? `，${PREP_MARK_LABELS[mark]}` : ''}`} aria-current={at === index ? 'true' : undefined} onClick={() => move(at)} />; })}
       <span className="sub count" role="status">第 {index + 1} / {deck.length} 题，已掌握 {count('ok')} 道</span></div>
-    <PrepCard key={prepCardKey(card)} big card={card} lang={pack.lang} mark={marks[prepCardKey(card)]} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
+    <PrepCard key={prepCardKey(card)} card={card} lang={pack.lang} mark={marks[prepCardKey(card)]} flipped={flipped} onFlip={() => setFlipped(!flipped)} />
     <p className="sub hint">点击卡片翻面。快捷键：← → 切换，空格翻面，1 待巩固，2 已掌握</p>
     <div className="pbtn"><button type="button" className="btn big2" disabled={index === 0} onClick={() => move(index - 1)}>上一题</button><button type="button" className="btn big2 again" onClick={() => void rate('again')}>待巩固</button><button type="button" className="btn pri big2" onClick={() => void rate('ok')}>已掌握</button><button type="button" className="btn big2" disabled={index === deck.length - 1} onClick={() => move(index + 1)}>下一题</button></div>
   </section>;

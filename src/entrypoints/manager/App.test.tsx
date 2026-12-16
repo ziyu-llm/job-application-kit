@@ -1055,12 +1055,13 @@ describe('面试准备页', () => {
     await hash(managerHash({ page: 'prep', jobId: job.id }));
     await render();
   }
-  const cards = () => [...host.querySelectorAll<HTMLElement>('.fw .fc')];
+  const cards = () => [...host.querySelectorAll<HTMLElement>('.fw .qc')];
   const titles = () => cards().map(card => card.querySelector('.q')?.textContent);
   const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('.tabs .seg button')];
   const tab = (label: string) => act(async () => tabs().find(item => item.textContent!.startsWith(label))!.click());
   const within = (element: HTMLElement, text: string) => act(async () => [...element.querySelectorAll('button')].find(item => item.textContent === text)!.click());
-  const big = () => host.querySelector<HTMLElement>('.fc.bigc')!;
+  const big = () => host.querySelector<HTMLElement>('.prac .fc')!;
+  const opened = () => host.querySelector<HTMLDialogElement>('dialog.qa')!;
   const key = (k: string) => act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); await new Promise(resolve => setTimeout(resolve, 0)); });
   const marksOf = async () => (await readJobs())[0]!.interviewPack!.marks;
 
@@ -1116,7 +1117,7 @@ describe('面试准备页', () => {
     expect((await readJobs())[0]!.interviewNotes).toEqual(both);
   });
 
-  it('生成：连点只调用一次，用最新的面经；切走再回来还在生成；卡片正面是题目和依据，背面不带标签和出处', async () => {
+  it('生成：连点只调用一次，用最新的面经；切走再回来还在生成；卡片上是题目和依据，点开看回答，不带标签和出处', async () => {
     const match = matchFixture({ gaps: ['暂缺流处理经历'] });
     const base = jobFixture('练习/英文', { lang: 'zh', tailoring: { ...tailoringFixture, lang: 'en' }, match });
     const job = { ...addInterviewNote(base, { text: 'Backend interview\nDescribe a deployment you worked on.', url: 'https://example.com/backend' }, 'basis'), group: 'submitted' as const };
@@ -1161,26 +1162,27 @@ describe('面试准备页', () => {
 
     expect(tabs().map(item => item.textContent)).toEqual(['全部3', '项目深挖1', '你的短板1', '项目追问1']);
     const [first, second, third] = cards();
-    expect(first!.querySelector('.ff .tag')?.textContent).toBe('项目深挖');
+    expect(first!.querySelector('.tag')?.textContent).toBe('项目深挖');
     expect(first!.querySelector('.q')?.textContent).toBe('Describe a deployment you worked on.');
     expect(first!.querySelector('.bs')?.textContent).toBe('出自面经：Describe a deployment you worked on.');
     expect(first!.querySelector('.flags')?.textContent).toBe('1 处待补充');
-    // 看不见的那一面不能点、Tab 也到不了
-    expect(first!.querySelector<HTMLElement>('.fb')!.inert).toBe(true);
+    expect(first!.querySelector('.answer')).toBeNull();
     await act(async () => first!.click());
-    expect(first!.classList.contains('flip')).toBe(true);
-    expect(first!.querySelector<HTMLElement>('.ff')!.inert).toBe(true);
-    expect([...first!.querySelectorAll('.fb .outline li')].map(li => li.textContent)).toEqual(['交代脚本的用途', '说明如何核对效果']);
-    expect(first!.querySelector('.answer')?.textContent).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
-    expect(first!.textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
-    expect(first!.querySelector('mark.fill')?.textContent).toBe('【填：验证办法】');
-    await within(first!, '返回题目');
-    expect(first!.classList.contains('flip')).toBe(false);
+    expect(opened().querySelector('h3')?.textContent).toBe('Describe a deployment you worked on.');
+    expect(opened().querySelector('.bs')?.textContent).toBe('出自面经：Describe a deployment you worked on.');
+    expect([...opened().querySelectorAll('.outline li')].map(li => li.textContent)).toEqual(['交代脚本的用途', '说明如何核对效果']);
+    expect(opened().querySelector('.answer')?.textContent).toBe(result.interviewPack.questions[0]!.answer.map(sentence => sentence.text).join(' '));
+    expect(opened().textContent).not.toMatch(/通用知识|关于公司|承认差距|深度履历/);
+    expect(opened().querySelector('mark.fill')?.textContent).toBe('【填：验证办法】');
+    await click('下一题');
     expect(second!.querySelector('.bs')?.textContent).toBe('差距：暂缺流处理经历');
     expect(second!.querySelector('.flags')).toBeNull();
-    expect(second!.querySelector('.fb')?.textContent).toContain('这道题未生成参考回答');
+    expect(opened().textContent).toContain('这道题未生成参考回答');
     expect(third!.querySelector('.q')?.textContent).toBe(history.title);
-    expect([...third!.querySelectorAll('.chain li')].map(li => li.textContent)).toEqual(result.interviewPack.drillDowns[0]!.chain);
+    await click('下一题');
+    expect([...opened().querySelectorAll('.chain li')].map(li => li.textContent)).toEqual(result.interviewPack.drillDowns[0]!.chain);
+    await clickElement('dialog.qa [aria-label="关闭"]');
+    expect(opened()).toBeNull();
 
     // 别处换掉了面经：提醒重新生成；依据照旧显示引句
     const latest = (await readJobs())[0]!;
@@ -1258,9 +1260,16 @@ describe('面试准备页', () => {
       await click('开始练习');
       // 和题目墙一样：先项目深挖，再技术基础，最后项目追问
       expect(count()).toBe('第 1 / 4 题，已掌握 0 道'); expect(front()).toBe('题目 q2');
-      expect(big().querySelector('.bs')?.textContent).toBe('岗位描述写了：开发并维护组内服务。');
+      // 正面只有类型和题目，依据在背面
+      expect(big().querySelector('.ff')?.textContent).toBe('项目深挖题目 q2');
+      expect(big().querySelector('.fb .bs')?.textContent).toBe('岗位描述写了：开发并维护组内服务。');
+      // 看不见的那一面不能点、Tab 也到不了
+      expect(big().querySelector<HTMLElement>('.fb')!.inert).toBe(true);
       expect(button('上一题').disabled).toBe(true);
       await key(' '); expect(big().classList.contains('flip')).toBe(true);
+      expect(big().querySelector<HTMLElement>('.ff')!.inert).toBe(true);
+      // 焦点在整张卡片上，不落到「返回题目」，免得它外面多一圈蓝框
+      expect(document.activeElement).toBe(big());
       expect(big().querySelector('.answer')?.textContent).toBe('q2 的参考回答。');
       await key(' '); expect(big().classList.contains('flip')).toBe(false);
       await key(' ');
@@ -1311,9 +1320,28 @@ describe('面试准备页', () => {
       await clickElement('.pdots button:nth-child(2)'); expect(front()).toBe('题目 q3');
       await click('‹ 退出练习');
       await tab('全部');
-      await act(async () => cards()[2]!.click()); await within(cards()[2]!, '从这题开始练习');
+      await act(async () => cards()[2]!.click()); await within(opened(), '从这题开始练习');
       expect(count()).toBe('第 3 / 4 题，已掌握 0 道'); expect(front()).toBe('题目 q3');
     });
+  });
+
+  it('点开的大卡片：← → 和按钮切题，只在筛出来的题里切；点旁边关闭，在里面按下拖到外面不关', async () => {
+    const question = (id: string, type: InterviewQuestion['type']): InterviewQuestion => ({ id, type, question: `题目 ${id}`, basis: { kind: 'jd', sourceId: sourceId.jd('open'), quote: '开发并维护组内服务。' }, outline: [`${id} 的思路`], answer: [] });
+    await openPrep(jobFixture('open', { interviewPack: { lang: 'zh', noteIds: [], createdAt: '2026-12-10T00:00:00Z', drillDowns: [], marks: { q3: 'again' },
+      questions: [question('q1', 'basics'), question('q2', 'project'), question('q3', 'basics')] } }));
+    await tab('技术基础');
+    await act(async () => cards()[0]!.click());
+    const at = () => [opened().querySelector('h3')?.textContent, opened().querySelector('.count')?.textContent];
+    expect(at()).toEqual(['题目 q1', '第 1 / 2 题']); expect(button('上一题').disabled).toBe(true);
+    await key('ArrowLeft'); expect(at()[0]).toBe('题目 q1');
+    await key('ArrowRight'); expect(at()).toEqual(['题目 q3', '第 2 / 2 题']); expect(button('下一题').disabled).toBe(true);
+    expect(opened().querySelector('.mk')?.textContent).toBe('待巩固');
+    expect(opened().querySelector('.outline')?.textContent).toBe('q3 的思路');
+    await click('上一题'); expect(at()[0]).toBe('题目 q1');
+    vi.spyOn(opened(), 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 800, 600));
+    const mouse = (type: string, x: number) => act(async () => { opened().dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 300 })); });
+    await mouse('mousedown', 200); await mouse('click', 20); expect(opened()).not.toBeNull();
+    await mouse('mousedown', 20); await mouse('click', 20); expect(opened()).toBeNull();
   });
 
   it('v0.1 的旧题库（题目没有类型）：依据是差距的进「你的短板」，其余进「其他」；能练习；打开时存着的数据不改', async () => {
@@ -1334,7 +1362,7 @@ describe('面试准备页', () => {
     expect(await marksOf()).toEqual({ q1: 'ok' });
   });
 
-  it('多版回答：正面写几版；背面切换版本，经历、思路、回答、【填】、可自行补充都跟着换；换一张卡回到第 1 版', async () => {
+  it('多版回答：卡片上写几版；背面切换版本，经历、思路、回答、【填】、可自行补充都跟着换；换一张卡回到第 1 版', async () => {
     const said = (id: string, text: string, extra: Partial<SourcedSentence> = {}): SourcedSentence => ({ id, text, kind: 'general', citations: [], placeholder: null, ...extra });
     const version = (n: number, experience: string, label: string): AnswerVersion => ({
       experience: said(prepVersionSentenceId('q1', n, 'e'), experience, { kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: label }] }),
