@@ -2,7 +2,7 @@
 
 /** 国家和地区：第一个是管理页上显示的，后面是网申表里见过的写法 */
 const COUNTRIES: readonly (readonly [label: string, dial: string, ...names: string[]])[] = [
-  ['中国大陆', '86', '中国', 'china', 'mainland china', 'china mainland', "people's republic of china", 'prc', 'cn', 'chn'],
+  ['中国大陆', '86', '中国', 'china', 'mainland china', 'china mainland', "people's republic of china", 'prc', 'cn', 'chn', "people's republic of china"],
   ['中国香港', '852', '香港', 'hong kong', 'hong kong sar', 'hong kong sar china', 'hong kong, china', 'china, hong kong'],
   ['中国澳门', '853', '澳门', 'macau', 'macao', 'macao sar china'],
   ['中国台湾', '886', '台湾', 'taiwan', 'taiwan, china'],

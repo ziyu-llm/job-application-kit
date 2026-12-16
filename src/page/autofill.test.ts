@@ -216,3 +216,16 @@ it('边打边搜的所在地：选中对得上的那项；离开时没选中会�
   expect((await auto.fill(field.fieldToken, { target: 'basic.city', value: 'Suzhou', raw: 'Jiangsu|中国大陆' })).ok).toBe(true);
   expect(input.value).toBe('Suzhou, Jiangsu, CHN');
 });
+
+it('「Yes / No」两个按钮的题：按资料点，不触发提交；岗位不在美国就留空', async () => {
+  const form = (country: string) => `<script type="application/ld+json">{"@type":"JobPosting","jobLocation":{"address":{"addressCountry":"${country}"}}}</script><h1>Analyst</h1><form><label for="e">Email*</label><input id="e">
+    <div><label for="x">Are you authorized to work in the country where the job is located?*</label><div><button aria-pressed="false">Yes</button><button aria-pressed="false">No</button></div></div></form>`;
+  const submitted = vi.fn();
+  for (const [country, want] of [['USA', 'No'], ['Canada', undefined]]) {
+    document.body.innerHTML = form(country!); document.querySelector('form')!.addEventListener('submit', () => submitted());
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.setAttribute('aria-pressed', 'true')));
+    await run('en', undefined, undefined, { ...pivot, formInfo: { ...pivot.formInfo, usWorkAuth: '没有' } });
+    expect(document.querySelector('[aria-pressed="true"]')?.textContent).toBe(want);
+  }
+  expect(submitted).not.toHaveBeenCalled();
+});

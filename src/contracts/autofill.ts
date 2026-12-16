@@ -112,7 +112,7 @@ const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'experience.description': ['role description'], 'skill.skills': ['type to add skills'],
 };
 /** 没写在教育那一块里、问的是最高那一段学历的 */
-const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$|^(which|what) (university|school|college)( or (university|school|college))? (are|do|did) you (currently |most recently |last )?attend/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/]];
+const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$|^(which|what) (university|school|college)( or (university|school|college))? (are|do|did) you (currently |most recently |last )?attend/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/], ['education.gpa', /^(在校|校内)(的)?(学习|学业)?(成绩|绩点)$/]];
 const RELATIVES_QUESTION = /^(您|你)?(是否|有无|有没有)?(有|存在)?(直系)?(亲友|亲属|亲戚|家属|亲朋).{0,6}(本|我|贵|该)(公司|集团|单位|司|行).{0,4}(就职|任职|工作|在职)/;
 const TRANSFER_QUESTION = /^(您|你)?(是否|能否)(接受|服从|同意|愿意).{0,6}(调剂|调配)/;
 /** 以问题的样子出现、但答案固定的题 */
@@ -124,6 +124,8 @@ const AUTH_QUESTION = /^are you (currently |presently )?(legally |lawfully )?(au
 const SPONSOR_QUESTION = /^(do|will|would) you (now |currently |ever )?.{0,60}\b(require|need|request)\b.{0,60}\bsponsor(ship)?\b/i;
 const RELOCATE_QUESTION = /^(are|would) you (be )?(open|willing|able) to (relocat\w+|moving)\b|^(您|你)?是否(愿意|接受|能够)(搬家|异地|换城市)/i;
 const START_QUESTION = /^(when|what) (is|would be) (the|your) earliest\b.{0,40}\b(start|begin|available)|^when (can|could|would) you (be able to )?(start|begin)\b|^(earliest|desired|preferred|available|expected) start date$|^notice period (or|\/) availability$/i;
+/** 问人现在在哪。「打算在哪工作」「在不在某地」问的是别的事 */
+const LOCATED_QUESTION = /^(where are you|what city are you) (currently |presently )?(located|based)( in)?$|^where do you (currently |presently )?(live|reside)$/i;
 const US = /\b(united states|usa)\b|\bU\.S\.|\bUS\b|美国/;
 /** 问的是不是美国。写了别的国家的不是；没写国家的，看岗位旁边的地点 */
 function asksUS(title: string, scan: FormScan): boolean {
@@ -133,7 +135,7 @@ function asksUS(title: string, scan: FormScan): boolean {
   // 没写哪国：同一张表里另一道许可题写了美国，问的就是美国
   if (scan.fields.some((f) => { const other = fieldTitle(f); return (AUTH_QUESTION.test(other) || SPONSOR_QUESTION.test(other)) && (US.test(other) || /united states|\busa\b/i.test(other)); })) return true;
   const near = scan.header ?? '';
-  return US.test(near) || near.split(/[,，|·•\-–/()\n]+/).map((s) => s.trim()).some((s) => (/^[A-Z]{2}$/.test(s) && !!US_STATES[s.toLowerCase()]) || Object.values(US_STATES).includes(s.toLowerCase()));
+  return US.test(near) || /\bunited states\b/i.test(near) || near.split(/[,，|·•\-–/()\n]+/).map((s) => s.trim()).some((s) => (/^[A-Z]{2}$/.test(s) && !!US_STATES[s.toLowerCase()]) || Object.values(US_STATES).includes(s.toLowerCase()));
 }
 /** 标题里只写这些词时太含糊，不自动填：「Location」可能是工作地点 */
 const VAGUE = new Set(['location', '联系方式']);
@@ -163,6 +165,7 @@ export function strictTargets(label: string): { targets: FillTargetKey[]; part: 
   if (SPONSOR_QUESTION.test(asked)) return { targets: ['form.usSponsorship'], part: null };
   if (RELOCATE_QUESTION.test(asked)) return { targets: ['form.relocate'], part: null };
   if (START_QUESTION.test(questionText(asked))) return { targets: ['form.availableFrom'], part: null };
+  if (LOCATED_QUESTION.test(questionText(asked))) return { targets: ['basic.city'], part: null };
   if (/[?？]/.test(label)) return { targets: [], part: null };
   let title = normalizeTitle(label);
   if (!title || title.length > 60) return { targets: [], part: null };
@@ -219,7 +222,7 @@ function sameCity(option: string, value: string): boolean {
   if (!city || (name !== city && name !== `${city}市`)) return false;
   const full = (s: string) => countryOf(s) ?? US_STATES[s] ?? s;
   if (rest.length) return where.length > 0 && rest.every((r) => where.some((w) => full(w) === full(r)));
-  return !CHINA_CITIES[city] || !where.length || ['china', 'cn', 'chn', '中国'].includes(where.at(-1)!);
+  return !CHINA_CITIES[city] || !where.length || ['china', 'cn', 'chn', "people's republic of china", '中国'].includes(where.at(-1)!);
 }
 /** 边打字边查的下拉框里打什么：城市只打城市名，带着州和国家常常查不到 */
 export const searchText = (c: AutoValue) => (c.target === 'basic.city' ? cityOnly(c.value) : c.target === 'form.country' ? countryEnglish(countryOf(c.value) ?? '') ?? c.value : c.value);

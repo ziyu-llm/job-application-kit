@@ -183,3 +183,13 @@ it('点了「添加」，新冒出来的框认不出：只加一次，别的照�
   await run(pivot);
   expect(more).toHaveBeenCalledTimes(1); expect(val('n')).toBe('许若澜');
 }, 20_000);
+
+it('空着的必填下拉框下面写着「必填项未填写」：还是算空着', () => {
+  document.body.innerHTML = `<div class="field"><div class="name">意向工作城市<span class="required">*</span></div><div><div><label class="sd-Select-container"><span></span><input role="combobox" placeholder="选择意向工作城市"><div class="sd-Input-message"><span></span>必填项未填写</div></label></div></div></div>`;
+  expect(createAutofill(document).scan().fields.map((f) => f.value)).toEqual(['']);
+});
+
+it('选项列表还展开着：里面的字不当标题，框照样是必填', () => {
+  document.body.innerHTML = `<div class="field"><div class="title-a"><span>意向工作城市</span><span class="required-asterisk"></span></div><div class="ctrl"><div class="drop"><span><input role="combobox" placeholder="选择意向工作城市"></span><div class="menu"><div class="item-title">湖北</div></div></div></div></div>`;
+  expect(createAutofill(document).scan().fields.map((f) => f.required)).toEqual([true]);
+});

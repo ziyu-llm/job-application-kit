@@ -301,14 +301,21 @@ describe('点了「添加」才出现框的几块（飞书）', () => {
 describe('换个问法也认得出', () => {
   it.each([
     ['Will you now or in the future request a visa sponsorship?*', 'form.usSponsorship'], ['Do you require visa sponsorship?*', 'form.usSponsorship'], ['Are you legally authorized to work in the United States?*', 'form.usWorkAuth'], ['Are you open to relocation for this role? *', 'form.relocate'],
-    ['Notice Period or Availability *', 'form.availableFrom'], ['When is the earliest you would want to start working with us?', 'form.availableFrom'], ['Please tell us how you heard about this opportunity. ✱', 'form.jobSource'], ['国家或地区', 'form.country'], ['奖项/荣誉名称', 'award.award'], ['英语等级', 'form.languageScores'],
+    ['Notice Period or Availability *', 'form.availableFrom'], ['When is the earliest you would want to start working with us?', 'form.availableFrom'], ['Please tell us how you heard about this opportunity. ✱', 'form.jobSource'], ['国家或地区', 'form.country'], ['奖项/荣誉名称', 'award.award'], ['英语等级', 'form.languageScores'], ['Where are you currently located?', 'basic.city'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toContain(target));
+  it('问打算在哪工作、在不在某地：不当成所在城市', () => {
+    for (const q of ['Where do you plan on working from (for the majority of the week)?', 'Are you currently located in SF/NYC or open to relocation?']) expect(strictTargets(q).targets).toEqual([]);
+  });
+  it('「校内学习成绩」填最高学历的绩点', () => {
+    expect(plan([f('校内学习成绩')], 'zh').got).toEqual([['校内学习成绩', '3.85/4.0']]);
+  });
   const ask = (label: string, header?: string) => planAutofill({ fields: [f(label, { tag: 'radio', options: ['Yes', 'No'] })], adders: [], header }, { profile: pivot, lang: 'en' }).fills.map((x) => x.value);
   it('签证、工作许可只答美国的：写了别的国家，或看不出是哪国，都不填', () => {
     expect(ask('Are you legally authorized to work in the United States?')).toEqual(['No']);
     expect(ask('Will you require sponsorship to work in the US?')).toEqual(['Yes']);
     expect(ask('Are you authorized to work in Germany?', 'Engineer\nNew York, NY')).toEqual([]);
     expect(ask('Do you require visa sponsorship?')).toEqual([]);
+    expect(ask('Do you require visa sponsorship?', 'Analyst\nUnited States')).toEqual(['Yes']);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nSydney, Australia')).toEqual([]);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nNew York, NY')).toEqual(['Yes']);
   });

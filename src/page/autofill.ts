@@ -28,6 +28,8 @@ const BUTTONS = `${REAL_BUTTONS}, [class*="add" i], [class*="btn" i]`;
 const OPTIONS = '[role="option"], .ant-select-item-option, .el-select-dropdown__item';
 /** 下拉框还没选时显示的字 */
 const EMPTY_CHOICE = /^(select( one| an option)?|choose( one)?|please select|start typing|search|请选择|请输入|-+)?[\s.…]*$/i;
+/** 空着的必填框下面，网站写的提示。不是框里的内容 */
+const BLANK_ALERT = /^(此项|该项|本项|这是)?(为)?(必填项?|必选项?)(未填写|未选择|不能为空|不可为空|没有填写)?[。！!.]?$|^.{0,12}(不能为空|不可为空|未填写)[。！!.]?$|^(this (field|question) is required|.{0,60} (field )?is required|required( field)?|please (complete|fill (in|out)) this field)[.!]?$/i;
 /** 选项还在从网上查 */
 const LOADING = /^(loading|searching|加载中|搜索中|正在加载)[\s.…]*$/i;
 const ADD_TEXT = /^[+＋]?\s*(?:add(?![a-z])|添加|新增|增加)\s*(?:(?:another|more|new|an?)(?![a-z])|一[条段项个]|更多)?\s*(.{0,16})$/i;
@@ -42,6 +44,9 @@ const CANCEL_TEXT = /^(cancel|discard|取消|放弃)$/i;
 const KEEP_NEVER = /submit|next|continue|apply|application|draft|提交|下一步|继续|投递|申请|草稿/i;
 /** 用一排按钮画的单选（Oracle 的学历） */
 const PILLS = '[role="radiogroup"]';
+/** Ashby 的「Yes / No」：两个并排的按钮，按下的那个 aria-pressed */
+const YES_NO = 'button[aria-pressed]';
+const YES_NO_TEXT = /^(yes|no|是|否)$/i;
 const PLACE_TARGET = /^(form\.(nativePlace|hukou|expectedCity)|basic\.city)$/;
 const NEVER_CLICK = /submit|next|continue|save|apply|upload|attach|send|remove|delete|提交|下一步|继续|保存|投递|申请|上传|附件|发送|删除/i;
 
@@ -95,8 +100,15 @@ export function createAutofill(doc: Document) {
     const shared = new Map<ScannedField, ScannedField[]>(); let leader: ScannedField | null = null; // 一个标题管着好几个框
     result.page = `${doc.title} ${doc.URL}`;
     const heading = doc.querySelector('h1'); const around = heading?.parentElement ? shownLines(heading.parentElement) : '';
-    result.header = `${doc.title}\n${around.length <= 400 ? around : compact(heading?.textContent ?? '')}`;
+    result.header = `${doc.title}\n${around.length <= 400 ? around : compact(heading?.textContent ?? '')}${postedInUS(doc) ? '\nUnited States' : ''}`;
     for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${EDITOR}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}, ${PILLS}`)) {
+      if (node.matches(YES_NO)) {
+        const group = node.parentElement!; const items = pillItems(group); if (items[0] !== node) continue;
+        const label = titleBefore(group, 2000); if (!label || !seen(node)) continue;
+        lastLabel = ''; const token = tokenOf(group); controls.set(token, { element: group, kind: 'radio' });
+        result.fields.push({ fieldToken: token, label, placeholder: '', name: '', tag: 'radio', inputType: 'radio', maxLength: null, options: items.map(textOf), value: currentValue(group, 'radio'), section: at(node), block, ...(isRequired(group, label) ? { required: true as const } : {}) });
+        continue;
+      }
       if (node.matches(`textarea, ${EDITOR}`)) addQuestion(node, at(node));
       if (node.matches(EDITOR)) continue;
       if (node.matches(PILLS)) {
@@ -243,6 +255,12 @@ export function createAutofill(doc: Document) {
     return Array.from(box.querySelectorAll<HTMLElement>('*')).filter((e) => !e.childElementCount && textOf(e) && textOf(e).length <= 120 && !e.closest(`button, a, label, legend, option, ${HEADINGS}, ${OPTIONS}, [role="listbox"], [role="grid"]`) && seen(e));
   }
 
+  /** 点的这一下，网页的提交一律拦住：没写类型的按钮，浏览器会当成提交按钮 */
+  function noSubmit(click: () => void) {
+    const view = doc.defaultView!; const guard = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    view.addEventListener('submit', guard, true);
+    try { click(); } finally { view.removeEventListener('submit', guard, true); }
+  }
   /** 一段填完，收进列表。只点我们自己点开的那张小表单 */
   async function keepEntry(token: string): Promise<FillResult> {
     const draft = keepers.get(token);
@@ -253,9 +271,7 @@ export function createAutofill(doc: Document) {
       draft.button.scrollIntoView?.({ block: 'center' });
       // Oracle 这个按钮没写类型，又在整页的大表单里，浏览器会当成提交按钮：点的这一下，整页的提交一律拦住
       const form = (draft.button as HTMLButtonElement).form; const whole = !!form && !draft.box.contains(form) && Array.from(form.querySelectorAll<HTMLElement>(FIELDS)).some((e) => controlKind(e) && !draft.box.contains(e));
-      const guard = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); }; const view = doc.defaultView!;
-      if (whole) view.addEventListener('submit', guard, true);
-      try { draft.button.click(); } finally { if (whole) view.removeEventListener('submit', guard, true); }
+      if (whole) noSubmit(() => draft.button.click()); else draft.button.click();
       const gone = () => !draft.button.isConnected || !seen(draft.button);
       if (!await waitFor(gone, 10_000)) return fail('网站没有收下这一段');
       await sleep(300); return ok;
@@ -288,9 +304,9 @@ export function createAutofill(doc: Document) {
 
   async function write(element: HTMLElement, kind: ScannedField['tag'], value: AutoValue, had: boolean): Promise<FillResult> {
       element.scrollIntoView?.({ block: 'center' });
-      if (kind === 'radio' && element.matches(PILLS)) {
+      if (kind === 'radio' && pillItems(element).length) {
         const item = pillItems(element).find((i) => textOf(i) === value.value); if (!item) return fail('没有对得上的选项');
-        press(item);
+        noSubmit(() => press(item));
         return await waitFor(() => currentValue(element, 'radio') === value.value, 800) ? ok : fail('网页没有保留选中的选项');
       }
       if (kind === 'radio') {
@@ -323,6 +339,8 @@ export function createAutofill(doc: Document) {
       if (sameContent(input.value, value.value)) return ok;
       // 网站把内容改成了别的样子：清掉，不留填错的
       if (input.isConnected && input.value) { setValue(input, ''); emit(input, 'change'); }
+      // 日历可能还开着，挡住网页
+      if (DATE_TARGET.test(value.target)) dismiss(input);
       return fail('网页没有保留填入的内容');
   }
 
@@ -839,6 +857,8 @@ function suggestBox(input: HTMLElement): HTMLElement | null {
 
 /** 一排按钮画的单选里有哪几项。有真单选框的、按钮上没字的不算 */
 function pillItems(group: HTMLElement): HTMLElement[] {
+  const pair = Array.from(group.children).filter((e): e is HTMLElement => e.matches(YES_NO));
+  if (pair.length === 2 && pair.every((e) => YES_NO_TEXT.test(compact(e.textContent ?? '')))) return pair;
   const items = Array.from(group.querySelectorAll<HTMLElement>('button[role="radio"]'));
   return items.length > 1 && !group.querySelector('input[type="radio"]') && items.every((i) => compact(i.textContent ?? '')) ? items : [];
 }
@@ -853,10 +873,25 @@ function isRequired(element: HTMLElement, label = ''): boolean {
     // 走到装着别的框的那一层就停。区号和号码两格共一个标题，多放一格
     if (Array.from(box.querySelectorAll('input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea')).filter((e) => !own.includes(e)).length > 1) return false;
     if (box.matches('.is-required') || Array.from(box.querySelectorAll(REQUIRED_MARK)).some((m) => !/(not|non|un)[-_]?required/i.test(m.getAttribute('class') ?? '') && !m.matches('input, select, textarea'))) return true;
-    const title = Array.from(box.querySelectorAll('label, legend, [class*="title" i], [class*="label" i]')).find((l) => !own.some((e) => l.contains(e)) && compact(l.textContent ?? ''));
+    const title = Array.from(box.querySelectorAll('label, legend, [class*="title" i], [class*="label" i]'))
+      // 排在框后面的，只认 label：展开着的选项列表也画在框后面，里面的字不是标题
+      .find((l) => !own.some((e) => l.contains(e)) && (l.matches('label, legend') || !!(l.compareDocumentPosition(element) & 4)) && compact(l.textContent ?? ''));
     if (title) return STAR.test(compact(title.textContent ?? ''));
   }
   return false;
+}
+/** 网页自带的岗位数据（给搜索引擎看的 JobPosting）写着所有地点都在美国 */
+function postedInUS(doc: Document): boolean {
+  const countries: string[] = [];
+  for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const data = [JSON.parse(script.textContent ?? '')].flat() as { '@type'?: string; jobLocation?: unknown }[];
+      for (const job of data) if (job?.['@type'] === 'JobPosting') for (const place of [job.jobLocation ?? []].flat() as { address?: { addressCountry?: string | { name?: string } } }[]) {
+        const country = place?.address?.addressCountry; countries.push((typeof country === 'string' ? country : country?.name) ?? '');
+      }
+    } catch { /* 不是合法的 JSON */ }
+  }
+  return countries.length > 0 && countries.every((c) => /^(us|usa|u\.s\.a?\.?|united states( of america)?)$/i.test(c.trim()));
 }
 /** 看得见的字，块和块之间留分隔，「Data Analyst」「New York, NY」不会粘在一起 */
 function shownLines(element: Element): string {
@@ -918,7 +953,7 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
     const select = element as HTMLSelectElement; const option = select.options[select.selectedIndex];
     return !option || !option.value || EMPTY_CHOICE.test(option.text.trim()) ? '' : option.text;
   }
-  if (kind === 'radio' && element.matches(PILLS)) return compact(pillItems(element).find((i) => i.getAttribute('aria-checked') === 'true')?.textContent ?? '');
+  if (kind === 'radio' && pillItems(element).length) return compact(pillItems(element).find((i) => (i.getAttribute('aria-checked') ?? i.getAttribute('aria-pressed')) === 'true')?.textContent ?? '');
   if (kind === 'radio') return radioItems(element as HTMLInputElement).find((i) => i.input.checked)?.text ?? '';
   if (kind === 'checkbox') return (element as HTMLInputElement).checked ? '是' : '';
   if (kind === 'file') { const input = element as HTMLInputElement; return input.files?.[0]?.name ?? (showsFile(plainText(fileBox(input))) ? '已上传' : ''); }
@@ -936,10 +971,11 @@ function currentValue(element: HTMLElement, kind: ScannedField['tag']): string {
     // 画在框里面的小标题（「Month」）不是选中的内容
     for (const id of (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) Array.from(copy.querySelectorAll('[id]')).find((e) => e.id === id)?.remove();
     copy.querySelectorAll('[role="listbox"], [role="option"], [aria-live], [role="log"], button, style, script, svg').forEach((e) => e.remove());
+    Array.from(copy.querySelectorAll('*')).filter((e) => !e.childElementCount && BLANK_ALERT.test(compact(e.textContent ?? ''))).forEach((e) => e.remove());
     text = textWithoutErrors(copy);
     if (text) break;
   }
-  return EMPTY_CHOICE.test(text) ? '' : text;
+  return EMPTY_CHOICE.test(text) || BLANK_ALERT.test(text) ? '' : text;
 }
 
 /** 按钮，或者用 div、span 画的「添加」。一层套一层都写着「添加」时只算最里面那个：点它，外面几层都收得到 */
