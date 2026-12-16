@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyHeading, CURRENT_BOX, pickAutoOption, planAutofill, skillNames, strictTargets, type FormSection, type ScannedField } from '.';
+import { blankRequired, classifyHeading, CURRENT_BOX, isOpenQuestion, pickAutoOption, planAutofill, skillNames, strictTargets, type FormSection, type ScannedField } from '.';
 import { pivot } from '../../tests/fixtures/personas/pivot';
 
 let n = 0;
@@ -19,7 +19,7 @@ describe('标题要整个对得上', () => {
     ['Phone', 'basic.phone'], ['Location (City)*', 'basic.city'], ['请输入您的手机号', 'basic.phone'], ['真实姓名：', 'basic.name'], ['毕业院校', 'education.school'], ['Website', 'basic.website'],
     ['Country*', 'form.country'], ['Country Phone Code*', 'basic.phoneCode'], ['Phone Device Type*', 'basic.phoneType'], ['Province or City', 'form.province'], ['How Did You Hear About Us?*', 'form.jobSource'], ['Have you previously worked for NVIDIA as an employee or contractor?*', 'form.workedBefore'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toEqual([target]));
-  it.each(['Other Website', 'Company URL', 'Location', 'Current company', '公司电话', '父亲姓名', 'Reference name', 'User name', 'Are you open to relocation to our city?', 'Email me about new jobs', '(Optional) Personal Preferences', 'Have you ever worked for a government agency?'])(
+  it.each(['Other Website', 'Company URL', 'Location', 'Current company', '公司电话', '父亲姓名', 'Reference name', 'User name', 'Are you authorized to work in the US without sponsorship?', 'Are you open to new ideas?', 'Email me about new jobs', '(Optional) Personal Preferences', 'Have you ever worked for a government agency?'])(
     '%s 不填', (label) => expect(strictTargets(label).targets).toEqual([]));
   it('年、月分开的框', () => {
     expect(strictTargets('Start Date Month')).toMatchObject({ part: 'month' });
@@ -296,4 +296,33 @@ describe('点了「添加」才出现框的几块（飞书）', () => {
     expect(plan([f('语言', { tag: 'combobox' })], 'zh', [], own as typeof pivot).got).toEqual([]);
     expect(plan(at('language', 1, [['语言', { tag: 'combobox' }]]), 'zh', [], own as typeof pivot).got).toEqual([['语言', '英语']]);
   });
+});
+
+describe('换个问法也认得出', () => {
+  it.each([
+    ['Will you now or in the future request a visa sponsorship?*', 'form.usSponsorship'], ['Do you require visa sponsorship?*', 'form.usSponsorship'], ['Are you legally authorized to work in the United States?*', 'form.usWorkAuth'], ['Are you open to relocation for this role? *', 'form.relocate'],
+    ['Notice Period or Availability *', 'form.availableFrom'], ['When is the earliest you would want to start working with us?', 'form.availableFrom'], ['Please tell us how you heard about this opportunity. ✱', 'form.jobSource'], ['国家或地区', 'form.country'], ['奖项/荣誉名称', 'award.award'], ['英语等级', 'form.languageScores'],
+  ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toContain(target));
+  const ask = (label: string, header?: string) => planAutofill({ fields: [f(label, { tag: 'radio', options: ['Yes', 'No'] })], adders: [], header }, { profile: pivot, lang: 'en' }).fills.map((x) => x.value);
+  it('签证、工作许可只答美国的：写了别的国家，或看不出是哪国，都不填', () => {
+    expect(ask('Are you legally authorized to work in the United States?')).toEqual(['No']);
+    expect(ask('Will you require sponsorship to work in the US?')).toEqual(['Yes']);
+    expect(ask('Are you authorized to work in Germany?', 'Engineer\nNew York, NY')).toEqual([]);
+    expect(ask('Do you require visa sponsorship?')).toEqual([]);
+    expect(ask('Do you require visa sponsorship?', 'Analyst\nSydney, Australia')).toEqual([]);
+    expect(ask('Do you require visa sponsorship?', 'Analyst\nNew York, NY')).toEqual(['Yes']);
+  });
+  it('外语考试：照写的顺序选；选项带分数线的不选', () => {
+    const pick = (options: string[]) => pickAutoOption(options, { target: 'form.languageScores', value: '雅思 7.5，CET-6 602' });
+    expect(pick(['CET-4', 'CET-6', '托福'])).toBe('CET-6'); expect(pick(['CET-6', '雅思'])).toBe('雅思'); expect(pick(['CET-6（425 分以上）'])).toBeNull(); expect(pick(['四级/六级'])).toBeNull();
+  });
+});
+
+it('还空着的必填项：填了的、没标必填的不算，整段都空着的经历不算', () => {
+  const fields = [f('First Name*', { required: true, value: 'A' }), f('Salary*', { required: true }), f('Website'), f('Company*', { required: true, section: 'experience', block: 2 }), f('School*', { required: true, section: 'education', block: 3, value: 'X' }), f('Degree*', { required: true, section: 'education', block: 3 })];
+  expect(blankRequired({ fields, adders: [] })).toEqual(['Salary', 'Degree']);
+});
+it('多行框要的是一项资料时，不当成开放题', () => {
+  expect(['校内学习成绩', '最高学历学校所在地', '奖项/荣誉名称'].map((t) => isOpenQuestion(t, false))).toEqual([false, false, false]);
+  expect(['自我描述', '请说明你的专业', '为什么选择这座城市'].map((t) => isOpenQuestion(t, false))).toEqual([true, true, true]);
 });

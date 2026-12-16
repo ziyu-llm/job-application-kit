@@ -59,7 +59,7 @@ export const isErrorText = (text: string) => ERROR_TEXT.test(compact(text));
 /** skip：标题里包着框时（<label>学历<select></label>），框自己的字（选项、写好的内容）不算标题 */
 export function textWithoutErrors(element: Element, skip?: Element): string {
   const walker = element.ownerDocument.createTreeWalker(element, 4); const texts: string[] = [];
-  while (walker.nextNode()) { const text = walker.currentNode.textContent ?? ''; if (!skip?.contains(walker.currentNode) && !isErrorText(text) && !walker.currentNode.parentElement?.closest(ERROR_BOX)) texts.push(text); }
+  while (walker.nextNode()) { const text = walker.currentNode.textContent ?? ''; if (!skip?.contains(walker.currentNode) && !isErrorText(text) && !(skip && walker.currentNode.parentElement && !visible(walker.currentNode.parentElement)) && !walker.currentNode.parentElement?.closest(ERROR_BOX)) texts.push(text); }
   return compact(texts.join(''));
 }
 

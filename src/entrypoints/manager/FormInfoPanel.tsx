@@ -1,16 +1,17 @@
-import { COUNTRY_OPTIONS, FORM_INFO_LABELS, JOB_SOURCE_OPTIONS, LANGUAGE_LEVEL_OPTIONS, TRANSFER_OPTIONS, WORKED_BEFORE_OPTIONS, type FormInfo, type FormInfoKey } from '../../contracts';
+import { COUNTRY_OPTIONS, FORM_INFO_LABELS, JOB_SOURCE_OPTIONS, LANGUAGE_LEVEL_OPTIONS, RELOCATE_OPTIONS, SPONSORSHIP_OPTIONS, TRANSFER_OPTIONS, US_WORK_AUTH_OPTIONS, WORKED_BEFORE_OPTIONS, type FormInfo, type FormInfoKey } from '../../contracts';
 
 export const FORM_GROUPS: readonly { title: string; keys: readonly FormInfoKey[] }[] = [
   { title: '个人信息', keys: ['firstName', 'lastName', 'gender', 'birthDate', 'politicalStatus', 'ethnicity'] },
   { title: '籍贯户口', keys: ['nativePlace', 'hukou'] },
   { title: '现居地址', keys: ['country', 'province', 'address', 'postalCode'] },
-  { title: '求职意向', keys: ['expectedRole', 'expectedCity', 'expectedSalary', 'availableFrom', 'internDaysPerWeek', 'jobSource', 'workedBefore', 'relatives', 'acceptTransfer'] },
+  { title: '求职意向', keys: ['expectedRole', 'expectedCity', 'expectedSalary', 'availableFrom', 'internDaysPerWeek', 'jobSource', 'workedBefore', 'relatives', 'acceptTransfer', 'relocate'] },
+  { title: '美国工作许可', keys: ['usWorkAuth', 'usSponsorship'] },
   { title: '语言和成绩', keys: ['language', 'languageLevel', 'languageScores', 'gradeRank'] },
   { title: '紧急联系人', keys: ['emergencyContactName', 'emergencyContactPhone'] },
   { title: '链接', keys: ['linkedin'] },
 ];
 export const POLITICAL_OPTIONS = ['中共党员', '中共预备党员', '共青团员', '群众', '其他'] as const;
-const OPTIONS: Partial<Record<FormInfoKey, readonly string[]>> = { gender: ['女', '男', '不填'], politicalStatus: POLITICAL_OPTIONS, country: COUNTRY_OPTIONS, jobSource: JOB_SOURCE_OPTIONS, workedBefore: WORKED_BEFORE_OPTIONS, relatives: WORKED_BEFORE_OPTIONS, acceptTransfer: TRANSFER_OPTIONS, languageLevel: LANGUAGE_LEVEL_OPTIONS };
+const OPTIONS: Partial<Record<FormInfoKey, readonly string[]>> = { gender: ['女', '男', '不填'], politicalStatus: POLITICAL_OPTIONS, country: COUNTRY_OPTIONS, jobSource: JOB_SOURCE_OPTIONS, workedBefore: WORKED_BEFORE_OPTIONS, relatives: WORKED_BEFORE_OPTIONS, acceptTransfer: TRANSFER_OPTIONS, usWorkAuth: US_WORK_AUTH_OPTIONS, usSponsorship: SPONSORSHIP_OPTIONS, relocate: RELOCATE_OPTIONS, languageLevel: LANGUAGE_LEVEL_OPTIONS };
 const DATE_KEYS: Partial<Record<FormInfoKey, { type: 'date' | 'month'; format: RegExp; hint: string }>> = {
   birthDate: { type: 'date', format: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, hint: '请补到哪一天，例如 2003-05-12，有的表要填' },
   availableFrom: { type: 'month', format: /^\d{4}-(0[1-9]|1[0-2])$/, hint: '旧格式，建议重选' },

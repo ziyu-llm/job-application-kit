@@ -199,3 +199,9 @@ it('没有上传框的表填好后换简历：「已填好」和缺资料的提�
   pages[7]!.push({ fieldToken: 'c', label: '期望薪资' }); await show(); await click('自动填写这一页'); await pick('新的.pdf');
   expect(body()).toContain('新的.pdf'); expect(body()).toContain('已填好'); expect(body()).toContain('资料中缺少此项');
 });
+it('必填项还空着时不说「已填好」：列出是哪几项，在网页上补上就变', async () => {
+  pages[7]!.push({ fieldToken: 'c', label: '应聘学科*', required: true } as never);
+  await show(); await click('自动填写这一页'); await wait(1200);
+  expect(body()).toContain('还有 1 个必填项未填'); expect(body()).toContain('应聘学科'); expect(body()).not.toContain('已填好');
+  pages[7]![2]!.value = '数学'; await wait(1200); expect(body()).toContain('已填好');
+});

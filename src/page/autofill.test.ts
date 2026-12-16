@@ -200,3 +200,19 @@ it('必填标记是「✱」的（Lever）也认得出', async () => {
   document.body.innerHTML = '<form><label>Full name ✱<input id="n"></label><label>Email ✱<input id="e"></label></form>';
   expect(await run()).toBe(2); expect(val('e')).toContain('@');
 });
+
+it('认得出必填：属性、标题上的星号、画星号的元素；旁边那格的不算', () => {
+  document.body.innerHTML = '<div><label for="a">Email*</label><input id="a"></div><div><label for="b">City</label><input id="b"></div><div><label for="c">Phone</label><input id="c" aria-required="true"></div><div class="field"><div class="title-x"><span>籍贯</span><span class="required-asterisk-x"></span></div><input></div><div class="field"><div class="title-x"><span>民族</span></div><input></div>';
+  expect(createAutofill(document).scan().fields.map((x) => !!x.required)).toEqual([true, false, true, true, false]);
+});
+
+it('边打边搜的所在地：选中对得上的那项；离开时没选中会被网站清空', async () => {
+  document.body.innerHTML = '<label><div>Current location ✱</div><div><input id="loc" type="text"><div class="dropdown-container"></div></div></label>';
+  const input = document.getElementById('loc') as HTMLInputElement; const list = document.querySelector('.dropdown-container')!; let chosen = '';
+  input.addEventListener('keyup', () => { list.innerHTML = ['Suzhou, Jiangsu, CHN', 'Suzhou, Su Hsien, Anhui, CHN'].map((x) => `<div>${x}</div>`).join(''); });
+  list.addEventListener('click', (e) => { chosen = input.value = (e.target as HTMLElement).textContent!; });
+  input.addEventListener('blur', () => { if (input.value !== chosen) input.value = ''; });
+  const auto = createAutofill(document); const field = auto.scan().fields[0]!;
+  expect((await auto.fill(field.fieldToken, { target: 'basic.city', value: 'Suzhou', raw: 'Jiangsu|中国大陆' })).ok).toBe(true);
+  expect(input.value).toBe('Suzhou, Jiangsu, CHN');
+});

@@ -81,7 +81,7 @@ try {
       if (!await until(() => chrome.press(page, name), 15000)) throw new Error(`浮窗里没有「${name}」：${await text()}`);
       if (!round) { await sleep(700); await shot('2-filling'); }
       await sleep(100);
-      const done = await until(async () => /已填好|填写中断|没有可自动填写的框/.test(await text()), 120000);
+      const done = await until(async () => /已填好|必填项未填|填写中断|没有可自动填写的框/.test(await text()), 120000);
       console.log(`${round ? '第二次' : '第一次'}：${done ? `${((Date.now() - start) / 1000).toFixed(1)} 秒` : '超时'}，浮窗显示「${await text()}」`);
       if (!round) await shot('3-done');
       const after = await page.ev(SNAPSHOT());

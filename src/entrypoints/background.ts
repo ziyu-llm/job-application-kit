@@ -40,9 +40,11 @@ export default defineBackground(() => {
   browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(console.error);
 
   /** 点图标开侧边栏还是浮窗。过渡期的临时开关，任务单 13 去掉 */
-  const apply = (overlay: boolean) => browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: !overlay }).catch(console.error);
-  void readOverlayOn().then(apply);
-  watchOverlayOn(on => { void apply(on); if (!on) void closeAllOverlays(); });
+  // 一个个来，每次都读现在的设置：启动时读到的旧设置要是晚一步生效，点图标就会开出旧侧边栏
+  let turn = Promise.resolve();
+  const apply = () => { turn = turn.then(async () => browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: !await readOverlayOn() })).catch(console.error); };
+  watchOverlayOn(on => { apply(); if (!on) void closeAllOverlays(); });
+  apply();
   // 侧边栏那种模式下 Chrome 自己处理点击，不会到这里
   browser.action.onClicked.addListener(tab => void toggleOverlay(tab));
   startOverlay();

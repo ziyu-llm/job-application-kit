@@ -83,7 +83,7 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   return <>{heading}
     <div aria-live="polite">{nothing ? reading ? <Status icon={<Ring percent={26} kind="spin" />} title="正在读取网页" note="加载完成后可自动填写" />
       : <NothingToFill />
-      : <Progress state={state} onStart={() => void start()} onStop={stop} />}</div>
+      : <Progress state={state} blank={form.look?.blank ?? []} onStart={() => void start()} onStop={stop} />}</div>
     <div className="pgl">
       {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
       {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}
@@ -101,6 +101,8 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
   </>;
 }
 
+/** 题目太长时只留开头 */
+const short = (name: string) => name.length > 40 ? `${name.slice(0, 38)}…` : name;
 const asFilled = (answer: PageMessage | null) => answer?.type === 'FILL_RESULT' ? answer : { ok: false, error: '网页没有响应' };
 /** 列表里的一道开放题。没有回答时点了就开始生成；写过、生成过的先打开看 */
 function QuestionRow({ one, job, lang, own, state, disabled, onOpen }: { one: FormQuestion; job?: Job; lang: Lang; own?: string; state: RunState; disabled: boolean; onOpen: (start: boolean) => void }) {
@@ -112,13 +114,14 @@ function QuestionRow({ one, job, lang, own, state, disabled, onOpen }: { one: Fo
     {!disabled && <button type="button" className={`r${placed ? ' done' : ''}`} aria-label={`${label}：${one.question}`} onClick={() => onOpen(!answer && !own && !state.working && !state.problem && !!job)}>{label}</button>}</div>;
 }
 
-function Progress({ state, onStart, onStop }: { state: FillState; onStart: () => void; onStop: () => void }) {
+function Progress({ state, blank, onStart, onStop }: { state: FillState; /** 必填还空着的 */ blank: string[]; onStart: () => void; onStop: () => void }) {
   const warn = <Line className="ic bi wn">{ALERT}</Line>;
   if (state.phase === 'ready') return <button type="button" className="btn pri cta" onClick={onStart}>自动填写这一页</button>;
   if (state.phase === 'filling') return <Status icon={<Ring percent={state.percent} />} title="正在填写" note={state.label || '正在读取网页'}><button type="button" className="btn stop" onClick={onStop}>停止</button></Status>;
   if (state.phase === 'failed') return <Status icon={warn} title="填写中断" note={state.message}><button type="button" className="btn stop" onClick={onStart}>重试</button></Status>;
   if (state.stopped) return <Status icon={warn} title="已停止" note="已填好的内容会保留"><button type="button" className="btn stop" onClick={onStart}>继续</button></Status>;
   const again = <button type="button" className="ib" aria-label="再填一次" title="再填一次" onClick={onStart}><Line>{AGAIN}</Line></button>;
+  if (state.filled && blank.length) return <Status icon={warn} title={`还有 ${blank.length} 个必填项未填`} note={blank.map(short).join('、')}>{again}</Status>;
   return state.filled ? <Status icon={<Ring percent={100} kind="ok" />} title="已填好" note="请检查后再提交">{again}</Status>
     : <NothingToFill>{again}</NothingToFill>;
 }

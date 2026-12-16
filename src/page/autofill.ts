@@ -81,6 +81,8 @@ export function createAutofill(doc: Document) {
     };
     const shared = new Map<ScannedField, ScannedField[]>(); let leader: ScannedField | null = null; // 一个标题管着好几个框
     result.page = `${doc.title} ${doc.URL}`;
+    const heading = doc.querySelector('h1'); const around = heading?.parentElement ? shownLines(heading.parentElement) : '';
+    result.header = `${doc.title}\n${around.length <= 400 ? around : compact(heading?.textContent ?? '')}`;
     for (const node of doc.querySelectorAll<HTMLElement>(`${FIELDS}, ${EDITOR}, ${HEADINGS}, ${SOFT_HEADINGS}, ${BUTTONS}`)) {
       if (node.matches(`textarea, ${EDITOR}`)) addQuestion(node, at(node));
       if (node.matches(EDITOR)) continue;
@@ -90,7 +92,7 @@ export function createAutofill(doc: Document) {
         groups.add(radio.name); lastLabel = '';
         const label = radioTitle(radio, items.map((i) => i.input)); if (!label) continue;
         const token = tokenOf(node); controls.set(token, { element: node, kind: 'radio' });
-        result.fields.push({ fieldToken: token, label, placeholder: '', name: radio.name, tag: 'radio', inputType: 'radio', maxLength: null, options: items.map((i) => i.text), value: currentValue(node, 'radio'), section: at(node), block });
+        result.fields.push({ fieldToken: token, label, placeholder: '', name: radio.name, tag: 'radio', inputType: 'radio', maxLength: null, options: items.map((i) => i.text), value: currentValue(node, 'radio'), section: at(node), block, ...(isRequired(node) ? { required: true as const } : {}) });
         continue;
       }
       if (node.matches('input[type="checkbox"]')) {
@@ -106,7 +108,7 @@ export function createAutofill(doc: Document) {
         if (text === null || !seen(fileBox(input))) continue;
         lastLabel = '';
         const token = tokenOf(node); controls.set(token, { element: node, kind: 'file' }); const lang = fileSlotLang(text);
-        result.fields.push({ fieldToken: token, label: lang ? (lang === 'zh' ? '中文简历' : '英文简历') : '简历', placeholder: '', name: input.name, tag: 'file', inputType: 'file', maxLength: null, options: null, value: sent.has(node) ? '已上传' : currentValue(node, 'file'), section: null, block, ...(input.accept ? { accept: input.accept } : {}), ...(lang ? { fileLang: lang } : {}), ...(slot!.parses ? { parses: true as const } : {}) });
+        result.fields.push({ fieldToken: token, label: lang ? (lang === 'zh' ? '中文简历' : '英文简历') : '简历', placeholder: '', name: input.name, tag: 'file', inputType: 'file', maxLength: null, options: null, value: sent.has(node) ? '已上传' : currentValue(node, 'file'), section: null, block, ...(isRequired(node) ? { required: true as const } : {}), ...(input.accept ? { accept: input.accept } : {}), ...(lang ? { fileLang: lang } : {}), ...(slot!.parses ? { parses: true as const } : {}) });
         continue;
       }
       const kind = node.matches(FIELDS) ? controlKind(node) : null;
@@ -128,7 +130,7 @@ export function createAutofill(doc: Document) {
           inputType: kind === 'input' ? input.type : null,
           maxLength: (kind === 'input' || kind === 'textarea') && input.maxLength > 0 ? input.maxLength : null,
           options: kind === 'select' ? Array.from((node as HTMLSelectElement).options).filter((o) => !o.disabled).map((o) => o.text) : null,
-          value: now, section: at(node), block, ...(now && !touched.has(node) ? { preset: true } : {}), ...(isParsed(node, now) ? { parsed: true as const } : {}), ...(node.matches(PROMPT) ? { many: true as const } : {}),
+          value: now, section: at(node), block, ...(isRequired(node, label) ? { required: true as const } : {}), ...(now && !touched.has(node) ? { preset: true } : {}), ...(isParsed(node, now) ? { parsed: true as const } : {}), ...(node.matches(PROMPT) ? { many: true as const } : {}),
         };
         result.fields.push(field);
         if (doubtful && leader) shared.set(leader, [...(shared.get(leader) ?? [leader]), field]); else leader = own ? null : field;
@@ -184,7 +186,7 @@ export function createAutofill(doc: Document) {
     try {
       element.scrollIntoView?.({ block: 'center' }); focus(element);
       const result = writeInto(element, value); blur(element);
-      return result.ok && textIn(element).replace(/\s/g, '') !== value.replace(/\s/g, '') ? fail('网页没有保留填入的内容，请改用复制') : result;
+      return result.ok && textIn(element).replace(/\s/g, '') !== value.replace(/\s/g, '') ? fail('网页没有保留填入的内容，请直接在网页上填写') : result;
     } finally { busy = false; }
   }
 
@@ -234,6 +236,8 @@ export function createAutofill(doc: Document) {
         await sleep(30);
         return select.options[select.selectedIndex]?.text === value.value ? ok : fail('网页没有保留选中的选项');
       }
+      const list = value.target === 'basic.city' && kind === 'input' ? suggestBox(element) : null;
+      if (list) return await chooseSuggested(element as HTMLInputElement, list, value);
       const input = element as HTMLInputElement | HTMLTextAreaElement;
       // Workday 的年、月框：补发「离开」事件的话，它会把月份挪进年份里（2026-12-13 实测）
       if (element.matches('[role="spinbutton"]')) setValue(input, value.value);
@@ -246,6 +250,23 @@ export function createAutofill(doc: Document) {
   }
 
   /** 网站自己画的下拉框：点开，选唯一对得上的那一项；没有就关上，什么都不留 */
+  /** 边打边搜的普通输入框（Lever 的所在地）：只打字、不选中一项，离开时网站会清空。选中唯一对得上的那项，没有就清掉 */
+  async function chooseSuggested(input: HTMLInputElement, list: HTMLElement, value: AutoValue): Promise<FillResult> {
+    const items = () => Array.from(list.querySelectorAll<HTMLElement>('*')).filter((e) => !e.children.length && compact(e.textContent ?? '') && visible(e));
+    const find = () => { const all = items(); const texts = all.map((e) => compact(e.textContent ?? '')); const text = pickAutoOption(texts, value); return text === null ? null : { item: all[texts.indexOf(text)]!, text }; };
+    const view = doc.defaultView!; const word = searchText(value);
+    focus(input); setValue(input, word);
+    for (const type of ['keydown', 'keyup']) input.dispatchEvent(new view.KeyboardEvent(type, { key: word.at(-1), bubbles: true }));
+    await waitFor(() => find() !== null, 5000); await sleep(150);
+    const found = find();
+    if (found) {
+      press(found.item);
+      if (await waitFor(() => normalizeTitle(input.value) === normalizeTitle(found.text), 800)) { blur(input); await sleep(50); if (input.value) return ok; }
+    }
+    if (input.value) { setValue(input, ''); emit(input, 'change'); }
+    blur(input); return fail('搜索结果里没有唯一对得上的选项');
+  }
+
   async function choose(element: HTMLElement, value: AutoValue): Promise<FillResult> {
     const input = element.matches('input') ? (element as HTMLInputElement) : element.querySelector('input');
     const before = new Set(visibleOptions());
@@ -720,6 +741,34 @@ function controlKind(element: HTMLElement): ScannedField['tag'] | null {
   // 外面一层和里面的 input 都标了 combobox 时，只算里面那个
   // 旧版 Ant Design 把搜索用的 input 藏在里面，点开才显示
   return (custom && !Array.from(element.querySelectorAll('input:not([type="hidden"]), select, textarea')).some(visible)) || isDateText(element) ? 'combobox' : null;
+}
+
+/** 输入框旁边专门放候选的那一层 */
+function suggestBox(input: HTMLElement): HTMLElement | null {
+  const near = input.parentElement; if (!near || near.querySelectorAll('input:not([type="hidden"]), select, textarea').length !== 1) return null;
+  return near.querySelector<HTMLElement>('[role="listbox"], [class*="dropdown" i], [class*="autocomplete" i], [class*="suggest" i]');
+}
+
+const STAR = /^\s*[*＊✱]|[*＊✱]\s*$/;
+const REQUIRED_MARK = '[class*="required" i], [class*="asterisk" i]';
+/** 网页标没标必填：属性、标题上的星号，或者这一格里专门画星号的元素 */
+function isRequired(element: HTMLElement, label = ''): boolean {
+  if ((element as HTMLInputElement).required || element.getAttribute('aria-required') === 'true' || STAR.test(label)) return true;
+  const own = element.matches('input[type="radio"]') ? radioItems(element as HTMLInputElement).map((i) => i.input as Element) : [element];
+  for (let box = element.parentElement, i = 0; box && i < 8; box = box.parentElement, i++) {
+    // 走到装着别的框的那一层就停。区号和号码两格共一个标题，多放一格
+    if (Array.from(box.querySelectorAll('input:not([type="hidden"]):not([aria-hidden="true"]), select, textarea')).filter((e) => !own.includes(e)).length > 1) return false;
+    if (box.matches('.is-required') || Array.from(box.querySelectorAll(REQUIRED_MARK)).some((m) => !/(not|non|un)[-_]?required/i.test(m.getAttribute('class') ?? '') && !m.matches('input, select, textarea'))) return true;
+    const title = Array.from(box.querySelectorAll('label, legend, [class*="title" i], [class*="label" i]')).find((l) => !own.some((e) => l.contains(e)) && compact(l.textContent ?? ''));
+    if (title) return STAR.test(compact(title.textContent ?? ''));
+  }
+  return false;
+}
+/** 看得见的字，块和块之间留分隔，「Data Analyst」「New York, NY」不会粘在一起 */
+function shownLines(element: Element): string {
+  const walker = element.ownerDocument.createTreeWalker(element, 4); const texts: string[] = [];
+  while (walker.nextNode()) { const text = compact(walker.currentNode.textContent ?? ''); if (text && walker.currentNode.parentElement && visible(walker.currentNode.parentElement)) texts.push(text); }
+  return texts.join('\n');
 }
 
 /** 登录、收验证码的小窗，不是网申表：框不多，里面有密码或验证码 */

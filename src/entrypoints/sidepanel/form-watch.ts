@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fieldTitle, planAutofill, strictTargets, type AutofillPlan, type Job, type Lang, type PageQuestion, type Profile } from '../../contracts';
+import { blankRequired, fieldTitle, planAutofill, strictTargets, type AutofillPlan, type Job, type Lang, type PageQuestion, type Profile } from '../../contracts';
 import { readProfile } from '../../storage';
 import type { PanelConnection } from './connection';
 
@@ -14,6 +14,8 @@ export interface FormLook {
   formLike: boolean;
   /** 这一页的开放题，和在哪个框架里 */
   questions: FormQuestion[];
+  /** 标了必填、还空着的框叫什么 */
+  blank: string[];
   /** 一点资料都没有：照样给按钮，点了再提醒去导入 */
   noProfile: boolean;
   /** 会上传的简历文件名 */
@@ -30,7 +32,7 @@ export const isEmptyProfile = (profile: Profile) => !profile.fields.length && !O
 type Watched = Pick<PanelConnection, 'frames' | 'ask'>;
 export async function lookAtForm(connection: Watched, tabId: number, frames: number[], ctx: { profile: Profile; lang: Lang; job?: Job }): Promise<FormLook | null> {
   const answers = await Promise.all(frames.map(async (frameId) => ({ frameId, answer: await connection.ask(tabId, frameId, { type: 'SCAN_FORM' }) })));
-  const look: FormLook = { keys: [], pending: [], questions: [], formLike: false, noProfile: isEmptyProfile(ctx.profile) }; let read = false;
+  const look: FormLook = { keys: [], pending: [], questions: [], blank: [], formLike: false, noProfile: isEmptyProfile(ctx.profile) }; let read = false;
   for (const { frameId, answer } of answers) {
     if (answer?.type !== 'FORM_SCANNED') continue;
     read = true;
@@ -47,6 +49,7 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     if (scan.fields.some((f) => f.fileLang)) look.langSlot = true;
     if (plan.uploads[0]) { look.upload ??= plan.uploads[0].file.name; look.resumeLang ??= plan.uploads[0].lang; }
     look.keys.push(...names.values());
+    look.blank.push(...blankRequired(scan).filter((name) => !look.blank.includes(name)));
     look.questions.push(...(scan.questions ?? []).map((q) => ({ ...q, frameId })));
     look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));
   }

@@ -2,7 +2,7 @@
 
 /** 国家和地区：第一个是管理页上显示的，后面是网申表里见过的写法 */
 const COUNTRIES: readonly (readonly [label: string, dial: string, ...names: string[]])[] = [
-  ['中国大陆', '86', '中国', 'china', 'mainland china', 'china mainland', "people's republic of china", 'prc', 'cn'],
+  ['中国大陆', '86', '中国', 'china', 'mainland china', 'china mainland', "people's republic of china", 'prc', 'cn', 'chn'],
   ['中国香港', '852', '香港', 'hong kong', 'hong kong sar', 'hong kong sar china', 'hong kong, china', 'china, hong kong'],
   ['中国澳门', '853', '澳门', 'macau', 'macao', 'macao sar china'],
   ['中国台湾', '886', '台湾', 'taiwan', 'taiwan, china'],
@@ -63,6 +63,9 @@ const SOURCES: Record<string, { text: string; zh: string; match: RegExp; groups:
 export const jobSource = (value: string) => SOURCES[value] ?? { text: value, zh: value, match: /$^/, groups: [] };
 export const WORKED_BEFORE_OPTIONS = ['没有', '有'] as const;
 export const TRANSFER_OPTIONS = ['接受', '不接受'] as const;
+export const US_WORK_AUTH_OPTIONS = ['有', '没有'] as const;
+export const SPONSORSHIP_OPTIONS = ['需要', '不需要'] as const;
+export const RELOCATE_OPTIONS = ['愿意', '不愿意'] as const;
 /** 外语掌握程度。括号里是欧标等级，有的表用它问（A1～C2） */
 export const LANGUAGE_LEVEL_OPTIONS = ['一般（B1）', '良好（B2）', '熟练（C1）', '精通（C2）', '母语'] as const;
 // 飞书按场合问（入门、日常会话、商务会话、无障碍沟通、母语），拿不准时往低里对

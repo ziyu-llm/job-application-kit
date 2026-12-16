@@ -25,6 +25,8 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
   fileLang?: Lang;
   /** 框里现在的内容，空的就是空字符串 */
   value: string;
+  /** 网页标了必填 */
+  required?: true;
   /** 里面的内容是网站预先选好的，用户打开网页以后没碰过。只有国家和区号会据此改掉，见 planAutofill */
   preset?: boolean;
   /** 传上简历以后网站自己解析出来填的。资料里有、又不一样的，用资料里的换掉 */
@@ -40,7 +42,7 @@ export interface ScannedField extends Omit<FocusedField, 'tag' | 'url'> {
 /** 「＋ 添加」按钮 */
 export interface ScannedAdder { token: string; section: FormSection }
 /** page = 网页标题和网址，用来认这是哪家公司的表 */
-export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string; /** 开放题。不参与自动填写 */ questions?: PageQuestion[] }
+export interface FormScan { fields: ScannedField[]; adders: ScannedAdder[]; page?: string; /** 岗位名和它旁边的地点，用来认岗位在不在美国 */ header?: string; /** 开放题。不参与自动填写 */ questions?: PageQuestion[] }
 
 export type AutoValue = Pick<FillCandidate, 'value' | 'datePart' | 'raw'> & { target: FillTargetKey; /** 可以换掉网站预先选好的内容 */ replace?: true; /** 接在已经选好的几项后面 */ append?: true };
 export interface AutoFill extends AutoValue { fieldToken: string; title: string; /** 起止时间只有年份的那一段叫什么。没填上，多半就是缺月份 */ yearOnly?: string }
@@ -85,7 +87,7 @@ const ENTRY_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = Object.fr
   (['education', 'experience', 'project'] as const).flatMap((s): [string, string[]][] => [
     [`${s}.start`, ['from', '起始', '开始']], [`${s}.end`, ['to', '结束', ...(s === 'education' ? ['graduation', 'to actual or expected'] : [])]],
   ]).concat([
-    ['experience.description', ['描述', '工作经历描述', '实习经历描述']], ['project.description', ['描述']], ['project.role', ['职责', '项目中职责', '项目职责', '本人职责', '个人职责']], ['award.award', ['奖项名称', '获奖名称', '荣誉名称', '证书名称']], ['award.date', ['获奖时间', '获奖日期', '获得时间']],
+    ['experience.description', ['描述', '工作经历描述', '实习经历描述']], ['project.description', ['描述']], ['project.role', ['职责', '项目中职责', '项目职责', '本人职责', '个人职责']], ['award.award', ['奖项名称', '获奖名称', '荣誉名称', '证书名称', '奖项/荣誉名称', '荣誉/奖项名称']], ['award.date', ['获奖时间', '获奖日期', '获得时间']],
   ]),
 );
 /** 只在自动填写里认：区号、电话类型是从手机号推出来的，不是一项单独的资料 */
@@ -104,13 +106,27 @@ const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'experience.description': ['role description'], 'skill.skills': ['type to add skills'],
 };
 /** 没写在教育那一块里、问的是最高那一段学历的 */
-const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/]];
+const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$|^(which|what) (university|school|college)( or (university|school|college))? (are|do|did) you (currently |most recently |last )?attend/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/]];
 const RELATIVES_QUESTION = /^(您|你)?(是否|有无|有没有)?(有|存在)?(直系)?(亲友|亲属|亲戚|家属|亲朋).{0,6}(本|我|贵|该)(公司|集团|单位|司|行).{0,4}(就职|任职|工作|在职)/;
 const TRANSFER_QUESTION = /^(您|你)?(是否|能否)(接受|服从|同意|愿意).{0,6}(调剂|调配)/;
 /** 以问题的样子出现、但答案固定的题 */
-const SOURCE_QUESTION = /^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
+const SOURCE_QUESTION = /^(please )?(tell us|share) how you (first )?(heard|learned|found out) (about|of) (us|this|the|our)\b[^?]{0,40}$|^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
 // 公司名要大写开头，所以不能忽略大小写：「worked for a government agency」问的是别的事
 const WORKED_QUESTION = /^[Hh]ave you (?:(?:ever|previously|before) )*(?:been employed|worked) (?:for|at|by|with) ([A-Z][\w&.-]*|us\b|this company|our company)/;
+/** 工作许可和签证担保：答错后果严重，只认整句问法。一句话里两样都问的（不用担保、有没有许可）不填 */
+const AUTH_QUESTION = /^are you (currently |presently )?(legally |lawfully )?(authori[sz]ed|eligible|permitted|entitled) to (lawfully |legally )?work\b/i;
+const SPONSOR_QUESTION = /^(do|will|would) you (now |currently |ever )?.{0,60}\b(require|need|request)\b.{0,60}\bsponsor(ship)?\b/i;
+const RELOCATE_QUESTION = /^(are|would) you (be )?(open|willing|able) to (relocat\w+|moving)\b|^(您|你)?是否(愿意|接受|能够)(搬家|异地|换城市)/i;
+const START_QUESTION = /^(when|what) (is|would be) (the|your) earliest\b.{0,40}\b(start|begin|available)|^when (can|could|would) you (be able to )?(start|begin)\b|^(earliest|desired|preferred|available|expected) start date$|^notice period (or|\/) availability$/i;
+const US = /\b(united states|usa)\b|\bU\.S\.|\bUS\b|美国/;
+/** 问的是不是美国。写了别的国家的不是；没写国家的，看岗位旁边的地点 */
+function asksUS(title: string, scan: FormScan): boolean {
+  const where = title.match(/\b(?:work|employment|sponsorship|visa)\b.*?\bin (?:the )?([A-Z][\w.]*(?: [A-Z][\w.]*)*)/)?.[1];
+  if (US.test(title) || /united states|\busa\b/i.test(title)) return true;
+  if (where) return false;
+  const near = scan.header ?? '';
+  return US.test(near) || near.split(/[,，|·•\-–/()\n]+/).map((s) => s.trim()).some((s) => (/^[A-Z]{2}$/.test(s) && !!US_STATES[s.toLowerCase()]) || Object.values(US_STATES).includes(s.toLowerCase()));
+}
 /** 标题里只写这些词时太含糊，不自动填：「Location」可能是工作地点 */
 const VAGUE = new Set(['location', '联系方式']);
 /** 去掉命中的关键词以后，只剩这些词才算「整个标题对得上」 */
@@ -127,6 +143,7 @@ export function normalizeTitle(text: string): string {
 }
 const DATE_PART: [DatePart, RegExp][] = [['month', /\bmonth\b|月份|^月$|\bmm\b/g], ['year', /\byear\b|年份|^年$|\byyyy\b/g]];
 
+const questionText = (text: string) => text.replace(/[\s*＊✱?？]+$/, '');
 /** 标题整个对得上的资料，加上框只要年还是只要月 */
 export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
   const asked = label.replace(/\s+/g, ' ').trim();
@@ -134,6 +151,10 @@ export function strictTargets(label: string): { targets: FillTargetKey[]; part: 
   if (WORKED_QUESTION.test(asked)) return { targets: ['form.workedBefore'], part: null };
   if (RELATIVES_QUESTION.test(asked)) return { targets: ['form.relatives'], part: null };
   if (TRANSFER_QUESTION.test(asked)) return { targets: ['form.acceptTransfer'], part: null };
+  if (AUTH_QUESTION.test(asked) && !/sponsor/i.test(asked)) return { targets: ['form.usWorkAuth'], part: null };
+  if (SPONSOR_QUESTION.test(asked)) return { targets: ['form.usSponsorship'], part: null };
+  if (RELOCATE_QUESTION.test(asked)) return { targets: ['form.relocate'], part: null };
+  if (START_QUESTION.test(questionText(asked))) return { targets: ['form.availableFrom'], part: null };
   if (/[?？]/.test(label)) return { targets: [], part: null };
   let title = normalizeTitle(label);
   if (!title || title.length > 60) return { targets: [], part: null };
@@ -190,11 +211,21 @@ function sameCity(option: string, value: string): boolean {
   if (!city || (name !== city && name !== `${city}市`)) return false;
   const full = (s: string) => countryOf(s) ?? US_STATES[s] ?? s;
   if (rest.length) return where.length > 0 && rest.every((r) => where.some((w) => full(w) === full(r)));
-  return !CHINA_CITIES[city] || !where.length || ['china', 'cn', '中国'].includes(where.at(-1)!);
+  return !CHINA_CITIES[city] || !where.length || ['china', 'cn', 'chn', '中国'].includes(where.at(-1)!);
 }
 /** 边打字边查的下拉框里打什么：城市只打城市名，带着州和国家常常查不到 */
 export const searchText = (c: AutoValue) => (c.target === 'basic.city' ? cityOnly(c.value) : c.target === 'form.country' ? countryEnglish(countryOf(c.value) ?? '') ?? c.value : c.value);
 const cityOnly = (value: string) => value.split(/[,，]/)[0]!.trim();
+const EXAMS: RegExp[] = [/六级|cet\W*6/i, /四级|cet\W*4/i, /雅思|ielts/i, /托福|toefl/i, /专八|专业八级|tem\W*8/i, /专四|专业四级|tem\W*4/i, /托业|toeic/i];
+/** 外语考试：照你写的顺序，取第一个这张表里有的。选项里写了分数线的，拿不准，不选 */
+function pickExam(options: readonly string[], value: string): string | null {
+  for (const own of value.split(/[,，;；、\n]+/)) {
+    const exam = EXAMS.find((re) => re.test(own)); if (!exam) continue;
+    const same = options.filter((o) => exam.test(o) && EXAMS.filter((re) => re.test(o)).length === 1);
+    if (same.length === 1 && !/\d{3}|\d\.\d|未/.test(same[0]!)) return same[0]!;
+  }
+  return null;
+}
 /** 下拉框里选哪一项：只要唯一对得上的。不像点框填那样「互相包含就算」，那样会把「上海大学」选成别的学校 */
 export function pickAutoOption(options: readonly string[], c: AutoValue): string | null {
   const only = (list: string[]) => (list.length === 1 ? list[0]! : null);
@@ -232,6 +263,8 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
   if (c.target === 'form.ethnicity') return only(options.filter((o) => norm(o).replace(/族$/, '') === norm(c.value).replace(/族$/, '')));
   if (c.target === 'form.politicalStatus') { const own = /预备/.test(c.value) ? /预备/ : /党员/.test(c.value) ? /^(中共|中国共产党|共产党)?(正式)?党员/ : /团员/.test(c.value) ? /团员/ : /群众/.test(c.value) ? /群众/ : /$^/; return only(options.filter((o) => own.test(o.trim()))); }
   if (c.target === 'form.languageLevel') return only(languageLevel(c.value, options));
+  if (c.target === 'form.languageScores') return pickExam(options, c.value);
+  if (c.target === 'form.usWorkAuth' || c.target === 'form.usSponsorship' || c.target === 'form.relocate') return only(options.filter((o) => (/^(no|否)/i.test(c.value) ? /^(no|否|没有|不)(?![a-z])/i : /^(yes|是|有|需要|愿意)(?![a-z])/i).test(o.trim())));
   if (c.target === 'form.relatives' || c.target === 'form.acceptTransfer') return only(options.filter((o) => (/^(否|不)/.test(c.value) ? /^(no|否|没有|无|不)(?![a-z])/i : /^(yes|是|有|接受|服从|同意|愿意)(?![a-z])/i).test(o.trim())));
   if (c.target === 'form.country') return only(options.filter((o) => optionCountry(o) === countryOf(c.value)));
   if (c.target === 'basic.phoneCode') {
@@ -337,6 +370,11 @@ function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: Sc
     }
     case 'form.relatives': { const v = info.relatives; return v ? { target, value: v === '没有' ? '否' : '是' } : null; }
     case 'form.acceptTransfer': { const v = info.acceptTransfer; return v ? { target, value: v === '接受' ? '是' : '否' } : null; }
+    case 'form.usWorkAuth': case 'form.usSponsorship': case 'form.relocate': {
+      const v = info[target.slice(5) as 'relocate']?.trim(); if (!v || !['select', 'radio', 'combobox'].includes(field.tag)) return null;
+      if (target !== 'form.relocate' && !asksUS(fieldTitle(field), scan)) return null;
+      const yes = !/^(没|不)/.test(v); return { target, value: ctx.lang === 'zh' ? (yes ? '是' : '否') : yes ? 'Yes' : 'No' };
+    }
     case 'form.gender': return info.gender === '不填' ? null : undefined;
     // 考过雅思、托福、四六级，外语就是英语
     case 'form.language': { const v = info.language?.trim() || (/雅思|托福|ielts|toefl|cet|[四六]级|专[四八]/i.test(info.languageScores ?? '') ? '英语' : ''); return v ? { target, value: v } : null; }
@@ -433,6 +471,14 @@ const sameText = (a: string, b: string) => {
 
 /** 每个框的标题：有标题用标题，没有再看框里的提示字，最后看 name */
 export const fieldTitle = (f: Pick<ScannedField, 'label' | 'placeholder' | 'name'>) => f.label || f.placeholder || f.name;
+
+/** 网页标了必填、现在还空着的框，按网页上的顺序。整段都空着的经历不算：那一段可以不写 */
+export function blankRequired(scan: FormScan): string[] {
+  const used = new Set(scan.fields.filter((f) => f.value.trim()).map((f) => f.block));
+  const names = scan.fields.filter((f) => f.required && !f.value.trim() && (!f.section || f.section === 'person' || used.has(f.block)))
+    .map((f) => (f.tag === 'file' ? f.label : fieldTitle(f)).replace(/[*＊✱]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return [...new Set(names)];
+}
 
 export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
   // 工作和实习分两块的表：资料里的是实习，只填实习那块
