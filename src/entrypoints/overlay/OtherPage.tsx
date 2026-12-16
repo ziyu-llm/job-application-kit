@@ -16,6 +16,8 @@ const ROWS = 5; const TODOS = 4;
 
 const Skeleton = () => <div aria-hidden="true">{[78, 62, 70, 54].map(width => <div className="pnj sk" key={width}><span className="clg0" /><div><i style={{ width: `${width}%` }} /><i style={{ width: '38%' }} /></div></div>)}</div>;
 
+export const Loading = () => <div className="first"><span className="sr-only" role="status">正在读取…</span><Skeleton /></div>;
+
 function Trouble({ text, openMain }: { text: string; openMain: OpenMain }) {
   const fix = fixFor(text);
   return <p role="alert" className="fail">{text}{fix && <> <a className="lnk" {...openMain(fix.to)}>{fix.label}</a></>}</p>;
@@ -35,7 +37,7 @@ export function OtherPage({ openMain }: { openMain: OpenMain }) {
 
   const all = [radar, jobs, todos, run];
   if (all.some(one => one.failed)) return <><div className="jh"><b>读取失败</b><small>本机资料暂时无法读取</small></div><button type="button" className="btn pri cta" onClick={() => all.forEach(one => one.failed && one.retry())}>重试</button></>;
-  if (!radar.value || !jobs.value || todos.value === undefined || !run.value) return <div className="first"><span className="sr-only" role="status">正在读取…</span><Skeleton /></div>;
+  if (!radar.value || !jobs.value || todos.value === undefined || !run.value) return <Loading />;
 
   const companies = RADAR_COMPANIES.filter(company => !radar.value!.off?.includes(company));
   const check = () => { setAsked(true); void browser.runtime.sendMessage({ type: 'RADAR_CHECK' } satisfies OverlayMessage); };

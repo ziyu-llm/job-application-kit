@@ -8,18 +8,21 @@ import { jobTodo, withTodoAdded, type Job, type RadarData, type RadarScore } fro
 import { daysBefore, localDay } from '../../radar';
 import { updateTodos, writeJobs, writeRadar } from '../../storage';
 import { writeRadarProgress } from '../../storage/radar-run';
+import type { PanelConnection } from '../sidepanel/connection';
 import { Overlay } from './Overlay';
 
 let host: HTMLDivElement; let root: Root;
 const today = localDay();
 const sent = vi.fn(async (_message: unknown) => undefined);
 const created = vi.fn(async (_tab: { url: string }) => ({}));
+/** 没有网申表的网页 */
+const blank = { frames: async () => [0], ask: async () => null } as unknown as PanelConnection;
 const score = (value: number): RadarScore => ({ dimensions: (['skills', 'experience', 'education', 'domain'] as const).map(dimension => ({ dimension, score: value })), aiRelated: true, newGradOk: true, category: 'tech', reason: '虚构理由', summary: '虚构摘要', scoredAt: today } as RadarScore);
 const radarWith = (count: number, extra: Partial<RadarData> = {}): RadarData => {
   const jobs = Array.from({ length: count }, (_, i) => ({ id: `Intel:${i}`, company: 'Intel', title: `虚构岗位 ${i}`, location: 'China, Shanghai', postedOn: daysBefore(today, i), url: `https://example.com/${i}` }));
   return { jobs, seen: Object.fromEntries(jobs.map(job => [job.id, today])), scores: Object.fromEntries(jobs.map((job, i) => [job.id, score(90 - i)])), lastCheck: { at: new Date().toISOString(), companies: [{ company: 'Intel', status: 'ok', found: count }] }, ...extra } as RadarData;
 };
-const show = async () => { await act(async () => { root.render(<Overlay tabId={7} />); }); await act(async () => { await new Promise(done => setTimeout(done, 0)); }); };
+const show = async () => { await act(async () => { root.render(<Overlay tabId={7} connection={blank} />); }); await act(async () => { await new Promise(done => setTimeout(done, 0)); }); };
 const body = () => host.querySelector('.popb')!.textContent!;
 const find = (text: string) => [...host.querySelectorAll<HTMLElement>('button, a')].find(one => one.textContent === text)!;
 const click = (text: string) => act(async () => { find(text).click(); });
@@ -85,7 +88,7 @@ it('查询时后台被停掉、再没有消息来：自己看出来断了', asyn
   vi.useFakeTimers();
   try {
     await writeRadarProgress({ text: '正在查询…', error: '' });
-    await act(async () => { root.render(<Overlay tabId={7} />); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { root.render(<Overlay tabId={7} connection={blank} />); await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); }); expect(body()).toContain('正在查询');
     Object.assign(navigator.locks, { query: async () => ({ held: [] }) });
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); }); expect(body()).toContain('查询中断');

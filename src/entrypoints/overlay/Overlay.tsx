@@ -1,8 +1,15 @@
 // 浮窗：顶部能拖、中间随网页变、底部两个入口。照原型 app.html 的 ?p=side
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { managerHash, type ManagerRoute, type OverlayMessage } from '../../contracts';
 import { useTheme } from '../../ui/theme';
-import { OtherPage } from './OtherPage';
+import { readJobs, watchJobs } from '../../storage';
+import { seenFormSlot } from '../../storage/fill-tabs';
+import { pageConnection, type PanelConnection } from '../sidepanel/connection';
+import { useFormWatch } from '../sidepanel/form-watch';
+import { FillPage } from './FillPage';
+import { Loading, OtherPage } from './OtherPage';
+import { jobOnPage, useApplyTabs, usePage } from './usePage';
+import { useStored } from './useStored';
 import '../../styles/intoai.css';
 import './overlay.css';
 
@@ -11,7 +18,25 @@ export const mainUrl = (route: ManagerRoute) => browser.runtime.getURL('/manager
 /** 主页面一律开在新标签页，正在看的网页不动 */
 const openMain: OpenMain = route => ({ href: mainUrl(route), onClick: event => { event.preventDefault(); void browser.tabs.create({ url: mainUrl(route) }); } });
 
-export function Overlay({ tabId }: { tabId: number }) {
+/** 内容跟着网页变：网申页给自动填写，其他网页给新岗位和待办 */
+function Content({ tabId, connection }: { tabId: number; connection: PanelConnection }) {
+  const { page, reread } = usePage(tabId);
+  const jobs = useStored(readJobs, watchJobs);
+  const applyTabs = useApplyTabs();
+  const [busy, setBusy] = useState(false);
+  const job = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
+  const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
+  const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', job ? job.tailoring?.lang ?? job.lang : page?.lang ?? 'zh', job, seen);
+  // 网页一开始常是空壳，表单出来以后再认一次语言
+  const shape = form.look?.keys.length;
+  useEffect(() => { if (shape) reread(); }, [shape]);
+  if (!page || !form.checked && !busy || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
+  // 收过的岗位交完表、跳到没有表单的页面：留在这里，好点「标记为已投递」
+  if (busy || form.onForm || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} job={job} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
+  return <OtherPage openMain={openMain} />;
+}
+
+export function Overlay({ tabId, connection = pageConnection }: { tabId: number; connection?: PanelConnection }) {
   const [theme] = useTheme();
   const [blocked, setBlocked] = useState(false);
   const header = useRef<HTMLElement>(null); const body = useRef<HTMLDivElement>(null); const inner = useRef<HTMLDivElement>(null); const footer = useRef<HTMLElement>(null);
@@ -69,7 +94,7 @@ export function Overlay({ tabId }: { tabId: number }) {
     <header ref={header} onPointerDown={drag}><b>IntoAI</b><button type="button" className="ib" data-always aria-label="关闭" title="关闭" onClick={() => void browser.runtime.sendMessage({ type: 'OVERLAY_CLOSE' } satisfies OverlayMessage)}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></header>
     <div className="popb" ref={body}><div ref={inner}>
       {blocked && <p role="alert" className="warn blocked">浮窗被网页内容遮挡，暂时无法操作。</p>}
-      <OtherPage openMain={openMain} />
+      <Content tabId={tabId} connection={connection} />
     </div></div>
     <footer ref={footer}>
       <a className="u" {...openMain({ page: 'resume' })}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.9-4 3.8-6 7.5-6s6.6 2 7.5 6" /></svg>我的资料</a>

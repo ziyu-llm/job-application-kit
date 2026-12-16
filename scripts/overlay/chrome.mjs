@@ -29,9 +29,10 @@ export async function launch(built, data, { size = '1280,900', hosts = '' } = {}
   if (!await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'), 15000)) throw new Error('Chrome 没有启动');
   const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n');
   const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`); await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
-  let next = 1; const waiting = new Map(); const problems = [];
+  let next = 1; const waiting = new Map(); const problems = []; const heard = [];
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
+    if (!m.id) heard.forEach((h) => h(m));
     if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
     const w = m.id && waiting.get(m.id); if (!w) return;
@@ -54,7 +55,7 @@ export async function launch(built, data, { size = '1280,900', hosts = '' } = {}
       return r.result.value;
     };
     return {
-      targetId, send, ev,
+      targetId, send, ev, on: (method, act) => heard.push((m) => { if (m.sessionId === sessionId && m.method === method) void act(m.params); }),
       close: () => raw('Target.closeTarget', { targetId }),
       shot: async (file) => writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')),
       mouse: (type, x, y, buttons = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 }),
@@ -62,22 +63,42 @@ export async function launch(built, data, { size = '1280,900', hosts = '' } = {}
   };
   // 点工具栏图标要的是「标签页」那一层的编号，和网页的编号不是同一个。开标签页前后各看一遍就知道是哪个
   const tabIds = async () => (await raw('Target.getTargets', { filter: [{ type: 'tab' }] })).targetInfos.map((t) => t.targetId);
-  const open = async (url, newWindow = false) => {
+  const open = async (url, newWindow = false, prepare = null) => {
     const before = await tabIds();
     const { targetId } = await raw('Target.createTarget', { url: 'about:blank', newWindow });
-    const tab = await attach(targetId); tab.tabTarget = (await tabIds()).find((t) => !before.includes(t)); await tab.send('Page.enable'); await tab.send('Page.navigate', { url });
+    const tab = await attach(targetId); tab.tabTarget = (await tabIds()).find((t) => !before.includes(t)); await tab.send('Page.enable'); await prepare?.(tab); await tab.send('Page.navigate', { url });
     await until(() => tab.ev("document.readyState === 'complete'"), 30000);
     return tab;
   };
   const id = [...createHash('sha256').update(realpathSync(ext)).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
   const targets = async () => (await raw('Target.getTargets')).targetInfos;
   const worker = await until(async () => (await targets()).find((t) => t.type === 'service_worker' && t.url.includes(id)), 10000);
+  // 浮窗在网页里是单独的一层，一个标签页最多一个
+  const overlay = async (tab) => { const mine = (await targets()).filter((t) => t.type === 'iframe' && t.url.includes('overlay.html') && t.parentFrameId === tab.targetId); return mine.length ? attach(mine.at(-1).targetId) : null; };
+  /** 真鼠标点浮窗里的一个按钮。selector 找不到、或者字对不上就返回 false。浮窗只认浏览器确认看得见时的真点击 */
+  const press = async (tab, text) => {
+    const frame = await overlay(tab); if (!frame) return false;
+    const spot = await frame.ev(`(() => { const b = [...document.querySelectorAll('button, a')].find((b) => !b.disabled && (b.textContent === ${JSON.stringify(text)} || b.getAttribute('aria-label') === ${JSON.stringify(text)})); if (!b || document.getElementById('root').dataset.visible !== 'true') return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    if (!spot) return false;
+    const at = await tab.ev("(() => { const r = document.querySelector('intoai-overlay').getBoundingClientRect(); return { x: r.x, y: r.y }; })()");
+    for (const type of ['mousePressed', 'mouseReleased']) await tab.mouse(type, at.x + spot.x, at.y + spot.y);
+    return true;
+  };
+  /** 真的点那个按钮，等浏览器要弹文件框时替用户选好文件 */
+  const pick = async (tab, text, file) => {
+    const frame = await overlay(tab); let box = null;
+    frame.on('Page.fileChooserOpened', (opened) => { box = opened.backendNodeId; });
+    await frame.send('Page.enable'); await frame.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    if (!await until(() => press(tab, text)) || !await until(() => box !== null, 3000)) return false;
+    await frame.send('DOM.setFileInputFiles', { backendNodeId: box, files: [file] });
+    return true;
+  };
   if (!worker) throw new Error('插件没有加载');
   const bg = await attach(worker.targetId); await bg.send('Runtime.enable');
   const tools = await open(`chrome-extension://${id}/tools.html`);
   await tools.ev(`chrome.storage.local.set(${JSON.stringify(data)})`);
   return {
-    raw, attach, open, targets, tools, problems, id,
+    raw, attach, open, targets, tools, problems, id, work, overlay, press, pick,
     /** 真的点一下工具栏图标 */
     icon: (tab) => raw('Extensions.triggerAction', { id, targetId: tab.tabTarget }),
     close: async () => { ws.close(); proc.kill(); await sleep(400); rmSync(work, { recursive: true, force: true }); },

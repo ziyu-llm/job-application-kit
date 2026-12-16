@@ -2,6 +2,7 @@
 import { browser } from 'wxt/browser';
 import { isOverlayMessage, type OverlayHello, type OverlayPos, type Theme } from '../contracts';
 import { readTheme } from '../storage';
+import { forgetFillTab } from '../storage/fill-tabs';
 import type { OverlayHost } from './host';
 
 /** 开着浮窗的标签页。放在 session 里：后台随时会被 Chrome 停掉，再起来要记得；关掉浏览器就没了。token 用过一次就清掉 */
@@ -80,7 +81,7 @@ const putBack = (tabId: number) => inTurn(tabId, async () => {
 });
 
 export function startOverlay(): void {
-  browser.tabs.onRemoved.addListener(tabId => void forget(tabId));
+  browser.tabs.onRemoved.addListener(tabId => { void forget(tabId); void forgetFillTab(tabId); });
   browser.tabs.onUpdated.addListener((tabId, info) => { if (info.status === 'complete') void putBack(tabId); });
   browser.runtime.onMessage.addListener((message: unknown, sender, reply: (answer: OverlayHello) => void) => {
     const tabId = sender.tab?.id;

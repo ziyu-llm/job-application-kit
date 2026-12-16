@@ -42,6 +42,36 @@ body { font-size: 14px; line-height: 1.5; }
 .pgr .r { font-size: 13px; font-weight: 600; color: var(--lk); background: none; border: 0; padding: 6px 0; white-space: nowrap; }
 .pgr .r:hover { text-decoration: underline; }
 
+/* 自动填写 */
+.stt { display: flex; align-items: center; gap: 16px; background: var(--card2); border-radius: 16px; padding: 16px; margin-top: 18px; min-height: 88px; }
+.stt > div { flex: 1; min-width: 0; }
+.stt b { display: block; font-size: 16px; }
+.stt svg.rg { width: 56px; height: 56px; flex: none; }
+.stt .ib:hover { background: color-mix(in srgb, var(--ink) 12%, var(--card2)); }
+.rg circle { fill: none; stroke-width: 4; stroke-linecap: round; }
+.rg .t { stroke: color-mix(in srgb, var(--ink) 12%, transparent); }
+.rg .v { stroke: var(--accent); transition: stroke-dasharray .3s; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.rg text { font-weight: 600; font-size: 14px; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.rg.ok .v { stroke: var(--c2); }
+.rg.ok path { fill: none; stroke: var(--c2); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; animation: tick .4s .08s both; }
+@keyframes tick { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+.rg.spin { animation: sp 1s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+.pop .stop { background: color-mix(in srgb, var(--ink) 12%, var(--card2)); }
+.pop .bi { width: 30px; height: 30px; color: var(--accent); margin: 0 2px; }
+.pop .bi.wn { color: var(--wt); }
+.pgl { margin-top: 12px; }
+.pgl .pgr { padding: 14px 0; }
+.pgl .pgr:last-child { padding-bottom: 0; }
+.pgr > .ic { color: var(--ink2); width: 21px; height: 21px; }
+.pgr .r:disabled { opacity: .45; cursor: default; }
+.pgr small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pgr.wrap small { white-space: normal; overflow-wrap: anywhere; }
+.pgr small.wn { color: var(--wt); }
+.pgr small.bad { color: var(--del); white-space: normal; }
+.pop .moved { margin-top: 14px; text-align: center; }
+.jh b, .jh small { overflow-wrap: anywhere; }
+
 .lgs { display: flex; gap: 10px; margin: 4px 0 16px; }
 .lgs .clg { width: 48px; height: 48px; border-radius: 12px; }
 .lgs .clg svg { width: 30px; height: 30px; }

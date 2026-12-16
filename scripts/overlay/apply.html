@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>虚构网申</title>
+<!-- 测试用的网申表：点「添加」要等半秒才出新的一段，所以填一次要几秒，来得及在中途捣乱。try-overlay.mjs 用 -->
+<style>body{font:15px sans-serif;max-width:640px;margin:32px}label{display:block;margin:8px 0}input{display:block;width:320px;height:28px}</style>
+<h1>申请职位</h1>
+<form onsubmit="window.submitted = true; return false"><div id="page"></div><button>提交申请</button><button type="button" id="next">下一步</button></form>
+<script>
+const field = (name) => `<label>${name}<input name="${name}"></label>`;
+const block = (names) => `<div class="one">${names.map(field).join('')}</div>`;
+const kinds = { 教育经历: ['学校', '专业'], 实习经历: ['公司', '职位', '工作内容'], 项目经历: ['项目名称', '项目描述'] };
+function section(title) {
+  const box = document.createElement('section'); box.innerHTML = `<h3>${title}</h3><div class="list"></div><button type="button">添加${title}</button>`;
+  box.querySelector('button').onclick = () => setTimeout(() => box.querySelector('.list').insertAdjacentHTML('beforeend', block(kinds[title])), 500);
+  return box;
+}
+document.getElementById('page').innerHTML = `<h3>基本信息</h3>${['姓名', '邮箱', '手机', '期望薪资'].map(field).join('')}`;
+document.getElementById('page').append(...Object.keys(kinds).map(section));
+document.getElementById('page').insertAdjacentHTML('beforeend', '<h3>简历附件</h3><label>简历<input type="file" name="resume" accept=".pdf"></label>');
+document.getElementById('next').onclick = () => { document.getElementById('page').innerHTML = `<h3>第二页</h3>${['姓名', '邮箱'].map(field).join('')}`; };
+/** 每一格现在的内容；测试用 */
+const values = () => Object.fromEntries([...document.querySelectorAll('section')].map((s) => [s.querySelector('h3').textContent, [...s.querySelectorAll('.one')].map((o) => [...o.querySelectorAll('input')].map((i) => i.value))]).concat([['基本', [...document.querySelectorAll('#page > label > input:not([type=file])')].map((i) => i.value)], ['文件', [...document.querySelector('[name=resume]')?.files ?? []].map((f) => f.name)]]));
+</script></html>

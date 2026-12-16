@@ -2,6 +2,7 @@
 // 在真插件里试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页、放不了的网页。数据全是虚构的。
 //
 //   npm run try-overlay              本机测试网页，逐条写「过 / 不过」，有一条不过就以 1 退出
+//   npm run try-overlay -- --fill    只试自动填写：三个标签页各填各的、填到一半关掉 / 刷新 / 跳转 / 断网 / 更新插件。加 --shots 给每种状态截图
 //   npm run try-overlay -- --shots   另外给三种内容各截深浅色一张，存 private/shot/overlay/
 //   npm run try-overlay -- --sites '<网址>' '<网址>'   真招聘网站：比打开前后网页的排版，看关掉后留没留东西。只看不点
 //
@@ -13,21 +14,26 @@ import { fileURLToPath } from 'node:url';
 import { launch, sleep, until } from './overlay/chrome.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const args = process.argv.slice(2); const shots = args.includes('--shots'); const sites = args.includes('--sites') ? args.filter((a) => /^https?:/.test(a)) : [];
+const args = process.argv.slice(2); const shots = args.includes('--shots'); const onlyFill = args.includes('--fill'); const sites = args.includes('--sites') ? args.filter((a) => /^https?:/.test(a)) : [];
 const out = join(root, 'private/shot/overlay'); mkdirSync(out, { recursive: true });
 const { profile, packs, radar } = JSON.parse(readFileSync(join(root, 'private/shot/seed.backup.json'), 'utf8')).data;
-const seed = { profile, packs, radar, settings: { apiKey: null }, theme: 'dark', overlay: true };
+// 上传用的简历也是虚构的
+profile.resumes.zh.file = { id: 'try-zh', name: '虚构简历.pdf', type: 'application/pdf' };
+if (profile.formInfo) delete profile.formInfo.expectedSalary; // 留一项缺的，看提醒
+const resume = readFileSync(join(root, 'tests/fixtures/resumes/eng.zh.pdf')).toString('base64');
+const seed = { 'resumeFile:try-zh': resume, profile, packs, radar, settings: { apiKey: null }, theme: 'dark', overlay: true };
 
 let failed = 0;
 const check = (name, ok, seen) => { if (!ok) failed++; console.log(`${ok ? '过  ' : '不过'}  ${name}${seen === undefined ? '' : `  → ${typeof seen === 'string' ? seen : JSON.stringify(seen)}`}`); };
 
 const hostile = readFileSync(join(root, 'scripts/overlay/hostile.html'), 'utf8');
+const apply = readFileSync(join(root, 'scripts/overlay/apply.html'), 'utf8');
 const plain = '<!doctype html><meta charset="utf-8"><title>普通网页</title><body style="font:16px sans-serif"><h1>普通网页</h1><input id="typing"><p style="height:2400px">很长的内容</p>';
 const server = createServer((request, reply) => {
   const headers = { 'content-type': 'text/html; charset=utf-8' };
   if (request.url.startsWith('/coep')) { headers['cross-origin-embedder-policy'] = 'require-corp'; headers['cross-origin-opener-policy'] = 'same-origin'; }
   if (request.url.startsWith('/csp')) headers['content-security-policy'] = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
-  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : plain);
+  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : request.url.startsWith('/apply') ? apply : plain);
 });
 await new Promise((ok) => server.listen(0, ok));
 const base = `http://localhost:${server.address().port}`;
@@ -60,8 +66,17 @@ async function drag(tab, dx, dy) {
 const mains = async () => (await targets()).filter((t) => t.type === 'page' && t.url.includes('manager.html'));
 const size = (tab, width, height) => tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
+const says = async (tab) => (await inside(tab))?.ev("document.querySelector('.popb').innerText.replace(/\\s+/g, ' ')").catch(() => '') ?? '';
+const shows = (tab, text, ms = 15000) => until(async () => (await says(tab)).includes(text), ms);
+const click = (tab, text, ms = 8000) => until(() => chrome.press(tab, text), ms);
+const front = async (tab) => { await chrome.raw('Target.activateTarget', { targetId: tab.targetId }); await sleep(300); };
+const openForm = async (path = 'apply') => { const tab = await open(`${base}/${path}`); await size(tab, 1280, 800); await icon(tab); await shows(tab, '自动填写这一页'); return tab; };
+/** 已经点了开始，填到第二块时停在这里 */
+const halfway = async (tab) => { await click(tab, '自动填写这一页'); await until(() => tab.ev("document.querySelectorAll('.one').length >= 2")); };
+const inForm = (tab) => tab.ev('values()');
+
 try {
-  if (sites.length) await trySites(); else { await basics(); await manyTabs(); await hostilePage(); await odd(); if (shots) await states(); }
+  if (sites.length) await trySites(); else if (onlyFill) { if (shots) await fillStates(); await fill(); } else { await basics(); await manyTabs(); await hostilePage(); await odd(); if (shots) { await states(); await fillStates(); } await fill(); }
   check('插件后台没有报错', chrome.problems.length === 0, chrome.problems);
 } catch (error) { console.error(error); failed++; }
 finally { await chrome.close(); server.close(); }
@@ -205,6 +220,79 @@ async function states() {
     const tab = await open(`${base}/plain`); await size(tab, 1280, 800); await icon(tab); await ready(tab); await sleep(700);
     await tab.shot(join(out, `${name}-${theme}.png`)); await tab.close();
   }
+  console.log(`截图在 ${out}`);
+}
+
+async function fill() {
+  console.log('\n— 自动填写');
+  let tab = await openForm(); await click(tab, '自动填写这一页');
+  check('点一下填好', !!await shows(tab, '已填好', 30000), await says(tab)); const right = await inForm(tab); const same = async (t) => JSON.stringify(await inForm(t)) === JSON.stringify(right);
+  check('教育、实习、项目都加出来了，每一段都有内容，简历放进去了', ['教育经历', '实习经历', '项目经历'].every((k) => right[k].length && right[k].every((one) => one[0])) && right.文件.length === 1, right);
+  check('资料里缺的有提醒', (await says(tab)).includes('期望薪资'));
+  await click(tab, '再填一次'); await sleep(1500); check('再填一次：没有变化，不重复加', await same(tab) && !!await shows(tab, '已填好'));
+  await click(tab, '关闭'); await gone(tab); await icon(tab); check('关掉再打开：还是「已填好」', !!await shows(tab, '已填好'));
+  await tab.ev("document.getElementById('next').click()"); check('翻到下一页，网址没变：自己认出来', !!await shows(tab, '自动填写这一页'));
+  await click(tab, '自动填写这一页'); await shows(tab, '已填好'); check('下一页也填好', (await inForm(tab)).基本.every(Boolean), await inForm(tab)); await tab.close();
+
+  const tabs = []; for (const n of [1, 2, 3]) tabs.push(await openForm(`apply?${n}`));
+  for (const one of tabs) { await front(one); await click(one, '自动填写这一页'); }
+  // 后台标签页里的计时器被 Chrome 放慢，等久一点
+  const results = []; for (const one of tabs) results.push(!!await shows(one, '已填好', 60000) && await same(one));
+  check('3 个标签页同时填，都填对，互不影响', results.every(Boolean), results); for (const one of tabs) await one.close();
+
+  tab = await openForm(); await halfway(tab); await click(tab, '停止'); check('停止', !!await shows(tab, '已停止')); await click(tab, '继续');
+  check('停了接着填：填完和一次填完一样', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
+
+  tab = await openForm(); await halfway(tab); await icon(tab); await gone(tab); await sleep(1500); const stopped = await inForm(tab); await sleep(1500);
+  check('填到一半关掉浮窗：停下来', JSON.stringify(stopped) === JSON.stringify(await inForm(tab)) && !await same(tab));
+  await icon(tab); check('　　重新打开说「填写中断」', !!await shows(tab, '填写中断'), await says(tab)); await click(tab, '重试');
+  check('　　重试填完，不重复加', !!await shows(tab, '已填好', 30000) && await same(tab), await inForm(tab)); await tab.close();
+
+  tab = await openForm(); await halfway(tab); await tab.send('Page.reload'); check('填到一半刷新：浮窗回来，说「填写中断」', !!await shows(tab, '填写中断')); await click(tab, '重试');
+  check('　　重试填完', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
+
+  tab = await openForm(); await halfway(tab); await tab.send('Page.navigate', { url: `${base}/apply?next` }); check('填到一半跳到另一张表：可以重新填', !!await shows(tab, '自动填写这一页'));
+  await click(tab, '自动填写这一页'); check('　　填好', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
+
+  tab = await openForm(); await halfway(tab); await tab.send('Network.enable'); await tab.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  check('填到一半断网：照样填完（不联网）', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
+
+  tab = await openForm(); const opened = await chrome.pick(tab, '更换简历文件', join(root, 'tests/fixtures/resumes/eng.en.pdf')); check('点「更换」能选文件，换好了会显示', opened && !!await shows(tab, 'eng.en.pdf'), await says(tab));
+  await tools.ev(`chrome.storage.local.set(${JSON.stringify({ profile, 'resumeFile:try-zh': resume })})`); await tab.close();
+
+  tab = await openForm(); await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); check('没点提交', await tab.ev('window.submitted') === undefined);
+  // 更新插件：旧浮窗收掉；同一个网页不刷新，再点图标照样能用
+  // 用 runtime.reload() 的话，这个测试用的 Chrome 会把插件整个卸掉
+  await chrome.raw('Extensions.loadUnpacked', { path: join(chrome.work, 'ext') }); check('更新插件：旧浮窗自己收掉', !!await gone(tab)); await sleep(1500);
+  await front(tab); await tab.ev("document.getElementById('next').click()");
+  const again = await until(async () => { await icon(tab); return shows(tab, '自动填写这一页', 4000); }, 12000);
+  check('　　早先打开的网页不刷新，再点图标能用', !!again, await says(tab)); await click(tab, '自动填写这一页');
+  check('　　也能填好', !!await shows(tab, '已填好') && (await inForm(tab)).基本.every(Boolean)); await tab.close();
+}
+
+/** 自动填写的每种样子，深浅色各一张 */
+async function fillStates() {
+  console.log('\n— 自动填写截图');
+  const job = { ...packs[0], id: 'apply-job', company: '砚湖智能', role: '大模型算法工程师（自然语言方向）', lang: 'zh', stage: 'collected', group: undefined, progress: undefined, resumeFile: undefined, applyUrl: `${base}/apply?job` };
+  const long = { ...job, id: 'long-job', company: '一家名字特别长的虚构科技（上海）有限责任公司人工智能研究院', role: 'Senior Machine Learning Engineer, 大语言模型推理与服务平台方向（2027 届校园招聘提前批）', applyUrl: `${base}/apply?long` };
+  for (const theme of ['dark', 'light']) {
+    const put = (data) => tools.ev(`chrome.storage.local.set(${JSON.stringify(data)})`);
+    await put({ theme, profile, packs: [...packs, job, long] });
+    const shoot = async (tab, name) => { await tab.mouse('mouseMoved', 10, 790, 0); await sleep(500); await tab.shot(join(out, `fill-${name}-${theme}.png`)); };
+    let tab = await openForm('apply?job'); await shoot(tab, 'ready'); await halfway(tab); await shoot(tab, 'run');
+    await click(tab, '停止'); await shows(tab, '已停止'); await shoot(tab, 'stopped'); await click(tab, '继续'); await shows(tab, '已填好', 30000); await shoot(tab, 'done');
+    await click(tab, '标记为已投递'); await shows(tab, '已移到'); await shoot(tab, 'marked'); await tab.close();
+    tab = await openForm('apply?long'); await halfway(tab); await tab.send('Page.reload'); await shows(tab, '填写中断'); await shoot(tab, 'fail');
+    await tab.ev("document.getElementById('page').innerHTML = '<label>为什么想加入我们<textarea></textarea></label>'"); await tab.close();
+    tab = await openForm('apply?long'); await tab.ev("document.querySelector('[name=resume]').accept = '.docx'"); await shows(tab, '网站不接受'); await shoot(tab, 'format');
+    await tab.ev("document.getElementById('page').innerHTML = '<label>为什么想加入我们<textarea></textarea></label>'"); await shows(tab, '没有可自动填写的框'); await shoot(tab, 'nothing'); await tab.close();
+    tab = await openForm('apply?lost'); await tab.ev("document.querySelector('[name=resume]').addEventListener('change', (e) => { e.target.value = ''; e.target.closest('label').replaceWith('上传失败'); })"); await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); console.log(`没传上：${await says(tab)}`); await shoot(tab, 'upload'); await tab.close();
+    const noFile = structuredClone(profile); delete noFile.resumes.zh.file; noFile.formInfo = {}; noFile.fields = noFile.fields.map((f) => ['experience', 'education'].includes(f.section) && ['start', 'end'].includes(f.key) ? { ...f, value: f.value.slice(0, 4) } : f); await put({ profile: noFile });
+    tab = await openForm('apply?plain'); await tab.ev("document.getElementById('page').insertAdjacentHTML('beforeend', '<h3>教育经历</h3><div><label>学校<input></label><label>结束时间<input type=month></label></div>' + ['性别', '民族', '政治面貌', '籍贯'].map(field).join(''))"); await sleep(1300);
+    await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); await shoot(tab, 'missing'); await tab.close();
+    await put({ profile: { resumes: {}, fields: [], thoughts: [], deepNotes: [] } }); tab = await open(`${base}/apply?job`); await size(tab, 1280, 800); await icon(tab); await shows(tab, '导入简历'); await shoot(tab, 'nores'); await tab.close();
+  }
+  await tools.ev(`chrome.storage.local.set(${JSON.stringify({ profile, packs, theme: 'dark' })})`);
   console.log(`截图在 ${out}`);
 }
 

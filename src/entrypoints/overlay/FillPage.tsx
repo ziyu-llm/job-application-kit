@@ -1,0 +1,115 @@
+// 网申页上的浮窗：点一下整页填好。照原型 app.html 的 ?p=side&pg2=fill
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, resumeFileFor, withApplyStarted, withFormDone, type FormInfoKey, type Job, type Lang } from '../../contracts';
+import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfile } from '../../storage';
+import { fillSlot } from '../../storage/fill-tabs';
+import type { PanelConnection } from '../sidepanel/connection';
+import type { FormWatch } from '../sidepanel/form-watch';
+import { useAutofill, type FillRecord, type FillState } from '../sidepanel/useAutofill';
+import type { OpenMain } from './Overlay';
+import type { Page } from './usePage';
+import { useStored } from './useStored';
+
+const Line = ({ children, className = 'ic' }: { children: ReactNode; className?: string }) => <svg className={className} viewBox="0 0 24 24" aria-hidden="true">{children}</svg>;
+const ALERT = <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.2v.1" /></>;
+const DOC = <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />;
+const IMPORT = <path d="M6 3h8l4 4v14H6zM14 3v4h4M12 17v-6M9.5 13.500L12 11l2.500 2.500" />;
+const AGAIN = <path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15" />;
+
+/** 进度圆环；ok 是打勾，spin 是一直转 */
+function Ring({ percent, kind }: { percent: number; kind?: 'ok' | 'spin' }) {
+  const around = 2 * Math.PI * 25;
+  return <svg className={`rg ${kind ?? ''}`} viewBox="0 0 56 56" aria-hidden="true"><circle className="t" cx="28" cy="28" r="25" /><circle className="v" cx="28" cy="28" r="25" strokeDasharray={`${percent / 100 * around} ${around}`} />
+    {kind === 'ok' ? <path d="M18.500 28.500l6.500 6.500 13-13.500" /> : !kind && <text x="28" y="28.5" dominantBaseline="central">{percent}%</text>}</svg>;
+}
+const Status = ({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children?: ReactNode }) => <div className="stt">{icon}<div><b>{title}</b><small>{note}</small></div>{children}</div>;
+
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const missingName = (key: FormInfoKey) => key === 'birthDate' ? '出生日期（年月日）' : FORM_INFO_LABELS[key].label;
+/** 缺的东西多于这么多，合成一行 */
+const ROWS = 2;
+/** 缺一两项各占一行，多了合成一行，免得浮窗被提醒占满 */
+function Lacking({ names, one, many, link }: { names: string[]; one: string; many: string; link: ReturnType<OpenMain> }) {
+  const rows = names.length > ROWS ? [{ title: many.replace('N', String(names.length)), note: names.join('、'), wrap: true }] : names.map(name => ({ title: name, note: one, wrap: false }));
+  return <>{rows.map(row => <div className={`pgr${row.wrap ? ' wrap' : ''}`} key={row.title}><Line>{ALERT}</Line><div title={row.title}><b>{row.title}</b><small>{row.note}</small></div><a className="r" aria-label={`去补充：${row.title}`} {...link}>去补充</a></div>)}</>;
+}
+
+interface Props { connection: PanelConnection; tabId: number; page: Page; form: FormWatch; job?: Job; openMain: OpenMain; onBusy: (busy: boolean) => void; skeleton: ReactNode }
+export function FillPage({ connection, tabId, page, form, job, openMain, onBusy, skeleton }: Props) {
+  const lang = job ? job.tailoring?.lang ?? job.lang : page.lang;
+  const memory = useMemo(() => fillSlot<FillRecord>(tabId), [tabId]);
+  const { state, restored, start, stop, reset } = useAutofill({ connection, tabId, url: page.url, lang, job, look: form.look, memory });
+  const [error, setError] = useState('');
+  const [marked, setMarked] = useState(false);
+  const busy = state.phase === 'filling';
+  useEffect(() => { onBusy(busy); return () => onBusy(false); }, [busy]);
+  if (!restored) return <>{skeleton}</>;
+
+  const group = job && groupOf(job);
+  const heading = <div className="jh"><b>{job ? job.role || '岗位名待填写' : page.title || hostOf(page.url)}</b><small>{job ? `${job.company || '公司名待填写'}，${JOB_GROUP_LABELS[group!]}` : hostOf(page.url)}</small></div>;
+  if (form.look?.noProfile) return <>{heading}<Status icon={<Line className="ic bi">{IMPORT}</Line>} title="导入简历" note="用于自动填写网申" /><a className="btn pri cta" {...openMain({ page: 'resume' })}>去导入</a></>;
+
+  const nothing = state.phase === 'ready' && !form.look?.pending.length;
+  const finished = state.phase === 'done' && !state.stopped;
+  async function mark() {
+    setError('');
+    try { await updateJobs([job!.id], now => withFormDone(withApplyStarted(now))); setMarked(true); } catch { setError('保存失败，请重试。'); }
+  }
+  return <>{heading}
+    <div aria-live="polite">{nothing ? form.settling || !form.look ? <Status icon={<Ring percent={26} kind="spin" />} title="正在读取网页" note="加载完成后可自动填写" />
+      : <Status icon={<Line className="ic bi">{DOC}</Line>} title="没有可自动填写的框" note="其余内容请在网页上填写" />
+      : <Progress state={state} onStart={() => void start()} onStop={stop} />}</div>
+    <div className="pgl">
+      {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
+      {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}
+      <ResumeRow state={state} look={form.look} lang={lang} job={job} openMain={openMain} onPicked={() => { if (state.phase === 'done' && !state.uploaded) reset(); }} />
+    </div>
+    {error && <p role="alert" className="fail">{error}</p>}
+    {group === 'todo' && (finished || (nothing && !form.settling)) && <button type="button" className="btn cta" onClick={() => void mark()}>标记为已投递</button>}
+    {marked && group === 'submitted' && <p role="status" className="sub moved">已移到「已投递」</p>}
+  </>;
+}
+
+function Progress({ state, onStart, onStop }: { state: FillState; onStart: () => void; onStop: () => void }) {
+  const warn = <Line className="ic bi wn">{ALERT}</Line>;
+  if (state.phase === 'ready') return <button type="button" className="btn pri cta" onClick={onStart}>自动填写这一页</button>;
+  if (state.phase === 'filling') return <Status icon={<Ring percent={state.percent} />} title="正在填写" note={state.label || '正在读取网页'}><button type="button" className="btn stop" onClick={onStop}>停止</button></Status>;
+  if (state.phase === 'failed') return <Status icon={warn} title="填写中断" note={state.message}><button type="button" className="btn stop" onClick={onStart}>重试</button></Status>;
+  if (state.stopped) return <Status icon={warn} title="已停止" note="已填好的内容会保留"><button type="button" className="btn stop" onClick={onStart}>继续</button></Status>;
+  const again = <button type="button" className="ib" aria-label="再填一次" title="再填一次" onClick={onStart}><Line>{AGAIN}</Line></button>;
+  return state.filled ? <Status icon={<Ring percent={100} kind="ok" />} title="已填好" note="请检查后再提交">{again}</Status>
+    : <Status icon={<Line className="ic bi">{DOC}</Line>} title="没有可自动填写的框" note="其余内容请在网页上填写">{again}</Status>;
+}
+
+/** 要上传的简历：看是哪一份，能换。收过的岗位换的只用在这个岗位，没收过的换的是资料里的那份 */
+function ResumeRow({ state, look, lang: pageLang, job, openMain, onPicked }: { state: FillState; look: FormWatch['look']; lang: Lang; job?: Job; openMain: OpenMain; onPicked: () => void }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const profile = useStored(readProfile, watchProfile).value;
+  const [saving, setSaving] = useState(false); const [error, setError] = useState(''); const [changed, setChanged] = useState(false);
+  if (!profile) return null;
+  const done = state.phase === 'done' ? state : null;
+  const lang = done?.resumeLang ?? look?.resumeLang ?? pageLang;
+  const language = lang === 'zh' ? '中文简历' : '英文简历';
+  const problem = done?.resumeProblem ?? (state.phase === 'ready' ? look?.resumeProblem : undefined);
+  const file = resumeFileFor({ profile, lang, job });
+  if (!file && !profile.resumes[lang]) return <div className="pgr"><Line>{DOC}</Line><div><b>{language}</b><small>尚未导入，无法上传</small></div><a className="r" aria-label={`去导入${language}`} {...openMain({ page: 'resume', lang })}>去导入</a></div>;
+  async function run(work: () => Promise<unknown>) {
+    setSaving(true); setError('');
+    try { await work(); setChanged(true); onPicked(); } catch (e) { setError(e instanceof Error ? e.message : '保存失败，请重试。'); } finally { setSaving(false); }
+  }
+  // 资料里还没有文件：存成默认的，以后都用它
+  const pick = (picked: File) => run(async () => {
+    if (job && file) { const resumeFile = await saveResumeFile(picked); await updateJobs([job.id], now => ({ ...now, resumeFile })); }
+    else if (!await replaceResumeFile(lang, picked)) throw new Error('请先在主页面导入这份简历。');
+  });
+  const own = !!job?.resumeFile;
+  const [note, warn] = done?.uploaded ? done.uploaded.id === file?.id ? ['已上传', false] : ['网页上仍是更换前的文件，请手动替换', true]
+    : problem === 'format' ? ['网站不接受此格式，请更换', true] : problem === 'failed' ? ['未确认上传成功，请检查上传框', true]
+      : !file ? ['尚未选择文件', true] : own ? ['仅用于此岗位', false] : [changed && !job ? `${language}，之后的网申都使用这份` : language, false];
+  const title = file?.name ?? language;
+  return <div className={`pgr${warn || error ? ' wrap' : ''}`}><Line>{DOC}</Line><div title={title}><b>{title}</b><small className={warn ? 'wn' : undefined}>{note}</small>{error && <small role="alert" className="bad">{error}</small>}</div>
+    {/* 用 showPicker 打开：代码里的 click() 不算真人点的，会被防骗点击拦下（guard.ts） */}
+    <input ref={picker} hidden type="file" accept=".pdf,.docx,.doc" aria-label={`选择网申上传的${language}`} onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void pick(picked); }} />
+    {state.phase !== 'filling' && <>{own && !done?.uploaded && <button type="button" className="r" disabled={saving} onClick={() => void run(() => updateJobs([job!.id], ({ resumeFile: _removed, ...now }) => now))}>恢复默认</button>}
+      <button type="button" className="r" aria-label={`${file ? '更换' : '选择'}简历文件`} disabled={saving} onClick={() => picker.current?.showPicker()}>{file ? '更换' : '选择'}</button></>}</div>;
+}

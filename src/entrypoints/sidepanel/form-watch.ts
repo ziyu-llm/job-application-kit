@@ -17,6 +17,7 @@ export interface FormLook {
   upload?: string;
   /** 有空着的简历上传框但传不了，原因见 AutofillPlan */
   resumeProblem?: AutofillPlan['resumeProblem'];
+  /** 上传框要的是哪种语言的简历 */
   resumeLang?: Lang;
 }
 export const isEmptyProfile = (profile: Profile) => !profile.fields.length && !Object.values(profile.formInfo ?? {}).some(Boolean);
@@ -36,7 +37,7 @@ export async function lookAtForm(connection: Watched, tabId: number, frames: num
     // 有的网站翻页时沿用同一个框、只换标题，所以连标题一起记
     const names = new Map([...scan.fields.map((f) => [f.fieldToken, `${frameId} ${f.fieldToken} ${fieldTitle(f)}`] as const), ...scan.adders.map((a) => [a.token, `${frameId} ${a.token}`] as const)]);
     if (plan.resumeProblem && !look.resumeProblem) { look.resumeProblem = plan.resumeProblem; look.resumeLang = plan.resumeLang; }
-    if (plan.uploads[0]) look.upload ??= plan.uploads[0].file.name;
+    if (plan.uploads[0]) { look.upload ??= plan.uploads[0].file.name; look.resumeLang ??= plan.uploads[0].lang; }
     look.keys.push(...names.values());
     look.pending.push(...new Set([...plan.fills.map((f) => names.get(f.fieldToken)!), ...plan.uploads.map((u) => names.get(u.fieldToken)!), ...plan.adds.map((a) => names.get(a.token)!)]));
   }
@@ -63,13 +64,19 @@ export interface FormWatch {
   onForm: boolean;
   /** 没看到能填的，但网页刚变过，可能还没加载完 */
   settling: boolean;
+  /** 看过一遍了；还没看过时不能说「不是网申表」 */
+  checked: boolean;
+  /** 这个标签页在同一个网站上见过网申表。交完表跳到的「提交成功」那一页就是这样 */
+  seen: boolean;
 }
-const NOTHING: FormWatch = { look: null, onForm: false, settling: false };
+/** 记下这个标签页在哪一页见过网申表。浮窗用：网页一跳转浮窗就重新加载，自己记不住 */
+export interface SeenMemory { read(): Promise<string | null>; write(url: string): Promise<void> }
+const NOTHING: FormWatch = { look: null, onForm: false, settling: false, checked: false, seen: false };
 /**
  * 侧边栏开着时一直看当前网页。不能只在网址变了才看：Workday 这类网站翻页时网址不变，
  * 有的表点了按钮才出现。侧边栏关上或被挡住就不看。
  */
-export function useFormWatch(connection: Watched, tabId: number | undefined, url: string, lang: Lang, job?: Job): FormWatch {
+export function useFormWatch(connection: Watched, tabId: number | undefined, url: string, lang: Lang, job?: Job, memory?: SeenMemory): FormWatch {
   const [watch, setWatch] = useState<FormWatch>(NOTHING);
   const ctx = useRef({ lang, job }); ctx.current = { lang, job };
   // 这个标签页里见过网申表：后面几页可能只有一个认得出的框，也算
@@ -79,19 +86,20 @@ export function useFormWatch(connection: Watched, tabId: number | undefined, url
     if (tabId === undefined) return;
     let active = true; let timer: ReturnType<typeof setTimeout>; let frames: number[] = []; let counted = 0; let shape = ''; let changed = Date.now();
     const tick = async () => {
+      if (memory && !seen.current) { const known = await memory.read().catch(() => null); if (known) seen.current ??= { tabId, url: known }; }
       if (!document.hidden) {
         try {
           if (!frames.length || Date.now() - counted > FRAMES_EVERY) { frames = await connection.frames(tabId); counted = Date.now(); }
           const look = await lookAtForm(connection, tabId, frames, { profile: await readProfile(), ...ctx.current });
           if (!active) return;
-          if (look?.formLike) seen.current = { tabId, url };
+          if (look?.formLike && !(seen.current?.tabId === tabId && seen.current.url === url)) { seen.current = { tabId, url }; void memory?.write(url).catch(() => {}); }
           if (look && shape !== look.keys.join()) { shape = look.keys.join(); changed = Date.now(); }
           const settling = !!look && !look.pending.length && Date.now() - changed < SETTLED_AFTER;
           const before = seen.current?.tabId === tabId ? seen.current.url : null;
           const onForm = !!look && (look.formLike || (before !== null && ((look.pending.length > 0 && origin(before) === origin(url)) || ((look.keys.length > 0 || settling) && place(before) === place(url)))));
-          const next = { look, onForm, settling };
+          const next = { look, onForm, settling, checked: true, seen: before !== null && origin(before) === origin(url) };
           setWatch((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
-        } catch { frames = []; if (active) setWatch((old) => (old.look ? NOTHING : old)); }
+        } catch { frames = []; if (active) setWatch((old) => (old.look || !old.checked ? { ...NOTHING, checked: true } : old)); }
       }
       if (active) timer = setTimeout(() => void tick(), LOOK_EVERY);
     };
