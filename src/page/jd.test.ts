@@ -75,6 +75,14 @@ describe('网页写给搜索引擎的岗位数据', () => {
     set(`<h1>语音算法工程师</h1><div>${ZH}</div>${ld({ title: 'Forecasting Engineer', hiringOrganization: { name: 'Lantern Harbor' }, description: EN })}`);
     expect(read()).toMatchObject({ role: '', company: '' }); expect(read().text).toContain('语音识别服务'); expect(read().text).not.toContain('ferry');
   });
+  it('换了岗位、数据没更新，旧岗位名正好是新岗位名的一部分：用网页上的', () => {
+    const old = ld({ title: '语音算法工程师', hiringOrganization: { name: '旧公司' }, description: EN });
+    for (const name of ['高级语音算法工程师', '语音算法工程师']) {
+      set(`<h1>${name}</h1><div>${ZH}</div>${old}`, `${name} - 星野科技`);
+      expect(read().text).toContain('语音识别服务'); expect(read().text).not.toContain('ferry'); expect(read().company).toBe('');
+    }
+    set(`<h1>高级语音算法工程师</h1><p>正在打开</p>${old}`); expect(read().text).toBeNull();
+  });
   it('标签被转义过、字符串里直接换行，也读得出来', () => {
     set(`<h1>Forecasting Engineer</h1><script type="application/ld+json">{"@type":"JobPosting","title":"Forecasting Engineer","description":"${EN.replace(/</g, '&lt;').replace(/>/g, '&gt;')}"}</script>`);
     expect(read().text).toContain('Own the demand forecasting pipeline'); expect(read().text).not.toContain('<');

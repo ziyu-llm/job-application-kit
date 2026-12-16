@@ -126,6 +126,8 @@ export interface Job {
   role: string;
   lang: Lang;
   jd: Source;
+  /** 用户改过岗位描述时，留着原先收进来的那份：再打开那一页，靠它认出收过（v0.3 加） */
+  jdRead?: string;
   interviewNotes: Source[];
   stage: JobStage;
   createdAt: string;

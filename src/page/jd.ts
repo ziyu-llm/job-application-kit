@@ -187,6 +187,24 @@ function headed(doc: Document, flat: Flat, role: string, text: string, core: Ele
   return [...head, text].join('\n');
 }
 
+/** 标题里单独写着这个岗位名，不是更长的岗位名的一部分（「高级算法工程师」里的「算法工程师」不算） */
+function standsIn(title: string, role: string): boolean {
+  const at = title.toLowerCase().indexOf(role.toLowerCase()); if (at < 0) return false;
+  const edge = (text: string) => !/[\p{L}\p{N}]/u.test(text);
+  return edge(title.slice(0, at).trim().slice(-1)) && edge(title.slice(at + role.length).trim().slice(0, 1));
+}
+/** 网页上看得见的岗位描述。posting 的正文对得上时，按它找位置 */
+function read(flat: Flat, posting: Posting | null): { core: Element | null; text: string; good: boolean } {
+  const core = posting
+    ? smallest(flat, lines => covered(posting.text, textOf(lines)) >= .8)
+    : smallest(flat, lines => {
+      const kinds = lines.map(line => jobHeadingKind(line.text));
+      return kinds.includes('duty') && kinds.includes('requirement') && longEnough(textOf(lines)) && looksLikeJobPage(textOf(lines));
+    }) ?? smallest(flat, lines => longEnough(textOf(lines)) && looksLikeJobPage(textOf(lines)));
+  const lines = core ? widen(flat, core) : []; const text = textOf(lines);
+  return { core, text, good: !!core && longEnough(text) && looksLikeJobPage(text) && !hasManyJobs(lines) && !isCut(lines) };
+}
+
 export function readPageJob(doc: Document): PageJob {
   const none: PageJob = { text: null, role: '', company: '' };
   if (!doc.body) return none;
@@ -194,20 +212,15 @@ export function readPageJob(doc: Document): PageJob {
   const all = postings(doc).filter(one => one.text || one.role);
   // 页面上正在看的是哪一个：正文对得上，或者只有一个、岗位名就在网页上。网站换了岗位却没更新这份数据时，两样都对不上
   const matching = all.filter(one => covered(one.text, page) >= .8);
-  const named = (one: Posting) => squash(one.role).length >= 2 && squash(`${doc.title}\n${[...doc.querySelectorAll('h1, h2')].map(h => h.textContent).join('\n')}`).includes(squash(one.role));
-  const posting = matching.length === 1 ? matching[0]! : all.length === 1 && named(all[0]!) ? all[0]! : null;
+  const named = (one: Posting) => squash(one.role).length >= 2 && ([...doc.querySelectorAll('h1, h2')].some(h => squash(h.textContent ?? '') === squash(one.role)) || standsIn(doc.title, one.role));
+  const claimed = matching.length === 1 ? matching[0]! : all.length === 1 && named(all[0]!) ? all[0]! : null;
+  // 岗位名对得上、正文却是另一回事：数据没跟着换，按没有这份数据算
+  const own = claimed && !matching.length ? read(flat, null) : null;
+  const posting = claimed && own?.good && covered(own.text, claimed.text) < .5 ? null : claimed;
   const known = { role: posting?.role ?? '', company: posting?.company ?? '' };
 
   if (!posting && hasManyJobs(flat.lines)) return { ...none, ...known };
-  const core = posting && matching.length === 1
-    ? smallest(flat, lines => covered(posting.text, textOf(lines)) >= .8)
-    : smallest(flat, lines => {
-      const kinds = lines.map(line => jobHeadingKind(line.text));
-      return kinds.includes('duty') && kinds.includes('requirement') && longEnough(textOf(lines)) && looksLikeJobPage(textOf(lines));
-    }) ?? smallest(flat, lines => longEnough(textOf(lines)) && looksLikeJobPage(textOf(lines)));
-  const lines = core ? widen(flat, core) : [];
-  const text = textOf(lines);
-  const good = !!core && longEnough(text) && looksLikeJobPage(text) && !hasManyJobs(lines) && !isCut(lines);
+  const { core, text, good } = read(flat, matching.length === 1 ? matching[0]! : null);
   if (posting && longEnough(posting.text)) {
     // 网页上折叠着、没显示全的，用岗位数据里那份完整的
     if (good && covered(posting.text, text) >= .95) return { ...known, text: headed(doc, flat, known.role, text, core) };

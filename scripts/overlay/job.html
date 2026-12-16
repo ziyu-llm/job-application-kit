@@ -9,8 +9,9 @@ const jd = (name, what) => `<div class="one"><h1>${name}</h1><h3>岗位职责</h
 const q = location.search; const page = document.getElementById('page');
 const fill = () => { page.innerHTML = q.includes('blank') ? '<p>虚构网页</p>' : jd('大模型算法工程师（自然语言方向）', '园区问答助手') + (q.includes('two') ? jd('检索算法工程师', '馆藏检索服务') : '')
   + (q.includes('form') ? '<form>' + ['姓名', '邮箱', '手机'].map((n) => `<label>${n}<input name="${n}"></label>`).join('') + '</form>' : ''); };
+if (q.includes('long')) document.title = '大模型算法工程师（自然语言方向）兼园区问答助手平台研发与评测体系建设负责人_砚湖智能科技（虚构）有限公司社会招聘官方网站';
 if (q.includes('late')) setTimeout(fill, 2000); else fill();
 /** 换成另一个岗位，网址不变 */
 const swap = () => { page.innerHTML = jd('检索算法工程师', '馆藏检索服务'); document.title = '检索算法工程师_砚湖智能招聘'; };
-const select = () => getSelection().selectAllChildren(document.querySelector('.one'));
+const select = (i = 0) => getSelection().selectAllChildren(document.querySelectorAll('.one')[i]);
 </script></html>

@@ -26,6 +26,9 @@ export async function readPage(connection: Reads, tabId: number): Promise<JobPag
   return main && { ...main, selection: all.map(one => one.read.selection).sort((a, b) => b.length - a.length)[0]!, jobLike: main.jobLike || found.length > 0, blank: all.every(one => one.read.blank) };
 }
 
+/** 取不准时，用户选中的那段 */
+export const pickedOn = (read: JobPageRead | null): string | null => read && !read.jd && read.selection.length >= ENOUGH ? read.selection : null;
+
 export interface PageJob { read: JobPageRead | null; /** 看过一遍了 */ checked: boolean }
 /** 浮窗开着时一直看这一页。有的网站点另一个岗位时网址不变，不能只在换网址时读 */
 export function usePageJob(connection: Reads, tabId: number, url: string | undefined): PageJob {
@@ -52,8 +55,7 @@ export function usePageJob(connection: Reads, tabId: number, url: string | undef
 /** 收下这一页的岗位，接着在后台生成匹配度。点的时候重新读一遍：网页可能刚换了岗位 */
 export async function collectPage(connection: Reads, tabId: number, page: Page): Promise<Job> {
   const [read, tab] = await Promise.all([readPage(connection, tabId), browser.tabs.get(tabId).catch(() => null)]);
-  const selected = read && read.selection.length >= ENOUGH ? read.selection : null;
-  const text = read?.jd ?? selected;
+  const text = read?.jd ?? pickedOn(read);
   if (!read || !text) throw new Error('未能读取岗位描述，请在网页上选中后重试。');
   const id = crypto.randomUUID(); const lang = textLang(text); const url = tab?.url ?? page.url;
   const draft: Job = {

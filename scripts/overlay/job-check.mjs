@@ -34,7 +34,8 @@ export async function checkJobs({ chrome, base, out, shots, profile, check, show
   claude.offline = false; await click(tab, '重试'); check('　　重试成功', !!await shows(tab, '查看详情')); await tab.close();
 
   await fresh(); tab = await visit('job?two'); check('一页两个岗位：不硬收，提示选中', !!await shows(tab, '选中岗位描述') && !await chrome.press(tab, TAKE), await says(tab));
-  await tab.ev('select()'); await shows(tab, '已选中'); await click(tab, TAKE); await shows(tab, '查看详情'); check('　　选中一个再收：只有那一个', (await jobs())[0]?.jd.text.includes('园区问答助手') && !(await jobs())[0].jd.text.includes('馆藏'), await says(tab)); await tab.close();
+  await tab.ev('select()'); await shows(tab, '已选中'); await click(tab, TAKE); await shows(tab, '查看详情'); check('　　选中一个再收：只有那一个', (await jobs())[0]?.jd.text.includes('园区问答助手') && !(await jobs())[0].jd.text.includes('馆藏'), await says(tab));
+  await tab.ev('select(1)'); await shows(tab, TAKE); await click(tab, TAKE); await until(async () => (await jobs()).length === 2); check('　　再选中另一个：也能收', (await jobs()).length === 2 && (await jobs()).some((job) => job.jd.text.includes('馆藏')), await says(tab)); await tab.close();
   await fresh(); tab = await visit('job?late'); check('内容过 2 秒才出来：自己认出来', !!await shows(tab, TAKE)); await tab.close();
   await fresh(); tab = await visit('job-stuck'); check('有个脚本一直下不来：内容出来了就能收', !!await shows(tab, TAKE) && await tab.ev("document.readyState !== 'complete'"), await says(tab)); await tab.close();
   await fresh(); tab = await visit('job?form'); await shows(tab, '自动填写这一页'); await click(tab, TAKE); check('网申表和岗位描述在一页：能收，匹配度显示成一行', !!await shows(tab, '查看详情') && (await says(tab)).includes('自动填写这一页'), await says(tab)); check('　　表单里的字没取进来', !(await jobs())[0].jd.text.includes('邮箱')); await tab.close();
@@ -44,7 +45,10 @@ export async function checkJobs({ chrome, base, out, shots, profile, check, show
   check('改了取到的内容：存下来，分数作废等重新生成', !!await until(async () => /智能 生成匹配度/.test(await says(tab))) && (await jobs())[0].jd.text.includes('虚构的一行') && !(await jobs())[0].match && claude.calls === 1, await says(tab)); await tab.close();
 
   await fresh(); claude.wait = 60000; tab = await visit('job?killed'); await shows(tab, TAKE); await click(tab, TAKE); await shows(tab, '正在分析匹配度');
-  await chrome.stopWorker(); check('后台被停掉：说「生成中断」，能重试', !!await shows(tab, '生成中断', 15000) && !!await until(async () => (await says(tab)).includes('重试')), await says(tab)); await tab.close();
+  await chrome.stopWorker(); check('后台被停掉：说「生成中断」', !!await shows(tab, '生成中断', 15000), await says(tab));
+  const anew = await fakeClaude(chrome); anew.wait = 8000; await click(tab, '重试'); await sleep(6500); check('　　点重试：一直显示正在生成，不变回中断', (await says(tab)).includes('正在分析匹配度'), await says(tab)); check('　　　　生成好了', !!await shows(tab, '查看详情'), await says(tab)); await tab.close();
+  await fresh(); tab = await visit('job?long'); await size(tab, 340, 480); await shows(tab, TAKE); await click(tab, TAKE); await shows(tab, '查看详情');
+  const fits = await (await chrome.overlay(tab)).ev('document.documentElement.scrollWidth <= innerWidth'); check('窄窗口、超长标题：不横向溢出，按钮点得到', fits && await tab.ev("(() => { const r = document.querySelector('intoai-overlay').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()")); if (shots) await tab.shot(join(out, 'job-narrow.png')); await tab.close();
 
   if (shots) for (const theme of ['dark', 'light']) {
     const again = await fakeClaude(chrome); await fresh({ theme });

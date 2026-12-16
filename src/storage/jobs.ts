@@ -41,8 +41,15 @@ export function sameJd(a: string, b: string, share = .85): boolean {
   const size = (list: string[]) => list.reduce((sum, line) => sum + line.length, 0);
   return size(few.filter(line => many.has(line))) >= size(few) * share;
 }
-/** 这一页的岗位收过没有。网址一样、描述却是另一份的不算：有的网站点哪个岗位网址都不变 */
-export function collectedOn(jobs: readonly Job[], page: { url: string; jd: string | null }): Job | undefined {
+/** 这段文字说的是不是这个岗位。用户改过描述的，和原先收进来的那份也比一下 */
+export const isJdOf = (job: Job, text: string) => sameJd(job.jd.text, text) || (!!job.jdRead && sameJd(job.jdRead, text));
+/**
+ * 这一页的岗位收过没有。网址一样、描述却是另一份的不算：有的网站点哪个岗位网址都不变。
+ * 描述取不准时（jd 是 null）先找选中的那段是哪个，没选中就给最近收的
+ */
+export function collectedOn(jobs: readonly Job[], page: { url: string; jd: string | null; picked?: string | null }): Job | undefined {
   const key = pageKey(page.url);
-  return newestJobsFirst(jobs.filter(job => !!job.jd.url && pageKey(job.jd.url) === key && (page.jd === null || sameJd(job.jd.text, page.jd))))[0];
+  const here = newestJobsFirst(jobs.filter(job => !!job.jd.url && pageKey(job.jd.url) === key));
+  if (page.jd !== null) return here.find(job => isJdOf(job, page.jd!));
+  return (page.picked ? here.find(job => isJdOf(job, page.picked!)) : undefined) ?? here[0];
 }

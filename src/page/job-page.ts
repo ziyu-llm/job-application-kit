@@ -89,3 +89,9 @@ export function looksLikeJobPage(text: string): boolean {
   const signals = jobPageSignals(text);
   return signals.length >= 3 && (signals.includes('duty') || signals.includes('requirement'));
 }
+
+/** 网址像单个岗位的页面：提到岗位、招聘，路径里还有一长串编号。内容读不到时，靠它知道该提示选中文字 */
+export function looksLikeJobUrl(url: string): boolean {
+  try { const { host, pathname, hash } = new URL(url); return /job|career|position|recruit|vacanc|zhaopin|hire|hiring/i.test(host + pathname) && /\d{5,}|[\da-f]{8}-[\da-f]{4}-/i.test(pathname + hash); }
+  catch { return false; }
+}

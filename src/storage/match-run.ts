@@ -6,8 +6,8 @@ import { readJobs, readProfile, readSettings, updateJobs } from './index';
 import { tryLock } from './lock';
 
 export interface MatchProblem { text: string; /** 去哪补 */ fix?: 'key' | 'resume' }
-/** null = 正在生成；有值 = 上次没成功 */
-type Entry = { problem: MatchProblem | null };
+/** problem 是 null = 正在生成；有值 = 上次没成功。at 是写下的时间：值没变 Chrome 不通知，中断后重试浮窗会看不到 */
+type Entry = { problem: MatchProblem | null; at: number };
 export interface MatchRuns { working: string[]; problems: Record<string, MatchProblem> }
 
 const RUN = 'matchRun:'; const LATE = 'matchLate:';
@@ -26,8 +26,10 @@ export async function runMatch(jobId: string, engineFor: (apiKey: string) => Eng
   const done = await tryLock(lockOf(jobId), async (): Promise<MatchProblem | null> => {
     const job = (await readJobs()).find(one => one.id === jobId);
     if (!job || isMatchV2(job.match)) { await browser.storage.session.remove(RUN + jobId); return null; }
-    await put(RUN + jobId, { problem: null } satisfies Entry);
-    const fail = async (problem: MatchProblem) => { await put(RUN + jobId, { problem } satisfies Entry); return problem; };
+    // 删掉时生成好的那份还没补回来：直接用，不再花一次钱
+    if (await recoverMatch(jobId)) { await browser.storage.session.remove(RUN + jobId); return null; }
+    await put(RUN + jobId, { problem: null, at: Date.now() } satisfies Entry);
+    const fail = async (problem: MatchProblem) => { await put(RUN + jobId, { problem, at: Date.now() } satisfies Entry); return problem; };
     try {
       const [profile, { apiKey }] = await Promise.all([readProfile(), readSettings()]);
       if (!apiKey) return await fail({ text: '生成匹配度需要 API key。', fix: 'key' });
@@ -46,10 +48,13 @@ export async function runMatch(jobId: string, engineFor: (apiKey: string) => Eng
   return done.ran ? done.value : { text: '另一个页面正在生成这个岗位的匹配度。' };
 }
 
-/** 撤销删除以后调 */
-export async function recoverMatch(jobId: string): Promise<void> {
+/** 撤销删除以后调。补上了分数就返回 true */
+export async function recoverMatch(jobId: string): Promise<boolean> {
   const result = (await browser.storage.session.get(LATE + jobId))[LATE + jobId] as Job | undefined;
-  if (result && await save(result) !== 'gone') await browser.storage.session.remove(LATE + jobId);
+  if (!result) return false;
+  const saved = await save(result);
+  if (saved !== 'gone') await browser.storage.session.remove(LATE + jobId);
+  return saved === 'saved';
 }
 
 export async function readMatchRuns(): Promise<MatchRuns> {

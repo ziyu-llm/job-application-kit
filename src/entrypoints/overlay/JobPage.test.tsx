@@ -91,6 +91,21 @@ it('取不准：不给收，提示选中；选中以后收的是选中的那段'
   reads[0] = { ...reads[0]!, selection: OTHER }; await reopen(); expect(body()).toContain(`已选中 ${OTHER.length} 字`);
   await click('收进我的投递'); expect((await readJobs())[0]?.jd.text).toBe(OTHER);
 });
+it('一页两个岗位：收了甲，再选中乙也能收；选回甲显示甲', async () => {
+  reads[0] = { ...nothing, jobLike: true, selection: JD }; await show(); await click('收进我的投递'); expect(find('收进我的投递')).toBeUndefined();
+  buildMatch.mockResolvedValueOnce({ ...result, role: '需求预测工程师' });
+  reads[0] = { ...reads[0]!, selection: OTHER }; await reopen(); await click('收进我的投递');
+  expect((await readJobs()).map(one => one.jd.text).sort()).toEqual([JD, OTHER].sort()); expect(body()).toContain('需求预测工程师');
+  reads[0] = { ...reads[0]!, selection: JD }; await reopen(); expect(body()).toContain('语音算法工程师'); expect(find('收进我的投递')).toBeUndefined();
+});
+it('投递页和收进来的描述不是同一种语言：还认得是这个岗位', async () => {
+  await writeJobs([job()]); await rememberApplyTab('one', 7); url = 'https://jobs.example.com/7/apply'; form = true;
+  reads[0] = { ...reads[0]!, jd: 'Responsibilities\nOwn the speech recognition service for our campus guide robots\nRequirements\nComfortable with Python and evaluation work' };
+  await show(); expect(body()).toContain('语音算法工程师');
+});
+it('网址像单个岗位页、内容却读不到：提示选中，不显示无关内容', async () => {
+  reads[0] = nothing; url = 'https://jobs.example.com/zh-cn/details/200412345-0351/engineer'; await show(); expect(body()).toContain('未能自动读取');
+});
 it('别的网页上选中一段，也能收；不选就还是平时的内容', async () => {
   reads[0] = nothing; await show(); expect(find('收进我的投递')).toBeUndefined(); expect(body()).toContain('查询新岗位');
   reads[0] = { ...nothing, selection: JD }; await reopen(); await click('收进我的投递'); expect((await readJobs())[0]?.jd.text).toBe(JD);
@@ -104,7 +119,7 @@ it('能看取到了什么、能改；改完原来的分数作废，要重新生�
   const box = host.querySelector('textarea')!; expect(box.value).toBe(JD);
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, `${JD}\n加分项：写过测试`); box.dispatchEvent(new Event('input', { bubbles: true })); });
   expect(body()).toContain('保存后需重新生成匹配度'); await click('保存');
-  const saved = (await readJobs())[0]!; expect(saved.jd.text).toContain('加分项'); expect(saved.match).toBeUndefined(); expect(find('生成匹配度')).toBeTruthy(); expect(buildMatch).not.toHaveBeenCalled();
+  const saved = (await readJobs())[0]!; expect(saved.jd.text).toContain('加分项'); expect(saved.match).toBeUndefined(); expect(saved.jdRead).toBe(JD); expect(find('生成匹配度')).toBeTruthy(); expect(buildMatch).not.toHaveBeenCalled();
 });
 it('网申表和岗位描述在同一页：多一行能收，收完那一行显示匹配度', async () => {
   form = true; await show(); expect(body()).toContain('自动填写这一页'); await click('收进我的投递');

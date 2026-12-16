@@ -1,6 +1,7 @@
 // 浮窗：顶部能拖、中间随网页变、底部两个入口。照原型 app.html 的 ?p=side
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { managerHash, type ManagerRoute, type OverlayMessage } from '../../contracts';
+import { managerHash, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
+import { looksLikeJobUrl } from '../../page/job-page';
 import { useTheme } from '../../ui/theme';
 import { readJobs, watchJobs } from '../../storage';
 import { seenFormSlot } from '../../storage/fill-tabs';
@@ -11,7 +12,7 @@ import { FillPage } from './FillPage';
 import { CollectRow, JobPage } from './JobPage';
 import { Loading, OtherPage } from './OtherPage';
 import { jobOnPage, langOn, useApplyTabs, usePage } from './usePage';
-import { usePageJob } from './usePageJob';
+import { pickedOn, usePageJob } from './usePageJob';
 import { useStored } from './useStored';
 import '../../styles/intoai.css';
 import './overlay.css';
@@ -29,10 +30,10 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const [busy, setBusy] = useState(false);
   const { read, checked } = usePageJob(connection, tabId, page?.url);
   const jd = read?.jd ?? null;
-  const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd }) : undefined;
+  const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd, picked: pickedOn(read) }) : undefined;
   const guessed = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
-  // 网页上写着另一份岗位描述，就不是猜的那个岗位。同一个岗位在两个网站上写法会有出入，所以放宽到一半
-  const job = collected ?? (guessed && jd && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
+  // 网页上写着另一份岗位描述，就不是猜的那个岗位。同一个岗位在两个网站上写法会有出入，所以放宽到一半；语言不同的没法比，不因此否掉
+  const job = collected ?? (guessed && jd && textLang(jd) === textLang(guessed.jd.text) && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   // 网页一开始常是空壳，表单出来以后再认一次语言
@@ -41,7 +42,7 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   if (!page || !form.checked && !busy || !checked && !busy && !form.onForm || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
   // 收过的岗位交完表、跳到没有表单的页面：留在这里，好点「标记为已投递」
   if (busy || form.onForm || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
-  if (collected || jd || read?.jobLike) return <JobPage connection={connection} tabId={tabId} page={page} read={read} job={collected} openMain={openMain} />;
+  if (collected || jd || read?.jobLike || looksLikeJobUrl(page.url)) return <JobPage connection={connection} tabId={tabId} page={page} read={read} job={collected} openMain={openMain} />;
   return <OtherPage openMain={openMain} before={<CollectRow connection={connection} tabId={tabId} page={page} read={read} />} />;
 }
 

@@ -35,9 +35,9 @@ export function handleMessage(msg: unknown, doc: Document, win: Window, fields?:
   }
 }
 
-/** 页面上看得到的文字，一块一行（innerText 会把标题、段落分成不同的行）。脚本、样式不算 */
 /** 网页还是空壳：没有字，或者只写着「加载中」。字少的普通网页不算，不然浮窗要白等好几秒 */
 const isShell = (page: string) => /^(?:(?:loading|please wait|正在加载|加载中|请稍[候等])[\s.…。]*)?$/iu.test(page.trim());
+/** 页面上看得到的文字，一块一行（innerText 会把标题、段落分成不同的行）。脚本、样式不算 */
 function pageText(doc: Document): string {
   const body = doc.body;
   if (!body) return '';

@@ -34,5 +34,12 @@ it('这一页收过没有：网址不变、描述换了的不算；描述没取�
   expect(collectedOn([saved], { url: 'https://example.com/job?utm_source=x', jd: LONG.slice(1).join('\n') })).toBe(saved);
   expect(collectedOn([saved], { url: 'https://example.com/job', jd: '负责渡轮班次的需求预测\n熟悉 SQL' })).toBeUndefined();
   expect(collectedOn([saved], { url: 'https://example.com/job', jd: null })).toBe(saved);
+  // 描述没取到、选中了一段：先找选中的是哪个
+  const other = { ...saved, id: 'other', createdAt: '2027-01-01T00:00:00Z', jd: { ...saved.jd, text: '负责渡轮班次的需求预测\n熟悉 SQL' } };
+  expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: null })).toBe(other);
+  expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: null, picked: LONG[0]! })).toBe(saved);
+  // 用户把取错的整段换掉了：网页上读到的还是原来那份，也算收过
+  const fixed = { ...other, jdRead: LONG.join('\n') };
+  expect(collectedOn([fixed], { url: 'https://example.com/job', jd: LONG.join('\n') })).toBe(fixed);
   expect(collectedOn([saved], { url: 'https://example.com/other', jd: LONG.join('\n') })).toBeUndefined();
 });

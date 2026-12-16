@@ -47,6 +47,16 @@ it('生成时岗位被删、又撤销：补回去，不再花钱', async () => {
   await writeJobs([job]); await recoverMatch('one');
   expect((await readJobs())[0]?.match).toMatchObject({ version: 2 }); expect(buildMatch).toHaveBeenCalledTimes(1);
 });
+it('重试时状态要变：Chrome 只在值变了时才通知浮窗', async () => {
+  const before = { problem: null }; await fakeBrowser.storage.session.set({ 'matchRun:one': before });
+  let finish!: () => void; buildMatch.mockImplementationOnce(() => new Promise(ok => { finish = () => ok({ company: '', role: '', summary: matchFixture() }); }));
+  const run = runMatch('one', engine); await vi.waitFor(() => expect(buildMatch).toHaveBeenCalled());
+  expect((await fakeBrowser.storage.session.get('matchRun:one'))['matchRun:one']).not.toEqual(before); finish(); await run;
+});
+it('分数已经生成过、还没补回去：直接用，不再花钱', async () => {
+  const [one] = await readJobs(); await fakeBrowser.storage.session.set({ 'matchLate:one': { ...one, match: matchFixture() } });
+  expect(await runMatch('one', engine)).toBeNull(); expect(buildMatch).not.toHaveBeenCalled(); expect((await readJobs())[0]!.match).toBeTruthy();
+});
 it('生成时岗位描述被改了：不存对不上的分数，说清楚', async () => {
   const finish = hold(); const run = runMatch('one', engine); await asked();
   await updateJobs(['one'], latest => ({ ...latest, jd: { ...latest.jd, text: '改过的描述' } })); finish();

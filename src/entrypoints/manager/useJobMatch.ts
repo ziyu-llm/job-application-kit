@@ -10,7 +10,7 @@ export interface JobMatch {
   /** 出错时返回原因；已经在生成的不重复，返回 null */
   generate: (job: Job) => Promise<MatchProblem | null>;
   /** 撤销删除以后调：删掉期间生成好的匹配度补回去，不用再花一次钱 */
-  recover: (jobId: string) => Promise<void>;
+  recover: (jobId: string) => Promise<unknown>;
 }
 
 /** 后台万一被停掉，不会有人来说一声，隔一会儿自己看看 */

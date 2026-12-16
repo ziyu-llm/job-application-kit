@@ -2,17 +2,18 @@
 import { useState } from 'react';
 import { groupOf, isMatchV2, JOB_GROUP_LABELS, jobScore, MATCH_VERDICT_LABELS, matchVerdict, textLang, type Job, type JobPageRead } from '../../contracts';
 import { updateJobs } from '../../storage';
+import { isJdOf } from '../../storage/jobs';
 import { Dims } from '../../ui/Dims';
 import { fixFor } from '../manager/problem';
 import type { PanelConnection } from '../sidepanel/connection';
 import type { OpenMain } from './Overlay';
 import { ALERT, DOC, Heading, hostOf, IMPORT, Line, Ring, Status, words } from './parts';
 import type { Page } from './usePage';
-import { collectPage, ENOUGH, useMatch, type MatchState } from './usePageJob';
+import { collectPage, ENOUGH, pickedOn, useMatch, type MatchState } from './usePageJob';
 
-interface Source { connection: PanelConnection; tabId: number; page: Page }
+interface PageSource { connection: PanelConnection; tabId: number; page: Page }
 /** 点「收进」：连点只收一个。收好了就开始生成匹配度 */
-export function useCollect({ connection, tabId, page }: Source, match: MatchState) {
+export function useCollect({ connection, tabId, page }: PageSource, match: MatchState) {
   const [saving, setSaving] = useState(false); const [error, setError] = useState('');
   async function collect() {
     if (saving) return;
@@ -27,7 +28,7 @@ export function useCollect({ connection, tabId, page }: Source, match: MatchStat
 const placeOf = (job: Job) => groupOf(job) === 'todo' ? '已加入「待投递」' : `位于「${JOB_GROUP_LABELS[groupOf(job)]}」`;
 export const roleOn = (page: Page, job: Job) => job.role || page.title || '岗位名待填写';
 
-export function JobPage({ read, job, openMain, ...source }: Source & { read: JobPageRead | null; job?: Job; openMain: OpenMain }) {
+export function JobPage({ read, job, openMain, ...source }: PageSource & { read: JobPageRead | null; job?: Job; openMain: OpenMain }) {
   const { page } = source;
   const match = useMatch(job);
   const { saving, error, collect } = useCollect(source, match);
@@ -40,7 +41,7 @@ export function JobPage({ read, job, openMain, ...source }: Source & { read: Job
       <button type="button" className="btn pri cta" disabled={saving || !ready} onClick={() => void collect()}>收进我的投递</button></>;
   }
   if (reading === job.id) return <JdEditor job={job} locked={match.working} onClose={() => setReading(null)} />;
-  const score = jobScore(job);
+  const score = jobScore(job); const picked = pickedOn(read);
   const { fix, text } = match.problem ?? {};
   return <><Heading title={roleOn(page, job)} note={fix === 'resume' || fix === 'key' ? `${job.company || hostOf(page.url)}，${placeOf(job)}` : job.company || hostOf(page.url)} />
     <div aria-live="polite">{isMatchV2(job.match) && score !== null ? <div className="pmt"><Ring percent={score} kind="score" /><div><b aria-label={`匹配度 ${score}，${MATCH_VERDICT_LABELS[matchVerdict(score)].zh}`}>{MATCH_VERDICT_LABELS[matchVerdict(score)].zh}</b><small>{placeOf(job)}</small></div></div>
@@ -53,7 +54,9 @@ export function JobPage({ read, job, openMain, ...source }: Source & { read: Job
     {fix === 'key' && <a className="btn pri cta" {...openMain({ page: 'key' })}>前往设置</a>}
     {text && !fix && fixFor(text) && <a className="btn cta" {...openMain(fixFor(text)!.to)}>{fixFor(text)!.label}</a>}
     {!isMatchV2(job.match) && !match.working && !match.problem && <button type="button" className="btn pri cta" onClick={() => match.run(job.id)}>生成匹配度</button>}
-    <div className="pgl"><div className="pgr"><Line>{DOC}</Line><div><b>岗位描述</b><small>{words(job.jd.text)}</small></div><button type="button" className="r" aria-label="查看岗位描述" onClick={() => setReading(job.id)}>查看</button></div></div>
+    <div className="pgl"><div className="pgr"><Line>{DOC}</Line><div><b>岗位描述</b><small>{words(job.jd.text)}</small></div><button type="button" className="r" aria-label="查看岗位描述" onClick={() => setReading(job.id)}>查看</button></div>
+      {/* 一页有几个岗位，选中了还没收的那个 */}
+      {picked && !isJdOf(job, picked) && <CollectRow read={read} {...source} />}</div>
   </>;
 }
 
@@ -65,7 +68,7 @@ function JdEditor({ job, locked, onClose }: { job: Job; locked: boolean; onClose
   async function save() {
     setError('');
     const next = text.trim(); const lang = textLang(next);
-    try { await updateJobs([job.id], ({ match: _old, ...latest }) => ({ ...latest, lang, jd: { ...latest.jd, lang, text: next } })); onClose(); }
+    try { await updateJobs([job.id], ({ match: _old, ...latest }) => ({ ...latest, lang, jdRead: latest.jdRead ?? latest.jd.text, jd: { ...latest.jd, lang, text: next } })); onClose(); }
     catch { setError('保存失败，请重试。'); }
   }
   return <><Heading title="岗位描述" note={locked ? '匹配度生成完成后可修改' : changed && isMatchV2(job.match) ? '保存后需重新生成匹配度' : '读取有误时可直接修改'} />
@@ -75,9 +78,9 @@ function JdEditor({ job, locked, onClose }: { job: Job; locked: boolean; onClose
 }
 
 /** 网申表、普通网页上的一行：选中了文字，或者这一页同时写着岗位描述，就能收 */
-export function CollectRow({ read, ...source }: Source & { read: JobPageRead | null }) {
+export function CollectRow({ read, ...source }: PageSource & { read: JobPageRead | null }) {
   const { saving, error, collect } = useCollect(source, useMatch(undefined));
-  const text = read?.jd ?? (read && read.selection.length >= ENOUGH ? read.selection : null);
+  const text = read?.jd ?? pickedOn(read);
   if (!text) return null;
   return <div className="pgr"><Line>{DOC}</Line><div><b>岗位描述</b><small>{read!.jd ? words(text) : `已选中 ${words(text)}`}</small>{error && <small role="alert" className="bad">{error}</small>}</div>
     <button type="button" className="r" disabled={saving} onClick={() => void collect()}>收进我的投递</button></div>;
