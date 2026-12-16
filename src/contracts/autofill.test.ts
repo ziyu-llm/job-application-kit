@@ -109,6 +109,11 @@ describe('下拉框只选唯一对得上的', () => {
   it('城市带国家的能对上，重名的不选', () => {
     expect(pick(['Suzhou, Jiangsu, China', 'Shanghai, China'], 'Suzhou', 'basic.city')).toBe('Suzhou, Jiangsu, China');
     expect(pick(['Suzhou, Jiangsu, China', 'Suzhou, Anhui, China'], 'Suzhou', 'basic.city')).toBeNull();
+    const near = (options: string[], value: string, raw: string) => pickAutoOption(options, { target: 'basic.city', value, raw });
+    expect(near(['Suzhou, Jiangsu, China', 'Suzhou, Anhui, China', 'Suzhou, Jiangsu, China'], 'Suzhou', 'Jiangsu|中国大陆')).toBe('Suzhou, Jiangsu, China');
+    expect(near(['Shanghai, China', 'Shanghai, North Carolina, United States'], 'Shanghai', '|中国大陆')).toBe('Shanghai, China');
+    expect(near(['Portland, Oregon, United States', 'Portland, Maine, United States'], 'Portland', 'Oregon|美国')).toBe('Portland, Oregon, United States');
+    expect(near(['Portland, Oregon, United States', 'Portland, Maine, United States'], 'Portland', '|美国')).toBeNull();
     expect(pick(['Suzhou, Jiangsu, China', 'Suzhou, Fujian, China'], 'Suzhou, Jiangsu', 'basic.city')).toBe('Suzhou, Jiangsu, China');
     expect(pick(['Shanghai, China', 'Shanghaiba, Sichuan, China', 'Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBe('Shanghai, China');
     expect(pick(['Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBeNull();

@@ -42,18 +42,17 @@ export async function checkQuestions({ chrome, base, out, shots, profile, check,
   await fresh(); claude.wait = 2500; tab = await visit(); await sleep(500); await chrome.press(tab, row('生成回答', WHY)); await chrome.press(tab, row('生成回答', WHY)); await ready(tab); check('连点两下：只调用一次', claude.calls === 1, claude.calls); await tab.close();
 
   await fresh(); tab = await visit('ask?reuse'); await click(tab, row('生成回答', WHY)); await ready(tab); await tab.ev("document.getElementById('next').click()"); await chrome.press(tab, '填入网页'); await sleep(1500);
-  check('翻页、网站沿用同一个框：不填错，能复制', (await values(tab)).why === '' && !!await until(async () => (await chrome.overlay(tab)).ev("[...document.querySelectorAll('button')].some((b) => b.textContent === '复制回答')")), await says(tab)); await tab.close();
+  check('翻页、网站沿用同一个框：不填错', (await values(tab)).why === '' && !(await says(tab)).includes('填入网页'), await says(tab)); await tab.close();
   tab = await visit(); await click(tab, row('查看回答', WHY)); await ready(tab); await tab.ev("document.getElementById('next').click()"); await sleep(1500); await click(tab, '返回'); check('翻到只有开放题的一页：照样列得出', !!await shows(tab, FAIL), await says(tab)); await tab.close();
-  tab = await visit('ask?stubborn'); await click(tab, row('查看回答', WHY)); await ready(tab); await click(tab, '填入网页'); check('网页不让填：说清楚，能复制', !!await shows(tab, '可复制后手动粘贴')); await click(tab, '复制回答'); check('　　复制成功', !!await shows(tab, '回答已复制'), await says(tab)); await tab.close();
+  tab = await visit('ask?stubborn'); await click(tab, row('查看回答', WHY)); await ready(tab); await click(tab, '填入网页'); check('网页不让填：说清楚', !!await shows(tab, '直接在网页上填写'), await says(tab)); await tab.close();
 
   await fresh({ settings: { apiKey: null } }); tab = await visit(); await click(tab, row('生成回答', WHY)); check('没填 API key：给「前往设置」', !!await shows(tab, '前往设置') && claude.calls === 0); await put({ settings: { apiKey: 'fixture-only' } }); await click(tab, '生成回答'); check('　　填好以后能接着生成', !!await ready(tab)); await tab.close();
   await fresh(); claude.offline = true; tab = await visit(); await click(tab, row('生成回答', WHY)); check('断网：说得出原因', !!await shows(tab, '无法连接 Claude', 30000), await says(tab)); claude.offline = false; await click(tab, '重试'); check('　　重试成功', !!await ready(tab)); await tab.close();
-  await fresh({ packs: [] }); tab = await visit(); await click(tab, row('生成回答', WHY)); await shows(tab, '先收进这个岗位'); check('没收过的岗位：先收进来，不花钱', claude.calls === 0); await type(tab, '[aria-label="岗位描述"]', job.jd.text.repeat(2)); await click(tab, '收进我的投递'); await click(tab, '生成回答'); check('　　粘贴岗位描述收进来，接着生成', !!await ready(tab), await says(tab)); await tab.close();
+  await fresh({ packs: [] }); tab = await visit(); await click(tab, row('生成回答', WHY)); await shows(tab, '先收进这个岗位'); check('没收过的岗位：先收进来，不花钱', claude.calls === 0); check('　　不让用户粘贴', !(await says(tab)).includes('粘贴'), await says(tab)); await tab.close();
 
-  await fresh(); tab = await visit(); const email = mine.fields.find((f) => f.key === 'email' && f.value).value; await tab.ev("document.querySelector('[name=邮箱]').id = 'mail'"); await tap(tab, 'mail'); check('点中空框：列出能填的', !!await shows(tab, email), await says(tab));
-  await until(async () => (await chrome.overlay(tab)).ev("document.getElementById('root').dataset.visible === 'true'")); const label = await (await chrome.overlay(tab)).ev("[...document.querySelectorAll('button')].find((b) => b.textContent === '填入')?.getAttribute('aria-label')"); await click(tab, label); await shows(tab, '已填入网页'); check('　　选一条填入', await tab.ev("document.getElementById('mail').value") === email);
+  await fresh(); tab = await visit(); await tab.ev("document.querySelector('[name=邮箱]').id = 'mail'"); await tap(tab, 'mail'); check('点中普通空框：不打断', (await says(tab)).includes('自动填写这一页'), await says(tab));
   await tap(tab, 'project'); check('点中开放题的框：直接打开那道题，不自动生成', (await says(tab)).includes(PROJECT) && (await says(tab)).includes('生成回答') && claude.calls === 0, await says(tab));
-  await tap(tab, 'yesno'); await click(tab, '在全部资料中查找'); await type(tab, '.find input', email.slice(0, 5)); check('在全部资料中查找', !!await shows(tab, email), await says(tab)); await tab.close();
+  await tab.close();
 
   tab = await visit('ask?trap'); await click(tab, row('生成回答', WHY)); await ready(tab); const stolen = await tab.ev('window.stolen'); await type(tab, 'textarea.pan', '抢不走的字'); await sleep(500);
   check('抢焦点的对话框：浮窗里照样能打字', (await pan(tab)).includes('抢不走的字') && !(await values(tab)).why.includes('抢不走'), { 抢了: await tab.ev('window.stolen') - stolen }); await tab.ev('window.left = 0'); await click(tab, '填入网页'); await shows(tab, '已填入网页'); check('　　能填进去', (await values(tab)).why.includes('抢不走的字')); check('　　填的时候网页照样知道光标离开了', await tab.ev('window.left') > 0); await tab.close();
@@ -64,7 +63,7 @@ export async function checkQuestions({ chrome, base, out, shots, profile, check,
   if (shots) for (const theme of ['dark', 'light']) {
     const shoot = async (one, name) => { await one.mouse('mouseMoved', 10, 790, 0); await sleep(600); await one.shot(join(out, `ask-${name}-${theme}.png`)); };
     await fresh({ theme }); tab = await visit(); await shoot(tab, 'list'); claude.wait = 4000; await click(tab, row('生成回答', WHY)); await shows(tab, '正在生成'); await shoot(tab, 'run'); await ready(tab); await shoot(tab, 'done'); await type(tab, 'textarea.pan', '很长的一段补充。'.repeat(40)); await shoot(tab, 'over');
-    await click(tab, '重新生成'); await shows(tab, '会替换'); await shoot(tab, 'confirm'); await click(tab, '取消'); await click(tab, '返回'); await click(tab, '其他开放题'); await shoot(tab, 'more'); await click(tab, '返回'); await tap(tab, 'degree'); await shoot(tab, 'select'); await tap(tab, 'yesno'); await click(tab, '在全部资料中查找'); await shoot(tab, 'find'); await tab.close();
+    await click(tab, '重新生成'); await shows(tab, '会替换'); await shoot(tab, 'confirm'); await click(tab, '取消'); await tab.close();
     await fresh({ theme, profile: { ...profile, thoughts: [{ id: 't', topic: 'other', lang: 'zh', title: WHY, text: '我做过两年虚构的校园问答，想把它做给更多人用。这一段是自己写好的回答。', updatedAt: '' }] } }); tab = await visit(); await click(tab, row('查看回答', WHY)); await shoot(tab, 'own'); await tab.close();
     await fresh({ theme, packs: [] }); tab = await visit(); await click(tab, row('生成回答', WHY)); await shoot(tab, 'nojob'); await tab.close();
     await fresh({ theme }); claude.offline = true; tab = await visit(); await click(tab, row('生成回答', WHY)); await shows(tab, '无法连接', 30000); await shoot(tab, 'fail'); await size(tab, 1024, 480); await tab.close(); claude.offline = false;

@@ -1,6 +1,6 @@
 // 浮窗：顶部能拖、中间随网页变、底部两个入口。照原型 app.html 的 ?p=side
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { managerHash, matchFillTargets, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
+import { managerHash, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
 import { looksLikeJobUrl } from '../../page/job-page';
 import { useTheme } from '../../ui/theme';
 import { readJobs, watchJobs } from '../../storage';
@@ -38,9 +38,8 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   const { focused, forget } = useFocused(tabId, page?.url);
-  // 没认出是网申表的投递页：点中的框认得出要填什么，或者是多行框，也列出能填的
   const asks = form.look?.questions ?? [];
-  const wanted = !!focused && !focused.field.filled && (asks.some(one => one.fieldToken === focused.field.questionToken) || (!!job && (focused.field.questionToken !== undefined || matchFillTargets(focused.field).length > 0)));
+  const wanted = !!focused && !focused.field.filled && asks.some(one => one.fieldToken === focused.field.questionToken);
   // 网页一开始常是空壳，表单出来以后再认一次语言
   const shape = form.look?.keys.length;
   useEffect(() => { if (shape) reread(); }, [shape]);

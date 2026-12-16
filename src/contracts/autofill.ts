@@ -214,7 +214,16 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
     const same = options.filter((o) => norm(o.replace(/\s*\([^)]*\)\s*$/, '')) === norm(c.value));
     return only(same) ?? only(same.filter((o) => /programming language|software/i.test(o)));
   }
-  if (c.target === 'basic.city') return only(options.filter((o) => sameCity(o, c.value) || sameChinaCity(o, c.value)));
+  if (c.target === 'basic.city') {
+    // 重名的城市（Suzhou：江苏苏州、安徽宿州；各州都有的 Portland）：raw 是现居的省（州）和国家，一层层排除
+    let same = [...new Set(options.filter((o) => sameCity(o, c.value) || sameChinaCity(o, c.value)))];
+    for (const where of (c.raw ?? '').split('|').filter(Boolean)) {
+      const full = (s: string) => provinceOf(s)?.[1] ?? countryOf(s) ?? US_STATES[s] ?? s;
+      const near = same.length > 1 ? same.filter((o) => placeParts(o).slice(1).some((w) => full(w) === full(placeParts(where)[0] ?? ''))) : [];
+      if (near.length) same = near;
+    }
+    return only(same);
+  }
   // 填了好几个的，按写的顺序取第一个这张表里有的
   const listed = (same: (option: string, want: string) => boolean) => { for (const want of c.value.split(/[、,，;；/|\s]+/).filter(Boolean)) { const hit = only(options.filter((o) => same(o, want))); if (hit !== null) return hit; } return null; };
   if (c.target === 'form.expectedCity') return listed(sameChinaCity);
@@ -338,7 +347,8 @@ function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: Sc
     }
     case 'basic.city': {
       const value = usable(ctx.profile, ctx.lang, 'basic', 'city')[0]?.value ?? '';
-      return value && (has('form.country') || has('form.province')) ? { target, value: cityOnly(value) } : undefined;
+      const home = homeOf(ctx); const raw = [home.province, home.country ?? ''].join('|');
+      return value ? { target, value: has('form.country') || has('form.province') ? cityOnly(value) : value, raw } : undefined;
     }
     case 'form.jobSource': { const kind = info.jobSource?.trim(); if (!kind) return null; const s = jobSource(kind); return { target, value: ctx.lang === 'zh' ? s.zh : s.text, raw: kind }; }
     case 'form.workedBefore': {

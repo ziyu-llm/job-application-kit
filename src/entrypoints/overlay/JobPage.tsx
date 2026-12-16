@@ -15,10 +15,10 @@ export interface PageSource { connection: PanelConnection; tabId: number; page: 
 /** 点「收进」：连点只收一个。收好了就开始生成匹配度 */
 export function useCollect({ connection, tabId, page }: PageSource, match: MatchState) {
   const [saving, setSaving] = useState(false); const [error, setError] = useState('');
-  async function collect(given?: string) {
+  async function collect() {
     if (saving) return;
     setSaving(true); setError('');
-    try { const job = await collectPage(connection, tabId, page, given); if (!isMatchV2(job.match)) match.run(job.id); }
+    try { const job = await collectPage(connection, tabId, page); if (!isMatchV2(job.match)) match.run(job.id); }
     catch (problem) { setError(problem instanceof Error ? problem.message : '保存失败，请重试。'); }
     finally { setSaving(false); }
   }

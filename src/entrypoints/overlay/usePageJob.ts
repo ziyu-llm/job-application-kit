@@ -53,10 +53,9 @@ export function usePageJob(connection: Reads, tabId: number, url: string | undef
 }
 
 /** 收下这一页的岗位，接着在后台生成匹配度。点的时候重新读一遍：网页可能刚换了岗位 */
-/** given：网页上没有岗位描述时，用户粘贴的那段 */
-export async function collectPage(connection: Reads, tabId: number, page: Page, given?: string): Promise<Job> {
+export async function collectPage(connection: Reads, tabId: number, page: Page): Promise<Job> {
   const [read, tab] = await Promise.all([readPage(connection, tabId), browser.tabs.get(tabId).catch(() => null)]);
-  const text = given?.trim() || (read?.jd ?? pickedOn(read));
+  const text = read?.jd ?? pickedOn(read);
   if (!text) throw new Error('未能读取岗位描述，请在网页上选中后重试。');
   const id = crypto.randomUUID(); const lang = textLang(text); const url = tab?.url ?? page.url;
   const draft: Job = {
