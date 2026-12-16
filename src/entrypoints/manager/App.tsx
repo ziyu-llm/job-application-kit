@@ -170,12 +170,12 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   if (section === 'board') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup}
-    <BoardPage jobs={jobs} loadError={jobError} radar={radar} profile={profile} today={today} navigate={navigate} notify={notify} />
+    <BoardPage jobs={jobs} loadError={jobError} radar={radar} today={today} navigate={navigate} notify={notify} />
   </>);
   if (section === 'jobs') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup}
-    <JobsPage jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} match={jobMatch} onRestored={async id => { await Promise.all([jobMatch.recover(id), tailoring.recover(id), interviewPack.recover(id)]); }} navigate={navigate} notify={notify} />
+    <JobsPage jobs={jobs} loadError={jobError} group={route.page === 'jobs' ? route.group : undefined} selectedId={route.page === 'job' ? route.jobId : undefined} match={jobMatch} today={today} onRestored={async id => { await Promise.all([jobMatch.recover(id), tailoring.recover(id), interviewPack.recover(id)]); }} navigate={navigate} notify={notify} />
   </>);
   if (section === 'radar') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}

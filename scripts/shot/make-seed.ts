@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { makeBackup, MATCH_DIMENSIONS, parseBackup, sourceId, type Job, type EndReason, type JobGroup, type RadarCategory, type RadarData, type TailoringResult } from '../../src/contracts';
+import { emptyTodos, jobTodo, makeBackup, MATCH_DIMENSIONS, parseBackup, sourceId, withTodoAdded, type Job, type EndReason, type JobGroup, type RadarCategory, type RadarData, type TailoringResult } from '../../src/contracts';
 import { localDay } from '../../src/radar';
 import { matchFixture } from '../../src/entrypoints/sidepanel/match.test-fixtures';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
@@ -49,6 +49,11 @@ const analysis = (score: number) => score >= 70 ? {
   gaps: ['没有做过同类型的项目，岗位写明需要相关实习经历。', '对所在行业的业务和常用指标了解较少。', '岗位要求的部署工具只在课程里接触过。'],
   advice: '可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。',
 };
+/** 今日待办：加三个不同进度的岗位，再写一句话 */
+function seedTodos(jobs: Job[]) {
+  const picked = jobs.filter((_, i) => [0, 1, 2].includes(i)).reverse();
+  return picked.reduce((state, one) => withTodoAdded(state, jobTodo(one)), withTodoAdded(emptyTodos(localDay()), { id: 'manual:seed', text: '给推荐人回信' }));
+}
 const LONG: Plan = { company: '星澜未来人工智能科技（上海）有限公司北京第二分公司大模型事业部', role: 'Senior Staff Machine Learning Engineer, 多模态大模型训练与推理基础设施方向（2027 届校园招聘提前批）', group: 'todo', days: 1, score: 100 };
 const GROUPS: JobGroup[] = ['todo', 'submitted', 'submitted', 'submitted', 'ended'];
 
@@ -106,7 +111,7 @@ it('生成截图用的虚构数据', async () => {
       ...(big && i < 10 ? { resumeFile: { id: `seed-file-${i}`, name: `Resume_${i}.pdf`, type: 'application/pdf' as const } } : {}),
     };
   });
-  const backup = makeBackup({ profile: pivot, packs: jobs, settings: { apiKey: null }, radar: radarSeed(), ...(big ? { files } : {}) });
+  const backup = makeBackup({ profile: pivot, packs: jobs, settings: { apiKey: null }, radar: radarSeed(), todos: seedTodos(jobs), ...(big ? { files } : {}) });
   const parsed = parseBackup(JSON.stringify(backup));
   expect(parsed.ok ? '' : parsed.error).toBe('');
 

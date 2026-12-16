@@ -1,19 +1,18 @@
 // 看板：主页面的首页（v0.3 任务单 04）。数全部从本机的岗位、进度记录、新岗位算出来，算法在 contracts/board.ts、todos.ts
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { applyUrlOf, dailyActivity, dayNumber, funnelCounts, groupCounts, isHttpUrl, JOB_GROUPS, JOB_GROUP_LABELS, managerHash, todayTodos, todosOn, waitingJobs, weeklyCounts, type Job, type ManagerRoute, type Profile, type RadarData, type Todo, type TodoState } from '../../contracts';
+import { useMemo, useState, type MouseEvent } from 'react';
+import { applyUrlOf, dailyActivity, dayNumber, funnelCounts, groupCounts, isHttpUrl, JOB_GROUPS, JOB_GROUP_LABELS, managerHash, todayTodos, waitingJobs, weeklyCounts, type Job, type ManagerRoute, type RadarData, type Todo } from '../../contracts';
 import { cityText, radarPageView, todayStatus } from '../../radar';
-import { readTodos, updateTodos, watchTodos } from '../../storage';
 import { CompanyLogo } from '../../ui/CompanyLogo';
 import { Donut, Funnel, Heat, WaitStrip, WeekBars } from './charts';
 import { openApplyPage } from './openApply';
 import { TodoList } from './TodoList';
+import { useTodos } from './useTodos';
 import './board.css';
 
 interface Props {
   jobs?: Job[];
   loadError: string;
   radar?: RadarData;
-  profile: Profile;
   /** 本机今天 YYYY-MM-DD，过了半夜会变 */
   today: string;
   navigate: (route: ManagerRoute) => void;
@@ -26,34 +25,18 @@ const linkWith = (navigate: Props['navigate']) => (to: ManagerRoute) => ({ href:
   event.preventDefault(); navigate(to);
 } });
 
-function useTodoState() {
-  const [state, setState] = useState<TodoState | null>();
-  useEffect(() => {
-    let active = true; let changed = false;
-    const stop = watchTodos(next => { changed = true; if (active) setState(next); });
-    readTodos().then(next => { if (active && !changed) setState(next); }).catch(() => { if (active && !changed) setState(null); });
-    return () => { active = false; stop(); };
-  }, []);
-  return [state, setState] as const;
-}
-
-export function BoardPage({ jobs, loadError, radar, profile, today, navigate, notify }: Props) {
-  const [stored, setStored] = useTodoState();
+export function BoardPage({ jobs, loadError, radar, today, navigate, notify }: Props) {
+  const list = useTodos(today, notify);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
-  const resumes = useMemo(() => ({ zh: profile.resumes.zh?.text, en: profile.resumes.en?.text }), [profile.resumes]);
   const numbers = useMemo(() => {
     if (!jobs) return null;
     const now = new Date();
     return { groups: groupCounts(jobs), waiting: waitingJobs(jobs, now), weeks: weeklyCounts(jobs, now), funnel: funnelCounts(jobs), days: dailyActivity(jobs), day: dayNumber(now)! };
   }, [jobs, today]);
-  const todos = jobs && stored !== undefined ? todayTodos(jobs, todosOn(stored, today), resumes) : null;
-  const save = useCallback(async (update: (state: TodoState) => TodoState) => {
-    try { setStored(await updateTodos(today, update)); return true; } catch { notify('保存失败，请重试。'); return false; }
-  }, [today, notify]);
+  const todos = jobs && list.state ? todayTodos(jobs, list.state) : null;
 
   async function act({ action }: Todo) {
     if (!action) return;
-    if (action.to === 'submitted') { navigate({ page: 'jobs', group: 'submitted' }); return; }
     const job = jobs?.find(one => one.id === action.jobId);
     if (!job) return;
     if (action.to !== 'apply') { navigate({ page: action.to, jobId: job.id }); return; }
@@ -69,7 +52,7 @@ export function BoardPage({ jobs, loadError, radar, profile, today, navigate, no
   const link = linkWith(navigate);
   const [, month, day] = today.split('-').map(Number);
   const todoTile = <section className="tile t-todo" aria-label="今日待办"><h3>今日待办</h3>
-    {todos ? <TodoList todos={todos} empty={jobs!.length ? '暂无待办事项，可手动添加。' : '收进岗位后，这里会列出每天要做的事。'} save={save} notify={notify} onAction={todo => void act(todo)} /> : <p role="status" className="sub">正在读取…</p>}</section>;
+    {todos ? <TodoList todos={todos} empty={jobs!.length ? '在「我的投递」点岗位右上角的「…」，可添加到今日待办。' : '在下方写下今天要做的事。'} save={list.save} remove={list.remove} onAction={todo => void act(todo)} /> : <p role="status" className="sub">正在读取…</p>}</section>;
   const newsTile = <section className="tile t-news" aria-label="今日新岗位"><h3>今日新岗位</h3><News radar={radar} today={today} navigate={navigate} /></section>;
   return <section aria-label="看板" onMouseMove={showTip} onMouseLeave={() => setTip(null)}>
     <header className="top"><h1>看板</h1><span className="sub">{month} 月 {day} 日</span></header>

@@ -5,9 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { setGroup, sourceId, type EngineApi, type Job } from '../../contracts';
+import { jobTodo, setGroup, sourceId, withTodoAdded, type EngineApi, type Job } from '../../contracts';
 import { localDay } from '../../radar';
-import { readJobs, readTodos, updateJobs, writeJobs, writeRadar } from '../../storage';
+import { readJobs, readTodos, updateJobs, updateTodos, writeJobs, writeRadar } from '../../storage';
 import { App } from './App';
 
 let host: HTMLDivElement; let root: Root;
@@ -19,8 +19,8 @@ const opened = (id: string, more: Partial<Job> = {}) => job(id, { stage: 'applyi
 const tile = (label: string) => host.querySelector(`section.tile[aria-label="${label}"]`)!;
 const rows = () => [...host.querySelectorAll('.td li .w b')].map(b => b.textContent);
 const click = (selector: string) => act(async () => { const el = host.querySelector<HTMLElement>(selector); if (!el) throw new Error(`没有：${selector}`); el.click(); });
-async function open(jobs: Job[]) {
-  await writeJobs(jobs); window.history.replaceState(null, '', '/manager.html');
+async function open(jobs: Job[], planned: Job[] = []) {
+  await writeJobs(jobs); for (const one of [...planned].reverse()) await updateTodos(localDay(), state => withTodoAdded(state, jobTodo(one))); window.history.replaceState(null, '', '/manager.html');
   await act(async () => root.render(<App engineFactory={() => ({}) as EngineApi} />));
 }
 beforeEach(() => {
@@ -49,12 +49,14 @@ describe('看板', () => {
     expect(donut()).toContain('共 1 个岗位'); expect(funnel()).toContain('已投递 0 个');
   });
 
-  it('待办：打勾不改岗位、存得住；跳过能撤销；手动添加放最上面', async () => {
-    await open([opened('甲'), job('乙', { group: 'interviewing' })]);
+  it('待办：不自动列；打勾不改岗位、存得住；移出能撤销；直接写的放最上面', async () => {
+    const jobs = [opened('甲'), job('乙', { group: 'interviewing' })];
+    await open(jobs); expect(rows()).toEqual([]); expect(tile('今日待办').textContent).toContain('可添加到今日待办');
+    await act(async () => { for (const one of [...jobs].reverse()) await updateTodos(localDay(), state => withTodoAdded(state, jobTodo(one))); });
     const before = await readJobs();
     expect(rows()).toEqual(['甲 公司', '乙 公司']);
     await click('.td .ck'); expect(host.querySelector('.td .ck')!.getAttribute('aria-checked')).toBe('true');
-    expect(await readJobs()).toEqual(before); expect((await readTodos())?.done).toEqual(['fill:甲']);
+    expect(await readJobs()).toEqual(before); expect((await readTodos())?.done).toEqual(['job:甲']);
     await click('.td .rm'); expect(rows()).toEqual(['乙 公司']);
     await click('.toast button'); expect(rows()).toEqual(['甲 公司', '乙 公司']);
     await act(async () => {
@@ -71,7 +73,7 @@ describe('看板', () => {
   it('待办按钮直达：继续填写打开投递页，添加面经去面试准备；链接不能用就去岗位详情', async () => {
     const create = vi.spyOn(browser.tabs, 'create').mockResolvedValue({ id: 7 } as never);
     const broken = opened('丙', { createdAt: '2026-12-01T00:00:00Z' }); delete broken.jd.url;
-    await open([opened('甲'), broken, job('乙', { group: 'interviewing' })]);
+    const jobs = [opened('甲'), broken, job('乙', { group: 'interviewing' })]; await open(jobs, jobs);
     await click('[aria-label="继续填写：甲 公司"]'); expect(create).toHaveBeenCalledWith({ url: 'https://example.com/甲' });
     await click('[aria-label="添加面经：乙 公司"]'); expect(location.hash).toBe(`#prep/${encodeURIComponent('乙')}`);
     await click('.nav .it'); await click('[aria-label="继续填写：丙 公司"]');

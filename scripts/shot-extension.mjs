@@ -95,9 +95,9 @@ if (backup?.app !== 'job-application-kit' || !backup.data) fail(`${opt.seed} 不
 const work = mkdtempSync(join(tmpdir(), 'jak-shot-'));
 const ext = join(work, 'ext');
 cpSync(built, ext, { recursive: true });
-const { profile, packs, settings, radar, files } = backup.data;
+const { profile, packs, settings, radar, files, todos } = backup.data;
 // radar：岗位雷达的数据（v0.2 起备份里才有）
-writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings: opt.key ? { ...settings, apiKey: 'fixture-only' } : settings, ...(radar ? { radar } : {}), ...Object.fromEntries(Object.entries(files ?? {}).map(([id, data]) => [`resumeFile:${id}`, data])) }));
+writeFileSync(join(ext, 'seed.json'), JSON.stringify({ profile, packs, settings: opt.key ? { ...settings, apiKey: 'fixture-only' } : settings, ...(radar ? { radar } : {}), ...(todos ? { todos } : {}), ...Object.fromEntries(Object.entries(files ?? {}).map(([id, data]) => [`resumeFile:${id}`, data])) }));
 writeFileSync(join(ext, 'seed.html'), '<!doctype html><meta charset="utf-8"><script src="seed.js"></script>');
 writeFileSync(join(ext, 'seed.js'), `
 fetch('seed.json').then((r) => r.json())

@@ -2,8 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
-  addInterviewNote, dailyActivity, dayNumber, dayText, emptyTodos, funnelCounts, jobHistory, makeBackup, mondayOf, parseBackup, reachedStep, recordProgress, setGroup, sourceId,
-  todayTodos, todosOn, waitingJobs, weeklyCounts, withFormDone, withInterviewPack, withoutProgress, withResumeStep, withTodoAdded, withTodoDone, withTodoMoved, withTodoSkipped, type InterviewPack, type Job, type TailoringResult,
+  addInterviewNote, dailyActivity, dayNumber, dayText, emptyTodos, funnelCounts, jobHistory, jobTodo, makeBackup, mondayOf, parseBackup, reachedStep, recordProgress, setGroup, sourceId,
+  todayTodos, todosOn, waitingJobs, weeklyCounts, withFormDone, withInterviewPack, withoutProgress, withResumeStep, withTodoAdded, withTodoDone, withTodoMoved, withTodoRemoved, withTodoRestored, type InterviewPack, type Job, type TodoState,
 } from '../../src/contracts';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { emptyProfile, readJobs, readTodos, removeJob, restoreJob, updateJobs, updateTodos, writeJobs } from '../../src/storage';
@@ -16,10 +16,6 @@ const job = (id: string, more: Partial<Job> = {}): Job => ({
 });
 const note = (id: string) => ({ id: sourceId.interviewNote(id, '1'), kind: 'interview_note' as const, lang: 'zh' as const, text: '虚构面经' });
 const pack = (createdAt: string): InterviewPack => ({ lang: 'zh', questions: [], drillDowns: [], noteIds: [], createdAt });
-const tailoring = (...decisions: (undefined | 'accept' | 'reject')[]): TailoringResult => ({
-  lang: 'zh', resumeImportedAt: at(2026, 12, 1), createdAt: at(2026, 12, 2), perChange: true,
-  changes: decisions.map((decision, i) => ({ id: `c${i}`, before: `原句${i}`, after: null, reason: '虚构理由', ...(decision ? { decision } : {}) })),
-});
 
 beforeEach(() => fakeBrowser.reset());
 
@@ -130,54 +126,62 @@ describe('图上的数', () => {
 
 describe('今日待办', () => {
   const today = '2026-12-15'; const now = at(2026, 12, 15);
-  const ids = (jobs: Job[], state = emptyTodos(today), resumes = {}) => todayTodos(jobs, state, resumes, now).map(todo => todo.id);
-  it('网申打开过、没填完', () => {
-    expect(ids([job('a', { stage: 'applying', progress: { resume: 'done', applyOpenedAt: now } })])).toEqual(['fill:a']);
-    expect(ids([job('a', { group: 'submitted', groupChangedAt: now, progress: { resume: 'done', applyOpenedAt: now, formDoneAt: now } })])).toEqual([]);
+  const plan = (jobs: Job[], state: TodoState = emptyTodos(today)) => [...jobs].reverse().reduce((all, one) => withTodoAdded(all, jobTodo(one)), state);
+  const ids = (jobs: Job[], state: TodoState) => todayTodos(jobs, state, now).map(todo => todo.id);
+  const opened = job('a', { stage: 'applying', progress: { resume: 'done', applyOpenedAt: now } });
+
+  it('没添加过就是空的：岗位做到哪一步都不自动列', () => {
+    expect(ids([opened, job('b', { group: 'interviewing' }), job('c', { group: 'submitted', groupChangedAt: at(2026, 11, 1) })], emptyTodos(today))).toEqual([]);
   });
-  it('改动清单有没决定的；都决定了、点过改完了、简历换过对不上的都不算', () => {
-    const one = (t: TailoringResult, resume: 'todo' | 'done' = 'todo') => job('a', { stage: 'applying', tailoring: t, progress: { resume, applyOpenedAt: undefined } });
-    expect(ids([one(tailoring('accept', undefined))])).toEqual(['tailor:a']);
-    expect(ids([one(tailoring('accept', 'reject'))])).toEqual([]);
-    expect(ids([one(tailoring(undefined), 'done')])).toEqual(['go:a']);
-    expect(ids([one(tailoring(undefined))], undefined, { zh: '换过的简历' })).toEqual([]);
+  it('添加的岗位：说明和按钮跟着现在的进度变', () => {
+    const show = (one: Job) => { const [todo] = todayTodos([one], plan([one]), now); return [todo!.note, todo!.action!.label, todo!.action!.to]; };
+    expect(show(job('a'))).toEqual(['未开始', '查看', 'job']);
+    expect(show(job('a', { stage: 'applying' }))).toEqual(['待改简历', '改简历', 'tailor']);
+    expect(show(job('a', { stage: 'applying', progress: { resume: 'done' } }))).toEqual(['简历已修改', '填写网申', 'apply']);
+    expect(show(opened)).toEqual(['网申未完成', '继续填写', 'apply']);
+    expect(show(job('a', { group: 'submitted', groupChangedAt: at(2026, 12, 14) }))).toEqual(['已投第 2 天', '查看', 'job']);
+    expect(show(job('a', { group: 'interviewing' }))).toEqual(['未添加面经', '添加面经', 'prep']);
+    expect(show(job('a', { group: 'interviewing', interviewNotes: [note('a')] }))).toEqual(['已添加 1 篇面经', '生成题库', 'prep']);
+    expect(show(job('a', { group: 'interviewing', interviewNotes: [note('a')], interviewPack: pack(now) }))).toEqual(['已添加 1 篇面经', '准备面试', 'prep']);
+    expect(show(job('a', { group: 'ended', endReason: 'offer' }))).toEqual(['拿到 offer', '查看', 'job']);
   });
-  it('简历改完、没填网申', () => {
-    const [todo] = todayTodos([job('a', { stage: 'applying', progress: { resume: 'done' } })], emptyTodos(today), {}, now);
-    expect(todo).toMatchObject({ id: 'go:a', title: 'a 公司', note: '简历已修改，网申待填写', action: { label: '填写网申', to: 'apply', jobId: 'a' } });
+  it('同一个岗位只有一条；同公司几个岗位时带岗位名；岗位删了就不列', () => {
+    const [a, b] = [job('a', { company: '同一家' }), job('b', { company: '同一家' })];
+    const state = withTodoAdded(plan([a, b]), jobTodo(a));
+    expect(todayTodos([a, b], state, now).map(todo => todo.title)).toEqual(['同一家，a 岗位', '同一家，b 岗位']);
+    expect(todayTodos([a], state, now).map(todo => todo.title)).toEqual(['同一家']);
   });
-  it('面试中没有面经；有面经没有题库', () => {
-    expect(ids([job('a', { group: 'interviewing' }), job('b', { group: 'interviewing', interviewNotes: [note('b')] })])).toEqual(['note:a', 'pack:b']);
-    expect(ids([job('b', { group: 'interviewing', interviewNotes: [note('b')], interviewPack: pack(now) })])).toEqual([]);
-  });
-  it('投递满 21 天没有变化：合成一条', () => {
-    const late = (id: string, day: number) => job(id, { group: 'submitted', groupChangedAt: at(2026, 11, day) });
-    expect(todayTodos([late('a', 24), late('b', 25)], emptyTodos(today), {}, now)).toMatchObject([{ id: 'late', title: 'a 公司', action: { to: 'job', jobId: 'a' } }]);
-    expect(todayTodos([late('a', 24), late('b', 10)], emptyTodos(today), {}, now)).toMatchObject([{ title: 'a 公司等 2 个岗位', action: { to: 'submitted' } }]);
-  });
-  it('已结束的岗位一条都不出', () => {
-    expect(ids([job('a', { group: 'ended', endReason: 'rejected', stage: 'applying', progress: { resume: 'done', applyOpenedAt: now }, tailoring: tailoring(undefined), interviewNotes: [note('a')] })])).toEqual([]);
-  });
-  it('打勾、跳过只管今天；手动添加的，打勾后第二天不再出现', () => {
-    const jobs = [job('a', { group: 'interviewing' }), job('b', { group: 'interviewing', createdAt: at(2026, 11, 1) })];
-    let state = withTodoAdded(withTodoAdded(emptyTodos(today), 'm1', '给推荐人回信'), 'm2', '买打印纸');
-    state = withTodoSkipped(withTodoDone(withTodoDone(state, 'm1', true), 'note:a', true), 'note:b', true);
-    expect(todayTodos(jobs, state, {}, now).map(todo => [todo.id, todo.done])).toEqual([['m2', false], ['m1', true], ['note:a', true]]);
-    expect(ids(jobs, todosOn(state, '2026-12-16'))).toEqual(['m2', 'note:a', 'note:b']);
+  it('打了勾的第二天去掉，没打勾的留着；去掉以后能再添加，不带旧的勾', () => {
+    const jobs = [job('a'), job('b')];
+    let state = withTodoAdded(plan(jobs), { id: 'm1', text: '给推荐人回信' });
+    state = withTodoDone(withTodoDone(state, 'm1', true), 'job:a', true);
+    expect(todayTodos(jobs, state, now).map(todo => [todo.id, todo.done])).toEqual([['m1', true], ['job:a', true], ['job:b', false]]);
     expect(todosOn(state, today)).toBe(state);
+    const next = todosOn(state, '2026-12-16');
+    expect(ids(jobs, next)).toEqual(['job:b']); expect(next.order).toEqual(['job:b']);
+    expect(todayTodos(jobs, withTodoAdded(withTodoRemoved(state, 'job:a'), jobTodo(jobs[0]!)), now)[0]).toMatchObject({ id: 'job:a', done: false });
   });
-  it('拖动：往下放在目标后面，往上放在目标前面；新出来的排在后面', () => {
+  it('移出再撤销，回到原来的位置，勾还在', () => {
+    const jobs = [job('a'), job('b'), job('c')]; const state = withTodoDone(plan(jobs), 'job:b', true);
+    const removed = withTodoRemoved(state, 'job:b');
+    expect(ids(jobs, removed)).toEqual(['job:a', 'job:c']);
+    expect(withTodoRestored(removed, jobTodo(jobs[1]!), 1)).toEqual(state);
+  });
+  it('以前存的：手动写的还在，自动列的留下的勾和顺序不影响', () => {
+    const old: TodoState = { day: today, done: ['fill:a'], skipped: ['note:b'], order: ['fill:a', 'm1'], manual: [{ id: 'm1', text: '给推荐人回信' }] };
+    expect(todayTodos([opened], old, now)).toEqual([{ id: 'm1', title: '给推荐人回信', note: '', done: false }]);
+  });
+  it('拖动：往下放在目标后面，往上放在目标前面', () => {
     const list = ['a', 'b', 'c', 'd'];
     expect(withTodoMoved(emptyTodos(today), list, 'a', 'd').order).toEqual(['b', 'c', 'd', 'a']);
     expect(withTodoMoved(emptyTodos(today), list, 'd', 'b').order).toEqual(['a', 'd', 'b', 'c']);
-    expect(ids([job('x', { group: 'interviewing' }), job('y', { group: 'interviewing', createdAt: at(2026, 11, 1) })], { ...emptyTodos(today), order: ['note:y'] })).toEqual(['note:y', 'note:x']);
   });
 });
 
 describe('备份', () => {
   it('进度记录和待办导出再导入，内容一样', async () => {
     await writeJobs([job('a')]); await updateJobs(['a'], one => setGroup(one, 'submitted'));
-    await updateTodos('2026-12-15', state => withTodoAdded(state, 'm1', '给推荐人回信'));
+    await updateTodos('2026-12-15', state => withTodoAdded(withTodoAdded(state, { id: 'm1', text: '给推荐人回信' }), jobTodo(job('a'))));
     const [jobs, todos] = [await readJobs(), await readTodos()];
     const parsed = parseBackup(JSON.stringify(makeBackup(await readManagerData())));
     if (!parsed.ok) throw new Error(parsed.error);
@@ -185,7 +189,7 @@ describe('备份', () => {
     expect(await readJobs()).toEqual(jobs); expect(await readTodos()).toEqual(todos);
   });
   it('没有待办的旧备份：本机的待办留着', async () => {
-    await updateTodos('2026-12-15', state => withTodoAdded(state, 'm1', '给推荐人回信'));
+    await updateTodos('2026-12-15', state => withTodoAdded(state, { id: 'm1', text: '给推荐人回信' }));
     await restoreManagerBackup({ profile: emptyProfile(), packs: [], settings: { apiKey: null } });
     expect((await readTodos())?.manual).toHaveLength(1);
   });

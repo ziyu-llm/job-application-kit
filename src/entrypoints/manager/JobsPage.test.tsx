@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { resumeFileKey, sourceId, type EngineApi, type Job } from '../../contracts';
-import { readJobs, readResumeFile, saveResumeFile, updateJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
+import { readJobs, readResumeFile, readTodos, saveResumeFile, updateJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { readApplyTabs } from '../../storage/apply-tabs';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { matchFixture } from '../sidepanel/match.test-fixtures';
@@ -88,6 +88,19 @@ describe('四列', () => {
   });
 });
 
+describe('今日待办', () => {
+  it('从「…」添加、移出，移出能撤销；不改岗位', async () => {
+    const item = (text: string) => act(async () => [...host.querySelectorAll<HTMLElement>('[role=menuitem]')].find(b => b.textContent === text)!.click());
+    const listed = async () => (await readTodos())?.manual.map(one => one.jobId);
+    const before = [job('甲'), job('乙')]; await open(before);
+    await menuOf('甲 公司'); await item('添加到今日待办'); expect($('.toast').textContent).toContain('「甲 公司」已添加到今日待办');
+    await menuOf('乙 公司'); await item('添加到今日待办'); expect(await listed()).toEqual(['乙', '甲']);
+    await menuOf('甲 公司'); await item('移出今日待办'); expect(await listed()).toEqual(['乙']);
+    await press('撤销'); expect(await listed()).toEqual(['乙', '甲']);
+    expect(await readJobs()).toEqual(before);
+  });
+});
+
 describe('换列', () => {
   it('拖到别的列，能撤销；撤销只还原进度，这中间改的别的内容还在', async () => {
     const before = job('甲'); await open([before]);
@@ -110,7 +123,7 @@ describe('换列', () => {
   });
   it('只用菜单也能换；菜单里没有现在这一列；Esc 关掉后焦点回到「…」', async () => {
     await open([job('甲')]); await menuOf('甲 公司');
-    expect([...host.querySelectorAll('[role=menuitem]')].map(b => b.textContent)).toEqual(['编辑岗位信息', '已投递', '面试中', '已结束', '删除岗位']);
+    expect([...host.querySelectorAll('[role=menuitem]')].map(b => b.textContent)).toEqual(['编辑岗位信息', '添加到今日待办', '已投递', '面试中', '已结束', '删除岗位']);
     await act(async () => { $('[role=menu]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     expect(host.querySelector('[role=menu]')).toBeNull(); expect(document.activeElement).toBe($('.dots'));
     await menuOf('甲 公司'); await act(async () => [...host.querySelectorAll<HTMLElement>('[role=menuitem]')].find(b => b.textContent === '面试中')!.click());

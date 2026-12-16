@@ -153,7 +153,7 @@ const progressOk = (v: unknown): boolean => isObject(v) && isText(v.resume) && o
 /** 进度记录：v0.3 起才有 */
 const eventOk = (e: unknown): boolean => isObject(e) && (JOB_EVENT_KINDS as readonly unknown[]).includes(e.kind) && isText(e.at) && optional(e.from, groupOk) && (e.kind === 'group' ? groupOk(e.to) : e.to === undefined);
 const todosOk = (v: unknown): boolean => isObject(v) && isText(v.day) && textsOk(v.done) && textsOk(v.skipped) && textsOk(v.order)
-  && Array.isArray(v.manual) && v.manual.every((item) => isObject(item) && isText(item.id) && isText(item.text));
+  && Array.isArray(v.manual) && v.manual.every((item) => isObject(item) && isText(item.id) && isText(item.text) && optional(item.jobId, isText));
 
 function jobProblem(v: unknown): string | null {
   if (!isObject(v)) return '不是一个岗位';

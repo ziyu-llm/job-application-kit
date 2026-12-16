@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { filterJobs, groupOf, isHttpUrl, applyUrlOf, END_REASONS, END_REASON_LABELS, isLate, JOB_GROUPS, JOB_GROUP_LABELS, JOB_SORTS, JOB_SORT_LABELS, jobScore, jobStatusText, progressOf, recordProgress, setGroup, withFormDone, withoutProgress, type EndReason, type Job, type JobGroup, type JobSort, type Lang, type ManagerRoute } from '../../contracts';
+import { filterJobs, groupOf, isHttpUrl, jobTodo, applyUrlOf, END_REASONS, END_REASON_LABELS, isLate, JOB_GROUPS, JOB_GROUP_LABELS, JOB_SORTS, JOB_SORT_LABELS, jobScore, jobStatusText, progressOf, recordProgress, setGroup, withFormDone, withoutProgress, withTodoAdded, type EndReason, type Job, type JobGroup, type JobSort, type Lang, type ManagerRoute } from '../../contracts';
 import { removeJob, restoreJob, updateJobs } from '../../storage';
 import { Dialog } from '../../ui/Dialog';
 import { DotsIcon, Icon } from '../../ui/Icon';
 import { Menu } from '../../ui/Menu';
 import { companyName, JobDetail, roleName } from './JobDetail';
 import type { JobMatch } from './useJobMatch';
+import { useTodos } from './useTodos';
 import './jobs.css';
 
 interface Props {
@@ -15,13 +16,16 @@ interface Props {
   group?: JobGroup;
   selectedId?: string;
   match: JobMatch;
+  /** 本机今天 YYYY-MM-DD */
+  today: string;
   navigate: (route: ManagerRoute) => void;
   notify: (text: string, undo?: () => void) => void;
   /** 撤销删除以后：删掉期间生成好的内容补回去 */
   onRestored: (jobId: string) => Promise<void>;
 }
 
-export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, notify, onRestored }: Props) {
+export function JobsPage({ jobs, loadError, group, selectedId, match, today, navigate, notify, onRestored }: Props) {
+  const todos = useTodos(today, notify);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<JobSort>('recent');
   const [menu, setMenu] = useState<{ job: Job; anchor: HTMLElement } | null>(null);
@@ -98,6 +102,12 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
       undoable(`已删除「${companyName(job)}」`, async () => { await restoreJob(removed); await onRestored(job.id); });
     }, '删除失败，请重试。');
   }
+  const planned = (job: Job) => !!todos.state?.manual.some(item => item.id === jobTodo(job).id);
+  async function plan(job: Job) {
+    const item = jobTodo(job);
+    if (planned(job)) await todos.remove(item.id, companyName(job));
+    else if (await todos.save(state => withTodoAdded(state, item))) notify(`「${companyName(job)}」已添加到今日待办`);
+  }
   function open(job: Job) {
     navigate({ page: 'job', jobId: job.id });
     // 窄窗口里详情在卡片下面，点了要看得见
@@ -148,7 +158,8 @@ export function JobsPage({ jobs, loadError, group, selectedId, match, navigate, 
       </div>
     </>}
     {menu && <Menu anchor={menu.anchor} label={`${companyName(menu.job)} 的更多操作`} onClose={closeMenu}>
-      <button type="button" role="menuitem" onClick={fromMenu(() => setEditing(menu.job))}>编辑岗位信息</button><hr /><small>移至</small>
+      <button type="button" role="menuitem" onClick={fromMenu(() => setEditing(menu.job))}>编辑岗位信息</button>
+      <button type="button" role="menuitem" onClick={fromMenu(() => void plan(menu.job))}>{planned(menu.job) ? '移出今日待办' : '添加到今日待办'}</button><hr /><small>移至</small>
       {JOB_GROUPS.filter(item => item !== groupOf(menu.job)).map(item => <button type="button" role="menuitem" key={item} onClick={fromMenu(() => {
         if (item !== 'ended') refocus.current = { id: menu.job.id, ready: now => now.some(one => one.id === menu.job.id && groupOf(one) === item) };
         requestMove(menu.job, item);

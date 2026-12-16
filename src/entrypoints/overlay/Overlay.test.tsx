@@ -4,9 +4,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { Job, RadarData, RadarScore } from '../../contracts';
+import { jobTodo, withTodoAdded, type Job, type RadarData, type RadarScore } from '../../contracts';
 import { daysBefore, localDay } from '../../radar';
-import { writeJobs, writeRadar } from '../../storage';
+import { updateTodos, writeJobs, writeRadar } from '../../storage';
 import { writeRadarProgress } from '../../storage/radar-run';
 import { Overlay } from './Overlay';
 
@@ -59,6 +59,9 @@ it('没查过：「开始查询」交给后台；等的时候显示进度，中�
 it('近 14 天没有新岗位：给今日待办；还没评分的不说成没有', async () => {
   const job = { id: 'one', company: '云杉智能', role: '算法工程师', lang: 'zh', stage: 'applying', group: 'interviewing', createdAt: '2026-12-01T00:00:00Z', interviewNotes: [], jd: { id: 'jd:one', kind: 'jd', lang: 'zh', text: '虚构岗位描述' } } as Job;
   await writeJobs([job]); await writeRadar(radarWith(0)); await show();
+  expect(body()).toContain('暂无待办事项'); expect(body()).not.toContain('云杉智能');
+  await act(async () => { await updateTodos(today, state => withTodoAdded(withTodoAdded(state, jobTodo(job)), { id: 'm1', text: '给推荐人回信' })); });
+  expect(body()).toContain('给推荐人回信');
   expect(body()).toContain('今日待办'); expect(body()).toContain('近 14 天暂无新岗位'); expect(body()).toContain('云杉智能');
   await click('添加面经'); expect(created.mock.calls[0]![0].url).toContain('#prep/one');
   await act(async () => { await writeRadar({ ...radarWith(2, { scores: {} }), details: { 'Intel:0': '虚构全文', 'Intel:1': '虚构全文' } }); });
