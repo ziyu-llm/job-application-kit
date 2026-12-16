@@ -152,7 +152,8 @@
 | [10](10-popup-autofill.md) | 浮窗：自动填写 | 09 |
 | [11](11-popup-job.md) | 浮窗：一键收岗位、后台生成匹配度 | 09 |
 | [12](12-popup-questions.md) | 浮窗：开放题和点框填框 | 10、11 |
-| [13](13-remove-sidepanel.md) | 去掉侧边栏，更新文档 | 05、06、07、08、12 |
+| 15–19 | 做简历，见 [resume.md](resume.md)（2026-12-16 加） | 12 |
+| [13](13-remove-sidepanel.md) | 去掉侧边栏，更新文档 | 05、06、07、08、12、19 |
 | [14](14-final-check.md) | 总验收 | 13 |
 
 - 01、02 可以同时开工。
@@ -176,6 +177,6 @@
 
 - logo、城市字段、「我的投递」的筛选
 - 新的生成功能，改写作规则或模型
-- Word / PDF 导出、接 Claude 以外的模型、上架商店、Windows 上的显示
-- README、清提交历史、仓库改名 `intoai`、发 zip、公开仓库：界面验收后单独做，见 `README.md`「顺序」第 4 条
+- Word 导出、接 Claude 以外的模型、上架商店、Windows 上的显示
+- README、清提交历史、仓库改名 `intoai`、发 zip、公开仓库：界面验收后单独做，见 `README.md`「顺序」第 5 条
 - 本机文件夹名和备份文件里的 `job-application-kit` 标记不改，免得插件认不出旧数据
