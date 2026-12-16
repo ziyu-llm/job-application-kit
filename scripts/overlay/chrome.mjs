@@ -97,7 +97,12 @@ export async function launch(built, data, { size = '1280,900', hosts = '' } = {}
   const bg = await attach(worker.targetId); await bg.send('Runtime.enable');
   const tools = await open(`chrome-extension://${id}/tools.html`);
   await tools.ev(`chrome.storage.local.set(${JSON.stringify(data)})`);
+  /** 插件后台。停掉以后再起来是新的一个，所以每次现找 */
+  const findWorker = async () => until(async () => (await targets()).find((t) => t.type === 'service_worker' && t.url.includes(id)), 10000);
   return {
+    worker: async () => { if (!await findWorker()) throw new Error('插件后台没有起来'); return attach((await findWorker()).targetId); },
+    /** 像 Chrome 那样把后台停掉，再让它起来 */
+    stopWorker: async () => { const { targetId } = await findWorker(); await raw('Target.closeTarget', { targetId }); await until(async () => !(await targets()).some((t) => t.targetId === targetId)); await sleep(500); await tools.ev("chrome.runtime.sendMessage({ type: 'wake' }).catch(() => {})"); },
     raw, attach, open, targets, tools, problems, id, work, overlay, press, pick,
     /** 真的点一下工具栏图标 */
     icon: (tab) => raw('Extensions.triggerAction', { id, targetId: tab.tabTarget }),

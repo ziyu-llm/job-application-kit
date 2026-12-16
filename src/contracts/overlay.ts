@@ -10,6 +10,8 @@ export type OverlayMessage =
   | { type: 'OVERLAY_CLOSE' }
   /** 浮窗页面 → 后台：查询新岗位。在后台跑，浮窗关了、网页跳走都会跑完 */
   | { type: 'RADAR_CHECK' }
+  /** 浮窗页面 → 后台：给这个岗位生成匹配度。同样在后台跑完并存下来，进度看 storage/match-run.ts */
+  | { type: 'MATCH_RUN'; jobId: string }
   /** 浮窗页面 → 外壳：内容有多高 */
   | { type: 'OVERLAY_SIZE'; height: number }
   /** 浮窗页面 → 外壳：按住顶部拖动，从按下算起挪了多少 */
@@ -31,6 +33,7 @@ export function isOverlayMessage(v: unknown): v is OverlayMessage {
   const m = v as Record<string, unknown>;
   switch (m.type) {
     case 'OVERLAY_HELLO': return typeof m.token === 'string';
+    case 'MATCH_RUN': return typeof m.jobId === 'string';
     case 'OVERLAY_SIZE': return number(m.height);
     case 'OVERLAY_DRAG': return ['start', 'move', 'end'].includes(m.phase as string) && number(m.dx) && number(m.dy);
     case 'OVERLAY_THEME': return m.theme === 'dark' || m.theme === 'light';

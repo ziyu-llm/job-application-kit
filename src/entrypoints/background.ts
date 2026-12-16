@@ -1,7 +1,10 @@
+import { isOverlayMessage } from '../contracts';
 import { createRadarEngine } from '../engine/radar';
 import { createClaudeModel } from '../engine/model';
 import { closeAllOverlays, startOverlay, toggleOverlay } from '../overlay/background';
 import { readOverlayOn, readProfile, readSettings, watchOverlayOn } from '../storage';
+import { getEngine } from '../storage/engine-client';
+import { runMatch } from '../storage/match-run';
 import { realRadarCheck, runRadarCheck, writeRadarProgress, type RadarProgress } from '../storage/radar-run';
 
 /** 后台 30 秒没事做就会被 Chrome 停掉，等着网络回应也算没事做。跑长事的时候每 20 秒动一下（ADR 0009） */
@@ -43,5 +46,10 @@ export default defineBackground(() => {
   browser.action.onClicked.addListener(tab => void toggleOverlay(tab));
   startOverlay();
 
-  browser.runtime.onMessage.addListener((message: unknown) => { if ((message as { type?: unknown } | null)?.type === 'RADAR_CHECK') void checkRadar(); });
+  // 马上回话、不等结果：几十秒里浮窗可能已经关了。进度和结果都存在本机，再打开就看得到
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    if (!isOverlayMessage(message)) return;
+    if (message.type === 'RADAR_CHECK') void checkRadar();
+    if (message.type === 'MATCH_RUN') void keepAwake(() => runMatch(message.jobId, apiKey => getEngine({ apiKey }))).catch(console.error);
+  });
 });

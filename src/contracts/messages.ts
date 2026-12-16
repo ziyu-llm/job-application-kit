@@ -20,6 +20,8 @@ export interface PageLang {
 export type PanelRequest =
   /** 第 1 轮：用户点「收进来」，要当前页面选中的文字 */
   | { type: 'GET_SELECTION' }
+  /** v0.3 一键收岗位：取这一页的岗位描述，顺便看有没有选中文字，回 JOB_PAGE */
+  | { type: 'GET_JOB_PAGE' }
   /** 第 1 轮：侧边栏打开或切换标签页时，问当前网页的语言 */
   | { type: 'GET_PAGE_LANG' }
   /**
@@ -42,6 +44,8 @@ export type PanelRequest =
 export type PageMessage =
   /** 回复 GET_SELECTION。没有选中文字时 text 为空字符串 */
   | { type: 'SELECTION_CAPTURED'; text: string; url: string; pageTitle: string; lang: PageLang }
+  /** 回复 GET_JOB_PAGE */
+  | ({ type: 'JOB_PAGE' } & JobPageRead)
   /**
    * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
    * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
@@ -56,6 +60,21 @@ export type PageMessage =
   | { type: 'FILL_RESULT'; ok: boolean; error?: string }
   /** v0.3：回复 SCAN_FORM */
   | { type: 'FORM_SCANNED'; scan: FormScan };
+
+/** 这一页（或这个 frame）里读到的岗位 */
+export interface JobPageRead {
+  /** 岗位描述全文；取不准是 null，界面提示选中文字再收 */
+  jd: string | null;
+  /** 网页自己写明的岗位名、公司名，没写明是空字符串 */
+  role: string;
+  company: string;
+  /** 选中的文字；没选是空字符串 */
+  selection: string;
+  /** 像岗位描述，只是没取准 */
+  jobLike: boolean;
+  /** 还是空壳：没有字，或者只写着「加载中」 */
+  blank: boolean;
+}
 
 /** 被点中的框。侧边栏靠 label / placeholder / name 猜这个框要填什么（见 fill.ts） */
 export interface FocusedField {
@@ -81,6 +100,8 @@ export type ExtensionMessage = PanelRequest | PageMessage;
 const TYPES: readonly ExtensionMessage['type'][] = [
   'GET_SELECTION',
   'GET_PAGE_LANG',
+  'GET_JOB_PAGE',
+  'JOB_PAGE',
   'FILL_FIELD',
   'SELECTION_CAPTURED',
   'PAGE_LANG',
@@ -108,6 +129,8 @@ export function isExtensionMessage(v: unknown): v is ExtensionMessage {
       return typeof m.text === 'string' && typeof m.url === 'string' && typeof m.pageTitle === 'string' && isPageLang(m.lang);
     case 'PAGE_LANG':
       return typeof m.url === 'string' && isPageLang(m.lang) && (m.jobLike === undefined || typeof m.jobLike === 'boolean');
+    case 'JOB_PAGE':
+      return (m.jd === null || typeof m.jd === 'string') && [m.role, m.company, m.selection].every((v) => typeof v === 'string') && typeof m.jobLike === 'boolean' && typeof m.blank === 'boolean';
     case 'FILL_FIELD':
       return typeof m.fieldToken === 'string' && typeof m.value === 'string';
     case 'FIELD_FOCUSED':

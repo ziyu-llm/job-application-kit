@@ -88,6 +88,10 @@ interface CompanyPack {
 
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处由我们自己的代码去原文里找：改简历页只显示找得到的（见 ADR 0006、0007）。
 
+**一键收岗位（v0.3）**：`page/jd.ts` 取岗位描述（`GET_JOB_PAGE`）。先把看得见的文字摊成一行行，找到既有「做什么」又有「要求什么」的最小一块，再往外带上同一个岗位的其他段落；网页写给搜索引擎的岗位数据（`JobPosting`）用来核对全不全，和网页对不上就不用。查重在 `storage/jobs.ts` 的 `collectedOn`。真网页用 `npm run try-job` 试，新网站取错了先看它打出来的「没取进来的长句」。
+
+**后台生成匹配度（v0.3）**：过程在 `storage/match-run.ts`，主页面和后台共用：一个岗位一把锁，状态记在 `storage.session`。写着正在生成、锁却没人拿着，就是断了。浮窗只发一句 `MATCH_RUN`，不等结果。12 的开放题照这个做。
+
 **自动填写（v0.3）**：浮窗（过渡期也可以是侧边栏）指挥，网页只干活。填到哪一步按标签页记在 `storage.session`（`storage/fill-tabs.ts`），浮窗重新加载后接得上。`sidepanel/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
 - **上传简历**（2026-12-13）：文件内容按 id 单独存（`local:resumeFile:<id>`，base64），资料和岗位里只记文件名，因为侧边栏每秒都要读一遍资料。换掉、删掉时在 `storage/index.ts` 里一起清。上传框多半是藏起来的，标题也常常只写「Attach」，所以从它往外一层层找最近的文字（`resumeSlot`）。怎样算传上了：文件名显示出来，或文件留在框里。Greenhouse 上传时会先把框换成进度条，框没了不等于传完。Ashby 一选好就显示文件名，之后上传失败我们看不出来。
 - **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`sidepanel/form-watch.ts` 在侧边栏开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
@@ -149,7 +153,8 @@ interface CompanyPack {
 | `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
 | `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
-| `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
+| `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度（模型是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
+| `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
 

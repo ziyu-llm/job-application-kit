@@ -1,0 +1,19 @@
+// 浮窗几页共用的小件：图标、圆环、状态卡。照原型 app.html 的 ?p=side
+import type { ReactNode } from 'react';
+
+export const Line = ({ children, className = 'ic' }: { children: ReactNode; className?: string }) => <svg className={className} viewBox="0 0 24 24" aria-hidden="true">{children}</svg>;
+export const ALERT = <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.2v.1" /></>;
+export const DOC = <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />;
+export const IMPORT = <path d="M6 3h8l4 4v14H6zM14 3v4h4M12 17v-6M9.5 13.500L12 11l2.500 2.500" />;
+export const AGAIN = <path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15" />;
+
+/** 进度圆环；ok 是打勾，spin 是一直转，score 是匹配度（不带 %） */
+export function Ring({ percent, kind }: { percent: number; kind?: 'ok' | 'spin' | 'score' }) {
+  const around = 2 * Math.PI * 25;
+  return <svg className={`rg ${kind === 'score' ? '' : kind ?? ''}`} viewBox="0 0 56 56" aria-hidden="true"><circle className="t" cx="28" cy="28" r="25" /><circle className="v" cx="28" cy="28" r="25" strokeDasharray={`${percent / 100 * around} ${around}`} />
+    {kind === 'ok' ? <path d="M18.500 28.500l6.500 6.500 13-13.500" /> : kind !== 'spin' && <text x="28" y="28.5" dominantBaseline="central">{percent}{kind !== 'score' && '%'}</text>}</svg>;
+}
+export const Status = ({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children?: ReactNode }) => <div className="stt">{icon}<div><b>{title}</b><small>{note}</small></div>{children}</div>;
+export const Heading = ({ title, note }: { title: string; note: string }) => <div className="jh"><b>{title}</b><small>{note}</small></div>;
+export const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+export const words = (text: string) => `${text.length.toLocaleString()} 字`;

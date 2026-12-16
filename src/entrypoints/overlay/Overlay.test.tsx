@@ -16,7 +16,7 @@ const today = localDay();
 const sent = vi.fn(async (_message: unknown) => undefined);
 const created = vi.fn(async (_tab: { url: string }) => ({}));
 /** 没有网申表的网页 */
-const blank = { frames: async () => [0], ask: async () => null } as unknown as PanelConnection;
+const blank = { frames: async () => [0], ask: async () => null, readJob: async () => null } as unknown as PanelConnection;
 const score = (value: number): RadarScore => ({ dimensions: (['skills', 'experience', 'education', 'domain'] as const).map(dimension => ({ dimension, score: value })), aiRelated: true, newGradOk: true, category: 'tech', reason: '虚构理由', summary: '虚构摘要', scoredAt: today } as RadarScore);
 const radarWith = (count: number, extra: Partial<RadarData> = {}): RadarData => {
   const jobs = Array.from({ length: count }, (_, i) => ({ id: `Intel:${i}`, company: 'Intel', title: `虚构岗位 ${i}`, location: 'China, Shanghai', postedOn: daysBefore(today, i), url: `https://example.com/${i}` }));

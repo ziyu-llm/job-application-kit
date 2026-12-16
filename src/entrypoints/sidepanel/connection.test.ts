@@ -41,6 +41,20 @@ describe('网页消息适配层', () => {
     expect(inject).toHaveBeenCalledOnce();
     expect(inject).toHaveBeenCalledWith({ target: { tabId: 42, allFrames: true }, files: ['/content-scripts/content.js'], injectImmediately: true });
   });
+  it('网页有脚本一直下不来：等到打开后 3 秒就直接读，不一直等', async () => {
+    vi.useFakeTimers();
+    try {
+      let age = 1_000;
+      const execute = vi.fn((ask: { injectImmediately?: boolean }) => ask.injectImmediately ? Promise.resolve([{ frameId: 0, result: { ready: false, age } }]) : new Promise(() => {}));
+      vi.spyOn(browser, 'scripting', 'get').mockReturnValue({ executeScript: execute } as never);
+      vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(async () => ({ type: 'PAGE_LANG' }));
+      const frames = vi.fn(); void pageConnection.frames(42).then(frames);
+      await vi.advanceTimersByTimeAsync(1_900); expect(frames).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200); expect(frames).toHaveBeenCalledWith([0]);
+      // 已经开了很久的，马上就读
+      age = 9_000; expect(await pageConnection.frames(42)).toEqual([0]);
+    } finally { vi.useRealTimers(); }
+  });
   it('订阅与卸载三个浏览器监听器', () => {
     const onActivated = vi.spyOn(browser.tabs.onActivated, 'addListener');
     const onUpdated = vi.spyOn(browser.tabs.onUpdated, 'addListener');

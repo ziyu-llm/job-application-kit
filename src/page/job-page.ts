@@ -54,6 +54,14 @@ const HEADING_SIGNALS = {
   plus: heading(['nice.to.haves?', 'bonus', 'ideally', 'ways to stand out', 'preferred', 'exceptional', 'strong candidates', '加分', '优先'].join('|')),
 };
 
+/** 这一行是不是「做什么」或「要求什么」的小标题。取岗位描述时用它找位置（jd.ts） */
+export function jobHeadingKind(raw: string): 'duty' | 'requirement' | null {
+  const line = raw.replace(/[’‘]/g, "'").toLowerCase().trim().replace(LEAD, '').replace(/^[^\p{L}\p{N}]+/u, '');
+  // 「任职要求：本科及以上」这种标题和正文写在一行的也算，所以只看开头
+  if (!line || (line.length > MAX_HEADING && !/^[^:：]{2,24}[:：]/u.test(line))) return null;
+  return HEADING_SIGNALS.duty.test(line) ? 'duty' : HEADING_SIGNALS.requirement.test(line) ? 'requirement' : null;
+}
+
 /** 写在哪里都算的：几年经验、学历、薪资、福利和平等雇佣声明、在招人 */
 const TEXT_SIGNALS = {
   experience: /\d+\s*(?:\+|-|–|to)?\s*\d*\s*(?:years?|yrs?)\b[^.\n]{0,60}\bexperience|experience[^.\n]{0,40}\d+\+? years|[\d一二两三四五]\s*年(?:以上|及以上|或以上)?[^。\n]{0,20}(?:经验|经历)/u,

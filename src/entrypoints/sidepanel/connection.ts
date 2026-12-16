@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { isExtensionMessage, type PageMessage, type PanelRequest, type FocusedField } from '../../contracts';
+import { isExtensionMessage, type JobPageRead, type PageMessage, type PanelRequest, type FocusedField } from '../../contracts';
 
 export interface FocusedTarget { field: FocusedField; tabId: number; frameId: number }
 export type FillResult = { type: 'FILL_RESULT'; ok: boolean; error?: string };
@@ -11,9 +11,13 @@ export interface PanelConnection {
   frames(tabId: number): Promise<number[]>;
   /** v0.3 自动填写：问某一个 frame。网页没回话就返回 null */
   ask(tabId: number, frameId: number, message: Extract<PanelRequest, { type: 'SCAN_FORM' | 'AUTOFILL_FIELD' | 'ADD_ENTRY' | 'UPLOAD_FILE' }>): Promise<PageMessage | null>;
+  /** v0.3 一键收岗位：取某一个 frame 里的岗位描述。网页没回话就返回 null */
+  readJob(tabId: number, frameId: number): Promise<JobPageRead | null>;
   /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
   subscribe(onPageChange: () => void): () => void;
 }
+/** 网页打开多久还没加载完，就不再等（毫秒） */
+const SETTLE_FOR = 3_000;
 const injecting = new Map<number, Promise<unknown>>();
 /**
  * 把读网页的脚本放进已经开着的网页。Chrome 只给「装好或重新加载插件之后」打开的网页自动放脚本，
@@ -47,15 +51,27 @@ export const pageConnection: PanelConnection = {
     return response;
   },
   async frames(tabId) {
-    const found = await browser.scripting.executeScript({ target: { tabId, allFrames: true }, func: () => true }).catch(() => []);
+    const target = { tabId, allFrames: true };
+    const look = () => browser.scripting.executeScript({ target, injectImmediately: true, func: () => ({ ready: document.readyState === 'complete', age: performance.now() }) }).catch(() => []);
+    let found = await look();
+    // 刚打开的网页等它加载完，但最多等到打开后 3 秒：有的网页一个脚本下不来，内容早就出来了却一直算没加载完
+    const top = found.find(frame => frame.frameId === 0)?.result;
+    if (top && !top.ready && top.age < SETTLE_FOR) {
+      await Promise.race([browser.scripting.executeScript({ target, func: () => true }).catch(() => []), new Promise(done => setTimeout(done, SETTLE_FOR - top.age))]);
+      found = await look();
+    }
     if (!found.length) throw new Error('无法读取当前网页，请刷新后重试。');
-    const top = await browser.tabs.sendMessage(tabId, { type: 'GET_PAGE_LANG' }, { frameId: 0 }).catch(() => null);
-    if (!top) await injectPageScript(tabId).catch(() => {});
+    const answer = await browser.tabs.sendMessage(tabId, { type: 'GET_PAGE_LANG' }, { frameId: 0 }).catch(() => null);
+    if (!answer) await injectPageScript(tabId).catch(() => {});
     return found.map((f) => f.frameId).sort((a, b) => a - b);
   },
   async ask(tabId, frameId, message) {
     const answer: unknown = await browser.tabs.sendMessage(tabId, message, { frameId }).catch(() => null);
     return isExtensionMessage(answer) ? (answer as PageMessage) : null;
+  },
+  async readJob(tabId, frameId) {
+    const answer: unknown = await browser.tabs.sendMessage(tabId, { type: 'GET_JOB_PAGE' } satisfies PanelRequest, { frameId }).catch(() => null);
+    return isExtensionMessage(answer) && answer.type === 'JOB_PAGE' ? answer : null;
   },
   async fill(tabId, frameId, fieldToken, value) {
     const failure: FillResult = { type: 'FILL_RESULT', ok: false, error: '无法填入当前网页，请重新点中输入框，或复制后手动粘贴。' };

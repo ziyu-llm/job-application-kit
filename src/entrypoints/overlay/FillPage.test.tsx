@@ -45,7 +45,7 @@ beforeEach(async () => {
     sendMessage: vi.fn(async (id: number, message: { type: string }) => message.type === 'GET_PAGE_LANG' ? { type: 'PAGE_LANG', url: urls[id], lang: { lang: 'zh', confidence: 'high' } } : undefined),
     getZoom: vi.fn(async () => 1), onZoomChange: { addListener() {}, removeListener() {} },
   });
-  connection = { frames: vi.fn(async () => [0]), ask: vi.fn(async (tab: number, _frame: number, m: { type: string; fieldToken?: string; name?: string; value?: { value: string } }) => {
+  connection = { frames: vi.fn(async () => [0]), readJob: vi.fn(async () => null), ask: vi.fn(async (tab: number, _frame: number, m: { type: string; fieldToken?: string; name?: string; value?: { value: string } }) => {
     if (m.type !== 'SCAN_FORM' && hold) await hold;
     const boxes = pages[tab]; if (!boxes) return null;
     if (m.type === 'SCAN_FORM') return { type: 'FORM_SCANNED', scan: { adders: [], fields: boxes.map(b => ({ placeholder: '', name: '', tag: 'input', inputType: 'text', maxLength: null, options: null, section: null, block: 0, ...b, value: b.value ?? '' })) } };

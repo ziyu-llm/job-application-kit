@@ -19,7 +19,7 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  connection = { request: vi.fn(), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), frames: vi.fn(async () => [0]), ask: vi.fn(async () => null), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
+  connection = { request: vi.fn(), subscribe: vi.fn(() => vi.fn()), subscribeFocused: vi.fn(() => vi.fn()), readJob: vi.fn(async () => null), frames: vi.fn(async () => [0]), ask: vi.fn(async () => null), fill: vi.fn(async () => ({ type: 'FILL_RESULT' as const, ok: true })) };
   target = { tabId: 42, frameId: 7, field: { fieldToken: 'f-token', url: 'https://example.com', label: '姓名', placeholder: '', name: '', tag: 'input', inputType: 'text', maxLength: null, options: null } };
   profile = { ...eng, fields: eng.fields.map(f => ({ ...f, confirmed: true })), formInfo: { gender: '女' } }; await writeProfile(profile);
 });

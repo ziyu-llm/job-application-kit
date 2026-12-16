@@ -6,9 +6,12 @@ import { readJobs, watchJobs } from '../../storage';
 import { seenFormSlot } from '../../storage/fill-tabs';
 import { pageConnection, type PanelConnection } from '../sidepanel/connection';
 import { useFormWatch } from '../sidepanel/form-watch';
+import { collectedOn, sameJd } from '../../storage/jobs';
 import { FillPage } from './FillPage';
+import { CollectRow, JobPage } from './JobPage';
 import { Loading, OtherPage } from './OtherPage';
 import { jobOnPage, langOn, useApplyTabs, usePage } from './usePage';
+import { usePageJob } from './usePageJob';
 import { useStored } from './useStored';
 import '../../styles/intoai.css';
 import './overlay.css';
@@ -18,22 +21,28 @@ export const mainUrl = (route: ManagerRoute) => browser.runtime.getURL('/manager
 /** 主页面一律开在新标签页，正在看的网页不动 */
 const openMain: OpenMain = route => ({ href: mainUrl(route), onClick: event => { event.preventDefault(); void browser.tabs.create({ url: mainUrl(route) }); } });
 
-/** 内容跟着网页变：网申页给自动填写，其他网页给新岗位和待办 */
+/** 内容跟着网页变：网申页给自动填写，岗位页给一键收岗位和匹配度，其他网页给新岗位和待办 */
 function Content({ tabId, connection }: { tabId: number; connection: PanelConnection }) {
   const { page, reread } = usePage(tabId);
   const jobs = useStored(readJobs, watchJobs);
   const applyTabs = useApplyTabs();
   const [busy, setBusy] = useState(false);
-  const job = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
+  const { read, checked } = usePageJob(connection, tabId, page?.url);
+  const jd = read?.jd ?? null;
+  const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd }) : undefined;
+  const guessed = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
+  // 网页上写着另一份岗位描述，就不是猜的那个岗位。同一个岗位在两个网站上写法会有出入，所以放宽到一半
+  const job = collected ?? (guessed && jd && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   // 网页一开始常是空壳，表单出来以后再认一次语言
   const shape = form.look?.keys.length;
   useEffect(() => { if (shape) reread(); }, [shape]);
-  if (!page || !form.checked && !busy || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
+  if (!page || !form.checked && !busy || !checked && !busy && !form.onForm || !applyTabs || (!jobs.value && !jobs.failed)) return <Loading />;
   // 收过的岗位交完表、跳到没有表单的页面：留在这里，好点「标记为已投递」
-  if (busy || form.onForm || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} job={job} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
-  return <OtherPage openMain={openMain} />;
+  if (busy || form.onForm || (job && form.seen)) return <FillPage connection={connection} tabId={tabId} page={page} form={form} read={read} job={job} openMain={openMain} onBusy={setBusy} skeleton={<Loading />} />;
+  if (collected || jd || read?.jobLike) return <JobPage connection={connection} tabId={tabId} page={page} read={read} job={collected} openMain={openMain} />;
+  return <OtherPage openMain={openMain} before={<CollectRow connection={connection} tabId={tabId} page={page} read={read} />} />;
 }
 
 export function Overlay({ tabId, connection = pageConnection }: { tabId: number; connection?: PanelConnection }) {

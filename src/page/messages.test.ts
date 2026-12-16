@@ -18,6 +18,12 @@ describe('handleMessage', () => {
     document.title = '';
   });
 
+  it('没有字、只写着加载中才算空壳；字少的普通网页不算', () => {
+    const blank = (text: string) => { document.body.textContent = text; return (handleMessage({ type: 'GET_JOB_PAGE' }, document, window) as { blank: boolean }).blank; };
+    expect(['', ' ', 'Loading...', '加载中…'].map(blank)).toEqual([true, true, true, true]);
+    expect(['普通网页', 'Loading dock worker'].map(blank)).toEqual([false, false]);
+  });
+
   it('captures selected text with page metadata and language', () => {
     setupPage();
     const range = document.createRange();

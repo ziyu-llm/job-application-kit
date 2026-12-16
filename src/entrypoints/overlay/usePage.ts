@@ -38,6 +38,12 @@ function mentions(page: { url: string; title: string }, job: Job): boolean {
   const text = plain(`${page.title} ${page.url}`);
   return [job.company, job.role].map(plain).some(name => name.length >= 2 && text.includes(name));
 }
+/** Moka 的岗位编号写在 # 后面（#/job/编号/apply），前面的网址各个岗位都一样：编号不同就不是这个岗位 */
+function otherRoute(pageUrl: string, job: Job): boolean {
+  const parts = (url: string) => url.match(/#!?\/([^/?]+)\/([^/?]+)/);
+  const here = parts(pageUrl); const there = parts(applyUrlOf(job) ?? '');
+  return !!here && !!there && here[1] === there[1] && here[2] !== there[2];
+}
 export const langOn = (page: Page, job?: Job): Lang => job ? job.tailoring?.lang ?? job.lang : page.lang;
 /**
  * 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的），再看是不是从这个岗位点「打开投递页」开的标签页。
@@ -45,7 +51,7 @@ export const langOn = (page: Page, job?: Job): Lang => job ? job.tailoring?.lang
  */
 export function jobOnPage(jobs: readonly Job[], page: { url: string; title: string }, tabId: number, tabs: Record<string, number>): Job | undefined {
   const length = (job: Job) => (applyUrlOf(job) ?? '').length;
-  return jobs.filter(job => isApplyPageUrl(page.url, job)).sort((a, b) => length(b) - length(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId && (originOf(page.url) === originOf(applyUrlOf(job) ?? '') || mentions(page, job)));
+  return jobs.filter(job => isApplyPageUrl(page.url, job) && !otherRoute(page.url, job)).sort((a, b) => length(b) - length(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId && !otherRoute(page.url, job) && (originOf(page.url) === originOf(applyUrlOf(job) ?? '') || mentions(page, job)));
 }
 export function useApplyTabs(): Record<string, number> | undefined {
   const [tabs, setTabs] = useState<Record<string, number>>();

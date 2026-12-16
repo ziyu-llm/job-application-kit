@@ -1,6 +1,6 @@
 import { beforeEach } from 'vitest';
 
-/** happy-dom 没有 navigator.locks；每个测试给一份新的，上个测试没跑完的查询不会占着锁。只做到代码用到的：排队、ifAvailable */
+/** happy-dom 没有 navigator.locks；每个测试给一份新的，上个测试没跑完的查询不会占着锁。只做到代码用到的：排队、ifAvailable、谁占着 */
 function fakeLocks() {
   const tails = new Map<string, Promise<unknown>>();
   const held = new Map<string, number>();
@@ -14,6 +14,7 @@ function fakeLocks() {
       tails.set(name, run.catch(() => {}));
       return run;
     },
+    query: async () => ({ held: [...held].filter(([, count]) => count > 0).map(([name]) => ({ name })) }),
   };
 }
 

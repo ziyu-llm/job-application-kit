@@ -1,32 +1,19 @@
 // 网申页上的浮窗：点一下整页填好。照原型 app.html 的 ?p=side&pg2=fill
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, resumeFileFor, withApplyStarted, withFormDone, type FormInfoKey, type Job, type Lang } from '../../contracts';
+import { FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, resumeFileFor, withApplyStarted, withFormDone, type FormInfoKey, type Job, type JobPageRead, type Lang } from '../../contracts';
 import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfile } from '../../storage';
 import { fillSlot } from '../../storage/fill-tabs';
 import type { PanelConnection } from '../sidepanel/connection';
 import type { FormWatch } from '../sidepanel/form-watch';
 import { useAutofill, type FillRecord, type FillState } from '../sidepanel/useAutofill';
 import type { OpenMain } from './Overlay';
+import { CollectRow, MatchRow } from './JobPage';
+import { AGAIN, ALERT, DOC, Heading, hostOf, IMPORT, Line, Ring, Status } from './parts';
 import { langOn, type Page } from './usePage';
 import { useStored } from './useStored';
 
-const Line = ({ children, className = 'ic' }: { children: ReactNode; className?: string }) => <svg className={className} viewBox="0 0 24 24" aria-hidden="true">{children}</svg>;
-const ALERT = <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.2v.1" /></>;
-const DOC = <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />;
-const IMPORT = <path d="M6 3h8l4 4v14H6zM14 3v4h4M12 17v-6M9.5 13.500L12 11l2.500 2.500" />;
-const AGAIN = <path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15" />;
-
-/** 进度圆环；ok 是打勾，spin 是一直转 */
-function Ring({ percent, kind }: { percent: number; kind?: 'ok' | 'spin' }) {
-  const around = 2 * Math.PI * 25;
-  return <svg className={`rg ${kind ?? ''}`} viewBox="0 0 56 56" aria-hidden="true"><circle className="t" cx="28" cy="28" r="25" /><circle className="v" cx="28" cy="28" r="25" strokeDasharray={`${percent / 100 * around} ${around}`} />
-    {kind === 'ok' ? <path d="M18.500 28.500l6.500 6.500 13-13.500" /> : !kind && <text x="28" y="28.5" dominantBaseline="central">{percent}%</text>}</svg>;
-}
-const Status = ({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children?: ReactNode }) => <div className="stt">{icon}<div><b>{title}</b><small>{note}</small></div>{children}</div>;
-
 const NothingToFill = ({ children }: { children?: ReactNode }) => <Status icon={<Line className="ic bi">{DOC}</Line>} title="没有可自动填写的框" note="其余内容请在网页上填写">{children}</Status>;
 
-const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const missingName = (key: FormInfoKey) => key === 'birthDate' ? '出生日期（年月日）' : FORM_INFO_LABELS[key].label;
 /** 缺的东西多于这么多，合成一行 */
 const ROWS = 2;
@@ -36,8 +23,8 @@ function Lacking({ names, one, many, link }: { names: string[]; one: string; man
   return <>{rows.map(row => <div className={`pgr${row.wrap ? ' wrap' : ''}`} key={row.title}><Line>{ALERT}</Line><div title={row.title}><b>{row.title}</b><small>{row.note}</small></div><a className="r" aria-label={`去补充：${row.title}`} {...link}>去补充</a></div>)}</>;
 }
 
-interface Props { connection: PanelConnection; tabId: number; page: Page; form: FormWatch; job?: Job; openMain: OpenMain; onBusy: (busy: boolean) => void; skeleton: ReactNode }
-export function FillPage({ connection, tabId, page, form, job, openMain, onBusy, skeleton }: Props) {
+interface Props { connection: PanelConnection; tabId: number; page: Page; form: FormWatch; /** 这一页上读到的岗位描述 */ read: JobPageRead | null; job?: Job; openMain: OpenMain; onBusy: (busy: boolean) => void; skeleton: ReactNode }
+export function FillPage({ connection, tabId, page, form, read, job, openMain, onBusy, skeleton }: Props) {
   const lang = langOn(page, job);
   const memory = useMemo(() => fillSlot<FillRecord>(tabId), [tabId]);
   const { state, restored, start, stop, reset } = useAutofill({ connection, tabId, url: page.url, lang, job, look: form.look, memory });
@@ -48,8 +35,10 @@ export function FillPage({ connection, tabId, page, form, job, openMain, onBusy,
   if (!restored) return <>{skeleton}</>;
 
   const group = job && groupOf(job);
-  const heading = <div className="jh"><b>{job ? job.role || '岗位名待填写' : page.title || hostOf(page.url)}</b><small>{job ? `${job.company || '公司名待填写'}，${JOB_GROUP_LABELS[group!]}` : hostOf(page.url)}</small></div>;
-  if (form.look?.noProfile) return <>{heading}<Status icon={<Line className="ic bi">{IMPORT}</Line>} title="导入简历" note="用于自动填写网申" /><a className="btn pri cta" {...openMain({ page: 'resume' })}>去导入</a></>;
+  const heading = <Heading title={job ? job.role || '岗位名待填写' : page.title || hostOf(page.url)} note={job ? `${job.company || '公司名待填写'}，${JOB_GROUP_LABELS[group!]}` : hostOf(page.url)} />;
+  // 网申表和岗位描述在同一页时，没导入简历也能先收岗位
+  const jobRow = !job ? <CollectRow connection={connection} tabId={tabId} page={page} read={read} /> : read?.jd && <MatchRow job={job} openMain={openMain} />;
+  if (form.look?.noProfile) return <>{heading}<Status icon={<Line className="ic bi">{IMPORT}</Line>} title="导入简历" note="用于自动填写网申" /><a className="btn pri cta" {...openMain({ page: 'resume' })}>去导入</a><div className="pgl">{jobRow}</div></>;
 
   const nothing = state.phase === 'ready' && !form.look?.pending.length; const reading = form.settling || !form.look;
   const finished = state.phase === 'done' && !state.stopped;
@@ -65,6 +54,7 @@ export function FillPage({ connection, tabId, page, form, job, openMain, onBusy,
       {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
       {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}
       <ResumeRow state={state} look={form.look} lang={lang} job={job} openMain={openMain} onPicked={() => { /* 刚才缺文件没传上的，回到能点的样子，再点一次补传。没有上传框的不动，提醒还在 */ if (state.phase === 'done' && state.resumeProblem) reset(); }} />
+      {jobRow}
     </div>
     {error && <p role="alert" className="fail">{error}</p>}
     {group === 'todo' && (finished || (nothing && !reading)) && <button type="button" className="btn cta" onClick={() => void mark()}>标记为已投递</button>}

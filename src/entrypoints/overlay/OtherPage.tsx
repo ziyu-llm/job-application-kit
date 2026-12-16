@@ -23,7 +23,10 @@ function Trouble({ text, openMain }: { text: string; openMain: OpenMain }) {
   return <p role="alert" className="fail">{text}{fix && <> <a className="lnk" {...openMain(fix.to)}>{fix.label}</a></>}</p>;
 }
 
-export function OtherPage({ openMain }: { openMain: OpenMain }) {
+/** before：选中了一段文字时，最上面多一行「收进我的投递」 */
+export const OtherPage = ({ openMain, before }: { openMain: OpenMain; before?: ReactNode }) => <>{before}<Feed openMain={openMain} /></>;
+
+function Feed({ openMain }: { openMain: OpenMain }) {
   const today = useToday();
   const radar = useStored(readRadar, watchRadar);
   const jobs = useStored(readJobs, watchJobs);
