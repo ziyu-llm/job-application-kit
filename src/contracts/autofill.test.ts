@@ -17,7 +17,7 @@ describe('标题要整个对得上', () => {
   it.each([
     ['First Name*', 'form.firstName'], ['Legal Name', 'basic.name'], ['Email Address (required)', 'basic.email'], ['LinkedIn Profile URL', 'form.linkedin'],
     ['Phone', 'basic.phone'], ['Location (City)*', 'basic.city'], ['请输入您的手机号', 'basic.phone'], ['真实姓名：', 'basic.name'], ['毕业院校', 'education.school'], ['Website', 'basic.website'],
-    ['Country*', 'form.country'], ['Country Phone Code*', 'basic.phoneCode'], ['Phone Device Type*', 'basic.phoneType'], ['Province or City', 'form.province'], ['How Did You Hear About Us?*', 'form.jobSource'], ['Have you previously worked for NVIDIA as an employee or contractor?*', 'form.workedBefore'],
+    ['Country*', 'form.country'], ['Country Phone Code*', 'basic.phoneCode'], ['Phone Device Type*', 'basic.phoneType'], ['Province or City', 'form.province'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toEqual([target]));
   it.each(['Other Website', 'Company URL', 'Location', 'Current company', '公司电话', '父亲姓名', 'Reference name', 'User name', 'Are you authorized to work in the US without sponsorship?', 'Are you open to new ideas?', 'Email me about new jobs', '(Optional) Personal Preferences', 'Have you ever worked for a government agency?'])(
     '%s 不填', (label) => expect(strictTargets(label).targets).toEqual([]));
@@ -160,12 +160,13 @@ describe('Workday 第 1 页', () => {
     expect(plan([f('Chinese Family Name', { name: 'legalName--lastNameLocal' }), f('Chinese Given Name', { name: 'legalName--firstNameLocal' }), f('Chinese Family Name', { name: 'legalName--lastName' }), f('Chinese Given Name', { name: 'legalName--firstName' })]).got.map(([, v]) => v))
       .toEqual([zh[0], zh.slice(1), 'Xu', 'Ruolan']);
   });
-  it('有没有在这家工作过：只在资料里写了「没有」、题里点名的就是这张表的公司时答 No', () => {
-    const ask = (company: string, page: string, workedBefore = '没有') => planAutofill({ fields: [f(`Have you previously worked for ${company}?`, { tag: 'radio', options: ['Yes', 'No'] })], adders: [], page }, { profile: person('Shanghai', { workedBefore }), lang: 'en' }).fills[0]?.value;
-    expect(ask('NVIDIA', 'https://nvidia.example.com/apply')).toBe('No');
-    expect(ask('Deloitte', 'https://nvidia.example.com/apply')).toBeUndefined();
-    expect(ask('Thornbury', 'https://thornbury.example.com')).toBeUndefined();
-    expect(ask('NVIDIA', 'https://nvidia.example.com', '有')).toBeUndefined();
+  it('每个岗位答案不同的三题：不填、不提醒去补，也不当开放题让 AI 写', () => {
+    const asks = ['How Did You Hear About Us?*', 'Please tell us how you heard about this opportunity. ✱', '招聘信息渠道来源', '应聘渠道', 'Have you previously worked for NVIDIA as an employee or contractor?*', '是否曾在本公司', '是否有亲友在本公司就职*', '是否有亲友在本公司任职，如有请说明', '亲属任职回避'];
+    const old = { ...pivot, formInfo: { ...pivot.formInfo, jobSource: '公司官网', workedBefore: '没有', relatives: '没有' } };
+    for (const ask of asks) {
+      for (const field of [f(ask), f(ask, { tag: 'radio', options: ['是', '否', 'Yes', 'No', '公司官网'] })]) expect(plan([field], 'zh', [], old)).toMatchObject({ got: [], missing: [] });
+      expect(isOpenQuestion(ask, false), ask).toBe(false);
+    }
   });
   it('资料里没有的，记下来提醒补一次', () => {
     expect(plan([f('Address Line 1'), f('Postal Code'), f('Phone')], 'en', [], { ...pivot, formInfo: {} }).missing).toEqual(['address', 'postalCode']);
@@ -173,13 +174,12 @@ describe('Workday 第 1 页', () => {
   it('电话前面紧挨着的 Country 是区号', () => {
     expect(plan([f('Country*', { tag: 'combobox' }), f('Phone*')]).got).toEqual([['Country*', '+86'], ['Phone*', expect.stringContaining('136')]]);
   });
-  it('区号、省份、来源、电话类型的选项只选唯一对得上的', () => {
+  it('区号、省份、电话类型的选项只选唯一对得上的', () => {
     const pick = (options: string[], target: string, value: string, raw?: string) => pickAutoOption(options, { target: target as never, value, raw });
     expect(pick(['Canada (+1)', 'United States of America (+1)', 'China (+86)', 'Andorra (+376)'], 'basic.phoneCode', '+1', '美国')).toBe('United States of America (+1)');
     expect(pick(['Canada (+1)', 'United States of America (+1)'], 'basic.phoneCode', '+1')).toBeNull();
     expect(pick(['Home', 'Home Cellular'], 'basic.phoneType', 'Mobile')).toBe('Home Cellular');
     expect(pick(['Nei Mongol', 'Shaanxi', 'Shanxi'], 'form.province', '内蒙古')).toBe('Nei Mongol');
-    expect(pick(['LinkedIn', 'Company Website', 'Other'], 'form.jobSource', 'Company Website', '公司官网')).toBe('Company Website');
   });
 });
 
@@ -210,7 +210,7 @@ describe('中文网申', () => {
   const info = (extra: object) => ({ ...pivot, formInfo: { ...pivot.formInfo, ...extra } });
 
   it.each([
-    ['是否有亲友在本公司就职*', 'form.relatives'], ['亲属任职回避', 'form.relatives'], ['是否接受调剂工作地', 'form.acceptTransfer'], ['招聘信息渠道来源', 'form.jobSource'],
+    ['是否接受调剂工作地', 'form.acceptTransfer'],
     ['职位方向', 'form.expectedRole'], ['语种', 'form.language'], ['出生日期 (年龄)', 'form.birthDate'], ['自我描述', 'thought.self_evaluation'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toEqual([target]));
 
@@ -258,7 +258,6 @@ describe('中文网申', () => {
     [['深圳市', '广州市'], 'form.expectedCity', '苏州、上海', null],
     [['研发类', '产品类'], 'form.expectedRole', '产品、技术', '产品类'],
     [['B2：能交流', 'C1：能即兴演讲'], 'form.languageLevel', '熟练', 'C1：能即兴演讲'],
-    [['有', '没有'], 'form.relatives', '否', '没有'],
     [['接受', '不接受'], 'form.acceptTransfer', '是', '接受'],
     [['接受', '不接受'], 'form.acceptTransfer', '否', '不接受'],
   ])('%j 里选 %s=%s → %s', (options, target, value, want) => expect(pickAutoOption(options, { target, value } as Parameters<typeof pickAutoOption>[1])).toBe(want));
@@ -301,7 +300,7 @@ describe('点了「添加」才出现框的几块（飞书）', () => {
 describe('换个问法也认得出', () => {
   it.each([
     ['Will you now or in the future request a visa sponsorship?*', 'form.usSponsorship'], ['Do you require visa sponsorship?*', 'form.usSponsorship'], ['Are you legally authorized to work in the United States?*', 'form.usWorkAuth'], ['Are you open to relocation for this role? *', 'form.relocate'],
-    ['Notice Period or Availability *', 'form.availableFrom'], ['When is the earliest you would want to start working with us?', 'form.availableFrom'], ['Please tell us how you heard about this opportunity. ✱', 'form.jobSource'], ['国家或地区', 'form.country'], ['奖项/荣誉名称', 'award.award'], ['英语等级', 'form.languageScores'], ['Where are you currently located?', 'basic.city'],
+    ['Notice Period or Availability *', 'form.availableFrom'], ['When is the earliest you would want to start working with us?', 'form.availableFrom'], ['国家或地区', 'form.country'], ['奖项/荣誉名称', 'award.award'], ['英语等级', 'form.languageScores'], ['Where are you currently located?', 'basic.city'],
   ])('%s → %s', (label, target) => expect(strictTargets(label).targets).toContain(target));
   it('问打算在哪工作、在不在某地：不当成所在城市', () => {
     for (const q of ['Where do you plan on working from (for the majority of the week)?', 'Are you currently located in SF/NYC or open to relocation?']) expect(strictTargets(q).targets).toEqual([]);

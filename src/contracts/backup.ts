@@ -6,7 +6,7 @@ import { PREP_MARKS } from './interview';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
 import { RADAR_CATEGORIES } from './radar';
-import { THOUGHT_TOPICS, type Profile } from './profile';
+import { FORM_INFO_KEYS, THOUGHT_TOPICS, type Profile } from './profile';
 import { resumeFileIds, resumeFileType, type ResumeFileData } from './resume-file';
 import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
@@ -58,7 +58,7 @@ export function backupSummary(data: Pick<StoredData, 'profile' | 'packs' | 'rada
     fields: profile.fields.length,
     thoughts: profile.thoughts.length,
     deepNotes: profile.deepNotes.length,
-    formInfo: Object.values(profile.formInfo ?? {}).filter((value) => typeof value === 'string' && value.trim()).length,
+    formInfo: FORM_INFO_KEYS.filter((key) => profile.formInfo?.[key]?.trim()).length,
     ...(data.radar ? { radar: { jobs: data.radar.jobs.length, dismissed: data.radar.dismissed?.length ?? 0, off: data.radar.off?.length ?? 0 } } : {}),
   };
 }

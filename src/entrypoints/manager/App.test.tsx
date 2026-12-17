@@ -89,7 +89,7 @@ describe('管理页交互', () => {
       const controls = [...section.querySelectorAll<HTMLInputElement>(`[aria-label="${group.title}"] :is(input,select)`)];
       expect(controls.map(item => item.getAttribute('data-form-key'))).toEqual(group.keys);
       expect(controls.every(item => item.value === '')).toBe(true);
-      expect(controls.filter(item => item.tagName === 'INPUT').map(item => item.placeholder)).toEqual(group.keys.filter(key => !['gender', 'politicalStatus', 'country', 'jobSource', 'workedBefore', 'relatives', 'acceptTransfer', 'relocate', 'usWorkAuth', 'usSponsorship', 'languageLevel'].includes(key)).map(key => FORM_INFO_LABELS[key].placeholder || '未填写'));
+      expect(controls.filter(item => item.tagName === 'INPUT').map(item => item.placeholder)).toEqual(group.keys.filter(key => !['gender', 'politicalStatus', 'country', 'acceptTransfer', 'relocate', 'usWorkAuth', 'usSponsorship', 'languageLevel'].includes(key)).map(key => FORM_INFO_LABELS[key].placeholder || '未填写'));
     }
     await input(FORM_INFO_LABELS.firstName.label, 'Yu');
     await input(FORM_INFO_LABELS.lastName.label, 'Zhou');
@@ -423,15 +423,15 @@ describe('管理页交互', () => {
     expect((host.querySelector('[aria-label="学历"]') as HTMLInputElement).value).toBe('本科');
   });
 
-  it('常用资料的八个分组覆盖全部 31 个 key，每项只出现一次，政治面貌有五个选项', async () => {
+  it('常用资料的八个分组覆盖全部 28 个 key，每项只出现一次，政治面貌有五个选项', async () => {
     const keys = FORM_GROUPS.flatMap(group => group.keys);
     expect(keys).toEqual([...FORM_INFO_KEYS]);
-    expect(new Set(keys).size).toBe(31);
+    expect(new Set(keys).size).toBe(28);
     await mount('网申常用资料');
     const section = host.querySelector('section[aria-label="网申常用资料"]')!;
     expect([...section.querySelectorAll('[role=group]')].map(group => group.getAttribute('aria-label')))
       .toEqual(['个人信息', '籍贯户口', '现居地址', '求职意向', '美国工作许可', '语言和成绩', '紧急联系人', '链接']);
-    expect(section.querySelectorAll('[data-form-key]')).toHaveLength(31);
+    expect(section.querySelectorAll('[data-form-key]')).toHaveLength(28);
     const politics = section.querySelector<HTMLSelectElement>('[aria-label="政治面貌"]')!;
     expect([...politics.options].filter(option => option.value).map(option => option.value)).toEqual([...POLITICAL_OPTIONS]);
     expect(section.querySelector<HTMLInputElement>('[aria-label="出生日期"]')?.type).toBe('date');

@@ -47,21 +47,6 @@ export function hasDial(option: string, code: string): boolean {
 }
 export const optionCountry = (option: string) => countryOf(option.replace(/\(?\+[\d\s-]+\)?/g, '').trim());
 
-export const JOB_SOURCE_OPTIONS = ['公司官网', 'LinkedIn', 'BOSS 直聘', '牛客', '实习僧', '小红书', '招聘网站', '朋友或校友', '学校就业中心'] as const;
-/** groups：有的表分两层，先选大类再选具体的（Workday），大类叫什么 */
-const SOURCES: Record<string, { text: string; zh: string; match: RegExp; groups: RegExp[] }> = {
-  公司官网: { text: 'Company Website', zh: '公司官网', match: /website|careers? (site|page|website)|官网/i, groups: [/website|career site|官网/i] },
-  LinkedIn: { text: 'LinkedIn', zh: 'LinkedIn', match: /linked\s?in|领英/i, groups: [/social/i, /job ?board/i] },
-  'BOSS 直聘': { text: 'BOSS Zhipin', zh: 'BOSS 直聘', match: /boss/i, groups: [/job ?board|招聘(网站|平台)/i] },
-  牛客: { text: 'Nowcoder', zh: '牛客', match: /牛客|nowcoder/i, groups: [/job ?board|招聘(网站|平台)/i] },
-  实习僧: { text: 'Shixiseng', zh: '实习僧', match: /实习僧|shixiseng/i, groups: [/job ?board|招聘(网站|平台)/i] },
-  小红书: { text: 'RedNote', zh: '小红书', match: /小红书|rednote|xiaohongshu/i, groups: [/social|社交/i] },
-  招聘网站: { text: 'Job Board', zh: '招聘网站', match: /job ?(board|site)s?|招聘(网站|平台)/i, groups: [] },
-  朋友或校友: { text: 'Friend', zh: '朋友或校友', match: /\bfriend|alumni|朋友|校友/i, groups: [/referral|friend/i] },
-  学校就业中心: { text: 'University', zh: '学校就业中心', match: /universit|campus|career (center|centre|services)|校园|学校|就业/i, groups: [] },
-};
-export const jobSource = (value: string) => SOURCES[value] ?? { text: value, zh: value, match: /$^/, groups: [] };
-export const WORKED_BEFORE_OPTIONS = ['没有', '有'] as const;
 export const TRANSFER_OPTIONS = ['接受', '不接受'] as const;
 export const US_WORK_AUTH_OPTIONS = ['有', '没有'] as const;
 export const SPONSORSHIP_OPTIONS = ['需要', '不需要'] as const;

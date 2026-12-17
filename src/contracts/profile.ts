@@ -114,9 +114,10 @@ export interface DeepNote {
 /**
  * 简历里通常没有、但网申表常问的字段。全部由用户本人填，AI 不猜、不拆、不改。
  * 不存身份证号；外企部分只要 LinkedIn（工作许可、签证担保不要）。
- * expectedRole、relatives、acceptTransfer、language、languageLevel（v0.3，2026-12-13 加）：中文网申常问。
+ * expectedRole、acceptTransfer、language、languageLevel（v0.3，2026-12-13 加）：中文网申常问。
  * 值不分中英文，只存一份；顺序就是管理页上的顺序。
- * country 到 postalCode、jobSource、workedBefore（v0.3 自动填写加）：Workday 这类表每次都问，填一次以后自动带上。
+ * country 到 postalCode（v0.3 自动填写加）：Workday 这类表每次都问，填一次以后自动带上。
+ * 从哪里得知岗位、以前在不在这家公司、有没有亲友在这家公司：每个岗位答案不同，不存（2026-12-16 产品负责人定）。以前存过的值留在数据里，不再使用。
  * firstName / lastName（第 2 轮反馈加）：英文表单的名和姓。没填时点框填会从英文简历姓名按空格拆一份给用户核对。
  */
 export const FORM_INFO_KEYS = [
@@ -137,9 +138,6 @@ export const FORM_INFO_KEYS = [
   'expectedSalary',
   'availableFrom',
   'internDaysPerWeek',
-  'jobSource',
-  'workedBefore',
-  'relatives',
   'acceptTransfer',
   'relocate',
   'usWorkAuth',
@@ -172,9 +170,6 @@ export const FORM_INFO_LABELS: Record<FormInfoKey, { label: string; placeholder:
   expectedSalary: { label: '期望薪资', placeholder: '例如：面议' },
   availableFrom: { label: '最快到岗时间', placeholder: '例如：2027-07' },
   internDaysPerWeek: { label: '每周实习天数', placeholder: '例如：5 天' },
-  jobSource: { label: '从哪里得知岗位', placeholder: '' },
-  workedBefore: { label: '以前在投递的公司工作过', placeholder: '' },
-  relatives: { label: '有亲友在投递的公司工作', placeholder: '' },
   acceptTransfer: { label: '接受调剂', placeholder: '' },
   usWorkAuth: { label: '有美国工作许可', placeholder: '' },
   usSponsorship: { label: '在美国工作需要公司担保签证', placeholder: '' },

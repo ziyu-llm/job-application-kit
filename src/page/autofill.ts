@@ -1,6 +1,6 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
 // 上传框只认交简历的那个，文件由侧边栏给。这里只会点这几种东西：网站自己画的下拉框和日历、它弹出来的选项（和弹窗里的「确认」「添加学校全称」）、单选题里的一项、「目前在职」、「＋ 添加」，和自己点开的那段经历的「保存」。提交、下一步一律不碰。
-import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, isOpenQuestion, jobSource, limitFromField, normalizeTitle, parseLimitText, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, sameTitle, searchText, splitChinaPlace, strictTargets, type AnswerLimit, type AutoValue, type FormScan, type FormSection, type PageMessage, type PageQuestion, type ScannedField } from '../contracts';
+import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, isOpenQuestion, limitFromField, normalizeTitle, parseLimitText, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, sameTitle, searchText, splitChinaPlace, strictTargets, type AnswerLimit, type AutoValue, type FormScan, type FormSection, type PageMessage, type PageQuestion, type ScannedField } from '../contracts';
 import { compact, dateTextPair, fieldLabel, fieldToken, isDateText, questionText, writeInto, pickerEdge, pickerOf, shownText, textWithoutErrors, titleBefore, visible, wrappingLabel } from './fields';
 
 type FillResult = Extract<PageMessage, { type: 'FILL_RESULT' }>;
@@ -597,16 +597,13 @@ export function createAutofill(doc: Document) {
         l.scrollTop += Math.max(40, l.clientHeight - 40); await sleep(60);
       }
     };
-    /** 公司官网在选项里常常写成具体的网站名 */
-    const isSite = (text: string) => value.target === 'form.jobSource' && value.raw === '公司官网' && !!text.match(/^([\w-]{2,})\.(com|cn|net|org)$/i) && win.location.hostname.toLowerCase().includes(text.split('.')[0]!.toLowerCase());
     /** 在现在这张列表里找唯一对得上的，找到就选 */
     const pick = async (value: AutoValue): Promise<boolean> => {
       // 技能：同名的就在眼前，直接选，不用把几十条都看一遍
       const same = value.append ? options().filter((o) => textOf(o).toLowerCase() === value.value.toLowerCase()) : [];
       if (same.length === 1) { const text = textOf(same[0]!); pressOption(same[0]!); return waitFor(() => items().includes(text), 2000); }
       const texts = new Set<string>(); await walk((o) => { if (!isGroup(o)) texts.add(textOf(o)); return false; });
-      const sites = [...texts].filter(isSite);
-      const text = pickAutoOption([...texts], value) ?? (sites.length === 1 ? sites[0]! : null);
+      const text = pickAutoOption([...texts], value);
       if (text === null) return false;
       let hit: HTMLElement | undefined; await walk((o) => { if (textOf(o) === text) hit = o; return !!hit; });
       if (!hit) return false;
@@ -622,19 +619,6 @@ export function createAutofill(doc: Document) {
       if (added().length) return pickAutoOption(added(), value) !== null;
       return pick(value);
     };
-    const enterGroup = async (): Promise<boolean> => {
-      for (const group of value.target === 'form.jobSource' ? jobSource(value.raw ?? '').groups : []) {
-        let hit: HTMLElement | undefined; let hits = 0; const seenNames = new Set<string>();
-        await walk((o) => { const t = textOf(o); if (isGroup(o) && group.test(t) && !seenNames.has(t)) { seenNames.add(t); hit = o; hits++; } return false; });
-        if (hits !== 1 || !hit) continue;
-        const name = textOf(hit); pressOption(hit);
-        await waitFor(() => options().length > 0 && !options().some((o) => textOf(o) === name), 2000); await loaded();
-        if (await pick(value)) return true;
-        const back = doc.querySelector<HTMLElement>('[data-automation-id="backButton"]'); if (!back) return false;
-        press(back); await waitFor(() => options().some((o) => textOf(o) === name), 2000);
-      }
-      return false;
-    };
     /** 把不该留的标签去掉 */
     const undo = async (keep: string[]) => {
       if (input.value) setValue(input, '');
@@ -644,7 +628,8 @@ export function createAutofill(doc: Document) {
     input.focus(); focus(input); press(input);
     await loaded();
     // 技能要搜，打开时的列表是空的或者是上一次的结果
-    const good = options().some(isGroup) ? await enterGroup() : value.append || size() > 40 || !options().length ? await search(value) : await pick(value) || await search(value);
+    // 先选大类再选具体的那种列表，没有资料要填进去
+    const good = !options().some(isGroup) && (value.append || size() > 40 || !options().length ? await search(value) : await pick(value) || await search(value));
     if (!good) await undo(original);
     else if (input.value) setValue(input, '');
     key('Escape', 27); input.blur(); blur(input);

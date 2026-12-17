@@ -6,7 +6,7 @@ import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEn
 import type { Job } from './job';
 import type { FocusedField } from './messages';
 import type { PageQuestion } from './questions';
-import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, jobSource, languageLevel, optionCountry, provinceOf, sameChinaCity, splitChineseName, splitPhone } from './places';
+import { CHINA_CITIES, countryEnglish, countryOf, hasDial, isChinaMobile, languageLevel, optionCountry, provinceOf, sameChinaCity, splitChineseName, splitPhone } from './places';
 import { acceptsFile, resumeFileFor, type ResumeUpload } from './resume-file';
 import type { FieldSection, FormInfoKey, Profile, ProfileField } from './profile';
 
@@ -114,6 +114,7 @@ const AUTO_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
 /** 没写在教育那一块里、问的是最高那一段学历的 */
 const TOP_EDUCATION: [FillTargetKey, RegExp][] = [['education.degree', /^(最高|最终)(学历|学位)( ?学历)?$|^highest (degree|education|level of education)( obtained| completed)?$/], ['education.major', /^(最高学历|最近毕业|最近|毕业)(的)?专业$/], ['education.school', /^(最高学历|最近)(的)?(毕业)?(院校|学校)$|^(which|what) (university|school|college)( or (university|school|college))? (are|do|did) you (currently |most recently |last )?attend/], ['education.end', /^(预计)?毕业(时间|日期|年月)$/], ['education.gpa', /^(在校|校内)(的)?(学习|学业)?(成绩|绩点)$/]];
 const RELATIVES_QUESTION = /^(您|你)?(是否|有无|有没有)?(有|存在)?(直系)?(亲友|亲属|亲戚|家属|亲朋).{0,6}(本|我|贵|该)(公司|集团|单位|司|行).{0,4}(就职|任职|工作|在职)/;
+const PER_JOB_TITLE = /^((应聘|招聘|了解|信息获取)渠道|(招聘)?信息(渠道)?来源|渠道来源|是否(曾)?在本公司(工作过)?|(亲属|亲友)(任职|在职)(回避)?)$/;
 const TRANSFER_QUESTION = /^(您|你)?(是否|能否)(接受|服从|同意|愿意).{0,6}(调剂|调配)/;
 /** 以问题的样子出现、但答案固定的题 */
 const SOURCE_QUESTION = /^(please )?(tell us|share) how you (first )?(heard|learned|found out) (about|of) (us|this|the|our)\b[^?]{0,40}$|^(how|where) did you (first )?(hear|learn|find out) (about|of) (us|this|the|our)\b[^?]{0,40}\??[\s*]*$|^(您|你)?(是)?(从哪里|从何处|通过什么渠道|如何)(得知|了解到?).{0,12}[?？]?[\s*]*$/i;
@@ -154,12 +155,15 @@ export function normalizeTitle(text: string): string {
 const DATE_PART: [DatePart, RegExp][] = [['month', /\bmonth\b|月份|^月$|\bmm\b/g], ['year', /\byear\b|年份|^年$|\byyyy\b/g]];
 
 const questionText = (text: string) => text.replace(/[\s*＊✱?？]+$/, '');
+/** 每个岗位答案不同的题：从哪里得知、以前在不在这家公司、有没有亲友在这家公司。不填，也不当开放题让 AI 写 */
+export function isPerJobQuestion(title: string): boolean {
+  const asked = title.replace(/\s+/g, ' ').trim();
+  return [SOURCE_QUESTION, WORKED_QUESTION, RELATIVES_QUESTION].some((re) => re.test(asked)) || PER_JOB_TITLE.test(normalizeTitle(asked));
+}
 /** 标题整个对得上的资料，加上框只要年还是只要月 */
 export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
   const asked = label.replace(/\s+/g, ' ').trim();
-  if (SOURCE_QUESTION.test(asked)) return { targets: ['form.jobSource'], part: null };
-  if (WORKED_QUESTION.test(asked)) return { targets: ['form.workedBefore'], part: null };
-  if (RELATIVES_QUESTION.test(asked)) return { targets: ['form.relatives'], part: null };
+  if (isPerJobQuestion(asked)) return { targets: [], part: null };
   if (TRANSFER_QUESTION.test(asked)) return { targets: ['form.acceptTransfer'], part: null };
   if (AUTH_QUESTION.test(asked) && !/sponsor/i.test(asked)) return { targets: ['form.usWorkAuth'], part: null };
   if (SPONSOR_QUESTION.test(asked)) return { targets: ['form.usSponsorship'], part: null };
@@ -276,7 +280,7 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
   if (c.target === 'form.languageLevel') return only(languageLevel(c.value, options));
   if (c.target === 'form.languageScores') return pickExam(options, c.value);
   if (c.target === 'form.usWorkAuth' || c.target === 'form.usSponsorship' || c.target === 'form.relocate') return only(options.filter((o) => (/^(no|否)/i.test(c.value) ? /^(no|否|没有|不)(?![a-z])/i : /^(yes|是|有|需要|愿意)(?![a-z])/i).test(o.trim())));
-  if (c.target === 'form.relatives' || c.target === 'form.acceptTransfer') return only(options.filter((o) => (/^(否|不)/.test(c.value) ? /^(no|否|没有|无|不)(?![a-z])/i : /^(yes|是|有|接受|服从|同意|愿意)(?![a-z])/i).test(o.trim())));
+  if (c.target === 'form.acceptTransfer') return only(options.filter((o) => (/^(否|不)/.test(c.value) ? /^(no|否|没有|无|不)(?![a-z])/i : /^(yes|是|有|接受|服从|同意|愿意)(?![a-z])/i).test(o.trim())));
   if (c.target === 'form.country') return only(options.filter((o) => optionCountry(o) === countryOf(c.value)));
   if (c.target === 'basic.phoneCode') {
     // raw 是现居国家：美国和加拿大都是 +1，靠它分
@@ -286,8 +290,6 @@ export function pickAutoOption(options: readonly string[], c: AutoValue): string
   if (c.target === 'basic.socialPlatform') return only(options.filter((o) => SOCIAL.find((s) => s.name === c.value)?.option.test(o.trim())));
   if (c.target === 'basic.phoneType') return only(options.filter((o) => /mobile|cell|手机/i.test(o)));
   if (c.target === 'form.province') return only(options.filter((o) => (provinceOf(c.value) ? provinceOf(o)?.[0] === provinceOf(c.value)![0] : false) || norm(US_STATES[o.trim().toLowerCase()] ?? o) === norm(US_STATES[c.value.trim().toLowerCase()] ?? c.value)));
-  if (c.target === 'form.jobSource') return only(options.filter((o) => jobSource(c.raw ?? '').match.test(o)));
-  if (c.target === 'form.workedBefore') return only(options.filter((o) => /^(no|否|没有|不是)(?![a-z])/i.test(o.trim())));
   return null;
 }
 
@@ -379,7 +381,6 @@ function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: Sc
       if (!has('basic.phoneCode')) return ctx.lang === 'zh' && code === '86' && local && isChinaMobile(local) ? { target, value: local } : undefined;
       return local ? { target, value: local } : null;
     }
-    case 'form.relatives': { const v = info.relatives; return v ? { target, value: v === '没有' ? '否' : '是' } : null; }
     case 'form.acceptTransfer': { const v = info.acceptTransfer; return v ? { target, value: v === '接受' ? '是' : '否' } : null; }
     case 'form.usWorkAuth': case 'form.usSponsorship': case 'form.relocate': {
       const v = info[target.slice(5) as 'relocate']?.trim(); if (!v || !['select', 'radio', 'combobox'].includes(field.tag)) return null;
@@ -398,17 +399,6 @@ function derivedValue(target: FillTargetKey, ctx: Ctx, scan: FormScan, field: Sc
       const value = usable(ctx.profile, ctx.lang, 'basic', 'city')[0]?.value ?? '';
       const home = homeOf(ctx); const raw = [home.province, home.country ?? ''].join('|');
       return value ? { target, value: has('form.country') || has('form.province') ? cityOnly(value) : value, raw } : undefined;
-    }
-    case 'form.jobSource': { const kind = info.jobSource?.trim(); if (!kind) return null; const s = jobSource(kind); return { target, value: ctx.lang === 'zh' ? s.zh : s.text, raw: kind }; }
-    case 'form.workedBefore': {
-      if (info.workedBefore !== '没有') return null;
-      // 题里点名的要是这张表的公司（问的可能是审计方、客户），而且简历里没在那里待过
-      const name = fieldTitle(field).replace(/\s+/g, ' ').trim().match(WORKED_QUESTION)?.[1]?.toLowerCase().replace(/[.,]+$/, '');
-      if (name && !/^(us|this company|our company)$/.test(name)) {
-        if (!(scan.page ?? '').toLowerCase().includes(name)) return null;
-        if (ctx.profile.fields.some((f) => f.section === 'experience' && f.key === 'company' && f.value.toLowerCase().includes(name))) return null;
-      }
-      return { target, value: ctx.lang === 'zh' ? '否' : 'No' };
     }
     default: return undefined;
   }
@@ -458,8 +448,6 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
     if (option === null) return null;
     return { ...candidate, value: option };
   }
-  // 「有没有在这里工作过」只答选择题
-  if (target === 'form.workedBefore' && field.tag !== 'combobox') return null;
   return candidate;
 }
 

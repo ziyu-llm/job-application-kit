@@ -1,6 +1,6 @@
 // 网申页上的开放题：哪些算，题目怎么对得上。网页那边扫（src/page/autofill.ts），浮窗里用
 import type { AnswerLimit } from './job';
-import { strictTargets } from './autofill';
+import { isPerJobQuestion, strictTargets } from './autofill';
 
 /** 网页上的一道开放题 */
 export interface PageQuestion { fieldToken: string; question: string; limit: AnswerLimit | null; /** 框里现在的内容 */ value: string }
@@ -25,6 +25,7 @@ export function isOpenQuestion(title: string, inEntry: boolean): boolean {
   if (YES_NO.test(text) && !ASKS.test(text.replace(/(有|是)没有|什么时候/g, ''))) return false;
   if (FACT.test(text) && !ASKS.test(text)) return false;
   if (inEntry && !/[?？]|为什么|\bwhy\b/i.test(text)) return false;
+  if (isPerJobQuestion(text)) return false;
   // 自我评价既能自动填，也是开放题：没写过的要能生成
   return strictTargets(text).targets.every(target => target === 'thought.self_evaluation');
 }
