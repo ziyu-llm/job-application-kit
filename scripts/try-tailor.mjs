@@ -65,6 +65,17 @@ try {
   const read = async (bytes) => { const doc = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise; let text = ''; for (let n = 1; n <= doc.numPages; n++) for (const item of (await (await doc.getPage(n)).getTextContent()).items) text += item.str ?? ''; return text.replace(/[\s|•]+/g, ''); };
   const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
   const exported = async (words) => { const before = readdirSync(downloads); await page.click(words); const name = await until(() => readdirSync(downloads).find(f => !before.includes(f) && f.endsWith('.pdf')), 8000); if (!name) throw new Error('没有下载到 PDF'); await sleep(150); const bytes = readFileSync(join(downloads, name)); rmSync(join(downloads, name)); return { name, bytes }; };
+  // 纸面和 PDF 版式一样：PDF 第一页上姓名、联系方式第一行、各段标题的基线离纸顶多远，和纸面上的差不超过 1pt；标题离左边的距离差不超过 0.5pt（pt 是 A4 纸上的）
+  const sameLayout = async (name, bytes) => {
+    const pdf = await (await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).getPage(1); const H = pdf.view[3];
+    const items = (await pdf.getTextContent()).items.filter(i => i.str.trim()).map(i => ({ size: Math.hypot(i.transform[2], i.transform[3]), y: H - i.transform[5], x: i.transform[4] }));
+    const top = items.find(i => Math.abs(i.size - 16) < 0.2); const contact = items.filter(i => i.y > top.y + 1).sort((p, q) => p.y - q.y)[0];
+    const want = [top, contact, ...items.filter(i => Math.abs(i.size - 12) < 0.2)];
+    // 纸面上的基线：放一个零高的小块进去量
+    const got = await page.ev("(() => { const a = document.querySelector('.a4').getBoundingClientRect(); const k = a.width / 595.28; return [document.querySelector('.a4 h2'), document.querySelector('.a4 .ct'), ...document.querySelectorAll('.a4 h4')].map(h => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0'; h.prepend(m); const b = m.getBoundingClientRect(); m.remove(); return { y: (b.bottom - a.top) / k, x: (b.left - a.left) / k }; }); })()");
+    const off = want.map((w, i) => Math.abs(w.y - got[i].y)); const left = Math.abs(want[2].x - got[2].x);
+    check(`${name}：纸面和 PDF 版式一样（姓名、联系方式、各段标题的位置差 ≤ 1pt，左边距差 ≤ 0.5pt）`, want.length > 3 && Math.max(...off) <= 1 && left <= 0.5, `PDF 第一页 ${want.length - 2} 个标题，位置差最多 ${Math.max(...off).toFixed(2)}pt，左边距差 ${left.toFixed(2)}pt${Math.max(...off) > 1 ? `；PDF ${want.map(g => g.y.toFixed(1))} 纸面 ${got.slice(0, want.length).map(g => g.y.toFixed(1))}` : ''}`);
+  };
   const paperText = () => page.ev("[...document.querySelectorAll('.a4 h2 .e, .a4 .ct .e, .a4 h4, .a4 .r .e')].map(e => e.textContent).join('')").then(t => t.replace(/[\s|•]+/g, ''));
 
   // ---- 建议和虚线
@@ -72,7 +83,7 @@ try {
   check('3 条建议标在句子上，卡片只有一张', await page.marks() === 3 && await page.ev("document.querySelectorAll('.sgc').length") === 1);
   const w = await page.wire(); check('虚线两头接在句子和卡片上', w.hit, JSON.stringify(w));
   await page.ev("scrollTo({ top: 300, behavior: 'instant' })"); await sleep(200); const w2 = await page.wire(); check('滚动后仍接着，长度跟着变', w2.hit && w2.L !== w.L, `${w.L | 0} → ${w2.L | 0}`);
-  await page.size(1440, 420); await page.ev("scrollTo({ top: 600, behavior: 'instant' })"); await sleep(400); const w3 = await page.wire(); check('那句滚出屏幕，换成看得见的那条', w3.hit && w3.id === 'c2', w3.id); await page.shot('2-scrolled'); await page.size(1440);
+  await page.size(1440, 200); await page.ev("[...document.querySelectorAll('.a4 .sgd')].at(-1).scrollIntoView({ block: 'center', behavior: 'instant' })"); await sleep(400); const w3 = await page.wire(); check('那句滚出屏幕，换成看得见的那条', w3.hit && w3.id === 'c2', w3.id); await page.shot('2-scrolled'); await page.size(1440);
   await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.point(a); await page.caret(1e9); await page.type('，再补一段很长的说明，长到这一句会多占一行，用来看虚线跟不跟'); await sleep(200); check('改字改到换行，虚线跟着', (await page.wire()).hit); await page.shot('3-edited');
   for (const width of [1180, 1000]) { await page.size(width); await sleep(250); check(`宽 ${width}：虚线接着，没有横向滚动`, (await page.wire()).hit && await page.ev('document.documentElement.scrollWidth <= innerWidth')); } await page.shot('4-w1000');
   await page.size(760); await sleep(250); check('宽 760：卡片在底部，不画线', await page.ev("(() => { const r = document.querySelector('.sgc').getBoundingClientRect(); return Math.abs(innerHeight - r.bottom - 12) < 3 && getComputedStyle(document.querySelector('.wire')).display === 'none' && document.documentElement.scrollWidth <= innerWidth; })()")); await page.shot('5-w760'); await page.size(1440);
@@ -100,7 +111,7 @@ try {
 
   // ---- 预览、导出
   const one = await exported('导出 PDF'); check('文件名：姓名_公司.pdf', /^.+_栖桐科技\.pdf$/.test(one.name)); writeFileSync(join(out, 'export.zh.pdf'), one.bytes);
-  check('PDF 和纸面逐字一样', await read(one.bytes) === await paperText()); const kept = await storedJob('blank'); const file = await chrome.tools.ev(`chrome.storage.local.get('resumeFile:${kept.resumeFile?.id}').then(r => Object.values(r)[0])`);
+  check('PDF 和纸面逐字一样', await read(one.bytes) === await paperText()); await sameLayout('中文', one.bytes); const kept = await storedJob('blank'); const file = await chrome.tools.ev(`chrome.storage.local.get('resumeFile:${kept.resumeFile?.id}').then(r => Object.values(r)[0])`);
   check('存成了这个岗位的定稿，和下载的是同一份', kept.finalResume?.fileId === kept.resumeFile?.id && hash(Buffer.from(file, 'base64')) === hash(one.bytes)); await page.shot('9-exported');
   await page.click('预览 PDF'); await until(() => page.ev("!!document.querySelector('.pdfv iframe')")); await sleep(1800); await page.shot('10-preview'); const seen = await page.ev("fetch(document.querySelector('.pdfv iframe').src.split('#')[0]).then(r => r.arrayBuffer()).then(b => crypto.subtle.digest('SHA-256', b)).then(h => [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''))"); check('预览和导出逐字节相同', seen === hash(one.bytes));
   await page.click('返回修改'); await page.point(a); await page.caret(0); await page.type('最新的'); const two = await exported('导出 PDF'); check('改完立刻导出，是最新的', (await read(two.bytes)).includes('最新的'));
@@ -114,7 +125,7 @@ try {
   const spot = await page.ev("(() => { const r = [...document.querySelectorAll('button')].find(b => b.textContent === '生成修改建议').getBoundingClientRect(); return [r.x + 20, r.y + 10]; })()"); for (let n = 0; n < 3; n++) for (const type of ['mousePressed', 'mouseReleased']) await page.mouse(type, ...spot);
   await until(() => calls > 0); await sleep(500); check('连点生成，只调用一次', calls === 1, `${calls} 次`); await page.shot('13-generating'); mode = 'fail'; release(); check('生成失败：说明原因', !!await until(async () => (await page.text()).includes('无法连接 Claude'), 60000)); await page.shot('14-failed');
   await page.go('none'); check('没有建议', (await page.text()).includes('暂无修改建议')); await page.shot('15-no-suggestions'); await page.go('old'); check('对不上的说几条', (await page.text()).includes('有 1 条建议与现在的资料不符')); await page.shot('16-hidden');
-  await page.go('en'); await page.shot('17-en'); const en = await exported('导出 PDF'); writeFileSync(join(out, 'export.en.pdf'), en.bytes); check('英文：PDF 和纸面逐字一样', await read(en.bytes) === await paperText());
+  await page.go('en'); await page.shot('17-en'); const en = await exported('导出 PDF'); writeFileSync(join(out, 'export.en.pdf'), en.bytes); check('英文：PDF 和纸面逐字一样', await read(en.bytes) === await paperText()); await sameLayout('英文', en.bytes);
 
   // ---- 只用键盘
   await page.go('old'); const reach = async (name) => { for (let n = 0; n < 160; n++) { if (await page.ev(`document.activeElement.textContent.trim() === ${JSON.stringify(name)} || document.activeElement.getAttribute('aria-label') === ${JSON.stringify(name)}`)) return true; await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); } return false; };
