@@ -107,6 +107,8 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
   };
   const index: Partial<Record<FieldSection, number>> = {}; const text: Partial<Record<'skill' | 'intro', string[]>> = {};
   for (const { section, items } of printable(doc).sections) {
+    // 一行都对不上「我的资料」的段（例如只写爱好的一段）：纸上新加的行也不知道该填哪一格，整段不填
+    if (!items.some((item) => item.fieldIds.some((id) => known.has(id)))) continue;
     let entry: { section: FieldSection; head: ResumeLine & { kind: 'entry' }; lines: Exclude<ResumeLine, { kind: 'entry' }>[] } | undefined;
     const flush = () => {
       if (!entry) return;
@@ -145,8 +147,9 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
 export function staleContact(saved: Profile, job?: JobFinal & Pick<Job, 'resumeKept'>): ('phone' | 'email')[] {
   const final = job && finalOf(job); if (!final) return [];
   const imported = saved.resumes[final.doc.lang]?.text ?? ''; const importedDigits = imported.replace(/\D/g, '');
-  // 没导入过、由条目拼的：照旧看资料变没变，资料没变（是在简历上特意改的）、选过「保持不变」的不算
-  if (!imported) { const basis = paperBasis(saved, final.doc.lang); if (final.basis === basis || job.resumeKept?.[final.doc.lang] === basis) return []; }
+  // 选过「保持不变」的不算；没导入过、由条目拼的，资料没变（是在简历上特意改的）也不算
+  const basis = paperBasis(saved, final.doc.lang);
+  if (job.resumeKept?.[final.doc.lang] === basis || (!imported && final.basis === basis)) return [];
   const now = (key: string) => saved.fields.find((f) => f.section === 'basic' && f.key === key && f.value.trim())?.value.trim() ?? '';
   // 后面可能加了说明（「微信同号」），只取号码和地址那一段。链接里的数字不算
   const printed = printable(final.doc).contact; const digits = (text: string) => text.replace(/\D/g, '');

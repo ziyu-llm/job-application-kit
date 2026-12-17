@@ -68,7 +68,7 @@ try {
   const sent = (tab) => tab.ev("(async () => { const f = document.querySelector('[name=resume]').files[0]; if (!f) return null; const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return { name: f.name, hash: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('') }; })()");
   const tabs = { a: await openForm('a'), b: await openForm('b'), none: await openForm('none') };
   check('浮窗写明传的是定稿', (await says(tabs.a)).includes('栖桐科技.pdf') && (await says(tabs.a)).includes('此岗位的定稿') && (await says(tabs.b)).includes('砚湖智能.pdf'), await says(tabs.a)); check('没收过的岗位：传默认简历', (await says(tabs.none)).includes('默认简历.pdf'));
-  check('印着旧电话：都提醒，不拦（导入以后才改的电话）', !!await shows(tabs.b, '定稿上仍是旧电话') && !!await shows(tabs.a, '定稿上仍是旧电话')); await sleep(400); await tabs.b.shot(join(out, `${theme}-2-overlay-old.png`)); await tabs.a.shot(join(out, `${theme}-3-overlay.png`));
+  check('印着旧电话：提醒，不拦（导入以后才改的电话）；选过「保持不变」的不提醒', !!await shows(tabs.b, '定稿上仍是旧电话') && !(await says(tabs.a)).includes('旧电话'), await says(tabs.a)); await sleep(400); await tabs.b.shot(join(out, `${theme}-2-overlay-old.png`)); await tabs.a.shot(join(out, `${theme}-3-overlay.png`));
   for (const tab of Object.values(tabs)) { await chrome.raw('Target.activateTarget', { targetId: tab.targetId }); await sleep(300); await tap(tab, '自动填写这一页'); }
   for (const [id, tab] of Object.entries(tabs)) check(`　　${id} 填完`, !!await shows(tab, '已填好', 90000), await says(tab));
   const got = Object.fromEntries(await Promise.all(Object.entries(tabs).map(async ([id, tab]) => [id, { ...await values(tab), file: await sent(tab) }])));

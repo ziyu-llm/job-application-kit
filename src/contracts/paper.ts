@@ -41,17 +41,18 @@ const newId = () => crypto.randomUUID().slice(0, 8);
 const copy = <T>(value: T): T => structuredClone(value);
 const hashOf = (text: string) => { let hash = 5381; for (const char of text) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0; return hash.toString(36); };
 /**
- * 会印在简历上的内容的指纹。只用来比变没变。照原文排的（ADR 0012）以「o:」开头，只看导入的原文和识别结果，
+ * 会印在简历上的内容的指纹。只用来比变没变。照原文排的（ADR 0012）以「o:」开头，只看导入的原文和哪次导入的，
  * 所以改「我的资料」不算变，重新导入了简历才算；以前按条目拼的草稿是旧写法，和它比一定不一样，改简历页据此提示换成照原文排。
  * 没导入过的照旧由条目拼：各段按平常的先后算，只是改成照原文的先后排，不算资料变了
  */
 export function paperBasis(profile: Profile, lang: Lang): string {
-  const layout = layoutResume(profile, lang); if (layout) return `o:${hashOf(composedText(layout))}`;
-  const resume = composeResume(profile, lang); let hash = 5381;
+  // 照原文排的：只看导入的原文和哪次导入的，「我的资料」改了不算（ADR 0012）
+  const imported = profile.resumes[lang];
+  if (imported && layoutResume(profile, lang)) return `o:${hashOf(`${imported.importedAt}\n${imported.text}`)}`;
+  const resume = composeResume(profile, lang);
   // 段标题照原简历的叫法（2026-12-17），只是写法，不算资料变了
   const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section)).map((s) => ({ ...s, title: s.section }));
-  for (const char of composedText({ ...resume, sections })) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0;
-  return hash.toString(36);
+  return hashOf(composedText({ ...resume, sections }));
 }
 
 // ---------- 拼出一份 ----------

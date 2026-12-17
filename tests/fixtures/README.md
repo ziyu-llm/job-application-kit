@@ -4,6 +4,7 @@
 |---|---|
 | `personas/{algo,eng,data}.ts` | 3 份虚构应届生资料（偏算法 / 工程 / 数据）：中英文简历原文、确认过的字段、想法、中文深度履历。人名、学校、公司都是编的 |
 | `personas/pivot.ts` | 第 4 份虚构应届生资料（2026-12-10 任务单 11 加）：数据科学硕士转做 AI，投外企在华的全职岗。中英文简历、字段、想法、中文深度履历（三种「我做的 / 我参与的 / 团队做的」都有）、17 项网申常用资料全填。每一句从头写，人名、学校、公司都是编的。**演示数据（`npm run shot` 灌进插件的数据，见 `scripts/shot/make-seed.ts`）用的就是它**。`pivot.test.ts` 检查资料齐全、字段引用逐字在简历里、和另外 3 个人物不撞 |
+| `layout-zh.ts`、`layout-en.ts`、`layout-draft.ts` | 虚构的照原文排的简历（任务单 19、20）：技能和语言写在一起、获奖写在教育背景下、项目标题行带技术栈、有没识别进条目的行；`layout-draft.ts` 是以前按类别拼的旧草稿。人名、学校、公司都是编的 |
 | `match.ts` | 一份虚构的匹配度（`matchFixture`），可以覆盖其中几项。给主页面、浮窗、后台生成匹配度的测试和截图用的演示数据（`scripts/shot/make-seed.ts`）用（2026-12-17 从侧边栏的文件夹挪来） |
 | `resumes/*.docx`、`resumes/*.pdf` | 同一份简历原文生成的 Word 和 PDF，给 engine 测试「读 Word / PDF」用。原文以 `personas/*.ts` 为准 |
 | `resumes/wrap.{zh,en}.pdf` | 会折行的虚构简历（林晓），用同名 `.html` 在 Chrome 里打印成 PDF：两端对齐的长句折行、一行被拉宽、日期靠右、画出来的圆点和打出来的「•」。给 `tests/acceptance/pdf-reflow.test.ts` 用（2026-11-23 加，真简历读出来句子断开） |

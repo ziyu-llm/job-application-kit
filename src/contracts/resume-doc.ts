@@ -471,7 +471,7 @@ const DATE_TAIL = new RegExp(String.raw`(?:^|[\s|｜,，(（])(${MONTH}\s*(?:[-�
 
 /**
  * 简历照导入的原文排：原文有哪几段、段标题怎么叫、每段下面哪几行、什么先后，就是什么样（2026-12-17 产品负责人定）。
- * 每行的字取原文；经历的标题行照旧拆成名称、职位、时间、地点（取 composeResume 的那一行，好让时间靠右），标题行上剩下的字也留着。
+ * 每行的字取原文；经历的标题行照旧拆成名称、职位、时间、地点（版式设置借 composeResume 的那一行，字全取原文，时间靠右），标题行上剩下的字也留着。
  * fieldIds 记着这一行盖住了原文里哪几个字段，有定稿的岗位填网申时靠它拆回去（final-fields.ts）。
  * 没导入原文，或者一条都没识别出来时返回 null，由调用的地方照旧用条目拼。
  */
@@ -576,7 +576,10 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
   const first = lines.findIndex((l) => isTitle(l.text));
   if (first < 0) return null;
   const top = lines.slice(0, first);
-  let name = text({ section: 'basic', index: 0, fields: ownEntries(now.fields, 'basic', lang).flatMap((e) => e.fields) }, 'name');
+  // 姓名也照原文：资料里后来改了姓名，简历上还是原文那一行（ADR 0012：资料改了不进简历）
+  const named = ownEntries(now.fields, 'basic', lang).flatMap((e) => e.fields).find((f) => f.key === 'name');
+  const spot = spotOf(original, named); const quote = named?.quote?.trim();
+  let name = spot ? original.slice(spot.start, spot.end) : quote && lines.some((l) => l.text.trim() === quote) ? quote : named?.value.trim() ?? '';
   const contact: string[] = []; const intro: ResumeLine[] = [];
   // 资料里没有姓名：第一行短的就当姓名
   if (!name && top[0] && !top[0].ids.size && [...top[0].text.trim()].length <= 20) name = top.shift()!.text.trim();

@@ -167,7 +167,6 @@ function download(file: File) {
   const url = URL.createObjectURL(file); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** 真 PDF，用 Chrome 自带的阅读器打开 */
 /**
  * 拼草稿时的指纹和现在的不一样，是哪种变化：照原文排的指纹以「o:」开头（ADR 0012）。
  * 旧草稿是按类别拼的 → layout：简历改成照原简历排了；都是照原文排的 → imported：重新导入了简历；都由条目拼 → profile
@@ -175,6 +174,7 @@ function download(file: File) {
 const updateKind = (then: string, now: string): 'layout' | 'imported' | 'profile' => (!now.startsWith('o:') ? 'profile' : then.startsWith('o:') ? 'imported' : 'layout');
 const UPDATED = { layout: '简历现在照你导入的原简历分段排，这份还是以前按类别拼的。', imported: '导入的简历有更新，这份简历仍是原来的内容。', profile: '「我的资料」有更新，这份简历仍是原来的内容。' } as const;
 const FINAL_UPDATED = { layout: '简历现在照你导入的原简历分段排，定稿还是以前按类别拼的。', imported: '导入的简历有更新，定稿仍是原来的内容。', profile: '「我的资料」有更新，定稿仍是原来的内容。' } as const;
+/** 真 PDF，用 Chrome 自带的阅读器打开 */
 function PdfPreview({ load, busy, error, onExport, onClose }: { load: () => ReturnType<ReturnType<typeof useResumePdf>>; busy: boolean; error: string; onExport: () => void; onClose: () => void }) {
   const [url, setUrl] = useState(''); const [problem, setProblem] = useState(''); const [canRetry, setCanRetry] = useState(false); const [attempt, setAttempt] = useState(0);
   useEffect(() => {

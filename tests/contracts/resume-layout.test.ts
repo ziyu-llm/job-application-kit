@@ -1,6 +1,6 @@
 // 简历照原简历的段和行（ADR 0012，任务单 20）。原文是虚构的，每句都是新写的
 import { describe, expect, it } from 'vitest';
-import { addPaperLine, composedText, layoutResume, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
+import { addPaperLine, composedText, layoutResume, paperBasis, staleContact, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
 import { f, layoutEn, profileOf } from '../fixtures/layout-en';
 import { layoutZh as zh } from '../fixtures/layout-zh';
 
@@ -55,6 +55,12 @@ describe('简历照原简历的段和行', () => {
     expect(layoutResume(p, 'zh')).toBeNull();
     expect(resumeOf(p, 'zh').sections.map((s) => s.title)).toEqual(['专业技能']);
   });
+  it('在「我的资料」里改了姓名：简历上还是原文的姓名，只印一次；不算简历有更新，重新导入了才算', () => {
+    const p: Profile = { ...zh, fields: zh.fields.map((x) => (x.section === 'basic' && x.key === 'name' ? { ...x, value: '程雨同' } : x)) };
+    const r = layoutResume(p, 'zh')!; expect([r.name, r.contact]).toEqual(['程雨桐', ['电话：139-0000-2468', '邮箱：yutong.c@example.com']]);
+    expect(paperBasis(p, 'zh')).toBe(paperBasis(zh, 'zh'));
+    expect(paperBasis({ ...zh, resumes: { zh: { ...zh.resumes.zh!, importedAt: '2026-12-18T00:00:00Z' } } }, 'zh')).not.toBe(paperBasis(zh, 'zh'));
+  });
   it('在「我的资料」里手动加的一段经历不进简历', () => {
     const p = { ...zh, fields: [...zh.fields, { ...f('zh', 'experience', 0, 'company', '手动加的公司'), quote: '', entry: 'm2' }] };
     expect(JSON.stringify(layoutResume(p, 'zh'))).not.toContain('手动加的公司');
@@ -80,6 +86,17 @@ describe('照原文排的定稿拆回去填网申', () => {
     [next] = addPaperLine(next, idOf(next, '每晚'), '加了离线缓存');
     next = removePaperLine(next, idOf(next, '搭了记录表单'));
     expect(value(next, 'project', 1, 'description')).toBe('每晚自动汇总当天的计数并发到群里\n加了离线缓存');
+  });
+  it('一行都对不上资料的段（只写爱好）：纸上新加的行不填进技能', () => {
+    const p: Profile = { ...zh, resumes: { zh: { ...zh.resumes.zh!, text: `${zh.resumes.zh!.text}\n兴趣爱好\n长跑、做饭` } } };
+    const d = startDraft(p, 'zh').doc; const [next] = addPaperLine(d, d.sections.at(-1)!.items[0]!.id, '读书');
+    expect(fill(next).filter((x) => x.section === 'skill').map((x) => x.value)).toEqual(['编程：Python、SQL、R']);
+    expect(profileForFill(p, 'zh', job(next)).fields.some((x) => x.value.includes('读书'))).toBe(false);
+  });
+  it('选过「保持不变」：改了电话也不再提醒', () => {
+    const now: Profile = { ...zh, fields: zh.fields.map((x) => (x.key === 'phone' ? { ...x, value: '139-0000-9999' } : x)) };
+    expect(staleContact(now, job(doc))).toEqual(['phone']);
+    expect(staleContact(now, { ...job(doc), resumeKept: { zh: paperBasis(now, 'zh') } })).toEqual([]);
   });
   it('在技能段里新加一句：算技能', () => {
     const [next] = addPaperLine(doc, idOf(doc, '编程'), '工具：Excel');
