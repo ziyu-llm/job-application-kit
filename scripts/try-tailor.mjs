@@ -21,7 +21,7 @@ let failed = 0; const check = (name, ok, detail = '') => { if (!ok) failed++; co
 
 // 虚构人物和岗位
 const work = mkdtempSync(join(tmpdir(), 'intoai-tailor-')); const entry = join(work, 'seed.ts');
-writeFileSync(entry, `import { composeResume } from '${root}/src/contracts'; import { pivot as data } from '${root}/tests/fixtures/personas/pivot';
+writeFileSync(entry, `import { resumeOf as composeResume } from '${root}/src/contracts'; import { pivot as data } from '${root}/tests/fixtures/personas/pivot';
 const lines = composeResume(data, 'zh').sections.flatMap(s => s.items).filter(i => i.kind === 'bullet').map(i => i.text);
 export { data as profile, lines }; export const en = composeResume(data, 'en').sections.flatMap(s => s.items).filter(i => i.kind === 'bullet').map(i => i.text);
 export { layoutDraft, layoutDraftZh } from '${root}/tests/fixtures/layout-draft';

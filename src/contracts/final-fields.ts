@@ -61,16 +61,16 @@ function splitAward(text: string, was: Values): Values {
 }
 const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** 手写的那行要以分数或等级开头才算，「GPA 排名 3/120」不算 */
-const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*\||$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
+const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*[|｜]|$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
 /** 课程那一行：叫法照原文（「相关课程：」「Relevant Coursework:」），所以从课程那格来的，冒号前面是什么都算；自己在纸上加的只认常见叫法 */
-const COURSES = /(?:^|\|\s*)(?!GPA)[^|:：]{1,20}?\s*[:：]\s*(.+)$/i; const COURSES_NAMED = /(?:^|\|\s*)(?:主修课程|相关课程|核心课程|课程|(?:relevant |core )?course(?:work|s))\s*[:：]\s*(.+)$/i;
+const COURSES = /(?:^|[|｜]\s*)(?!GPA)[^|｜:：]{1,20}?\s*[:：]\s*(.+)$/i; const COURSES_NAMED = /(?:^|[|｜]\s*)(?:主修课程|相关课程|核心课程|课程|(?:relevant |core )?course(?:work|s))\s*[:：]\s*(.+)$/i;
 
 /** 一段经历：标题行，和它下面的几行 */
 function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }, lines: readonly Exclude<ResumeLine, { kind: 'entry' }>[], was: Values, zh: boolean): Values {
   const out: Values = { ...splitDates(head.date, was), ...(head.place && section !== 'project' ? { location: head.place } : {}) }; const rest: string[] = [];
   if (section === 'education') Object.assign(out, { school: head.org }, head.join ? splitPair(head.role, 'major', 'degree', spaced(head.join), was) : zh ? splitPair(head.role, 'major', 'degree', ' ', was) : splitPair(head.role, 'degree', 'major', ' in ', was));
   else if (section === 'experience') Object.assign(out, { company: head.org, title: head.role });
-  else Object.assign(out, { name: head.org, role: head.role.replace(/^（(.*)）$/, '$1') });
+  else Object.assign(out, { name: head.org, role: head.role.replace(/^[（(](.*)[）)]$/, '$1') });
   lines.forEach((line, n) => {
     // 成绩和课程那一行，或者自己在纸上加的；从备注来的照旧算备注
     const info = section === 'education' && (line.parts?.gpa || line.parts?.courses || !line.fieldIds.length); const found = info ? GPA.exec(line.text)?.[1] : undefined;
@@ -99,31 +99,60 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
     const was = [...new Set(saved.filter((f) => line.fieldIds.includes(f.id)).map((f) => f.index))].map((index) => Object.fromEntries(saved.filter((f) => line.fieldIds.includes(f.id) && f.index === index).map((f) => [f.key, f.value.trim()])));
     body.split(line.sep?.trim() || /[，,]/).map((x) => x.trim()).filter(Boolean).forEach((x, n) => put('award', awards++, splitAward(x, was[n] ?? {})));
   }
-  for (const { section, items: all } of printable(doc).sections) {
-    if (!FROM_FINAL.includes(section)) continue;
-    const items = all.filter((x) => x.kind === 'entry' || x.of !== 'award');
-    if (section === 'skill' || section === 'intro') { put(section, 0, { [section === 'skill' ? 'skills' : 'summary']: items.map((x) => (x.kind === 'entry' ? '' : x.text)).filter(Boolean).join('\n') }); continue; }
-    if (section === 'award') { items.forEach((x) => { if (x.kind !== 'entry') put(section, awards++, splitAward(x.text, wasOf(x))); }); continue; }
-    let index = 0;
-    for (let i = 0; i < items.length; i++) {
-      const head = items[i]!; if (head.kind !== 'entry') continue;
-      const lines: Exclude<ResumeLine, { kind: 'entry' }>[] = [];
-      for (let next = items[i + 1]; next && next.kind !== 'entry'; next = items[i + 1]) { lines.push({ ...next, parts: wasOf(next) as Record<string, string> }); i++; }
-      put(section, index++, entryValues(section, head, lines, wasOf(head), lang === 'zh'));
+  // 每一行按它来自哪一格算是哪一类（照原文排的一段里可以有几类，ADR 0012）；纸上新加的跟着所在的经历或这一段走
+  const known = new Map(saved.map((f) => [f.id, f.section]));
+  const kindOf = (line: ResumeLine, fallback: FieldSection): FieldSection => {
+    const kinds = [...new Set(line.fieldIds.flatMap((id) => known.get(id) ?? []))];
+    return kinds.includes(fallback) ? fallback : kinds[0] ?? fallback;
+  };
+  const index: Partial<Record<FieldSection, number>> = {}; const text: Partial<Record<'skill' | 'intro', string[]>> = {};
+  for (const { section, items } of printable(doc).sections) {
+    let entry: { section: FieldSection; head: ResumeLine & { kind: 'entry' }; lines: Exclude<ResumeLine, { kind: 'entry' }>[] } | undefined;
+    const flush = () => {
+      if (!entry) return;
+      const values = entryValues(entry.section, entry.head, entry.lines, wasOf(entry.head), lang === 'zh');
+      // 职位是从下面的要点里认出来的（标题行上没有）：那句要点还在定稿上，就照资料里的填
+      const roleKey = entry.section === 'experience' ? 'title' : entry.section === 'project' ? 'role' : undefined;
+      if (roleKey && !values[roleKey]) for (const line of entry.lines) {
+        const f = saved.find((x) => line.fieldIds.includes(x.id) && x.key === roleKey) ?? saved.find((x) => x.key === roleKey && x.section === entry!.section && line.fieldIds.some((id) => saved.find((y) => y.id === id)?.index === x.index && saved.find((y) => y.id === id)?.section === x.section) && line.text.includes(x.value.trim()));
+        if (f && line.text.includes(f.value.trim())) { values[roleKey] = f.value.trim(); break; }
+      }
+      put(entry.section, (index[entry.section] = (index[entry.section] ?? -1) + 1), values); entry = undefined;
+    };
+    for (const item of items) {
+      if (item.kind === 'entry') {
+        flush(); const kind = kindOf(item, section);
+        if (kind === 'education' || kind === 'experience' || kind === 'project') entry = { section: kind, head: item.free ? { ...item, role: '' } : item, lines: [] };
+        continue;
+      }
+      if (item.of === 'award' || item.free) continue;
+      const kind = kindOf(item, entry?.section ?? section);
+      if (!FROM_FINAL.includes(kind)) continue;
+      if (entry && kind === entry.section) entry.lines.push({ ...item, parts: wasOf(item) as Record<string, string> });
+      else if (kind === 'skill' || kind === 'intro') (text[kind] ??= []).push(item.text);
+      else if (kind === 'award') put('award', awards++, splitAward(item.text, wasOf(item)));
     }
+    flush();
   }
+  for (const kind of ['skill', 'intro'] as const) if (text[kind]) put(kind, 0, { [kind === 'skill' ? 'skills' : 'summary']: text[kind].join('\n') });
   return out;
 }
 
-/** 定稿上印的电话、邮箱，和资料里现在的不一样。资料没变过（是在简历上特意改的）、用户选过「保持不变」的不算 */
+/**
+ * 定稿上印的电话、邮箱，和资料里现在的不一样。导入以后才在「我的资料」里改的才算：现在的电话、邮箱在导入的原文里也有，
+ * 说明是在简历上特意改的，不提醒（ADR 0012 起简历照原文排，改资料不再改指纹，所以直接比内容）。没导入过的照旧看指纹
+ */
 export function staleContact(saved: Profile, job?: JobFinal & Pick<Job, 'resumeKept'>): ('phone' | 'email')[] {
   const final = job && finalOf(job); if (!final) return [];
-  const basis = paperBasis(saved, final.doc.lang); if (final.basis === basis || job.resumeKept?.[final.doc.lang] === basis) return [];
+  const imported = saved.resumes[final.doc.lang]?.text ?? ''; const importedDigits = imported.replace(/\D/g, '');
+  // 没导入过、由条目拼的：照旧看资料变没变，资料没变（是在简历上特意改的）、选过「保持不变」的不算
+  if (!imported) { const basis = paperBasis(saved, final.doc.lang); if (final.basis === basis || job.resumeKept?.[final.doc.lang] === basis) return []; }
   const now = (key: string) => saved.fields.find((f) => f.section === 'basic' && f.key === key && f.value.trim())?.value.trim() ?? '';
   // 后面可能加了说明（「微信同号」），只取号码和地址那一段。链接里的数字不算
   const printed = printable(final.doc).contact; const digits = (text: string) => text.replace(/\D/g, '');
   const phones = printed.filter((text) => /^(?:电话|手机|phone|tel|mobile)|^[+\d\s().-]+$/i.test(text)).map((text) => digits(/\+?\d[\d\s().-]{5,}/.exec(text)?.[0] ?? '')).filter((one) => one.length >= 7);
   const emails = printed.flatMap((text) => text.match(/[\w.+-]+@[\w.-]+\w/g) ?? []).map((text) => text.toLowerCase());
   const phone = digits(now('phone')); const email = now('email').toLowerCase();
-  return [...(phone && phones.length && !phones.some((one) => one.endsWith(phone) || phone.endsWith(one)) ? ['phone' as const] : []), ...(email && emails.length && !emails.includes(email) ? ['email' as const] : [])];
+  return [...(phone && phones.length && !phones.some((one) => one.endsWith(phone) || phone.endsWith(one)) && !importedDigits.includes(phone) ? ['phone' as const] : []),
+    ...(email && emails.length && !emails.includes(email) && !imported.toLowerCase().includes(email) ? ['email' as const] : [])];
 }

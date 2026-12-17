@@ -1,4 +1,5 @@
-// 用「我的资料」的条目拼成一份简历（v0.3 任务单 15，ADR 0010）。发给模型的、改简历页上的、以后排 PDF 的都用这一份，别处不另写拼法。
+// 简历：导入过原文的照原文的段和行排（layoutResume，任务单 20，ADR 0012），没导入过的用「我的资料」的条目拼（composeResume，ADR 0010）。
+// 发给模型的、改简历页上的、排 PDF 的都用 resumeOf 这一份，别处不另写拼法。
 import type { Lang } from './common';
 import { entriesIn, hasEntries, inOrder, notRecognized, legacyView, normalizeProfile, type Entry } from './entries';
 import type { TailoringResult } from './job';
@@ -11,9 +12,11 @@ import { descriptionLines, foldText, valueSpans } from './tailor-map';
 /** 简历上的一行。entry 是经历的标题行；bullet 带圆点；text 是普通一行。fieldIds 说明这一行用了哪几个字段 */
 export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼的时候各格是什么。照定稿填网申时靠它拆回去 */ parts?: Record<string, string> } & (
   | { kind: 'entry'; org: string; role: string; date: string; /** 原文里名称和职位（专业）之间的分隔符，例如「|」；没有就照平常排 */ sep?: string; /** 职位那格是专业、学位两格拼的：拼的时候中间放的什么 */ join?: string;
-    /** 地点（location 那格），没有就不印 */ place?: string; /** 照原文怎么摆，见 entryRows；没有就照平常排 */ layout?: EntryLayout }
+    /** 地点（location 那格），没有就不印 */ place?: string; /** 照原文怎么摆，见 entryRows；没有就照平常排 */ layout?: EntryLayout;
+    /** role 不是哪一格，是原文标题行上剩下的字（例如项目名后面的技术栈）。填网申时不拿去当职位 */ free?: true }
   | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string;
-    /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string }
+    /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string;
+    /** 原文里有、但没对上「我的资料」任何一格的行（layoutResume）。只印在简历上，填网申时不拿去填；用户在纸上新加的行没有这个记号 */ free?: true }
 );
 /** 经历标题行照原文怎么摆（2026-12-17）：职位在前、职位另起一行、时间和地点各在第几行、同一行时地点在时间前面 */
 export interface EntryLayout { first?: 'role'; split?: boolean; date?: 1 | 2; place?: 1 | 2; placeFirst?: boolean }
@@ -32,7 +35,11 @@ export function entryRows(line: EntryHead, lang: Lang): { first: 'org' | 'role';
   }
   return { first, second, split, right };
 }
-export interface ResumeSection { section: FieldSection; title: string; items: ResumeLine[] }
+/**
+ * 简历上的一段。section 是这段主要是哪一类（填网申、加一句时画不画圆点用）；照原文排的（layoutResume）一类可以有几段，
+ * 所以另有 key 区分，例如「实践经历」「科研经历」都是 project。title 为空的段不印标题（原文写在第一个标题前面的内容）
+ */
+export interface ResumeSection { section: FieldSection; title: string; items: ResumeLine[]; /** 照原文排的段才有，一份简历里不重复 */ key?: string }
 export interface ComposedResume {
   lang: Lang;
   name: string;
@@ -291,7 +298,7 @@ export function composedText(resume: ComposedResume): string {
 export function resumeText(profile: Profile, lang: Lang): string {
   const imported = profile.resumes[lang]?.text ?? '';
   if (!hasEntries(profile, lang)) return imported;
-  const own = composedText(composeResume(profile, lang));
+  const own = composedText(resumeOf(profile, lang));
   return notRecognized(profile, lang) ? `${own}\n\n${imported}` : own;
 }
 
@@ -305,7 +312,7 @@ export function resumeText(profile: Profile, lang: Lang): string {
 export function tailoringBase(profile: Profile, lang: Lang, tailoring?: Pick<TailoringResult, 'basis'>): { text: string; profile: Pick<Profile, 'resumes' | 'fields'> } {
   const now = normalizeProfile(profile); const imported = now.resumes[lang];
   if ((tailoring && tailoring.basis !== 'entries' && imported) || !hasEntries(now, lang)) return { text: imported?.text ?? '', profile: now };
-  const composed = composeResume(now, lang); const whole = resumeText(now, lang);
+  const composed = resumeOf(now, lang); const whole = resumeText(now, lang);
   const lines = new Map<string, string>();
   for (const line of composed.sections.flatMap((s) => s.items)) for (const id of line.fieldIds) if (line.kind === 'entry') lines.set(id, lineText(line));
   return {
@@ -373,7 +380,7 @@ export function citationSources(profile: Profile): Map<string, Source> {
 
 // ---------- 导入的文字里没进条目的行 ----------
 
-const SECTION_TITLE = /^(?:[一二三四五六七八九十\d]{1,2}[.、．)）]\s*)?(?:个人(?:信息|资料|简介|总结|优势|评价|简历)|基本(?:信息|资料)|联系方式|求职简历|简历|自我(?:评价|介绍)|教育(?:背景|经历|信息)|主修课程|(?:工作|实习|实践|项目|科研|研究|校园|社团|竞赛|学术)(?:经历|经验|实践|背景)|(?:工作|实习|项目)(?:与|和|及)(?:工作|实习|项目|科研)经[历验]|(?:专业|个人|核心|职业|其他)?技能(?:证书|特长|与证书|和证书)?|(?:获奖|荣誉|奖项|所获荣誉|奖励)(?:情况|经历|奖项|证书|与证书)?|荣誉奖项|证书(?:与获奖|和获奖|与奖项|荣誉)?|资格证书|语言(?:能力|水平|成绩)?|外语(?:能力|水平)?|链接|个人链接|作品(?:集)?|其他(?:信息)?|resume|curriculum vitae|cv|(?:professional |personal |career )?(?:summary|profile|objective)|about(?: me)?|contact(?: information)?|education(?:al background)?(?: (?:&|and) (?:honou?rs|awards))?|academic background|(?:work |professional |internship |research |project |relevant |employment )?(?:experiences?|history)|internships?|employment|(?:personal |academic |selected |key )?projects?|(?:technical |professional |core |other )?skills(?: (?:&|and) (?:interests|tools|languages|certifications))?|(?:honou?rs?|awards?|certifications?|certificates?)(?: (?:&|and) (?:honou?rs?|awards?|certifications?|certificates?))?|languages?|links?|publications?|additional information|others?)\s*[:：]?$/iu;
+const SECTION_TITLE = /^(?:[一二三四五六七八九十\d]{1,2}[.、．)）]\s*)?(?:个人(?:信息|资料|简介|总结|优势|评价|简历)|基本(?:信息|资料)|联系方式|求职简历|简历|自我(?:评价|介绍)|教育(?:背景|经历|信息)|主修课程|(?:工作|实习|实践|项目|科研|研究|校园|社团|竞赛|学术)(?:经历|经验|实践|背景)|(?:工作|实习|项目)(?:与|和|及)(?:工作|实习|项目|科研)经[历验]|(?:专业|个人|核心|职业|其他)?技能(?:证书|特长|与证书|和证书)?|(?:获奖|荣誉|奖项|所获荣誉|奖励)(?:情况|经历|奖项|证书|与证书)?|荣誉奖项|证书(?:与获奖|和获奖|与奖项|荣誉)?|资格证书|语言(?:能力|水平|成绩)?|外语(?:能力|水平)?|链接|个人链接|作品(?:集)?|其他(?:信息)?|附加信息|补充信息|(?:兴趣|个人)?爱好|志愿(?:者)?(?:经历|服务)|学生工作|社会实践|校园活动|论文发表|发表论文|resume|curriculum vitae|cv|(?:professional |personal |career )?(?:summary|profile|objective)|about(?: me)?|contact(?: information)?|education(?:al background)?(?: (?:&|and) (?:honou?rs|awards))?|academic background|(?:work |professional |internship |research |project |relevant |employment )?(?:experiences?|history)|internships?|employment|(?:personal |academic |selected |key )?projects?|(?:technical |professional |core |other )?skills(?: (?:&|and) (?:interests|tools|languages|certifications))?|(?:honou?rs?|awards?|certifications?|certificates?)(?: (?:&|and) (?:honou?rs?|awards?|certifications?|certificates?))?|languages?|links?|publications?|additional information|others?|(?:extracurricular |leadership (?:&|and) )?activities|leadership(?: experience)?|volunteer(?:ing)?(?: experience)?|interests|academic achievements|achievements|research)\s*[:：]?$/iu;
 /** 夹在内容之间的叫法和连接词，不算漏认 */
 const LABEL = /^(?:电话|手机|手机号|联系电话|联系方式|邮箱|电子邮箱|邮件|现居|现居地|所在地|所在城市|城市|地址|姓名|个人网站|个人主页|主页|博客|网站|领英|链接|项目链接|项目地址|绩点|平均绩点|学分绩|gpa|专业|学历|学位|主修|主修课程|相关课程|核心课程|课程|技能|专业技能|语言|外语|英语|证书|奖项|获奖|至|到|于|phone|tel|telephone|mobile|e-?mail|location|address|city|name|github|linkedin|website|portfolio|blog|link|url|major|degree|coursework|(?:relevant |key |core |selected )?course(?:work|s)?|skills?|languages?|in|of|at|and|to|from|the|with|by|as)$/iu;
 
@@ -450,3 +457,160 @@ export function unrecognizedLines(whole: string, fields: readonly Pick<ProfileFi
   }
   return out;
 }
+
+// ---------- 照原简历的段和行（ADR 0012，任务单 20） ----------
+
+/** 夹在两格中间、不算内容的字：空白和分隔符 */
+const FILLER = /^[\s|｜·•,，;；:：/\\()（）[\]【】<>《》–—~～-]*$/u;
+const isTitle = (line: string) => SECTION_TITLE.test(line.trim().normalize('NFKC'));
+/** 行首的列表符号：「- 」「* 」「· 」后面要有空格（「***项目」不算），画出来的圆点可以不带 */
+const MARKED = /^\s*(?:[-·*]\s+|[•●▪■◆]\s*)/u;
+const MONTH = String.raw`(?:\d{4}(?:\s*[./年-]\s*\d{1,2}\s*月?)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4})`;
+/** 标题行末尾的起止时间，例如「2019.09-2023.06」「Sep 2022 – Present」 */
+const DATE_TAIL = new RegExp(String.raw`(?:^|[\s|｜,，(（])(${MONTH}\s*(?:[-–—~～至到]|to)\s*(?:${MONTH}|至今|现在|present|now|current))\s*[)）]?$`, 'iu');
+
+/**
+ * 简历照导入的原文排：原文有哪几段、段标题怎么叫、每段下面哪几行、什么先后，就是什么样（2026-12-17 产品负责人定）。
+ * 每行的字取原文；经历的标题行照旧拆成名称、职位、时间、地点（取 composeResume 的那一行，好让时间靠右），标题行上剩下的字也留着。
+ * fieldIds 记着这一行盖住了原文里哪几个字段，有定稿的岗位填网申时靠它拆回去（final-fields.ts）。
+ * 没导入原文，或者一条都没识别出来时返回 null，由调用的地方照旧用条目拼。
+ */
+export function layoutResume(profile: Profile, lang: Lang): ComposedResume | null {
+  const original = profile.resumes[lang]?.text ?? '';
+  const now = normalizeProfile(profile);
+  if (!original.trim() || !hasEntries(now, lang) || notRecognized(now, lang)) return null;
+  const fields = now.fields.filter((f) => (f.lang === lang || f.lang === 'shared') && f.quote?.trim());
+  const covered = coverOf(original, fields);
+  const composed = composeResume(profile, lang);
+  const heads = composed.sections.flatMap((s) => s.items).filter((x): x is ResumeLine & { kind: 'entry' } => x.kind === 'entry');
+  const lines = [...original.matchAll(/[^\r\n]+/g)].filter((m) => m[0].trim()).map((m) => {
+    const ids = new Set<string>(); for (let i = 0; i < m[0].length; i++) { const n = covered[m.index + i]!; if (n >= 0) ids.add(fields[n]!.id); }
+    return { start: m.index, text: m[0], ids };
+  });
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  // 每段经历的标题行：盖住名称、职位、时间、地点的头一两行（不带圆点；职位从要点里认出来的不算）
+  const headAt = new Map<number, (typeof heads)[number]>(); const used = new Set<number>();
+  // 原文里同一句出现两次（两段经历的「学生大使 昆山」一样）时，盖住它的可能是另一段的同名字段：键和值都一样的算这一段的
+  const sameAs = (head: (typeof heads)[number]) => {
+    const mine = head.fieldIds.map((id) => byId.get(id)).filter((f): f is ProfileField => !!f);
+    return (id: string): string | undefined => { const f = byId.get(id); if (!f) return; if (head.fieldIds.includes(id)) return f.key; return mine.find((m) => m.key === f.key && m.value.trim() === f.value.trim())?.key; };
+  };
+  for (const head of heads) {
+    const of = sameAs(head); const org = (l: (typeof lines)[number]) => [...l.ids].some((id) => ['school', 'company', 'name'].includes(head.fieldIds.includes(id) ? byId.get(id)!.key : ''));
+    const ok = (l: (typeof lines)[number], n: number) => !used.has(n) && !MARKED.test(l.text) && !isTitle(l.text);
+    // 先找盖着名称那一行；名称那一行已经是别的经历的标题行（两段写在同一行），这一段不另起标题行
+    const named = lines.findIndex((l) => org(l));
+    if (named >= 0 && used.has(named)) continue;
+    const at = named >= 0 ? named : lines.findIndex((l, n) => ok(l, n) && [...l.ids].some((id) => head.fieldIds.includes(id)));
+    if (at < 0 || !ok(lines[at]!, at)) continue;
+    const mineOn = (n: number) => !!lines[n] && ok(lines[n]!, n) && [...lines[n]!.ids].some((id) => of(id) && !['description', 'note'].includes(of(id)!));
+    // 职位写在名称上面一行（英文简历常见）：上一行也算标题行
+    const top = at > 0 && mineOn(at - 1) && !headAt.has(at - 1) ? at - 1 : at;
+    headAt.set(top, head); used.add(top); used.add(at);
+    // 下面一行也是（职位、时间另起一行），最多三行
+    if (mineOn(at + 1) && at + 1 - top < 3) used.add(at + 1);
+  }
+  const ORG = new Set(['school', 'company', 'name']); const ROLE = new Set(['title', 'role', 'major', 'degree']); const DATE = new Set(['start', 'end']);
+  /**
+   * 标题行取原文的字：时间、地点拆出来放右边，左边照原文留着，名称那格是加粗的一格，后面的是第二格。
+   * 别的字段盖住的字（同一行的「GPA 3.8」）另起一行；左边剩下的、哪一格都不是的字（技术栈）留在第二格，标明不是职位。
+   */
+  const headOf = (head: (typeof heads)[number], rows: number[]): { line: ResumeLine & { kind: 'entry' }; extra: { text: string; ids: string[] }[] } => {
+    const of = sameAs(head); const HEAD_KEYS = new Set([...ORG, ...ROLE, ...DATE, 'location']);
+    // 这一格是这段经历的哪一格；别的字段盖住的：是标题行那几种（另一段写在同一行的名称、时间）照原文留在左边，其余（绩点等）是 null，另起一行
+    const keyAt = (at: number) => { const n = covered[at]!; if (n < 0) return undefined; const f = fields[n]!; return of(f.id) ?? (HEAD_KEYS.has(f.key) ? undefined : null); };
+    const lefts: { text: string; org?: string }[] = []; let date = ''; let place = ''; const extra: { text: string; ids: string[] }[] = []; const on = new Set<string>();
+    for (const n of rows) {
+      const { start, text: raw } = lines[n]!; const kinds = [...raw].map((_, i) => keyAt(start + i));
+      kinds.forEach((k, i) => { const n2 = covered[start + i]!; if (k && n2 >= 0) on.add(fields[n2]!.id); });
+      const span = (pick: (k: string | null | undefined) => boolean) => { const at = kinds.flatMap((k, i) => (pick(k) ? [i] : [])); return at.length ? [at[0]!, at.at(-1)! + 1] as const : undefined; };
+      const d = span((k) => !!k && DATE.has(k)); const pl = span((k) => k === 'location');
+      if (d) date ||= raw.slice(d[0], d[1]).trim(); if (pl) place ||= raw.slice(pl[0], pl[1]).trim();
+      let left = ''; let other = ''; const otherIds = new Set<string>();
+      [...raw].forEach((ch, i) => {
+        if ((d && i >= d[0] && i < d[1]) || (pl && i >= pl[0] && i < pl[1])) { left += '\u0000'; return; }
+        if (kinds[i] === null) { other += ch; otherIds.add(fields[covered[start + i]!]!.id); left += '\u0000'; return; }
+        left += ch;
+      });
+      const clean = (t: string) => t.split('\u0000').map((x) => x.trim()).filter((x) => !FILLER.test(x)).join(' ').replace(/^[|｜,，;；/·•\s–—-]+|[|｜,，;；/·•\s–—-]+$/gu, '').trim();
+      const o = head.fieldIds.map((id) => byId.get(id)).find((f) => !!f && ORG.has(f.key) && raw.includes(f.value.trim()));
+      lefts.push({ text: clean(left), ...(o ? { org: o.value.trim() } : {}) });
+      if (clean(other)) extra.push({ text: clean(other), ids: [...otherIds] });
+    }
+    // 识别时漏了起止时间：标题行末尾像时间的字照样放右边，免得算进职位、学位
+    if (!date) for (const l of lefts) { const m = DATE_TAIL.exec(l.text); if (m) { date = m[1]!.trim(); l.text = l.text.slice(0, m.index).replace(/[|｜,，;；/·•\s–—-]+$/u, '').trim(); break; } }
+    let org = ''; let role = ''; let sep: string | undefined;
+    // 只有时间、地点的那一行左边是空的，不算
+    for (let i = lefts.length - 1; i >= 0; i--) if (!lefts[i]!.text) lefts.splice(i, 1);
+    const withOrg = lefts.find((l) => l.org && l.text.startsWith(l.org));
+    // 标题行占两行：名称那一行整行是第一格（名称后面跟着的字照原文留着），另一行是第二格
+    if (lefts.length >= 2 && lefts.some((l) => l.org)) { const first = lefts.find((l) => l.org)!; org = first.text; role = lefts.filter((l) => l !== first).map((l) => l.text).join(' '); }
+    else if (withOrg) {
+      org = withOrg.org!; const rest = withOrg.text.slice(org.length); const m = /^\s*([|｜,，/·–—-]{1,3})\s*/u.exec(rest);
+      if (m) sep = m[1]; role = [m ? rest.slice(m[0].length).trim() : rest.trim(), ...lefts.filter((l) => l !== withOrg).map((l) => l.text)].filter(Boolean).join(' ');
+    } else [org = '', role = ''] = [lefts[0]?.text ?? '', lefts.slice(1).map((l) => l.text).join(' ')];
+    const found = new Set([...on].map((id) => of(id)));
+    const hasRole = [...found].some((key) => ROLE.has(key ?? ''));
+    const { sep: _s, free: _f, ...rest } = head;
+    const line: ResumeLine & { kind: 'entry' } = { ...rest, org, role, date, ...(place ? { place } : {}), fieldIds: head.fieldIds.filter((id) => found.has(byId.get(id)?.key)),
+      ...(sep ? { sep } : {}), ...(role && !hasRole ? { free: true as const } : {}) };
+    if (!place) delete line.place;
+    return { line, extra };
+  };
+  const parts = (ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => { const f = byId.get(id); return f && ['gpa', 'courses', 'link'].includes(f.key) ? [[f.key, f.value.trim()]] : []; }));
+  // 经历描述里一行都没带列表符号的（圆点是画出来的），每行都画圆点，和 descriptionLines 一样
+  const drawn = (ids: ReadonlySet<string>) => [...ids].some((id) => { const f = byId.get(id); return !!f && (f.key === 'description' || f.key === 'note') && !/^\s*[-•·*]\s/m.test(f.value); });
+  const body = (l: (typeof lines)[number]): ResumeLine => {
+    const ids = [...l.ids]; const raw = l.text.trim(); const text = raw.replace(MARKED, '').trim();
+    const kinds = new Set(ids.map((id) => byId.get(id)!.section));
+    if (kinds.size === 1 && kinds.has('award')) {
+      const spots = ids.map((id) => spotOf(original, byId.get(id))).filter((x): x is Spot => !!x && x.start >= l.start && x.start < l.start + l.text.length).sort((a, b) => a.start - b.start);
+      const label = labelBefore(original, spots[0]);
+      if (label && spots.length) { const sep = spots[1] ? between(original, spots[0], spots[1]) : undefined; return { kind: 'text', text, fieldIds: ids, of: 'award', label, ...(sep ? { sep } : {}) }; }
+    }
+    const bullet = MARKED.test(l.text) || drawn(l.ids);
+    const more = parts(ids);
+    return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
+  };
+  // 名字和联系方式：第一个段标题前面盖住姓名、电话、邮箱、链接的行；其余写在前面的内容放进一段不印标题的
+  const first = lines.findIndex((l) => isTitle(l.text));
+  if (first < 0) return null;
+  const top = lines.slice(0, first);
+  let name = text({ section: 'basic', index: 0, fields: ownEntries(now.fields, 'basic', lang).flatMap((e) => e.fields) }, 'name');
+  const contact: string[] = []; const intro: ResumeLine[] = [];
+  // 资料里没有姓名：第一行短的就当姓名
+  if (!name && top[0] && !top[0].ids.size && [...top[0].text.trim()].length <= 20) name = top.shift()!.text.trim();
+  for (const l of top) {
+    const kinds = new Set([...l.ids].map((id) => byId.get(id)!.section));
+    const rest = name ? l.text.replace(name, '') : l.text;
+    if (!kinds.size || [...kinds].every((k) => k === 'basic' || k === 'link')) contact.push(...rest.split(/\s*[|｜]\s*|\s{2,}|\t/u).map((x) => x.trim()).filter((x) => x && !FILLER.test(x)));
+    else intro.push(body(l));
+  }
+  const sections: ResumeSection[] = [];
+  const kindOf = (items: readonly ResumeLine[]): FieldSection => {
+    // 每行投一票（一行盖住几格也只算一次），一样多的取先出现的
+    const count = new Map<FieldSection, number>();
+    for (const x of items) for (const s of new Set(x.fieldIds.map((id) => byId.get(id)?.section))) if (s && s !== 'basic') count.set(s, (count.get(s) ?? 0) + 1);
+    return [...count].reduce<[FieldSection, number] | undefined>((best, x) => (!best || x[1] > best[1] ? x : best), undefined)?.[0] ?? 'skill';
+  };
+  if (intro.length) sections.push({ key: 's0', section: kindOf(intro), title: '', items: intro });
+  for (let n = first; n < lines.length; n++) {
+    const l = lines[n]!;
+    if (isTitle(l.text)) { sections.push({ key: `s${sections.length}`, section: 'skill', title: l.text.trim().replace(/\s*[:：]$/, ''), items: [] }); continue; }
+    const items = sections.at(-1)!.items; const head = headAt.get(n);
+    if (head) {
+      const rows = [n]; while (rows.length < 3 && used.has(rows.at(-1)! + 1) && !headAt.has(rows.at(-1)! + 1)) rows.push(rows.at(-1)! + 1);
+      const { line: entry, extra } = headOf(head, rows);
+      items.push(entry);
+      for (const x of extra) items.push({ kind: 'text', text: x.text, fieldIds: x.ids, ...(Object.keys(parts(x.ids)).length ? { parts: parts(x.ids) } : {}), ...(x.ids.length ? {} : { free: true as const }) });
+      continue;
+    }
+    if (used.has(n)) continue;
+    items.push(body(l));
+  }
+  for (const s of sections) s.section = kindOf(s.items);
+  return { lang, name, contact, sections: sections.filter((s) => s.items.length) };
+}
+
+/** 这种语言的简历：导入过原文的照原文排（layoutResume），没有的由条目拼（composeResume） */
+export const resumeOf = (profile: Profile, lang: Lang): ComposedResume => layoutResume(profile, lang) ?? composeResume(profile, lang);

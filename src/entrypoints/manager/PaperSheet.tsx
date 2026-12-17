@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, entryRows, isPending, leadOf, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, entryRows, sectionKey, isPending, leadOf, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间', place: '地点' };
@@ -135,7 +135,7 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
     onFocus={event => { const id = (event.target as HTMLElement).closest<HTMLElement>('[data-change]')?.dataset.change; if (id && id !== currentId) onPick(id); }}>
     <h2><Editable spot={{ id: NAME, field: 'text' }} value={doc.name} label="姓名" onInput={input} /></h2>
     <div className="ct">{doc.contact.map(({ id, text }, index) => <Fragment key={id}>{index > 0 && <br hidden />}<span className="c">{index > 0 && <i>|</i>}<Editable spot={{ id, field: 'text' }} value={text} label="联系方式" onInput={input} /></span></Fragment>)}</div>
-    {doc.sections.filter(s => s.items.length).map(s => <section key={s.section} aria-label={s.title}><h4>{s.title}</h4>{s.items.map(line => { const change = pending.get(line.id);
+    {doc.sections.filter(s => s.items.length).map(s => <section key={sectionKey(s)} aria-label={s.title || undefined}>{s.title && <h4>{s.title}</h4>}{s.items.map(line => { const change = pending.get(line.id);
       return <div key={line.id} className={`r ${line.kind === 'entry' ? 'en' : line.kind === 'bullet' ? 'bu' : ''}${change ? ' sgd' : ''}${change && change === currentId ? ' cur' : ''}`} data-change={change}>
         {line.kind === 'entry' ? head(line) : field(line, 'text', line.text, 'tx')}
         {tools(line)}</div>; })}</section>)}

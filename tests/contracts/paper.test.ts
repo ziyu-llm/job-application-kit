@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntry, addPaperLine, carryOver, inSectionOrder, sectionOrder, changeDecision, lastCut, reopenable, withDraft, composedText, composeResume, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
+  addEntry, addPaperLine, carryOver, inSectionOrder, sectionOrder, changeDecision, lastCut, reopenable, withDraft, composedText, resumeOf, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
   type Job, type Profile, type ResumeDraft, type TailoringChange,
 } from '../../src/contracts';
 import { algo } from '../fixtures/personas/algo';
@@ -16,8 +16,8 @@ const start = (changes: TailoringChange[], profile = p, perChange: true | undefi
 const text = (d: ResumeDraft) => composedText(printable(d.doc));
 const id = (d: ResumeDraft, part: string) => d.doc.sections.flatMap(s => s.items).find(x => (x.kind === 'entry' ? x.org : x.text).includes(part))!.id;
 
-it.each([['algo', algo], ['data', data], ['eng', eng], ['pivot', pivot]] as const)('%s：没动过时，纸上和「我的资料」拼出来的逐字一样', (_name, profile) => {
-  for (const lang of ['zh', 'en'] as const) { const resume = composeResume(profile, lang); const got = printable(startDraft(profile, lang).doc);
+it.each([['algo', algo], ['data', data], ['eng', eng], ['pivot', pivot]] as const)('%s：没动过时，纸上和照原简历排的（resumeOf）逐字一样', (_name, profile) => {
+  for (const lang of ['zh', 'en'] as const) { const resume = resumeOf(profile, lang); const got = printable(startDraft(profile, lang).doc);
     expect(got.sections.map(s => s.items.map(x => x.kind === 'entry' ? [x.org, x.role, x.date] : x.text))).toEqual(resume.sections.map(s => s.items.map(x => x.kind === 'entry' ? [x.org, x.role, x.date] : x.text.replace(/\s+/g, ' ')))); }
 });
 
@@ -124,7 +124,7 @@ describe('各段照原简历的先后（2026-12-16）', () => {
     expect(order(old)).toEqual(['education', 'experience', 'award']);
     const now = inSectionOrder(old, sectionOrder(q, 'zh'));
     expect(order(now)).toEqual(['education', 'award', 'experience']);
-    expect(now.basis).toBe(startDraft(q, 'zh').basis);
+    expect(now.basis).toBe(startDraft({ ...q, resumes: {} }, 'zh').basis);
     expect(stableText(now.doc.sections.find((s) => s.section === 'award'))).toBe(stableText(old.doc.sections.find((s) => s.section === 'award')));
     expect(inSectionOrder(now, sectionOrder(q, 'zh'))).toBe(now);
   });

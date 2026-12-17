@@ -117,16 +117,21 @@ describe('链接和语言', () => {
 });
 
 describe('条目拼成的简历', () => {
-  it.each(['zh', 'en'] as const)('%s：每个字段都在里面，共用的也在', (lang) => {
-    const text = resumeText(pivot, lang);
+  it.each(['zh', 'en'] as const)('%s：照原文排的，原文每一行都在里面，一行不丢（ADR 0012）', (lang) => {
+    const fold = (t: string) => t.replace(/^\s*[-•·*]\s*/gmu, '').replace(/[\s|｜,，]+/gu, '');
+    const text = fold(resumeText(pivot, lang));
+    for (const line of pivot.resumes[lang]!.text.split('\n')) expect(text, line).toContain(fold(line));
+  });
+  it.each(['zh', 'en'] as const)('%s：没导入原文、由条目拼的，每个字段都在里面，共用的也在', (lang) => {
+    const text = resumeText({ ...pivot, resumes: {} }, lang);
     for (const f of normalizeProfile(pivot).fields) {
       if ((f.lang !== lang && f.lang !== 'shared') || (f.section === 'link' && f.key === 'name')) continue;
       for (const line of f.value.split('\n')) expect(text, f.id).toContain(line.trim().replace(/^https?:\/\//, ''));
     }
     expect(text).not.toContain(lang === 'zh' ? 'Chengxi University' : '澄溪大学');
   });
-  it('中文版式', () => {
-    const text = resumeText(pivot, 'zh');
+  it('中文版式（由条目拼的）', () => {
+    const text = composedText(composeResume(pivot, 'zh'));
     expect(text.split('\n').slice(0, 8)).toEqual(['许若澜', '电话：136-0000-8192 | 邮箱：ruolan.xu@example.com | 苏州 | linkedin.example.com/in/ruolan-xu', '', '教育背景',
       '澄溪大学 数据科学 硕士 2025.09 – 2027.06', 'GPA 3.85/4.0 | 主修课程：统计学习、实验设计与因果推断、自然语言处理导论', '南汀财经大学 经济统计学 本科 2021.09 – 2025.06', '']);
     expect(text.endsWith('语言\n英语：熟练（C1），雅思 7.5，CET-6 602')).toBe(true);
@@ -176,8 +181,11 @@ describe('各段照原简历的先后排', () => {
   it('没有导入的原文时按平常的先后', () => {
     expect(titles({ ...base, resumes: {} })).toEqual(['教育背景', '实习经历', '专业技能', '证书和获奖']);
   });
-  it('只是先后变了，不算资料有更新（已存的定稿不提醒）', () => {
-    expect(paperBasis(base, 'zh')).toBe(paperBasis({ ...base, resumes: {} }, 'zh'));
+  it('照原文排的：改「我的资料」不算简历变了，换了导入的原文才算（ADR 0012）', () => {
+    const edited = { ...base, fields: base.fields.map((x) => (x.key === 'skills' ? { ...x, value: `${x.value}、Go` } : x)) };
+    expect(paperBasis(edited, 'zh')).toBe(paperBasis(base, 'zh'));
+    const again = { ...base, resumes: { zh: { ...base.resumes.zh!, text: `${base.resumes.zh!.text}\n爱好：游泳` } } };
+    expect(paperBasis(again, 'zh')).not.toBe(paperBasis(base, 'zh'));
   });
   it('英文的段只看英文原文', () => {
     const en = { ...base, fields: [...base.fields, { ...f('skill', 0, 'skills', 'Python'), id: 'en.skill.0.skills', lang: 'en' as const }, { ...f('education', 0, 'school', 'Jiangling Tech'), id: 'en.education.0.school', lang: 'en' as const }] };
@@ -204,14 +212,15 @@ describe('手动加一段简历里没有的实习', () => {
     ['开放题', (e: ReturnType<typeof createEngine>) => e.buildOpenAnswer({ jd, profile, lang: 'zh', question: '自我介绍', limit: null })],
     ['面试准备', (e: ReturnType<typeof createEngine>) => e.buildInterviewPack({ jd, notes: [], gaps: [], profile, lang: 'zh' })],
     ['新岗位打分', (e: ReturnType<typeof createEngine>) => e.scoreRadarBatch({ jobs: [{ id: 'x', text: jd.text } as never], profile })],
-  ])('%s发给模型的简历里有它', async (_name, call) => {
+  ])('%s：不进发给模型的简历（简历照原文，ADR 0012），作为「我的资料」的一格仍发给模型', async (_name, call) => {
     const { sources } = JSON.parse(await sent(call)) as { sources: { id: string; text: string }[] };
-    const resume = sources.find((s) => s.id === 'resume:zh')!.text;
-    expect(resume).toContain(`${COMPANY} 数据实习生 2025.12 – 2026.02`); expect(resume).toContain(LINE);
+    expect(sources.find((s) => s.id === 'resume:zh')!.text).not.toContain(COMPANY);
+    expect(sources.some((s) => s.id.startsWith('field:') && s.text.includes(LINE))).toBe(true);
   });
-  it('面试追问的项目列表、出处里有它', () => {
+  it('面试追问的项目列表里有它；引用它的出处是「我的资料」那一格', () => {
     expect(interviewProjects(profile, 'zh').map((p) => p.title)).toContain(`${COMPANY} 数据实习生`);
-    expect(foundCitations([{ sourceId: 'resume:zh', quote: LINE }], new Map(profileToSources(profile).map((s) => [s.id, s])))).toHaveLength(1);
+    const sources = profileToSources(profile); const own = sources.find((s) => s.kind === 'profile_field' && s.text.includes(LINE))!;
+    expect(foundCitations([{ sourceId: own.id, quote: LINE }], new Map(sources.map((s) => [s.id, s])))).toHaveLength(1);
   });
   it('自动填写填得出它', () => {
     const box = (label: string, token: string): ScannedField => ({ fieldToken: token, label, placeholder: '', name: '', tag: 'input', inputType: 'text', maxLength: null, options: null, value: '', section: 'experience', block: Number(token.slice(1)) });
@@ -230,7 +239,7 @@ describe('手动加一段简历里没有的实习', () => {
     expect(entriesIn(next.fields, 'experience', 'zh').map((e) => e.fields.find((f) => f.key === 'company')!.value)).toEqual(['Thornbury Insights（上海办公室）', '沐川咨询', COMPANY]);
     expect(legacyView(next).formInfo).toMatchObject({ linkedin: pivot.formInfo!.linkedin, languageScores: pivot.formInfo!.languageScores });
     expect(new Set(next.fields.map((f) => f.id)).size).toBe(next.fields.length);
-    expect(resumeText(mergeResume(profile, pivot.resumes.en!, pivot.fields.filter((f) => f.lang === 'en')), 'zh')).toContain(COMPANY);
+    expect(entriesIn(mergeResume(profile, pivot.resumes.en!, pivot.fields.filter((f) => f.lang === 'en')).fields, 'experience', 'zh').some((e) => e.fields.some((f) => f.value === COMPANY))).toBe(true);
   });
   it('简历里识别出了同一种语言、同一个链接：不出现两份，留手动填的', () => {
     const resume = { ...pivot.resumes.zh!, text: `${pivot.resumes.zh!.text}\n英语 CET-6 602\n${pivot.formInfo!.linkedin}` };
@@ -410,11 +419,11 @@ describe('照原简历的写法排', () => {
       ['PROJECTS', 'Survey Toolkit〔|〕Lead〔〕', 'Built a sampler'],
     ]);
   });
-  it('存成定稿再拆回来填网申：每一格都和「我的资料」一样', () => {
+  it('存成定稿再拆回来填网申：每一格都和「我的资料」一样；资料里漏识别的起止时间照纸上的补上', () => {
     const doc = startDraft(profile, 'zh').doc;
     const job = { resumeFile: { id: 'f', name: 'a.pdf', type: 'application/pdf' }, finalResume: { doc, basis: 'x', fileId: 'f', savedAt: '' } } as unknown as Job;
     const pick = (p: Profile) => p.fields.filter((x) => ['education', 'experience', 'award'].includes(x.section) && x.value.trim()).map((x) => `${x.section}.${x.index}.${x.key}=${x.value}`).sort();
-    expect(pick(profileForFill(profile, 'zh', job))).toEqual(pick(legacyView(profile, 'zh')));
+    expect(pick(profileForFill(profile, 'zh', job))).toEqual([...pick(legacyView(profile, 'zh')), 'education.1.end=2023.06', 'education.1.start=2019.09'].sort());
   });
 });
 

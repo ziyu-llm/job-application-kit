@@ -1,14 +1,16 @@
-// 改简历页纸上的那一份（v0.3 任务单 18）：由「我的资料」拼出来，之后用户直接在上面改，只影响这个岗位，不写回资料。
+// 改简历页纸上的那一份（v0.3 任务单 18）：照导入的原简历排（任务单 20，ADR 0012；没导入过的由「我的资料」拼），之后用户直接在上面改，只影响这个岗位，不写回资料。
 // 草稿随改随存；点「保存定稿」「导出 PDF」才换掉定稿。岗位里存的是 resumeDraft 和 finalResume。
 import type { Lang } from './common';
 import { changeDecision, type Job, type TailoringChange } from './job';
 import type { FieldSection, Profile } from './profile';
-import { composedText, composeResume, entryText, resumeText, SECTION_ORDER, type ComposedResume, type ResumeLine } from './resume-doc';
+import { composedText, composeResume, entryText, layoutResume, resumeOf, resumeText, SECTION_ORDER, type ComposedResume, type ResumeLine } from './resume-doc';
 import { withoutBullet } from './tailor-map';
 
 /** 纸上一行。id 一直不变，合并、撤销、连线都靠它；fieldIds 是它来自资料里的哪几格，用户自己加的是空的 */
 export type PaperLine = { id: string } & ResumeLine;
-export interface PaperSection { section: FieldSection; title: string; items: PaperLine[] }
+export interface PaperSection { section: FieldSection; title: string; items: PaperLine[]; /** 照原文排的段才有（ResumeSection.key） */ key?: string }
+/** 一份草稿里认段用的：照原文排的一类可以有几段，用 key；以前按类别拼的一类一段 */
+export const sectionKey = (s: Pick<PaperSection, 'section' | 'key'>): string => s.key ?? s.section;
 export interface PaperDoc { lang: Lang; name: string; contact: { id: string; text: string }[]; sections: PaperSection[] }
 
 /** 一条建议落在纸上哪几行：lines 是改之前的样子，next 是采用以后的样子（空 = 删掉） */
@@ -26,6 +28,8 @@ export interface ResumeDraft {
  * 读存着的草稿都要过一遍，这样以前按平常先后存的，打开时也照原简历的先后。
  */
 export function inSectionOrder(draft: ResumeDraft, order: readonly FieldSection[]): ResumeDraft {
+  // 照原文排的草稿本来就是原文的先后
+  if (draft.doc.sections.some((s) => s.key)) return draft;
   const rank = (s: FieldSection) => { const i = order.indexOf(s); return i < 0 ? SECTION_ORDER.indexOf(s) + order.length : i; };
   const sections = draft.doc.sections.toSorted((a, b) => rank(a.section) - rank(b.section));
   return sections.every((s, i) => s === draft.doc.sections[i]) ? draft : { ...draft, doc: { ...draft.doc, sections } };
@@ -35,8 +39,14 @@ export interface FinalResume { doc: PaperDoc; basis: string; fileId: string; sav
 
 const newId = () => crypto.randomUUID().slice(0, 8);
 const copy = <T>(value: T): T => structuredClone(value);
-/** 会印在简历上的内容的指纹。只用来比变没变。各段按平常的先后算：只是改成照原文的先后排，不算资料变了 */
+const hashOf = (text: string) => { let hash = 5381; for (const char of text) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0; return hash.toString(36); };
+/**
+ * 会印在简历上的内容的指纹。只用来比变没变。照原文排的（ADR 0012）以「o:」开头，只看导入的原文和识别结果，
+ * 所以改「我的资料」不算变，重新导入了简历才算；以前按条目拼的草稿是旧写法，和它比一定不一样，改简历页据此提示换成照原文排。
+ * 没导入过的照旧由条目拼：各段按平常的先后算，只是改成照原文的先后排，不算资料变了
+ */
 export function paperBasis(profile: Profile, lang: Lang): string {
+  const layout = layoutResume(profile, lang); if (layout) return `o:${hashOf(composedText(layout))}`;
   const resume = composeResume(profile, lang); let hash = 5381;
   // 段标题照原简历的叫法（2026-12-17），只是写法，不算资料变了
   const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section)).map((s) => ({ ...s, title: s.section }));
@@ -88,9 +98,9 @@ function locate(doc: PaperDoc, before: string, after: string | null): PaperMark 
 
 /** 由资料拼一份，建议落到各行上；以前做过的决定照样算数 */
 export function startDraft(profile: Profile, lang: Lang, job?: Pick<Job, 'tailoring' | 'progress'>): ResumeDraft {
-  const resume = composeResume(profile, lang);
+  const resume = resumeOf(profile, lang);
   const doc: PaperDoc = { lang, name: resume.name, contact: resume.contact.map((text, n) => ({ id: `c${n}`, text })),
-    sections: resume.sections.map(({ section, title, items }) => ({ section, title, items: items.map((x, n): PaperLine => { const id = `${section}${n}`;
+    sections: resume.sections.map(({ section, title, items, key }) => ({ section, title, ...(key ? { key } : {}), items: items.map((x, n): PaperLine => { const id = key ? `${key}-${n}` : `${section}${n}`; // 不用「.」：纸上用「行号.字段」认位置
       if (x.kind === 'entry') return { ...x, id };
       const { raw: _, ...line } = x; return { ...line, id }; }) })) };
   let draft: ResumeDraft = { doc, marks: {}, done: {}, basis: paperBasis(profile, lang) };
@@ -145,7 +155,7 @@ export function reopenOnPaper(draft: ResumeDraft, id: string): ResumeDraft {
   const later = Object.keys(draft.done).filter((other) => other === id || (draft.done[other]!.use && (draft.done[other]!.n ?? 0) > (past.n ?? 0) && [...touches(draft, other)].some((x) => ids.has(x))));
   for (const other of later) for (const x of touches(draft, other)) ids.add(x);
   const done = Object.fromEntries(Object.entries(draft.done).filter(([key]) => !later.includes(key)));
-  const section = sectionOf(draft.doc, mark.next[0]?.id ?? first) ?? draft.doc.sections.find((s) => s.items.some((x) => x.id === past.after)) ?? draft.doc.sections.find((s) => first.startsWith(s.section));
+  const section = sectionOf(draft.doc, mark.next[0]?.id ?? first) ?? draft.doc.sections.find((s) => s.items.some((x) => x.id === past.after)) ?? draft.doc.sections.find((s) => first.startsWith(s.key ? `${s.key}-` : s.section));
   if (!section) return draft;
   const here = section.items.findIndex((x) => ids.has(x.id)); const rest = section.items.filter((x) => !ids.has(x.id));
   rest.splice(here >= 0 ? here : section.items.findIndex((x) => x.id === past.after) + 1, 0, ...copy(past.was));
@@ -193,17 +203,17 @@ export function removePaperLine(doc: PaperDoc, id: string): PaperDoc {
 export function mergeDraft(base: ResumeDraft, mine: ResumeDraft, theirs: ResumeDraft): ResumeDraft {
   const keys = <T>(b: Record<string, T>, m: Record<string, T>, t: Record<string, T>) => Object.fromEntries([...new Set([...Object.keys(m), ...Object.keys(t)])]
     .map((k) => [k, !same(m[k], b[k]) ? m[k] : t[k]] as const).filter((x): x is [string, T & {}] => x[1] !== undefined));
-  const mineOnly = mine.doc.sections.filter((s) => !theirs.doc.sections.some((x) => x.section === s.section) && !base.doc.sections.some((x) => x.section === s.section));
+  const mineOnly = mine.doc.sections.filter((s) => !theirs.doc.sections.some((x) => sectionKey(x) === sectionKey(s)) && !base.doc.sections.some((x) => sectionKey(x) === sectionKey(s)));
   // 只有我这边有的段，放在我这边排在它前面的那段后面
   const sections = [...theirs.doc.sections];
   for (const s of mineOnly) {
-    const before = mine.doc.sections.slice(0, mine.doc.sections.indexOf(s)).findLast((x) => sections.some((y) => y.section === x.section));
-    sections.splice(before ? sections.findIndex((y) => y.section === before.section) + 1 : 0, 0, { ...s, items: [] });
+    const before = mine.doc.sections.slice(0, mine.doc.sections.indexOf(s)).findLast((x) => sections.some((y) => sectionKey(y) === sectionKey(x)));
+    sections.splice(before ? sections.findIndex((y) => sectionKey(y) === sectionKey(before)) + 1 : 0, 0, { ...s, items: [] });
   }
   return { ...theirs, basis: mine.basis !== base.basis ? mine.basis : theirs.basis, doc: {
     ...theirs.doc, name: mine.doc.name !== base.doc.name ? mine.doc.name : theirs.doc.name,
     contact: mergeList(base.doc.contact, mine.doc.contact, theirs.doc.contact),
-    sections: sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => x.section === s.section)?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
+    sections: sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => sectionKey(x) === sectionKey(s))?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
   }, marks: keys(base.marks, mine.marks, theirs.marks), done: keys(base.done, mine.done, theirs.done) };
 }
 /** 这一行属于哪段经历的标题行 */
@@ -265,7 +275,7 @@ export function carryOver(base: ResumeDraft, mine: ResumeDraft, fresh: ResumeDra
 export function printable(doc: PaperDoc): ComposedResume {
   const t = (text: string) => text.replace(/\s+/g, ' ').trim();
   return { lang: doc.lang, name: t(doc.name), contact: doc.contact.map((c) => t(c.text)).filter(Boolean),
-    sections: doc.sections.map(({ section, title, items }) => ({ section, title, items: items.map(({ id: _, ...x }) => (x.kind === 'entry' ? { ...x, org: t(x.org), role: t(x.role), date: t(x.date), ...(x.place !== undefined ? { place: t(x.place) } : {}) } : { ...x, text: t(x.text) }))
+    sections: doc.sections.map(({ section, title, items, key }) => ({ section, title, ...(key ? { key } : {}), items: items.map(({ id: _, ...x }) => (x.kind === 'entry' ? { ...x, org: t(x.org), role: t(x.role), date: t(x.date), ...(x.place !== undefined ? { place: t(x.place) } : {}) } : { ...x, text: t(x.text) }))
       .filter((x) => (x.kind === 'entry' ? x.org || x.role || x.date || x.place : x.text)) })).filter((s) => s.items.length) };
 }
 export const samePaper = (a: PaperDoc, b: PaperDoc): boolean => a.lang === b.lang && composedText(printable(a)) === composedText(printable(b));
@@ -275,7 +285,7 @@ export function finalFileName(name: string, company: string): string {
   return `${[clean(name) || '简历', clean(company)].filter(Boolean).join('_')}.pdf`;
 }
 /** 纸上有没有能改的：资料里填过、识别出来过内容 */
-export const hasPaper = (profile: Profile, lang: Lang): boolean => composeResume(profile, lang).sections.length > 0 && !!resumeText(profile, lang).trim();
+export const hasPaper = (profile: Profile, lang: Lang): boolean => resumeOf(profile, lang).sections.length > 0 && !!resumeText(profile, lang).trim();
 
 // ---------- 存进岗位 ----------
 

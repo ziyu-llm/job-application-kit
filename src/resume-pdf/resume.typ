@@ -56,10 +56,11 @@
 // 段标题下面的横线贴着标题，和下一行字隔开（2026-12-16：原来横线离下一行的字只有不到 1pt）
 #let rule = 1pt
 #for s in d.sections {
-  block(above: base + 4pt - 11.7pt, below: rule + if zh { 6pt } else { 4.6pt }, sticky: true, width: 100%, {
+  // 原文写在第一个段标题前面的内容（ADR 0012）不印标题
+  if s.title != "" { block(above: base + 4pt - 11.7pt, below: rule + if zh { 6pt } else { 4.6pt }, sticky: true, width: 100%, {
     text(size: 12pt, weight: "bold", s.title)
     place(bottom, dy: rule, line(length: 100%, stroke: 0.5pt))
-  })
+  }) }
   for it in s.items {
     if it.kind == "entry" { entry(it) }
     else if it.kind == "bullet" { list(row(it)) }

@@ -62,7 +62,7 @@ export function UnrecognizedCard({ profile, lang, lines, onAdd, onIgnore }: { pr
     const { section, entry, key } = there[Number(at)]!; const old = entry.fields.find(field => field.key === key)?.value ?? '';
     onAdd({ kind: 'entry', section, entry, draft: { [key]: [old, line].filter(Boolean).join('\n') }, line });
   }
-  return <section className="tile" id="me-unrecognized" aria-label="未识别的内容"><div className="sh"><h3>未识别的内容</h3><span className="sub">{lines.length} 行，未填入资料，生成内容时不会用到</span><button type="button" className="lnk" onClick={() => onIgnore(lines)}>全部忽略</button></div>
+  return <section className="tile" id="me-unrecognized" aria-label="未识别的内容"><div className="sh"><h3>未识别的内容</h3><span className="sub">{lines.length} 行，仍在简历上，但填写网申时用不到</span><button type="button" className="lnk" onClick={() => onIgnore(lines)}>全部忽略</button></div>
     <ul className="missed">{lines.map((line, index) => <li key={`${index}.${line}`}><p>{line}</p>
       <select aria-label={`把「${line}」添加到`} value="" onChange={event => { if (event.target.value) choose(line, event.target.value); }}><option value="">添加到…</option>
         {there.length > 0 && <optgroup label="现有内容">{there.map((one, at) => <option value={`there:${at}`} key={at}>{one.name}</option>)}</optgroup>}

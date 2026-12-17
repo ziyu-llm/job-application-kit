@@ -25,6 +25,8 @@ const bundle = await build({ root, configFile: false, logLevel: 'error', build: 
 const seedFile = join(work, 'seed.mjs'); writeFileSync(seedFile, [bundle].flat()[0].output[0].code); const profile = structuredClone((await import(seedFile)).profile);
 const resume = readFileSync(join(root, 'tests/fixtures/resumes/data.zh.pdf')).toString('base64'); profile.resumes.zh.file = { id: 'default', name: '默认简历.pdf', type: 'application/pdf' };
 const withPhone = (phone) => ({ ...profile, fields: profile.fields.map((f) => f.section === 'basic' && f.key === 'phone' ? { ...f, value: phone } : f) });
+// 简历照原文排（ADR 0012）：改资料不提醒重新生成，重新导入了简历才提醒。这里模拟重新导入一份多了一行的简历，电话也换了
+const reimported = (extra) => { const p = withPhone('139-0000-0001'); return { ...p, resumes: { ...p.resumes, zh: { ...p.resumes.zh, text: `${p.resumes.zh.text}\n${extra}` } } }; };
 
 // 「工作内容」换成多行的框，一整段才放得进
 const form = readFileSync(join(root, 'scripts/overlay/apply.html'), 'utf8').replace('const field = (name) => `', "const field = (name) => /内容|描述/.test(name) ? `<label>${name}<textarea></textarea></label>` : `");
@@ -52,11 +54,12 @@ try {
   const before = { a: await jobOf('a'), b: await jobOf('b') }; const bytes = { a: await stored(`resumeFile:${before.a.resumeFile.id}`), b: await stored(`resumeFile:${before.b.resumeFile.id}`) };
 
   // ---- 资料变了
-  await put({ profile: { ...profile, formInfo: { ...profile.formInfo, expectedSalary: '30k' } } }); await go('a'); check('只改期望薪资：不提醒', !(await text()).includes('「我的资料」有更新'));
-  await put({ profile: withPhone('139-0000-0001') }); check('改了电话：开着的页面也提醒', !!await until(async () => (await text()).includes('「我的资料」有更新'))); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-1-reminder.png`));
+  await put({ profile: { ...profile, formInfo: { ...profile.formInfo, expectedSalary: '30k' } } }); await go('a'); check('只改期望薪资：不提醒', !(await text()).includes('有更新'));
+  await put({ profile: withPhone('139-0000-0001') }); await sleep(800); check('改了电话：改简历页不提醒（简历照原文排）', !(await text()).includes('有更新'));
+  await put({ profile: reimported('爱好：徒步') }); check('重新导入了简历：开着的页面也提醒', !!await until(async () => (await text()).includes('导入的简历有更新'))); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-1-reminder.png`));
   for (const width of [1000, 760]) { await size(page, width, 900); await sleep(250); check(`　　宽 ${width} 没有横向滚动`, await page.ev('document.documentElement.scrollWidth <= innerWidth')); await page.shot(join(out, `${theme}-1-w${width}.png`)); } await size(page, 1440, 900);
   const after = { a: await jobOf('a'), b: await jobOf('b') }; check('定稿的内容和文件都没变', ['a', 'b'].every((id) => JSON.stringify(after[id].finalResume) === JSON.stringify(before[id].finalResume)) && await stored(`resumeFile:${before.a.resumeFile.id}`) === bytes.a);
-  await click('保持不变'); await sleep(600); await go('a'); check('保持不变：刷新后不再提醒', !(await text()).includes('「我的资料」有更新'));
+  await click('保持不变'); await sleep(600); await go('a'); check('保持不变：刷新后不再提醒', !(await text()).includes('有更新'));
 
   // ---- 两张网申表同时填
   const says = async (tab) => await Promise.race([(async () => (await chrome.overlay(tab))?.ev("document.querySelector('.popb').innerText.replace(/\\s+/g, ' ')"))().catch(() => ''), sleep(1500)]) ?? ''; const shows = (tab, words, ms = 15000) => until(async () => (await says(tab)).includes(words), ms); const tap = (tab, words) => until(() => chrome.press(tab, words));
@@ -65,7 +68,7 @@ try {
   const sent = (tab) => tab.ev("(async () => { const f = document.querySelector('[name=resume]').files[0]; if (!f) return null; const h = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()); return { name: f.name, hash: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('') }; })()");
   const tabs = { a: await openForm('a'), b: await openForm('b'), none: await openForm('none') };
   check('浮窗写明传的是定稿', (await says(tabs.a)).includes('栖桐科技.pdf') && (await says(tabs.a)).includes('此岗位的定稿') && (await says(tabs.b)).includes('砚湖智能.pdf'), await says(tabs.a)); check('没收过的岗位：传默认简历', (await says(tabs.none)).includes('默认简历.pdf'));
-  check('印着旧电话：提醒；选过保持不变的不提醒', !!await shows(tabs.b, '定稿上仍是旧电话') && !(await says(tabs.a)).includes('仍是旧')); await sleep(400); await tabs.b.shot(join(out, `${theme}-2-overlay-old.png`)); await tabs.a.shot(join(out, `${theme}-3-overlay.png`));
+  check('印着旧电话：都提醒，不拦（导入以后才改的电话）', !!await shows(tabs.b, '定稿上仍是旧电话') && !!await shows(tabs.a, '定稿上仍是旧电话')); await sleep(400); await tabs.b.shot(join(out, `${theme}-2-overlay-old.png`)); await tabs.a.shot(join(out, `${theme}-3-overlay.png`));
   for (const tab of Object.values(tabs)) { await chrome.raw('Target.activateTarget', { targetId: tab.targetId }); await sleep(300); await tap(tab, '自动填写这一页'); }
   for (const [id, tab] of Object.entries(tabs)) check(`　　${id} 填完`, !!await shows(tab, '已填好', 90000), await says(tab));
   const got = Object.fromEntries(await Promise.all(Object.entries(tabs).map(async ([id, tab]) => [id, { ...await values(tab), file: await sent(tab) }])));
@@ -77,11 +80,11 @@ try {
   check('定稿里删掉的那段不填，别的岗位照填', !body('b').includes(gone) && body('a').includes(gone) && body('none').includes(gone)); await tabs.b.shot(join(out, `${theme}-4-filled.png`)); check('没点提交', !await tabs.a.ev('window.submitted')); for (const tab of Object.values(tabs)) await tab.close();
 
   // ---- 重新生成、撤销、换回默认
-  await go('b'); await click('用新资料重新生成'); await sleep(300); check('重新生成：电话换成新的，手动改的替换掉，删掉的那段回来', (await paper()).includes('139-0000-0001') && !(await paper()).includes('乙岗位写法') && (await paper()).includes(gone)); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-5-remade.png`));
-  await click('撤销'); await sleep(300); check('撤销：都回来了，提醒也回来', (await paper()).includes('乙岗位写法') && !(await paper()).includes('139-0000-0001') && (await text()).includes('「我的资料」有更新')); await sleep(600); check('定稿一直没动', JSON.stringify((await jobOf('b')).finalResume) === JSON.stringify(before.b.finalResume));
-  await put({ profile: withPhone('139-0000-0002') }); await go('a'); check('资料又变了：再提醒', (await text()).includes('「我的资料」有更新'));
+  await go('b'); await click('重新生成'); await sleep(300); check('重新生成：照新导入的简历排，手动改的替换掉，删掉的那段回来', (await paper()).includes('爱好：徒步') && !(await paper()).includes('乙岗位写法') && (await paper()).includes(gone)); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-5-remade.png`));
+  await click('撤销'); await sleep(300); check('撤销：都回来了，提醒也回来', (await paper()).includes('乙岗位写法') && !(await paper()).includes('爱好：徒步') && (await text()).includes('导入的简历有更新')); await sleep(600); check('定稿一直没动', JSON.stringify((await jobOf('b')).finalResume) === JSON.stringify(before.b.finalResume));
+  await put({ profile: reimported('爱好：徒步、摄影') }); await go('a'); check('又导入了一次：再提醒', (await text()).includes('导入的简历有更新'));
   // 重新生成过建议的，草稿已经换掉，只剩定稿
-  await put({ packs: (await stored('packs')).map(({ resumeDraft, ...one }) => (one.id === 'a' ? one : { ...one, ...(resumeDraft ? { resumeDraft } : {}) })) }); await go('a'); check('有定稿、没有草稿：也提醒', (await text()).includes('定稿仍是原来的内容') && (await paper()).includes('139-0000-0002')); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-6-final-old.png`));
+  await put({ packs: (await stored('packs')).map(({ resumeDraft, ...one }) => (one.id === 'a' ? one : { ...one, ...(resumeDraft ? { resumeDraft } : {}) })) }); await go('a'); check('有定稿、没有草稿：也提醒，纸上照新导入的简历排', (await text()).includes('定稿仍是原来的内容') && (await paper()).includes('爱好：徒步、摄影')); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot(join(out, `${theme}-6-final-old.png`));
   await click('保持不变'); await sleep(600); await go('a'); check('　　保持不变：刷新后不再提醒，定稿没动', !(await text()).includes('定稿仍是原来的内容') && JSON.stringify((await jobOf('a')).finalResume) === JSON.stringify(before.a.finalResume));
   await click('恢复默认简历'); await sleep(500); const plain = await openForm('a'); check('恢复默认后：传默认简历，没有定稿的提醒', (await says(plain)).includes('默认简历.pdf') && !(await says(plain)).includes('仍是旧')); await tap(plain, '自动填写这一页'); await shows(plain, '已填好', 90000); check('　　经历照「我的资料」', !JSON.stringify(await values(plain)).includes('甲岗位') && (await sent(plain))?.hash === hash(resume));
   check('页面没有报错', chrome.problems.length === 0, chrome.problems.slice(0, 3).join(' | '));

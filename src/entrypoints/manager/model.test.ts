@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { pivot } from '../../../tests/fixtures/personas/pivot';
-import { addEntry, entriesIn, entryToRemove, inOrder, monthNumber, ownEntries, profileToSources, putBackFields, resumeText, saveEntry, type Lang, type Profile, type ProfileField, type ResumeDoc } from '../../contracts';
+import { addEntry, composedText, composeResume, entriesIn, entryToRemove, inOrder, monthNumber, ownEntries, profileToSources, putBackFields, resumeText, saveEntry, type Lang, type Profile, type ProfileField, type ResumeDoc } from '../../contracts';
 import { deleteResume, sameResumeText } from './model';
 import { compareResume, mergeResume } from './resume-merge';
 import { addSkills, removeSkill, skillGroups } from './skills';
@@ -33,7 +33,7 @@ describe('第一次导入', () => {
     // 问完再选用简历里的；中途删掉的不会加回来
     const gone = { ...next, fields: next.fields.filter(f => f.section !== 'award') };
     const picked = mergeResume(gone, gone.resumes.zh!, found, { [asked[0]!.id]: true, [asked[1]!.id]: false }, true);
-    expect(value(picked, 'zh.basic.0.name')).toBe('许若澜'); expect(resumeText(picked, 'zh')).toContain('助理研究员'); expect(picked.fields.some(f => f.section === 'award')).toBe(false);
+    expect(value(picked, 'zh.basic.0.name')).toBe('许若澜'); expect(picked.fields.some(f => f.value === '助理研究员')).toBe(true); expect(picked.fields.some(f => f.section === 'award')).toBe(false);
   });
   it('再导入英文简历：共用的电话写法不同就问，默认不改；中文的一项不动', () => {
     const zhOnly: Profile = { ...pivot, resumes: { zh: pivot.resumes.zh }, fields: pivot.fields.filter(f => f.lang !== 'en') };
@@ -58,7 +58,7 @@ describe('更换简历', () => {
     expect(value(next, 'zh.project.0.end')).toBe('2026.12'); expect(ownEntries(next.fields, 'project', 'zh')).toHaveLength(2);
     expect(next.resumes.zh!.text).toBe(resume.text); expect(resumeText(next, 'en')).toBe(resumeText(pivot, 'en'));
     const all = mergeResume(pivot, resume, found, Object.fromEntries(asked.map(d => [d.id, true]))); expect(ownEntries(all.fields, 'project', 'zh')).toHaveLength(1);
-    const none = mergeResume(pivot, resume, found, Object.fromEntries(asked.map(d => [d.id, false]))); expect(resumeText(none, 'zh')).toBe(resumeText(pivot, 'zh'));
+    const none = mergeResume(pivot, resume, found, Object.fromEntries(asked.map(d => [d.id, false]))); expect(composedText(composeResume(none, 'zh'))).toBe(composedText(composeResume(pivot, 'zh')));
   });
   it('手动改过的：新简历还是改之前的写法就不问；写法也变了才问，默认留手动的', () => {
     const edited = saveEntry(pivot, ownEntries(pivot.fields, 'project', 'zh')[0]!, 'zh', { end: '2027.01' });
@@ -88,8 +88,10 @@ describe('一条一条改', () => {
     const shared: Profile = { ...pivot, fields: [...pivot.fields, { id: 'shared.project.0.link', section: 'project', index: 0, key: 'link', value: 'https://p.example.com', lang: 'shared', quote: '' }] };
     const entry = ownEntries(shared.fields, 'project', 'zh')[0]!; const gone = entryToRemove(shared, entry, 'zh'); expect(gone.some(f => f.key === 'link')).toBe(false);
     const after = { ...shared, fields: shared.fields.filter(f => !gone.includes(f)) };
-    expect(resumeText(after, 'en')).toContain('p.example.com'); expect(resumeText(after, 'zh')).not.toContain('政务问答');
-    expect(resumeText(putBackFields(after, gone), 'zh')).toBe(resumeText(shared, 'zh'));
+    // 简历照原文排（ADR 0012），这里看「我的资料」的条目
+    const names = (q: Profile, lang: 'zh' | 'en') => ownEntries(q.fields, 'project', lang).map(e => e.fields.find(f => f.key === 'name')?.value);
+    expect(after.fields.some(f => f.id === 'shared.project.0.link')).toBe(true); expect(names(after, 'zh').join()).not.toContain('政务问答');
+    expect(names(putBackFields(after, gone), 'zh')).toEqual(names(shared, 'zh'));
   });
   it('加的经历按时间插进去，简历里原来的先后不动；没写时间的在最后', () => {
     let p = addEntry(pivot, 'experience', 'zh', { company: '甲', start: '2025.12' }); p = addEntry(p, 'experience', 'zh', { company: '乙' });

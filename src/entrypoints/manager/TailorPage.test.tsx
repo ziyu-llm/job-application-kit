@@ -3,9 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { changeDecision, progressOf, sourceId, type EngineApi, type Job, type Profile, type ProfileField, type TailoringResult } from '../../contracts';
+import { changeDecision, progressOf, sourceId, startDraft, type EngineApi, type Job, type Profile, type ProfileField, type TailoringResult } from '../../contracts';
 import { readJobs, readProfile, readResumeFile, updateJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { eng } from '../../../tests/fixtures/personas/eng';
+import { layoutZh } from '../../../tests/fixtures/layout-zh';
 import { App } from './App';
 
 const print = vi.fn(async (resume: unknown): Promise<{ pdf?: Uint8Array; missing?: string[] }> => ({ pdf: new TextEncoder().encode(JSON.stringify(resume)) }));
@@ -14,7 +15,8 @@ vi.mock('../../resume-pdf', () => ({ createResumePrinter: () => ({ print: (resum
 let host: HTMLDivElement; let root: Root;
 const buildTailoring = vi.fn(); const engine = { buildTailoring } as unknown as EngineApi;
 const rows = ['参与内部 LLM 应用平台的后端开发，技术栈为 Go、MySQL、Redis', '编写 Docker 部署脚本，供组内测试环境使用', '用 LangChain 编排提示词和输出解析，项目在 GitHub 获得 120 个 star'];
-const profile: Profile = { ...eng, fields: [
+// 中文的实习经历换成了原文里没有的，所以不带中文原文：纸上由条目拼（没导入过简历的情况）。照原文排的见最后一组
+const profile: Profile = { ...eng, resumes: { en: eng.resumes.en }, fields: [
   ...eng.fields.filter(f => !(f.section === 'experience' && f.lang === 'zh')),
   ...Object.entries({ company: '云帆智能', title: '后端开发实习生', start: '2025.07', end: '2025.10', description: rows.map(r => `- ${r}`).join('\n') })
     .map(([key, value]): ProfileField => ({ id: `zh.experience.0.${key}`, section: 'experience', index: 0, key, value, quote: value, lang: 'zh' })),
@@ -147,6 +149,14 @@ describe('预览、定稿、导出', () => {
     expect(host.textContent).toContain('定稿已保存，'); expect(host.querySelector('.jobfile')!.textContent).toContain('这个岗位的定稿'); await click('预览 PDF'); expect(print).toHaveBeenCalledTimes(1); expect(host.querySelector('iframe')).not.toBeNull(); await click('返回修改');
     await type(cell('刚改的'), '又改了'); expect(host.textContent).toContain('草稿已自动保存，尚未存为定稿');
   });
+  it('「下载」拿到的就是网申时会传的那个文件，逐字节相同（任务单 20）', async () => {
+    const files = download(); const blobs: Blob[] = []; vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { blobs.push(blob as Blob); return 'blob:x'; });
+    await open(jobOf('a')); await click('保存定稿'); await wait(30); const job = await saved();
+    await act(async () => host.querySelector<HTMLButtonElement>('.jobfile [aria-label^="下载网申上传的简历"]')!.click()); await wait();
+    expect(files.at(-1)).toBe(job.resumeFile!.name);
+    const stored = atob((await readResumeFile(job.resumeFile!.id))!); const got = new Uint8Array(await blobs.at(-1)!.arrayBuffer());
+    expect(String.fromCharCode(...got)).toBe(stored); expect(blobs.at(-1)!.type).toBe('application/pdf');
+  });
   it('自己选过专用文件的，先问再换', async () => {
     await open(jobOf('a')); const picker = host.querySelector<HTMLInputElement>('[aria-label="选择这个岗位的简历文件"]')!; Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['改好的'], '专用.pdf', { type: 'application/pdf' })] });
     await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(20); await click('保存定稿'); expect(host.querySelector('dialog')!.textContent).toContain('专用.pdf'); expect((await saved()).resumeFile!.name).toBe('专用.pdf');
@@ -184,5 +194,24 @@ describe('「我的资料」变了', () => {
   });
   it('只改网申常用资料、开放题，不提醒', async () => {
     await open(jobOf('a')); await click('保存定稿'); await wait(30); await act(async () => { const now = await readProfile(); await writeProfile({ ...now, formInfo: { ...now.formInfo, expectedSalary: '30k' }, thoughts: [] }); }); await wait(20); expect(reminder()).toBe('');
+  });
+});
+
+describe('照原简历的段和行排（任务单 20）', () => {
+  const titles = () => [...paper().querySelectorAll('h4')].map(e => e.textContent);
+  const section = (title: string) => [...paper().querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title)!;
+  it('纸上的段和段标题照原文；技能和语言在同一段', async () => {
+    await open(jobOf('a', { lang: 'zh' }), layoutZh);
+    expect(titles()).toEqual(['教育背景', '实践经历', '科研经历', '专业技能']);
+    expect(section('专业技能').textContent).toContain('语言：英语（雅思 7.0），普通话（母语）');
+    expect(section('教育背景').textContent).toContain('荣誉奖项：校级一等奖学金，数学建模省赛二等奖');
+  });
+  it('以前按类别拼的草稿：提示一次，点「重新生成」换成照原文排，能撤销', async () => {
+    const old = startDraft({ ...layoutZh, resumes: {} }, 'zh');
+    await open(jobOf('a', { lang: 'zh', resumeDraft: old }), layoutZh);
+    expect(host.textContent).toContain('简历现在照你导入的原简历分段排，这份还是以前按类别拼的。');
+    expect(titles()).not.toContain('实践经历');
+    await click('重新生成'); expect(titles()).toEqual(['教育背景', '实践经历', '科研经历', '专业技能']);
+    expect(host.textContent).not.toContain('这份还是以前按类别拼的');
   });
 });

@@ -129,9 +129,9 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
     {lowScore !== null && !tailoring && <p className="warn tipline">{lowExperienceMessage(lowScore)}</p>}
     {blanks > 0 && <p className="warn tipline">简历里有 {blanks} 处【填：…】，提交前请补充或删除。</p>}
     {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
-    {ready && updated && <div className="tile rem" role="status"><p>「我的资料」有更新，这份简历仍是原来的内容。<span className="sub">重新生成后，已采用的建议保留，手动修改的内容会被替换，可撤销。</span></p>
-      <button type="button" className="btn" disabled={generating} onClick={() => keep(lang, basis)}>保持不变</button><button type="button" className="btn pri" disabled={generating} onClick={() => { undoable('已用新资料重新生成', state.edit(rebuildDraft(profile, job, state.current()))); setCurrentId(undefined); }}>用新资料重新生成</button></div>}
-    {ready && finalOld && <div className="tile rem" role="status"><p>「我的资料」有更新，定稿仍是原来的内容。<span className="sub">下方简历使用新资料，保存定稿后，网申才会使用这一份。</span></p><button type="button" className="btn" disabled={busy} onClick={() => keep(finalLang, finalBasis)}>保持不变</button></div>}
+    {ready && updated && <div className="tile rem" role="status"><p>{UPDATED[updateKind(draft.basis, basis)]}<span className="sub">重新生成后，已采用的建议保留，手动修改的内容会被替换，可撤销。</span></p>
+      <button type="button" className="btn" disabled={generating} onClick={() => keep(lang, basis)}>保持不变</button><button type="button" className="btn pri" disabled={generating} onClick={() => { undoable(updateKind(draft.basis, basis) === 'profile' ? '已用新资料重新生成' : '已重新生成', state.edit(rebuildDraft(profile, job, state.current()))); setCurrentId(undefined); }}>{updateKind(draft.basis, basis) === 'profile' ? '用新资料重新生成' : '重新生成'}</button></div>}
+    {ready && finalOld && <div className="tile rem" role="status"><p>{FINAL_UPDATED[updateKind(final!.basis, finalBasis)]}<span className="sub">{updateKind(final!.basis, finalBasis) === 'profile' ? '下方简历使用新资料' : '下方简历是重新排的'}，保存定稿后，网申才会使用这一份。</span></p><button type="button" className="btn" disabled={busy} onClick={() => keep(finalLang, finalBasis)}>保持不变</button></div>}
     {hidden > 0 && <div className="tile rem" role="status"><p>有 {hidden} 条建议与现在的资料不符，已隐藏。</p><button type="button" className="btn" disabled={generating} onClick={askRedo}>重新生成</button></div>}
     {!ready ? <section className="tile"><div className="empty none"><b>请先填写{LANGUAGE[lang]}资料</b>{hasResume(profile, lang) && <p>{LANGUAGE[lang]}简历尚未识别出内容，请重新识别或手动填写。</p>}
       <button type="button" className="btn pri big2" onClick={() => navigate({ page: 'resume', lang })}>前往我的资料</button>
@@ -168,6 +168,13 @@ function download(file: File) {
 }
 
 /** 真 PDF，用 Chrome 自带的阅读器打开 */
+/**
+ * 拼草稿时的指纹和现在的不一样，是哪种变化：照原文排的指纹以「o:」开头（ADR 0012）。
+ * 旧草稿是按类别拼的 → layout：简历改成照原简历排了；都是照原文排的 → imported：重新导入了简历；都由条目拼 → profile
+ */
+const updateKind = (then: string, now: string): 'layout' | 'imported' | 'profile' => (!now.startsWith('o:') ? 'profile' : then.startsWith('o:') ? 'imported' : 'layout');
+const UPDATED = { layout: '简历现在照你导入的原简历分段排，这份还是以前按类别拼的。', imported: '导入的简历有更新，这份简历仍是原来的内容。', profile: '「我的资料」有更新，这份简历仍是原来的内容。' } as const;
+const FINAL_UPDATED = { layout: '简历现在照你导入的原简历分段排，定稿还是以前按类别拼的。', imported: '导入的简历有更新，定稿仍是原来的内容。', profile: '「我的资料」有更新，定稿仍是原来的内容。' } as const;
 function PdfPreview({ load, busy, error, onExport, onClose }: { load: () => ReturnType<ReturnType<typeof useResumePdf>>; busy: boolean; error: string; onExport: () => void; onClose: () => void }) {
   const [url, setUrl] = useState(''); const [problem, setProblem] = useState(''); const [canRetry, setCanRetry] = useState(false); const [attempt, setAttempt] = useState(0);
   useEffect(() => {

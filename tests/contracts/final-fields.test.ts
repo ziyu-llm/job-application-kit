@@ -19,12 +19,13 @@ const of = (profile: Profile, section: string, index = 0) => Object.fromEntries(
 const idOf = (doc: PaperDoc, part: string) => doc.sections.flatMap((s) => s.items).find((x) => (x.kind === 'entry' ? `${x.org} ${x.role}` : x.text).includes(part))!.id;
 
 describe.each([['algo', algo], ['data', data], ['eng', eng], ['pivot', pivot]] as const)('%s', (_name, profile) => {
-  it.each(['zh', 'en'] as const)('%s：定稿没改过时，拆回来的每一格和「我的资料」一样', (lang) => {
-    const doc = startDraft(profile, lang).doc;
-    expect(values(profileForFill(profile, lang, final(doc)), lang)).toEqual(values(legacyView(profile, lang), lang));
+  it.each(['zh', 'en'] as const)('%s：定稿没改过时，拆回来的每一格和「我的资料」一样；多出来的只有纸上印着、资料里漏识别的起止时间', (lang) => {
+    const doc = startDraft(profile, lang).doc; const want = values(legacyView(profile, lang), lang);
+    const same = (got: string[]) => { expect(want.filter((x) => !got.includes(x))).toEqual([]); expect(got.filter((x) => !want.includes(x)).filter((x) => !/\.(start|end)=/.test(x))).toEqual([]); };
+    same(values(profileForFill(profile, lang, final(doc)), lang));
     // 早先存的定稿没记各格是什么
     const old = { ...doc, sections: doc.sections.map((s) => ({ ...s, items: s.items.map(({ parts: _, ...x }) => x) })) } as PaperDoc;
-    expect(values(profileForFill(profile, lang, final(old)), lang)).toEqual(values(legacyView(profile, lang), lang));
+    same(values(profileForFill(profile, lang, final(old)), lang));
   });
 });
 
@@ -112,6 +113,15 @@ describe('「我的资料」变了', () => {
     const now = withPhone('139-0000-0001'); expect(staleContact(p, job)).toEqual([]); expect(staleContact(now, job)).toEqual(['phone']); expect(staleContact(now, base)).toEqual([]);
     expect(staleContact(withPhone('+86 136 0000 8192'), job)).toEqual([]); expect(staleContact({ ...now, fields: now.fields.map((f) => (f.key === 'email' ? { ...f, value: 'new@example.com' } : f)) }, job)).toEqual(['phone', 'email']);
     const kept = { ...job, resumeDraft: undefined, resumeKept: { zh: paperBasis(now, 'zh') } }; expect(staleContact(now, kept)).toEqual([]); expect(staleContact(withPhone('139-0000-0002'), kept)).toEqual(['phone']);
+  });
+  it('导入过原文的（照原文排，ADR 0012）：资料里的电话导入以后改了才提醒；简历上特意改的不提醒', () => {
+    const text = '许若澜\n电话：136-0000-8192 | 邮箱：ruolan.xu@example.com\n教育背景\n澄溪大学';
+    const q = { ...p, resumes: { zh: { lang: 'zh' as const, text, origin: 'pdf' as const, warnings: [], importedAt: '' } } };
+    const doc = startDraft(q, 'zh').doc; const job2 = final(doc, paperBasis(q, 'zh'));
+    expect(staleContact(q, job2)).toEqual([]);
+    const moved = { ...q, fields: q.fields.map((f) => (f.key === 'phone' ? { ...f, value: '139-0000-0001' } : f)) };
+    expect(staleContact(moved, job2)).toEqual(['phone']);
+    expect(staleContact(q, final(setPaperText(doc, { id: doc.contact[0]!.id, field: 'text' }, '电话：137-0000-0003'), job2.finalResume!.basis))).toEqual([]);
     expect(staleContact(p, final(setPaperText(job.finalResume!.doc, { id: 'c0', field: 'text' }, '电话：137-0000-0003'), job.finalResume!.basis))).toEqual([]);
   });
   it('电话、邮箱后面加了说明，也认得出是旧的', () => {

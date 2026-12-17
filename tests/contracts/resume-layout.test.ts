@@ -1,0 +1,93 @@
+// 简历照原简历的段和行（ADR 0012，任务单 20）。原文是虚构的，每句都是新写的
+import { describe, expect, it } from 'vitest';
+import { addPaperLine, composedText, layoutResume, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
+import { f, layoutEn, profileOf } from '../fixtures/layout-en';
+import { layoutZh as zh } from '../fixtures/layout-zh';
+
+const view = (p: Profile) => layoutResume(p, 'zh')!.sections.map((s) => [s.title, ...s.items.map((x) => (x.kind === 'entry' ? `# ${x.org}|${x.role}|${x.date}` : `${x.kind === 'bullet' ? '- ' : ''}${x.text}`))]);
+
+describe('简历照原简历的段和行', () => {
+  it('段、段标题、每行的先后都照原文；技能和语言写在一起的还在一起；没识别进条目的行（爱好）也在', () => {
+    expect(view(zh)).toEqual([
+      ['教育背景', '# 临川理工大学|统计学 本科|2022.09 – 2026.06', 'GPA 3.7/4.0 | 主修课程：回归分析、数据库原理', '荣誉奖项：校级一等奖学金，数学建模省赛二等奖'],
+      ['实践经历', '# 社区图书角志愿者||2023.03 – 2023.12', '- 每周整理借阅登记，按月汇总给社区'],
+      ['科研经历', '# 湖岸鸟类计数小程序|Python、SQLite|2025.02 – 2025.06', '- 搭了记录表单，给 3 位同学一起用', '- 每晚自动汇总当天的计数'],
+      ['专业技能', '编程：Python、SQL、R', '语言：英语（雅思 7.0），普通话（母语）', '爱好：长跑'],
+    ]);
+  });
+  it('姓名、联系方式取原文第一个段标题前面的', () => {
+    const r = layoutResume(zh, 'zh')!;
+    expect([r.name, r.contact]).toEqual(['程雨桐', ['电话：139-0000-2468', '邮箱：yutong.c@example.com']]);
+  });
+  it('同一类可以有几段（实践、科研都是项目），每段有自己的 key', () => {
+    const r = layoutResume(zh, 'zh')!;
+    expect(r.sections.map((s) => s.section)).toEqual(['education', 'project', 'project', 'skill']);
+    expect(new Set(r.sections.map((s) => s.key)).size).toBe(4);
+  });
+  it('标题行上剩下的字（技术栈）没对上任何一格：印在职位的位置，标明不是职位', () => {
+    const head = layoutResume(zh, 'zh')!.sections[2]!.items[0]!;
+    expect(head).toMatchObject({ kind: 'entry', role: 'Python、SQLite', free: true });
+  });
+  it('写成一行的获奖记着是获奖，填网申时能拆回一项一项', () => {
+    const awards = layoutResume(zh, 'zh')!.sections[0]!.items[2]!;
+    expect(awards).toMatchObject({ of: 'award', label: '荣誉奖项：', sep: '，', fieldIds: ['zh.award.0.award', 'zh.award.1.award'] });
+  });
+  it('每行记着来自哪几格', () => {
+    const skills = layoutResume(zh, 'zh')!.sections[3]!.items;
+    expect(skills.map((x) => x.fieldIds)).toEqual([['zh.skill.0.skills'], ['zh.language.0.name', 'zh.language.0.score', 'zh.language.1.name', 'zh.language.1.level'], []]);
+  });
+  it('发给模型的简历文字就是照原文排的这一份', () => {
+    expect(composedText(resumeOf(zh, 'zh'))).toContain('专业技能\n编程：Python、SQL、R\n语言：英语（雅思 7.0），普通话（母语）');
+  });
+  it('原文里语言本来就单独一段：照旧单独一段', () => {
+    const text = '林可\n专业技能\n编程：Python\n语言\n英语：雅思 7.0';
+    const p = profileOf('zh', text, [f('zh', 'basic', 0, 'name', '林可'), f('zh', 'skill', 0, 'skills', '编程：Python'), f('zh', 'language', 0, 'name', '英语', '英语：雅思 7.0'), f('zh', 'language', 0, 'score', '雅思 7.0', '英语：雅思 7.0')]);
+    expect(view(p)).toEqual([['专业技能', '编程：Python'], ['语言', '英语：雅思 7.0']]);
+  });
+  it('英文：经历标题行照原文摆，段标题照原文', () => {
+    const r = layoutResume(layoutEn, 'en')!;
+    expect(r.sections.map((s) => s.title)).toEqual(['Relevant Experience', 'Education', 'Technical Skills']);
+    expect(r.sections[0]!.items[0]).toMatchObject({ kind: 'entry', org: 'Kestrel Water Trust', role: 'Field Data Assistant', layout: { first: 'role', split: true } });
+    expect(r.sections[2]!.items.map((x) => [x.kind, x.kind === 'entry' ? '' : x.text])).toEqual([['bullet', 'QGIS, R'], ['bullet', 'Field sampling']]);
+  });
+  it('没导入原文、只有手动加的条目：照旧由条目拼', () => {
+    const p: Profile = { resumes: {}, thoughts: [], deepNotes: [], fields: [{ ...f('zh', 'skill', 0, 'skills', '编程：Python'), quote: '', entry: 'm1' }] };
+    expect(layoutResume(p, 'zh')).toBeNull();
+    expect(resumeOf(p, 'zh').sections.map((s) => s.title)).toEqual(['专业技能']);
+  });
+  it('在「我的资料」里手动加的一段经历不进简历', () => {
+    const p = { ...zh, fields: [...zh.fields, { ...f('zh', 'experience', 0, 'company', '手动加的公司'), quote: '', entry: 'm2' }] };
+    expect(JSON.stringify(layoutResume(p, 'zh'))).not.toContain('手动加的公司');
+  });
+});
+
+describe('照原文排的定稿拆回去填网申', () => {
+  const job = (doc: PaperDoc) => ({ resumeFile: { id: 'f', name: 'a.pdf', type: 'application/pdf' }, finalResume: { doc, basis: 'x', fileId: 'f', savedAt: '' } }) as unknown as Job;
+  const fill = (doc: PaperDoc) => profileForFill(zh, 'zh', job(doc)).fields;
+  const value = (doc: PaperDoc, section: string, index: number, key: string) => fill(doc).find((x) => x.section === section && x.index === index && x.key === key)?.value;
+  const idOf = (doc: PaperDoc, part: string) => doc.sections.flatMap((x) => x.items).find((x) => (x.kind === 'entry' ? x.org : x.text).includes(part))!.id;
+  const doc = startDraft(zh, 'zh').doc;
+  it('没改过：每一格和资料一样；技能只填技能那一行，语言、爱好不混进去；技术栈不当成角色', () => {
+    expect(value(doc, 'skill', 0, 'skills')).toBe('编程：Python、SQL、R');
+    expect(value(doc, 'project', 1, 'name')).toBe('湖岸鸟类计数小程序');
+    expect(value(doc, 'project', 1, 'role')).toBeUndefined();
+    expect(value(doc, 'project', 1, 'description')).toBe('搭了记录表单，给 3 位同学一起用\n每晚自动汇总当天的计数');
+    expect(value(doc, 'education', 0, 'gpa')).toBe('3.7/4.0'); expect(value(doc, 'education', 0, 'courses')).toBe('回归分析、数据库原理');
+    expect(fill(doc).filter((x) => x.section === 'award').map((x) => x.value)).toEqual(['校级一等奖学金', '数学建模省赛二等奖']);
+  });
+  it('改过的句子、新加的要点、删掉的句子照定稿', () => {
+    let next = setPaperText(doc, { id: idOf(doc, '每晚'), field: 'text' }, '每晚自动汇总当天的计数并发到群里');
+    [next] = addPaperLine(next, idOf(next, '每晚'), '加了离线缓存');
+    next = removePaperLine(next, idOf(next, '搭了记录表单'));
+    expect(value(next, 'project', 1, 'description')).toBe('每晚自动汇总当天的计数并发到群里\n加了离线缓存');
+  });
+  it('在技能段里新加一句：算技能', () => {
+    const [next] = addPaperLine(doc, idOf(doc, '编程'), '工具：Excel');
+    expect(value(next, 'skill', 0, 'skills')).toBe('编程：Python、SQL、R\n工具：Excel');
+  });
+});
+
+it('纸上每行的编号不带「.」：改简历页用「行号.字段」认光标在哪一格', () => {
+  const ids = startDraft(zh, 'zh').doc.sections.flatMap((s) => s.items.map((x) => x.id));
+  expect(ids.length).toBeGreaterThan(5); expect(ids.filter((id) => id.includes('.'))).toEqual([]); expect(new Set(ids).size).toBe(ids.length);
+});

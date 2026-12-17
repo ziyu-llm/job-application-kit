@@ -87,16 +87,17 @@ interface CompanyPack {
 
 **旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
 
-**简历以条目为准**（v0.3 任务单 15，ADR 0010）：资料还是扁平的 `profile.fields`，`section` + `index` 相同的是一条；手动加的一条另有 `entry` 编号。
+**条目**（v0.3 任务单 15，ADR 0010；简历的部分被 ADR 0012 替换）：资料还是扁平的 `profile.fields`，`section` + `index` 相同的是一条；手动加的一条另有 `entry` 编号。
 - `contracts/entries.ts`：`readProfile()` 用 `normalizeProfile` 把旧的几项读成条目；填网申、旧界面用 `legacyView` 换算回原来的几项（只能读，不能存），改一条用 `saveEntry`，导入和更换简历用 `manager/resume-merge.ts`。
-- `contracts/resume-doc.ts`：条目拼成简历只有 `composeResume` 一份拼法。判断有没有简历可用 `hasResume`，取文字用 `resumeText`，不要直接读 `resumes[lang].text`。改动清单对照哪份文字用 `tailoringBase`，显示出处用 `citationSources`。
+- `contracts/resume-doc.ts`：简历只用 `resumeOf`：导入过原文的照原文的段和行排（`layoutResume`，任务单 20，ADR 0012），没有的由条目拼（`composeResume`）。判断有没有简历可用 `hasResume`，取文字用 `resumeText`，不要直接读 `resumes[lang].text`。改动清单对照哪份文字用 `tailoringBase`，显示出处用 `citationSources`。
+- `layoutResume`：段标题认 `SECTION_TITLE`；每行盖住了哪几格用 `coverOf`（字段的 `quote` 在原文里的位置），记在行的 `fieldIds`。经历标题行取原文的字，时间、地点拆到右边（没识别成格子的时间用 `DATE_TAIL` 认），最多三行；原文里同一句出现两次时，键和值都一样的字段算同一段的（`sameAs`）。对不上任何一格的行带 `free`，填网申不用；标题行上剩下的字放在第二格，也带 `free`。照原文排的段带 `key`（一类可以有几段），草稿里认段用 `sectionKey`，行号是 `key-序号`（不能带「.」，纸面用「行号.字段」认光标）。指纹以「o:」开头，只看原文和识别结果。
 - 两个页面各加一条会撞同一个位置，合并时由 `separateEntries` 排开，另一页再存时 `followMoves` 跟上新位置。
 
 **在纸上改简历**（v0.3 任务单 18）：规则都在 `contracts/paper.ts`，不碰界面；`manager/useDraft.ts` 管自动保存、撤销和两个页面合并，`PaperSheet.tsx` 是纸面，`SuggestionCard.tsx` 是建议卡片和虚线。
 - `Job.resumeDraft` 是草稿（纸上的每一行有固定的 `id`，建议对到行上）；第一次改动时才存，重新生成时删掉。`Job.finalResume` 是定稿，`fileId` 和 `Job.resumeFile.id` 相同才算数，用 `finalOf(job)` 判断。
 - 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，岗位详情还在读；填网申只看定稿。
 - **比较存回来的对象用 `stableText`**：`chrome.storage` 会把对象里的格子重新排序，直接比 `JSON.stringify` 会误以为别的页面改过。组件测试里的假存储不会重排，只有真插件里看得出来。
-- 照定稿填网申（任务单 19）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写先过它。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
+- 照定稿填网申（任务单 19、20）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写先过它。每一行按 `fieldIds` 算是哪一类（照原文排的一段里可以有几类），纸上新加的跟着所在的经历或这一段走。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
 - 照原简历的写法（2026-12-17）：`composeResume` 先用 `styleOf` 从导入原文和各格的 `quote` 读出分隔符（`between`：同一行里两格之间、不含字母数字和括号、最多 3 个字）、课程的叫法（`labelBefore`）、获奖是不是带叫法写成一行、跟在哪一条后面。按段取一次，手动加的条目也照用。经历标题行的分隔符存在行的 `sep`（专业、学位之间的在 `join`）；并进别段的获奖行带 `of: 'award'`、`label`、`sep`，照定稿填网申时（`finalFields`）靠它们拆回一项一项。标题行写成字一律用 `entryText`（发给模型的简历、纸面找句子、PDF 都一样）。句首加粗的小标题只在排版时用 `leadOf` 判断，PDF（`resume.typ` 的 `row`）和纸面（`PaperSheet` 的 `<b>`）共用。
 - 经历标题行怎么摆（2026-12-17）：`styleOf` 里 `layoutOf` 看名称、职位、时间、地点（`location` 格）在原文的哪一行，存成行的 `layout`（`first`、`split`、`date`、`place`、`placeFirst`）；职位要在名称的下一行、而且那行不是要点，才算另起一行。`entryRows` 把它换成「左边一两行、右边每行放什么」，`typstDoc`、`PaperSheet`（`.lf` `.lf2` `.rt`）、`entryText` 都照它，所以纸面和 PDF 一样（try-tailor 的「经历标题行每一格」逐格量）。没有 `layout` 的照以前排。段标题用 `titlesOf`：每个字段上面最近的段标题（`SECTION_TITLE`）都一样，而且那个标题下最先出现的是这一段。段标题不进 `paperBasis` 的指纹。
 - 识别后补漏（2026-12-17）：`splitFields` 最后调 `attachLeftovers`，把紧跟在一段经历下面、带圆点、一个字都没进字段的整行接到这段的描述（教育是补充说明）。同一份简历识别两次，模型有一次把项目要点全漏了，这样不靠模型每次都对。
