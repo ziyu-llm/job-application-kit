@@ -80,7 +80,7 @@ try {
   await page.click('采用'); check('手动改过再采用：高亮马上消失、没有删除线', await page.marks() === 2 && (await page.lines()).includes(`新写法：${a}`) && !await page.ev("!!document.querySelector('.a4 del')")); await page.shot('6-accepted'); await page.key('z', 4); check('刚点完采用按 ⌘Z 也能退回', await page.marks() === 3); await page.click('采用');
   await page.click('撤销'); check('撤销：回到手动改的那句', (await page.lines()).includes(edited) && await page.marks() === 3);
   await page.point(a); await page.click('采用'); await page.tool(`新写法：${a}`, '重新查看建议'); check('重新查看建议', await page.marks() === 3 && (await page.wire()).id === 'c0');
-  for (const name of ['不采用', '采用', '采用']) await page.click(name); await sleep(900); check('全部处理完：没有残留', await page.marks() === 0 && !(await page.lines()).includes(b) && (await page.text()).includes('3 条建议已处理完') && await page.ev("document.querySelector('.wire').style.display") === 'none'); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot('7-done');
+  for (const name of ['不采用', '采用', '采用']) await page.click(name); await sleep(900); check('全部处理完：没有残留', await page.marks() === 0 && !(await page.lines()).includes(b) && (await page.text()).includes('3 条建议已处理完') && await page.ev("document.querySelector('.wire').style.display") === 'none'); await page.ev("scrollTo({ top: 0, behavior: 'instant' })"); await page.shot('7-done'); await page.click('恢复已删除的句子'); check('采用删句后能找回来', (await page.lines()).includes(b) && await page.marks() === 1); await page.click('采用'); await sleep(500);
 
   // ---- 打字
   await page.go('blank'); check('都存好了，离开时不问', asked.length === 0, asked.join()); await page.shot('8-not-generated');

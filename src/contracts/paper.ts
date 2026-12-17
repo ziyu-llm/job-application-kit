@@ -1,7 +1,7 @@
 // 改简历页纸上的那一份（v0.3 任务单 18）：由「我的资料」拼出来，之后用户直接在上面改，只影响这个岗位，不写回资料。
 // 草稿随改随存；点「保存定稿」「导出 PDF」才换掉定稿。岗位里存的是 resumeDraft 和 finalResume。
 import type { Lang } from './common';
-import { changeDecision, setChangeDecision, type Job, type TailoringChange } from './job';
+import { changeDecision, type Job, type TailoringChange } from './job';
 import type { FieldSection, Profile } from './profile';
 import { composedText, composeResume, resumeText, type ComposedResume } from './resume-doc';
 import { withoutBullet } from './tailor-map';
@@ -20,7 +20,7 @@ export interface ResumeDraft {
   doc: PaperDoc;
   marks: Record<string, PaperMark>;
   /** 处理过的建议。was：处理之前那几行的样子（可能已经手动改过），「重新查看建议」时放回去 */
-  done: Record<string, { use: boolean; was: PaperLine[]; /** 删掉的行原来在谁后面，null = 这一段的第一行 */ after: string | null }>;
+  done: Record<string, { use: boolean; was: PaperLine[]; /** 删掉的行原来在谁后面，null = 这一段的第一行 */ after: string | null; /** 第几个处理的 */ n?: number }>;
   /** 拼这份草稿时资料的样子（paperBasis），用来看资料后来变没变 */
   basis: string;
 }
@@ -110,7 +110,7 @@ export function decideOnPaper(draft: ResumeDraft, id: string, use: boolean): Res
   if (!mark || !section || !isPending(draft, id)) return draft;
   const ids = new Set(mark.lines.map((l) => l.id)); const at = section.items.findIndex((x) => ids.has(x.id));
   const was = section.items.filter((x) => ids.has(x.id));
-  const done = { ...draft.done, [id]: { use, was: copy(was), after: section.items[at - 1]?.id ?? null } };
+  const done = { ...draft.done, [id]: { use, was: copy(was), after: section.items[at - 1]?.id ?? null, n: Math.max(0, ...Object.values(draft.done).map((d) => d.n ?? 0)) + 1 } };
   if (!use) return { ...draft, done };
   const next = mark.next.map((line, n): PaperLine => {
     const now = was[n]; const before = mark.lines[n];
@@ -123,17 +123,28 @@ export function decideOnPaper(draft: ResumeDraft, id: string, use: boolean): Res
   const rest = section.items.filter((x) => !ids.has(x.id)); rest.splice(at, 0, ...next);
   return { ...draft, doc: withSection(draft.doc, section, rest), done };
 }
-/** 重新查看建议：那几行放回处理之前的样子 */
+const touches = (draft: ResumeDraft, id: string) => new Set([...draft.marks[id]?.lines ?? [], ...draft.marks[id]?.next ?? []].map((l) => l.id));
+/** 重新查看建议：那几行放回处理之前的样子。同一句上后来又采用了别的建议，也一起放回待处理，免得记着「已采用」、纸上却没有 */
 export function reopenOnPaper(draft: ResumeDraft, id: string): ResumeDraft {
   const mark = draft.marks[id]; const past = draft.done[id]; if (!mark || !past) return draft;
-  const { [id]: _, ...done } = draft.done; if (!past.use) return { ...draft, done };
-  const ids = new Set([...mark.next, ...mark.lines].map((l) => l.id)); const first = mark.lines[0]!.id;
+  if (!past.use) { const { [id]: _, ...done } = draft.done; return { ...draft, done }; }
+  const ids = touches(draft, id); const first = mark.lines[0]!.id;
+  const later = Object.keys(draft.done).filter((other) => other === id || (draft.done[other]!.use && (draft.done[other]!.n ?? 0) > (past.n ?? 0) && [...touches(draft, other)].some((x) => ids.has(x))));
+  for (const other of later) for (const x of touches(draft, other)) ids.add(x);
+  const done = Object.fromEntries(Object.entries(draft.done).filter(([key]) => !later.includes(key)));
   const section = sectionOf(draft.doc, mark.next[0]?.id ?? first) ?? draft.doc.sections.find((s) => s.items.some((x) => x.id === past.after)) ?? draft.doc.sections.find((s) => first.startsWith(s.section));
   if (!section) return draft;
   const here = section.items.findIndex((x) => ids.has(x.id)); const rest = section.items.filter((x) => !ids.has(x.id));
   rest.splice(here >= 0 ? here : section.items.findIndex((x) => x.id === past.after) + 1, 0, ...copy(past.was));
   return { ...draft, doc: withSection(draft.doc, section, rest), done };
 }
+/** 每一行「重新查看」的是最后处理的那条 */
+export function reopenable(draft: ResumeDraft): Map<string, string> {
+  return new Map(Object.entries(draft.done).sort(([, a], [, b]) => (a.n ?? 0) - (b.n ?? 0)).flatMap(([id, { use }]) => {
+    const line = (use ? draft.marks[id]?.next : draft.marks[id]?.lines)?.[0]; return line ? [[line.id, id] as const] : []; }));
+}
+/** 最后采用的那条删句建议。句子已经不在纸上，只能从别处找回 */
+export const lastCut = (draft: ResumeDraft): string | undefined => Object.entries(draft.done).filter(([id, d]) => d.use && draft.marks[id]?.next.length === 0).sort(([, a], [, b]) => (b.n ?? 0) - (a.n ?? 0))[0]?.[0];
 
 // ---------- 在纸上改 ----------
 
@@ -175,20 +186,44 @@ export function mergeDraft(base: ResumeDraft, mine: ResumeDraft, theirs: ResumeD
     sections: theirs.doc.sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => x.section === s.section)?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
   }, marks: keys(base.marks, mine.marks, theirs.marks), done: keys(base.done, mine.done, theirs.done) };
 }
+/** 这一行属于哪段经历的标题行 */
+const ownerOf = <T extends { id: string }>(list: readonly T[], at: number): T | undefined => list.slice(0, at).findLast((x) => 'kind' in x && x.kind === 'entry');
+const isEntry = (x: { id: string }) => 'kind' in x && x.kind === 'entry';
 function mergeList<T extends { id: string }>(base: readonly T[], mine: readonly T[], theirs: readonly T[]): T[] {
   const was = new Map(base.map((x) => [x.id, x])); const my = new Map(mine.map((x) => [x.id, x]));
   // 我删掉的去掉；同一行的几格分开看
-  const out = theirs.filter((x) => my.has(x.id) || !was.has(x.id)).map((x): T => {
+  // 一边删了整段经历，另一边在里面加了句或改了句：标题行留着，免得那句跑到别的公司下面
+  const there = new Set(theirs.map((x) => x.id));
+  const added = (x: T) => !there.has(x.id) && !(was.has(x.id) && same(was.get(x.id), x));
+  const owners = new Set([...theirs.flatMap((x, n) => (!isEntry(x) && !was.has(x.id) ? ownerOf(theirs, n)?.id ?? [] : [])), ...mine.flatMap((x, n) => (!isEntry(x) && added(x) ? ownerOf(mine, n)?.id ?? [] : []))]);
+  const out = theirs.filter((x) => my.has(x.id) || !was.has(x.id) || owners.has(x.id)).map((x): T => {
     const m = my.get(x.id); const b = was.get(x.id); if (!m || !b) return m ?? x;
     return Object.fromEntries(Object.entries({ ...x, ...m }).map(([k]) => { const key = k as keyof T; return [k, !same(m[key], b[key]) ? m[key] : x[key]]; })) as unknown as T;
   });
   mine.forEach((x, i) => {
     if (out.some((o) => o.id === x.id)) return;
-    const b = was.get(x.id); if (b && same(b, x)) return; // 别处删掉的，我没动过
+    if (!added(x) && !owners.has(x.id)) return; // 别处删掉的，我没动过
     let at = -1; for (let n = i - 1; n >= 0 && at < 0; n--) at = out.findIndex((o) => o.id === mine[n]!.id);
     out.splice(at + 1, 0, x);
   });
   return out;
+}
+
+/**
+ * 生成新建议的这段时间里又改了简历：把这些修改搬到新的一份上。base 是点生成时的样子，fresh 是照新建议拼的。
+ * 点生成之前的修改不搬，点之前说明过会被替换。没有新修改返回 null。
+ */
+export function carryOver(base: ResumeDraft, mine: ResumeDraft, fresh: ResumeDraft): ResumeDraft | null {
+  if (same(base.doc, mine.doc)) return null;
+  let next = fresh;
+  if (base.basis !== fresh.basis) {
+    // 资料变过，同一个编号可能已经不是同一句：照文字重新对编号
+    const left = allLines(base.doc); const ids = new Map<string, string>();
+    for (const line of allLines(fresh.doc)) { const at = left.findIndex((x) => lineOf(x) === lineOf(line)); ids.set(line.id, at < 0 ? newId() : left.splice(at, 1)[0]!.id); }
+    const turn = (line: PaperLine): PaperLine => ({ ...line, id: ids.get(line.id) ?? line.id });
+    next = { ...fresh, doc: { ...fresh.doc, sections: fresh.doc.sections.map((s) => ({ ...s, items: s.items.map(turn) })) }, marks: Object.fromEntries(Object.entries(fresh.marks).map(([id, m]) => [id, { ...m, lines: m.lines.map(turn), next: m.next.map(turn) }])) };
+  }
+  return { ...next, doc: mergeDraft(base, mine, next).doc };
 }
 
 // ---------- 排 PDF ----------
@@ -211,15 +246,19 @@ export const hasPaper = (profile: Profile, lang: Lang): boolean => composeResume
 
 // ---------- 存进岗位 ----------
 
-/** 存草稿，同时把建议的决定记回改动清单（岗位详情和旧侧边栏还在读） */
+/**
+ * 存草稿，同时把建议的决定记回改动清单（岗位详情、旧侧边栏和填网申还在读）。
+ * 旧清单（没有 perChange）一次把每条都写明：不然存了定稿、这一步算做完以后，没处理的会被当成全部采用。
+ */
 export function withDraft<P extends Job>(job: P, draft: ResumeDraft): P {
-  let next: P = { ...job, resumeDraft: draft };
-  for (const change of job.tailoring?.lang === draft.doc.lang ? job.tailoring.changes : []) {
-    if (!draft.marks[change.id]) continue;
-    const now = changeDecision(next, change); const want = draft.done[change.id]?.use;
-    if (want === undefined ? now !== null : want ? now !== 'accept' && now !== 'edit' : now !== 'reject') next = setChangeDecision(next, change.id, want === undefined ? null : want ? 'accept' : 'reject');
-  }
-  return next;
+  const t = job.tailoring; if (!t) return { ...job, resumeDraft: draft };
+  const changes = t.changes.map((c) => {
+    const { decision: _, ...rest } = c; const now = changeDecision(job, c);
+    const use = draft.done[c.id]?.use;
+    const decision = t.lang !== draft.doc.lang || !draft.marks[c.id] ? now : use === undefined ? null : !use ? 'reject' : now === 'edit' ? 'edit' : 'accept';
+    return decision ? { ...rest, decision } : rest;
+  });
+  return { ...job, resumeDraft: draft, tailoring: { ...t, changes, perChange: true } };
 }
 /** 网申正在用的定稿。用户后来换了别的文件、改回默认的，就不算了 */
 export const finalOf = (job: Pick<Job, 'finalResume' | 'resumeFile'>): FinalResume | undefined => (job.finalResume && job.finalResume.fileId === job.resumeFile?.id ? job.finalResume : undefined);

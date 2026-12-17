@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, isPending, NAME, removePaperLine, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, isPending, NAME, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间' };
@@ -45,7 +45,7 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
   for (const id of ids) if (isPending(draft, id)) for (const line of draft.marks[id]!.lines) if (!pending.has(line.id)) pending.set(line.id, id);
   // 当前这条和别的建议在同一句上：算当前这条的
   if (currentId && isPending(draft, currentId)) for (const line of draft.marks[currentId]!.lines) pending.set(line.id, currentId);
-  const reopen = new Map(Object.entries(draft.done).flatMap(([id, { use }]) => { const line = (use ? draft.marks[id]?.next : draft.marks[id]?.lines)?.[0]; return line ? [[line.id, id] as const] : []; }));
+  const reopen = reopenable(draft);
 
   function input(spot: PaperSpot, value: string, offset: number) {
     state.edit({ ...state.current(), doc: setPaperText(state.current().doc, spot, value) }, { key: spotKey(spot), caret: { spot, offset } });

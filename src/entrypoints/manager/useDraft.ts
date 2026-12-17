@@ -1,6 +1,6 @@
 // 改简历的草稿：随改随存、撤销重做、两个页面同时改时合并。改的规则在 contracts/paper.ts。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { mergeDraft, stableText, startDraft, withDraft, type Job, type Lang, type PaperSpot, type Profile, type ResumeDraft } from '../../contracts';
+import { carryOver, mergeDraft, stableText, startDraft, withDraft, type Job, type Lang, type PaperSpot, type Profile, type ResumeDraft } from '../../contracts';
 import { updateJobs } from '../../storage';
 
 export interface Caret { spot: PaperSpot; offset: number }
@@ -17,6 +17,7 @@ export function useDraft({ job, profile, lang, onError }: { job: Job; profile: P
   const base = useRef<ResumeDraft>(draft); const list = useRef<string>(undefined);
   const past = useRef<(DraftStep & { key?: string; at: number })[]>([]); const future = useRef<DraftStep[]>([]);
   const dirty = useRef(false); const timer = useRef<ReturnType<typeof setTimeout>>(undefined); const running = useRef<Promise<boolean>>(undefined);
+  const profileNow = useRef(profile); profileNow.current = profile;
   const sentByMe = useRef<string[]>([]); const listNow = useRef(job.tailoring?.createdAt); listNow.current = job.tailoring?.createdAt;
 
   const show = (next: ResumeDraft | null) => { if (next) cur.current = next; setMine(next); };
@@ -29,14 +30,19 @@ export function useDraft({ job, profile, lang, onError }: { job: Job; profile: P
     dirty.current = false;
     try {
       await updateJobs([job.id], latest => {
-        if (latest.tailoring?.createdAt !== started) { replaced = true; return latest; }
         const there = latest.resumeDraft;
+        if (latest.tailoring?.createdAt !== started) {
+          replaced = true; if (latest.tailoring && latest.tailoring.lang !== lang) return latest;
+          const theirs = there?.doc.lang === lang ? there : startDraft(profileNow.current, lang, latest);
+          stored = carryOver(from, sent, theirs) ?? theirs; list.current = latest.tailoring?.createdAt;
+          return withDraft(latest, stored);
+        }
         stored = there && there.doc.lang === lang && stableText(there) !== stableText(from) ? mergeDraft(from, sent, there) : sent;
         return withDraft(latest, stored);
       });
-    } catch { dirty.current = true; onError('草稿保存失败，请不要关闭页面，稍后再改一处重试。'); return false; }
-    if (replaced) { forget(); onError('修改建议已重新生成，纸上换成了新的一份。'); return true; }
-    if (!stored) return true;
+    } catch { dirty.current = true; onError('草稿保存失败，请勿关闭页面。再次修改时会自动重试。'); return false; }
+    if (!stored) { if (replaced) { forget(); onError('修改建议已换成另一种语言，刚才的修改没有保留。'); } return true; }
+    if (replaced) { past.current = []; future.current = []; }
     sentByMe.current = [...sentByMe.current.slice(-20), stableText(stored)];
     base.current = stored; show(cur.current === sent ? stored : mergeDraft(sent, cur.current, stored));
     return true;

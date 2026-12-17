@@ -63,7 +63,7 @@ describe('还没生成', () => {
   });
   it('改过再生成：先说明会被替换', async () => {
     await writeSettings({ apiKey: 'fixture' }); buildTailoring.mockResolvedValueOnce({ tailoring: list, dropped: 0 }); await open(jobOf('a')); await type(cell(rows[1]!), '我改的');
-    await click('生成修改建议'); expect(host.querySelector('dialog')?.textContent).toContain('将替换现有的建议和纸上的修改'); expect(buildTailoring).not.toHaveBeenCalled();
+    await click('生成修改建议'); expect(host.querySelector('dialog')?.textContent).toContain('将替换现有的建议和简历上的修改'); expect(buildTailoring).not.toHaveBeenCalled();
     await click('生成'); expect(lines()).toContain(rows[1]); expect(lines()).not.toContain('我改的'); expect((await saved()).resumeDraft).toBeUndefined();
   });
 });
@@ -118,6 +118,27 @@ describe('在纸上改', () => {
   });
 });
 
+describe('等的时候又改了', () => {
+  it('生成期间改的字还在，新建议照样标出来', async () => {
+    await writeSettings({ apiKey: 'fixture' }); for (const saveFirst of [true, false]) {
+      let finish!: (value: unknown) => void; buildTailoring.mockReturnValueOnce(new Promise(done => { finish = done; })); await open(jobOf('a')); await click('生成修改建议'); await type(cell(rows[1]!), '等的时候改的'); if (saveFirst) await saved();
+      await act(async () => finish({ tailoring: list, dropped: 0 })); const job = await saved(); expect(lines()).toContain('等的时候改的'); expect(marks()).toBe(3); expect(JSON.stringify(job.resumeDraft)).toContain('等的时候改的');
+      await act(async () => root.unmount()); root = createRoot(host);
+    }
+  });
+  it('排 PDF 时改的字还在；定稿是点的那一刻的，和文件对得上', async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {}); let finish!: () => void; print.mockImplementationOnce(resume => new Promise(done => { finish = () => done({ pdf: new TextEncoder().encode(JSON.stringify(resume)) }); }));
+    await open(jobOf('a')); await type(cell(rows[0]!), '点导出时'); await act(async () => button('导出 PDF').click()); await wait(20); await type(cell('点导出时'), '后来改的'); await saved(); await click('预览 PDF'); expect(print).toHaveBeenCalledTimes(1);
+    await act(async () => finish()); await wait(50); const job = await saved(); expect(JSON.stringify(job.resumeDraft!.doc)).toContain('后来改的'); expect(lines()).toContain('后来改的'); expect(JSON.stringify(job.finalResume!.doc)).toContain('点导出时');
+    const file = new TextDecoder().decode(Uint8Array.from(atob((await readResumeFile(job.resumeFile!.id))!), c => c.charCodeAt(0))); expect(file).toContain('点导出时'); expect(file).not.toContain('后来改的');
+  });
+  it('排 PDF 时岗位被删了：说没保存，不留文件', async () => {
+    let finish!: () => void; print.mockImplementationOnce(() => new Promise(done => { finish = () => done({ pdf: new Uint8Array([1]) }); })); await open(jobOf('a')); const other = jobOf('b'); await act(async () => writeJobs([jobOf('a'), other])); await act(async () => button('保存定稿').click()); await wait(20);
+    await fakeBrowser.storage.local.set({ packs: [other] }); await act(async () => finish()); await wait(50); expect(Object.keys(await fakeBrowser.storage.local.get(null)).filter(k => k.startsWith('resumeFile:'))).toEqual([]);
+  });
+  it('换语言没存成：说出来', async () => { await open(jobOf('a')); vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(new Error('存储空间不足')); await language('en'); expect(host.querySelector('[role=alert]')).not.toBeNull(); });
+});
+
 describe('预览、定稿、导出', () => {
   const download = () => { const files: string[] = []; vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { files.push(this.download); }); return files; };
   it('导出：拿到最新的，存成这个岗位的定稿；再预览用同一份，不重排', async () => {
@@ -136,5 +157,5 @@ describe('预览、定稿、导出', () => {
     print.mockReset(); print.mockRejectedValueOnce(new Error('x')).mockResolvedValue({ pdf: new Uint8Array([1]) }); await type(cell(rows[0]!), '换一句'); await click('预览 PDF'); await wait(); expect(host.querySelector('dialog')!.textContent).toContain('PDF 生成失败'); await click('重试'); await wait(); expect(host.querySelector('iframe')).not.toBeNull();
   });
   it('跳过此步：回到岗位', async () => { await open(jobOf('a')); await click('跳过此步'); expect(progressOf(await saved()).resume).toBe('skipped'); expect(location.hash).toBe('#job/a'); });
-  it('换语言：改过的先问', async () => { await open(jobOf('a')); await type(cell(rows[0]!), '我改的'); await language('en'); expect(host.querySelector('dialog')!.textContent).toContain('纸上的修改将被替换'); expect(lines()).toContain('我改的'); await click('替换'); await wait(50); expect(paper().lang).toBe('en'); expect((await saved()).resumeDraft).toBeUndefined(); });
+  it('换语言：改过的先问', async () => { await open(jobOf('a')); await type(cell(rows[0]!), '我改的'); await language('en'); expect(host.querySelector('dialog')!.textContent).toContain('简历上的修改将被替换'); expect(lines()).toContain('我改的'); await click('替换'); await wait(50); expect(paper().lang).toBe('en'); expect((await saved()).resumeDraft).toBeUndefined(); });
 });

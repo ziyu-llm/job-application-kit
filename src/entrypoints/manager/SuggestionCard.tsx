@@ -13,7 +13,7 @@ export function SuggestionCard({ change, mark, handled, total, sources, onMove, 
   return <section className={`tile sgc${onMove ? ' more' : ''}`} aria-label="修改建议"><header><h3>修改建议</h3><span className="sub">已处理 {handled} / {total}</span>
     {onMove && <span className="pn"><button type="button" className="cb" aria-label="上一条建议" onClick={() => onMove(-1)}>‹</button><button type="button" className="cb" aria-label="下一条建议" onClick={() => onMove(1)}>›</button></span>}</header>
     <div aria-live="polite">{mark.next.length ? <p className="nw">{text}</p> : <p className="nw cut">建议删除这一句</p>}
-      {text.match(PLACEHOLDER_PATTERN) && <p className="warn">【填：…】需自行补充，采用后请在纸上补全。</p>}</div>
+      {text.match(PLACEHOLDER_PATTERN) && <p className="warn">【填：…】需自行补充，采用后请在简历上补全。</p>}</div>
     <dl><dt>修改理由</dt><dd>{change.reason}</dd>
       <dt>出处</dt>{citations.length ? citations.map(({ source, quote }, at) => <dd key={at}>{SOURCE_NAMES[source.kind]}「{withoutBullet(quote)}」</dd>)
         : !change.after ? <dd>简历「{original}」</dd> : change.after.kind === 'general' ? <dd>通用知识</dd> : <dd className="warn">未找到出处，使用前请核对。</dd>}

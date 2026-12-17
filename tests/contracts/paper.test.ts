@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntry, addPaperLine, composedText, composeResume, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
+  addEntry, addPaperLine, carryOver, changeDecision, lastCut, reopenable, withDraft, composedText, composeResume, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
   type Job, type Profile, type ResumeDraft, type TailoringChange,
 } from '../../src/contracts';
 import { algo } from '../fixtures/personas/algo';
@@ -50,6 +50,32 @@ describe('建议', () => {
     const e = start([change('a', '写周报', 'x')]); expect(isPending({ ...e, doc: removePaperLine(e.doc, id(e, '写周报')) }, 'a')).toBe(false);
   });
   it('建议里有 $& 这类符号，原样放进去', () => expect(text(decideOnPaper(start([change('a', '周报', '$& $1')]), 'a', true))).toContain('写$& $1'));
+});
+
+describe('审查发现的', () => {
+  const two = () => start([change('c1', '用 Go 写接口', '用 Go 写了 6 个接口'), change('c2', '参与平台开发', '开发平台后端')]);
+  it('同一句先后采用两条：重新查看的是后采用的那条，另一条还在；查看先采用的，两条都回到待处理', () => {
+    const d = decideOnPaper(decideOnPaper(two(), 'c2', true), 'c1', true); const line = d.marks.c1!.lines[0]!.id;
+    const stored = { ...d, done: { c1: d.done.c1!, c2: d.done.c2! } }; expect(reopenable(stored).get(line)).toBe('c1');
+    const one = reopenOnPaper(stored, 'c1'); expect(text(one)).toContain('开发平台后端，用 Go 写接口'); expect(Object.keys(one.done)).toEqual(['c2']);
+    const both = reopenOnPaper(stored, 'c2'); expect(text(both)).toContain('参与平台开发，用 Go 写接口'); expect(both.done).toEqual({});
+  });
+  it('一边删了整段经历，另一边在里面加了句：标题行留着，两种先后都一样', () => {
+    const base = startDraft(addEntry(p, 'experience', 'zh', { company: '早些的公司', start: '2024.01', end: '2024.02', description: '早些的事' }), 'zh');
+    const cut = { ...base, doc: removePaperLine(base.doc, id(base, '早些的公司')) }; const [doc] = addPaperLine(base.doc, id(base, '早些的事'), '新加的'); const added = { ...base, doc };
+    for (const got of [mergeDraft(base, cut, added), mergeDraft(base, added, cut)]) expect(text(got)).toMatch(/早些的公司[^\n]*\n新加的/);
+  });
+  it('生成期间的修改搬到新的一份上，点生成之前的不搬；资料变过也不会改错句', () => {
+    const old = startDraft(p, 'zh'); const before = { ...old, doc: setPaperText(old.doc, { id: id(old, '写周报'), field: 'text' }, '生成前改的') }; const mine = { ...before, doc: setPaperText(before.doc, { id: id(before, '420ms'), field: 'text' }, '生成时改的') };
+    expect(carryOver(before, before, old)).toBeNull(); let got = carryOver(before, mine, start([change('n', '写周报', '新建议')]))!; expect(text(got)).toContain('生成时改的'); expect(text(got)).toContain('写周报'); expect(text(got)).not.toContain('生成前改的'); expect(isPending(got, 'n')).toBe(true);
+    const q = { ...p, fields: p.fields.map(f => f.key === 'description' && f.value.includes('420ms') ? { ...f, value: '新的第一句\n' + f.value } : f) };
+    got = carryOver(old, { ...old, doc: setPaperText(old.doc, { id: id(old, '420ms'), field: 'text' }, '生成时改的') }, start([change('n', '写周报', '新建议')], q))!; expect(text(got)).toMatch(/新的第一句\n参与平台开发，用 Go 写接口\n生成时改的\n写周报/); expect(text(decideOnPaper(got, 'n', true))).toContain('新建议');
+  });
+  it('旧清单没处理就存草稿：这一步做完后，没处理的不会变成「采用」', () => {
+    const changes = [change('a', '写周报', 'x'), change('b', '写了脚本', 'y')]; const job = { tailoring: { lang: 'zh', resumeImportedAt: '', createdAt: '', changes } } as unknown as Job;
+    const saved = { ...withDraft(job, decideOnPaper(startDraft(p, 'zh', job), 'b', true)), progress: { resume: 'done' } } as Job; expect(saved.tailoring!.changes.map(c => changeDecision(saved, c))).toEqual([null, 'accept']);
+  });
+  it('采用删句建议后能找回来', () => { const d = decideOnPaper(start([change('a', '写周报', null)]), 'a', true); expect(lastCut(d)).toBe('a'); expect(lastCut(reopenOnPaper(d, 'a'))).toBeUndefined(); });
 });
 
 describe('在纸上改', () => {

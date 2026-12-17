@@ -95,6 +95,8 @@ export async function saveResumeFile(file: File): Promise<ResumeFile> {
   await storage.setItem(resumeFileKey(id), btoa(text));
   return { id, name: file.name, type };
 }
+/** 存了文件、记录却没写成时，把文件去掉 */
+export const discardResumeFile = (id: string): Promise<void> => storage.removeItem(resumeFileKey(id));
 export const readResumeFile = (id: string): Promise<string | null> => storage.getItem<string>(resumeFileKey(id));
 /** 资料和岗位里提到的所有文件的内容，备份用 */
 export async function readResumeFiles(profile: Profile, jobs: Job[]): Promise<ResumeFileData> {

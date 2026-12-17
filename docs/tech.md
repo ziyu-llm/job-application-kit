@@ -173,6 +173,7 @@ interface CompanyPack {
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
 | `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
 | `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题和点框填框（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
+| `npm run try-tailor` / `try-profile` / `try-pdf` | 在真插件里走一遍改简历 / 我的资料 / 简历排 PDF，断网，不花钱，逐条写过不过。前两个加 `--light` 看浅色 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |

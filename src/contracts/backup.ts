@@ -145,7 +145,7 @@ const linesOk = (v: unknown): boolean => Array.isArray(v) && v.every(lineOk);
 const paperOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && isText(v.name) && Array.isArray(v.contact) && v.contact.every((c) => isObject(c) && isText(c.id) && isText(c.text))
   && Array.isArray(v.sections) && v.sections.every((s) => isObject(s) && isText(s.section) && isText(s.title) && linesOk(s.items));
 const draftOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isObject(v.marks) && Object.values(v.marks).every((m) => isObject(m) && linesOk(m.lines) && (m.lines as unknown[]).length > 0 && linesOk(m.next) && optional(m.part, (x) => isObject(x) && isText(x.from) && isText(x.to)))
-  && isObject(v.done) && Object.values(v.done).every((d) => isObject(d) && typeof d.use === 'boolean' && linesOk(d.was) && (d.after === null || isText(d.after)));
+  && isObject(v.done) && Object.values(v.done).every((d) => isObject(d) && typeof d.use === 'boolean' && linesOk(d.was) && (d.after === null || isText(d.after)) && optional(d.n, (n) => typeof n === 'number'));
 const finalOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isText(v.fileId) && isText(v.savedAt);
 
 /** 练习标记：v0.3 起才有 */

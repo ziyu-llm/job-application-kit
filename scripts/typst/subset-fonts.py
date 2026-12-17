@@ -7,7 +7,7 @@
 英文：New Computer Modern 8.1.1（CTAN newcomputermodern），原样复制，不裁。
 改简历页的纸面也用这几份，但 Chrome 读不了 NewCM10 的 Regular 和 Italic（字体检查报 Failed validating CharStrings INDEX），
 所以另存两份放在 assets/typst/paper-fonts/，只给网页显示用，PDF 不用它：把同样的轮廓重写一遍、压成 WOFF2，字和轮廓一个都不动。
-不要为了省地方裁掉里面的字：Regular 的许可证规定，字形有增减，整个插件就得改用 GPL。
+不要为了省地方裁掉里面的字，也不要改字形：Regular 的许可证规定，改了字形或增减了字，整个插件就得改用 GPL。
 只留 kern,liga,ccmp,mark 这几种排版功能：全留会带进大量异体字形，字形数超过 32767 后，编号靠后的字在 PDF 里读出来是空的，画面上看不出。
 裁完跑 npx vitest run tests/acceptance/resume-pdf.test.ts，它会把每个字排进 PDF 再读回来。
 """

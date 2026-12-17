@@ -1,10 +1,11 @@
 // 改简历（v0.3 任务单 18）：左边是和 PDF 版式一样的纸，直接在上面改；右边一次一张建议卡片。改的规则在 contracts/paper.ts。
 import { useEffect, useRef, useState } from 'react';
 import {
-  citationSources, composedText, decideOnPaper, finalFileName, finalOf, hasPaper, hasResume, isMatchV2, lowExperienceMessage, lowExperienceScore, pendingOn, PLACEHOLDER_PATTERN, printable, samePaper, withApplyStarted, withDraft, withResumeStep,
+  citationSources, composedText, decideOnPaper, finalFileName, finalOf, hasPaper, hasResume, isMatchV2, lowExperienceMessage, lowExperienceScore, pendingOn, PLACEHOLDER_PATTERN, lastCut, reopenOnPaper, printable, samePaper, withApplyStarted, withDraft, withResumeStep,
   type Job, type Lang, type ManagerRoute, type Profile, type ResumeDraft,
 } from '../../contracts';
-import { saveResumeFile, updateJobs } from '../../storage';
+import { discardResumeFile, saveResumeFile, updateJobs } from '../../storage';
+import { pad2 } from '../../radar';
 import { Dialog } from '../../ui/Dialog';
 import { companyName, roleName } from './JobDetail';
 import { JobResumeTile } from './JobResumeTile';
@@ -28,7 +29,7 @@ export function TailorPage(props: Props) {
   const result = generator.results[job.id];
   // 上次选了一种语言、没生成成功：离开再回来，重试还用那一种
   const lang = job.resumeDraft?.doc.lang ?? preferred ?? (result?.error ? result.args?.[0] : undefined) ?? job.tailoring?.lang ?? job.lang;
-  useEffect(() => { void updateJobs([job.id], withApplyStarted); }, [job.id]);
+  useEffect(() => { void updateJobs([job.id], withApplyStarted).catch(() => { /* 没记上也不影响改简历，保存定稿时会再记一次 */ }); }, [job.id]);
   return <Workspace key={lang} {...props} lang={lang} onLang={setPreferred} />;
 }
 
@@ -52,6 +53,7 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
   const listed = shown.filter(c => draft.done[c.id] || todo.includes(c));
   const hidden = (tailoring?.changes.length ?? 0) - shown.length;
   const sources = citationSources(profile); for (const source of [job.jd, ...job.interviewNotes]) sources.set(source.id, source);
+  const cut = lastCut(draft);
   const ready = hasPaper(profile, lang) || !!job.resumeDraft;
   const final = finalOf(job); const saved = final && samePaper(final.doc, draft.doc);
   const blanks = composedText(printable(draft.doc)).match(PLACEHOLDER_PATTERN)?.length ?? 0;
@@ -84,7 +86,15 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
     if (made.missing) throw new Error(missingText(made.missing));
     const file = new File([made.pdf], finalFileName(printable(now.doc).name, job.company), { type: 'application/pdf' });
     const resumeFile = await saveResumeFile(file); const savedAt = new Date().toISOString();
-    await updateJobs([jobId], latest => withResumeStep(withApplyStarted({ ...withDraft(latest, now), resumeFile, finalResume: { doc: now.doc, basis: now.basis, fileId: resumeFile.id, savedAt } }), 'done'));
+    const started = job.tailoring?.createdAt; let found = false;
+    const store = updateJobs([jobId], latest => {
+      found = true;
+      // 排 PDF 时可能又改了字、别的页面也可能存过：草稿用存着的最新那份，这里只换定稿
+      const draft = latest.resumeDraft ?? (latest.tailoring?.createdAt === started ? now : undefined);
+      return withResumeStep(withApplyStarted({ ...(draft ? withDraft(latest, draft) : latest), resumeFile, finalResume: { doc: now.doc, basis: now.basis, fileId: resumeFile.id, savedAt } }), 'done');
+    });
+    await store.catch(async problem => { await discardResumeFile(resumeFile.id); throw problem; });
+    if (!found) { await discardResumeFile(resumeFile.id); throw new Error('这个岗位已被删除，定稿没有保存。'); }
     if (exporting) download(file);
     setDialog(undefined); notify(exporting ? 'PDF 已导出，并保存为定稿' : '定稿已保存，网申将使用这一份');
   });
@@ -92,10 +102,10 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
   const store = (how: 'save' | 'export') => job.resumeFile && !final ? setDialog({ replace: how }) : void finish(how === 'export');
 
   function generate(to: Lang) { setDialog(undefined); setError(''); void state.flush().then(() => generator.generate(job, to)).then(made => { if (made) { onLang(undefined); setCurrentId(undefined); } }); }
-  async function changeLang(to: Lang) {
+  const changeLang = (to: Lang) => run(async () => {
     setDialog(undefined); await state.flush();
     await updateJobs([jobId], ({ resumeDraft: _replaced, ...latest }) => latest); onLang(to);
-  }
+  });
   const skip = () => run(async () => { await state.flush(); await updateJobs([jobId], latest => withResumeStep(withApplyStarted(latest), 'skipped')); back(); });
   const askRedo = () => { setRedoLang(lang); setDialog('redo'); };
   const picker = (value: Lang, onChange: (to: Lang) => void) => <label className="fd"><span>使用的资料</span><select aria-label="使用的资料" value={value} onChange={event => onChange(event.target.value as Lang)}><option value="zh">中文资料</option><option value="en">英文资料</option></select></label>;
@@ -126,13 +136,14 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
                 onMove={todo.length > 1 ? step => pick(todo[(todo.indexOf(current) + step + todo.length) % todo.length]!.id, true) : undefined} />
                 : <section className="tile sgdone" aria-label="修改建议"><h3>{listed.length ? `${listed.length} 条建议已处理完` : hidden ? '修改建议需重新生成' : '暂无修改建议'}</h3><p className="sub">简历上的文字可直接修改。</p>
                   <div className="acts"><button type="button" className="btn pri" onClick={() => setDialog('preview')}>预览 PDF</button></div></section>}</>}
-          <div className="links">{tailoring && <button type="button" className="lnk" disabled={generating} onClick={askRedo}>重新生成或换一种语言</button>}<button type="button" className="lnk" disabled={busy} onClick={() => void skip()}>跳过此步</button></div>
+          <div className="links">{cut && <button type="button" className="lnk" onClick={() => { state.edit(reopenOnPaper(state.current(), cut)); pick(cut, true); }}>恢复已删除的句子</button>}{tailoring && <button type="button" className="lnk" disabled={generating} onClick={askRedo}>重新生成或换一种语言</button>}<button type="button" className="lnk" disabled={busy} onClick={() => void skip()}>跳过此步</button></div>
           <JobResumeTile job={job} profile={profile} lang={lang} /></div></aside>
         <Wire box={box} currentId={current?.id} onScroll={followScroll} /></div>}
     {dialog === 'redo' && <Dialog title={tailoring ? '重新生成修改建议' : '生成修改建议'} onClose={() => setDialog(undefined)}>{picker(redoLang, setRedoLang)}
-      {(state.touched || listed.length > todo.length) && <p className="sub">生成后将替换现有的建议和纸上的修改。已保存的定稿不变。</p>}
+      {redoLang !== lang ? <p className="sub">生成后将换成{LANGUAGE[redoLang]}简历，{LANGUAGE[lang]}简历上的修改（包括生成期间的）不保留。已保存的定稿不变。</p>
+        : (state.touched || listed.length > todo.length) && <p className="sub">生成后将替换现有的建议和简历上的修改。已保存的定稿不变。</p>}
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" disabled={generating} onClick={() => generate(redoLang)}>{tailoring ? '重新生成' : '生成'}</button></div></Dialog>}
-    {typeof dialog === 'object' && 'swap' in dialog && <Dialog title={`改用${LANGUAGE[dialog.swap]}资料`} onClose={() => setDialog(undefined)}><p className="sub">纸上的修改将被替换，已保存的定稿不变。</p>
+    {typeof dialog === 'object' && 'swap' in dialog && <Dialog title={`改用${LANGUAGE[dialog.swap]}资料`} onClose={() => setDialog(undefined)}><p className="sub">简历上的修改将被替换，已保存的定稿不变。</p>
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => void changeLang(dialog.swap)}>替换</button></div></Dialog>}
     {typeof dialog === 'object' && 'replace' in dialog && <Dialog title="替换专用文件" onClose={() => setDialog(undefined)}><p className="sub">这个岗位已选择「{job.resumeFile?.name}」。保存定稿后，网申将改用定稿。</p>
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => void finish(dialog.replace === 'export')}>替换</button></div></Dialog>}
@@ -140,7 +151,7 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
   </section>;
 }
 
-const clock = (at: string) => { const day = new Date(at); const time = `${String(day.getHours()).padStart(2, '0')}:${String(day.getMinutes()).padStart(2, '0')}`; return day.toDateString() === new Date().toDateString() ? time : `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} ${time}`; };
+const clock = (at: string) => { const day = new Date(at); const time = `${pad2(day.getHours())}:${pad2(day.getMinutes())}`; return day.toDateString() === new Date().toDateString() ? time : `${pad2(day.getMonth() + 1)}-${pad2(day.getDate())} ${time}`; };
 const missingText = (chars: readonly string[]) => `「${chars.slice(0, 5).join('」「')}」${chars.length > 5 ? `等 ${chars.length} 个字` : ''}无法印在 PDF 上，请在简历上删除或替换。`;
 function download(file: File) {
   const url = URL.createObjectURL(file); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
