@@ -60,6 +60,8 @@ function splitAward(text: string, was: Values): Values {
   return { ...out, award: rest };
 }
 const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
+/** 标题行里的网址（「项目名（GitHub: https://…）」），到空格或括号为止 */
+const LINK_IN = /(?:https?:\/\/|www\.)[^\s（）()，,]+/i;
 /** 手写的那行要以分数或等级开头才算，「GPA 排名 3/120」不算 */
 const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*[|｜]|$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
 /** 课程那一行：叫法照原文（「相关课程：」「Relevant Coursework:」），所以从课程那格来的，冒号前面是什么都算；自己在纸上加的只认常见叫法 */
@@ -109,10 +111,11 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
   for (const { section, items } of printable(doc).sections) {
     // 一行都对不上「我的资料」的段（例如只写爱好的一段）：纸上新加的行也不知道该填哪一格，整段不填
     if (!items.some((item) => item.fieldIds.some((id) => known.has(id)))) continue;
-    let entry: { section: FieldSection; head: ResumeLine & { kind: 'entry' }; lines: Exclude<ResumeLine, { kind: 'entry' }>[] } | undefined;
+    let entry: { section: FieldSection; head: ResumeLine & { kind: 'entry' }; lines: Exclude<ResumeLine, { kind: 'entry' }>[]; /** 照原文写在名称那一行的链接 */ link?: string } | undefined;
     const flush = () => {
       if (!entry) return;
       const values = entryValues(entry.section, entry.head, entry.lines, wasOf(entry.head), lang === 'zh');
+      if (entry.link && !values.link) values.link = entry.link;
       // 职位是从下面的要点里认出来的（标题行上没有）：那句要点还在定稿上，就照资料里的填
       const roleKey = entry.section === 'experience' ? 'title' : entry.section === 'project' ? 'role' : undefined;
       if (roleKey && !values[roleKey]) for (const line of entry.lines) {
@@ -124,7 +127,7 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
     for (const item of items) {
       if (item.kind === 'entry') {
         flush(); const kind = kindOf(item, section);
-        if (kind === 'education' || kind === 'experience' || kind === 'project') entry = { section: kind, head: item.free ? { ...item, role: '' } : item, lines: [] };
+        if (kind === 'education' || kind === 'experience' || kind === 'project') entry = { section: kind, head: item.free ? { ...item, role: '' } : item, lines: [], ...(kind === 'project' && item.parts?.link ? { link: LINK_IN.exec(`${item.org} ${item.role}`)?.[0] ?? (`${item.org} ${item.role}`.includes(item.parts.link) ? item.parts.link : undefined) } : {}) };
         continue;
       }
       if (item.of === 'award' || item.free) continue;

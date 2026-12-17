@@ -9,7 +9,9 @@
 #set page(paper: "a4", margin: (x: 13mm, y: 12mm))
 // 上下边固定成 1em，这样 行间空隙 = 行距 − 字号
 #set text(font: if zh { ("Noto Serif SC", "New Computer Modern") } else { ("New Computer Modern", "Noto Serif SC") }, size: size, hyphenate: false,
-  lang: d.lang, region: if zh { "cn" } else { "us" }, top-edge: 0.8em, bottom-edge: -0.2em)
+  lang: d.lang, region: if zh { "cn" } else { "us" }, top-edge: 0.8em, bottom-edge: -0.2em,
+  // 中文和西文之间不自动加空格：原简历写「基于Python」就印「基于Python」，一行放的字和原文一样（2026-12-17）；纸面的 text-autospace 跟着关
+  cjk-latin-spacing: none)
 #set smartquote(enabled: false)
 // 折行和改简历页的纸面一样：一行放满了才换下一行，空格不压窄（不然差零点几 pt 的一句，PDF 一行、纸面两行）
 // 中文不两端对齐，和纸面一样：一行里西文词少的时候，会把「（入门）」这种字之间拉开一大块

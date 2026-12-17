@@ -517,8 +517,10 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
    */
   const headOf = (head: (typeof heads)[number], rows: number[]): { line: ResumeLine & { kind: 'entry' }; extra: { text: string; ids: string[] }[] } => {
     const of = sameAs(head); const HEAD_KEYS = new Set([...ORG, ...ROLE, ...DATE, 'location']);
+    // 这段经历自己的链接写在名称那一行（「项目名（GitHub: …）」）：照原文留在这一行，不另起一行
+    const self = byId.get(head.fieldIds[0] ?? ''); const ownLink = (f: ProfileField) => f.key === 'link' && !!self && f.section === self.section && f.index === self.index;
     // 这一格是这段经历的哪一格；别的字段盖住的：是标题行那几种（另一段写在同一行的名称、时间）照原文留在左边，其余（绩点等）是 null，另起一行
-    const keyAt = (at: number) => { const n = covered[at]!; if (n < 0) return undefined; const f = fields[n]!; return of(f.id) ?? (HEAD_KEYS.has(f.key) ? undefined : null); };
+    const keyAt = (at: number) => { const n = covered[at]!; if (n < 0) return undefined; const f = fields[n]!; return of(f.id) ?? (ownLink(f) ? 'link' : HEAD_KEYS.has(f.key) ? undefined : null); };
     const lefts: { text: string; org?: string }[] = []; let date = ''; let place = ''; const extra: { text: string; ids: string[] }[] = []; const on = new Set<string>();
     for (const n of rows) {
       const { start, text: raw } = lines[n]!; const kinds = [...raw].map((_, i) => keyAt(start + i));
@@ -552,7 +554,9 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const found = new Set([...on].map((id) => of(id)));
     const hasRole = [...found].some((key) => ROLE.has(key ?? ''));
     const { sep: _s, free: _f, ...rest } = head;
-    const line: ResumeLine & { kind: 'entry' } = { ...rest, org, role, date, ...(place ? { place } : {}), fieldIds: head.fieldIds.filter((id) => found.has(byId.get(id)?.key)),
+    const links = [...on].filter((id) => { const f = byId.get(id); return !!f && ownLink(f); });
+    const line: ResumeLine & { kind: 'entry' } = { ...rest, org, role, date, ...(place ? { place } : {}), fieldIds: [...head.fieldIds.filter((id) => found.has(byId.get(id)?.key)), ...links],
+      ...(links.length ? { parts: { ...rest.parts, link: byId.get(links[0]!)!.value.trim() } } : {}),
       ...(sep ? { sep } : {}), ...(role && !hasRole ? { free: true as const } : {}) };
     if (!place) delete line.place;
     return { line, extra };

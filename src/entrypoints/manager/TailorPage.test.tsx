@@ -175,7 +175,7 @@ describe('「我的资料」变了', () => {
   const reminder = () => host.querySelector('.rem')?.textContent ?? '';
   it('没动过的照新的显示，不提醒；存过定稿的才提醒，定稿不变；保持不变以后，又变了才再提醒', async () => {
     await open(jobOf('a')); await change('new1@example.com'); await wait(20); expect(reminder()).toBe(''); expect(paper().textContent).toContain('new1@example.com');
-    await click('保存定稿'); await wait(30); const before = await saved(); await change('new2@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新'); expect(reminder()).toContain('手动修改的内容会被替换');
+    await click('保存定稿'); await wait(30); const before = await saved(); await change('new2@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新'); expect(reminder()).toContain('你自己打字改过的地方会被换掉');
     expect(paper().textContent).toContain('new1@example.com'); await click('保持不变'); expect(reminder()).toBe(''); const kept = await saved(); expect(kept.finalResume).toEqual(before.finalResume); expect(kept.resumeFile).toEqual(before.resumeFile); expect(kept.resumeKept!.zh).toBeTruthy();
     await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(<App engineFactory={() => engine} />)); await wait(); expect(reminder()).toBe('');
     await change('new3@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新');
@@ -209,7 +209,7 @@ describe('照原简历的段和行排（任务单 20）', () => {
   it('以前按类别拼的草稿：提示一次，点「重新生成」换成照原文排，能撤销', async () => {
     const old = startDraft({ ...layoutZh, resumes: {} }, 'zh');
     await open(jobOf('a', { lang: 'zh', resumeDraft: old }), layoutZh);
-    expect(host.textContent).toContain('简历现在照你导入的原简历分段排，这份还是以前按类别拼的。');
+    expect(host.textContent).toContain('这份简历是旧排法生成的，和你的原简历分段不一样。');
     expect(titles()).not.toContain('实践经历');
     await click('重新生成'); expect(titles()).toEqual(['教育背景', '实践经历', '科研经历', '专业技能']);
     expect(host.textContent).not.toContain('这份还是以前按类别拼的');

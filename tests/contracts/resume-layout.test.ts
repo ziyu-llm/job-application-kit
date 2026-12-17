@@ -98,6 +98,23 @@ describe('照原文排的定稿拆回去填网申', () => {
     expect(staleContact(now, job(doc))).toEqual(['phone']);
     expect(staleContact(now, { ...job(doc), resumeKept: { zh: paperBasis(now, 'zh') } })).toEqual([]);
   });
+  describe('项目链接写在项目名那一行的括号里', () => {
+    const head = '社区图书角志愿者（GitHub: https://github.com/example/book-corner） 2023.03 – 2023.12';
+    const p: Profile = { ...zh, resumes: { zh: { ...zh.resumes.zh!, text: zh.resumes.zh!.text.replace('社区图书角志愿者 2023.03 – 2023.12', head) } },
+      fields: [...zh.fields.map((x) => (x.quote === '社区图书角志愿者 2023.03 – 2023.12' ? { ...x, quote: head } : x)), f('shared', 'project', 0, 'link', 'https://github.com/example/book-corner', head)] };
+    const d = startDraft(p, 'zh').doc; const at = (doc: PaperDoc) => doc.sections.flatMap((x) => x.items).find((x) => x.kind === 'entry' && x.org === '社区图书角志愿者')!;
+    const link = (doc: PaperDoc) => profileForFill(p, 'zh', job(doc)).fields.find((x) => x.section === 'project' && x.index === 0 && x.key === 'link')?.value;
+    it('照原文留在同一行，不另起一行', () => {
+      expect(at(d)).toMatchObject({ kind: 'entry', role: '（GitHub: https://github.com/example/book-corner）', date: '2023.03 – 2023.12' });
+      expect(composedText(resumeOf(p, 'zh'))).not.toMatch(/\nhttps:\/\/github\.com\/example\/book-corner/);
+    });
+    it('填网申时链接照纸上的填，不当成角色', () => {
+      expect(link(d)).toBe('https://github.com/example/book-corner');
+      expect(profileForFill(p, 'zh', job(d)).fields.find((x) => x.section === 'project' && x.index === 0 && x.key === 'role')).toBeUndefined();
+      const next = setPaperText(d, { id: at(d).id, field: 'role' }, '（GitHub: https://github.com/example/book-corner-v2）');
+      expect(link(next)).toBe('https://github.com/example/book-corner-v2');
+    });
+  });
   it('在技能段里新加一句：算技能', () => {
     const [next] = addPaperLine(doc, idOf(doc, '编程'), '工具：Excel');
     expect(value(next, 'skill', 0, 'skills')).toBe('编程：Python、SQL、R\n工具：Excel');

@@ -29,7 +29,7 @@
 @font-face { font-family: "CV Latin"; src: url("/typst/paper-fonts/NewCM10-Regular.woff2"); font-weight: 400; }
 @font-face { font-family: "CV Latin"; src: url("/typst/fonts/NewCM10-Bold.otf"); font-weight: 700; }
 @font-face { font-family: "CV Latin"; src: url("/typst/paper-fonts/NewCM10-Italic.woff2"); font-weight: 400; font-style: italic; }
-.a4 { --pt: calc(100cqw / 595.28); --row: 15; --serif: "CV CJK", "CV Latin", "Songti SC", serif; background: #fff; color: #111; border-radius: 4px; min-height: calc(841.89 * var(--pt)); padding: calc(32 * var(--pt)) calc(36.85 * var(--pt)); font: 400 calc(10 * var(--pt)) / calc(var(--row) * var(--pt)) var(--serif); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 8px 28px rgba(0, 0, 0, .08); color-scheme: light; }
+.a4 { --pt: calc(100cqw / 595.28); --row: 15; --serif: "CV CJK", "CV Latin", "Songti SC", serif; background: #fff; color: #111; border-radius: 4px; min-height: calc(841.89 * var(--pt)); padding: calc(32 * var(--pt)) calc(36.85 * var(--pt)); font: 400 calc(10 * var(--pt)) / calc(var(--row) * var(--pt)) var(--serif); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 8px 28px rgba(0, 0, 0, .08); color-scheme: light; text-autospace: no-autospace; }
 .a4.en { padding-top: calc(32.8 * var(--pt)); --row: 13; --serif: "CV Latin", "CV CJK", "Songti SC", serif; }
 .a4 h2 { font: 700 calc(16 * var(--pt)) / 1 var(--serif); text-align: center; margin: 0 0 calc(7.3 * var(--pt)); letter-spacing: 0; color: inherit; }
 .a4 .ct { text-align: center; }

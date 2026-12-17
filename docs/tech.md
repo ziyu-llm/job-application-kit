@@ -106,7 +106,7 @@ interface CompanyPack {
 - 读 PDF（2026-12-17）：左对齐、右边参差的段落，上一行右边剩的地方放不下下一行开头的词，就当自动折行接起来（`pdf-reflow` 的 `firstWordWidth`）。整份一个数字都没有（字体没带对照表，数字读出来是空的），`pdfWarnings` 加一条提示，建议换 Word 或粘贴。
 - 各段的先后：`sectionOrder` 按每段识别时的 `quote` 在导入原文里最早出现的位置排，不调模型。`paperBasis` 按平常的先后算，所以只是先后变了不算资料变了。存着的草稿都按种类存段，读的时候过一遍 `inSectionOrder`（`useDraft` 打开和保存时都过），以前存的也照新先后显示。
 - 资料变没变：`draft.basis` 和现在的 `paperBasis` 比，`job.resumeKept` 是用户选「保持不变」时的，记在岗位上，草稿换掉了也在。没有草稿时拿 `finalResume.basis` 比。`rebuildDraft` 重新拼，沿用原来的行 `id`，撤销和合并才对得上。
-- 纸面的尺寸照 `resume.typ` 抄，改了一边要改另一边。`npm run try-tailor` 会量 PDF 第一页上姓名、联系方式、各段标题的基线，和纸面上的比，差超过 1pt 就不过；不过时会列出两边的位置，照着调 `tailor.css` 里的边距。Typst 用 `linebreaks: "simple"`、空格不压窄，折行才和浏览器一样（不然差零点几 pt 的一句，PDF 一行、纸面两行）。Chrome 读不了 NewCM10 的 Regular 和 Italic，所以另存了两份在 `assets/typst/paper-fonts/`，来历写在 `scripts/typst/subset-fonts.py`。
+- 纸面的尺寸照 `resume.typ` 抄，改了一边要改另一边。`npm run try-tailor` 会量 PDF 第一页上姓名、联系方式、各段标题的基线，和纸面上的比，差超过 1pt 就不过；不过时会列出两边的位置，照着调 `tailor.css` 里的边距。Typst 用 `linebreaks: "simple"`、空格不压窄，折行才和浏览器一样（不然差零点几 pt 的一句，PDF 一行、纸面两行）。 中文和西文之间不自动加空格：Typst 的 `cjk-latin-spacing: none` 和纸面的 `text-autospace: no-autospace` 要一起改（2026-12-17，开着时一行少放字，约 49 行的中文简历多折出 3 行、排到第二页）。Chrome 读不了 NewCM10 的 Regular 和 Italic，所以另存了两份在 `assets/typst/paper-fonts/`，来历写在 `scripts/typst/subset-fonts.py`。
 
 **简历排成 PDF**（v0.3 任务单 17，ADR 0011）：`src/resume-pdf/`。`createResumePrinter().print(composeResume(profile, lang))` 返回 PDF，或者印不出的字。真正干活的是后台线程 `entrypoints/resume-pdf-worker.ts`，第一次用到才读编译器和字体。版式在 `resume.typ`，内容从 JSON 传进去，只当文字印。
 - 改了版式或字体：`npx vitest run tests/acceptance/resume-pdf.test.ts`（每个字读回来、不重叠、不出界），再 `npm run try-pdf`（真插件、断网、计时、量安装包）。
