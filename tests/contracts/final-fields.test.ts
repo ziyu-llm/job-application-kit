@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntry, applyLang, finalOf, makeBackup, parseBackup, planAutofill, profileForFill, rebuildDraft, removePaperLine, resumeFileFor, setPaperText, staleContact, startDraft, decideOnPaper, mergeDraft, legacyView, printable, composedText, paperBasis, stableText, withDraft,
+  addEntry, addPaperLine, applyLang, carryOver, finalOf, makeBackup, parseBackup, planAutofill, profileForFill, rebuildDraft, removePaperLine, resumeFileFor, setPaperText, staleContact, startDraft, decideOnPaper, mergeDraft, legacyView, printable, composedText, paperBasis, stableText, withDraft,
   type FormSection, type Job, type Lang, type PaperDoc, type Profile, type ResumeDraft, type ScannedField,
 } from '../../src/contracts';
 import { jobFromSelection } from '../../src/entrypoints/sidepanel/model';
@@ -46,7 +46,7 @@ describe('有定稿的岗位', () => {
   const doc = startDraft(p, 'zh').doc;
   it('经历、每一句、附件照定稿；电话、期望薪资取最新的；删掉的整段不填', () => {
     let d = set(doc, '参与平台开发', 'text', '用 Go 开发平台接口'); d = set(d, '云帆智能', 'role', '后端开发实习生');
-    expect(fill(withPhone('139-0000-0001'), final(d))).toEqual({ got: ['139-0000-0001', '20k', '云帆智能', '后端开发实习生', '用 Go 开发平台接口\n写周报', '沐川咨询', '研究助理', '清洗数据'].map((x) => (x === '20k' ? expect.any(String) : x)), file: 'final' });
+    expect(fill(withPhone('139-0000-0001'), final(d))).toEqual({ got: ['139-0000-0001', '20k', '云帆智能', '后端开发实习生', '用 Go 开发平台接口\n写周报', '沐川咨询', '研究助理', '清洗数据'], file: 'final' });
     d = removePaperLine(d, idOf(d, '沐川咨询')); expect(fill(p, final(d)).got).not.toContain('沐川咨询');
   });
   it('没有定稿（只有草稿、采用过建议）、换回默认文件、没收过的岗位，都照「我的资料」', () => {
@@ -67,6 +67,8 @@ describe('有定稿的岗位', () => {
     const profile = { ...p, resumes: { en: { file: { id: 'en', name: 'en.pdf', type: '' } } } } as unknown as Profile;
     expect(resumeFileFor({ profile, lang: 'zh', job, slot: 'zh' })?.id).toBe('final'); expect(resumeFileFor({ profile, lang: 'zh', job, slot: 'en' })?.id).toBe('en');
     expect(resumeFileFor({ profile, lang: 'zh', job: { resumeFile: { id: 'own', name: '', type: '' } }, slot: 'en' })?.id).toBe('en'); expect(resumeFileFor({ profile, lang: 'zh', job })?.id).toBe('final');
+    // 表格照英文资料填时，中文定稿也不传
+    expect(resumeFileFor({ profile, lang: 'en', job })?.id).toBe('en');
   });
   it('还有【填：…】没补的那一格不填', () => expect(fill(p, final(set(doc, '写周报', 'text', '写周报【填：多少份】'))).got.join()).not.toContain('【填'));
 });
@@ -76,6 +78,9 @@ describe('在简历上改过的标题行、获奖，拆得准才拆', () => {
   it('专业、学历', () => {
     expect(edu('应用统计 硕士')).toMatchObject({ school: '澄溪大学', major: '应用统计', degree: '硕士', gpa: '3.85/4.0', courses: '统计学习' });
     expect(edu('数据科学 理学硕士')).toMatchObject({ major: '数据科学', degree: '理学硕士' });
+    // 资料里只写了专业：纸上添了学历，分不清哪段是哪个，留空
+    const only = { ...p, fields: p.fields.filter((f) => f.key !== 'degree') }; const alone = (role: string) => of(profileForFill(only, 'zh', final(set(startDraft(only, 'zh').doc, '澄溪大学', 'role', role))), 'education');
+    expect(alone('数据科学').major).toBe('数据科学'); expect(alone('数据科学 硕士')).not.toHaveProperty('major');
     expect(edu('数据科学')).not.toHaveProperty('degree'); const both = edu('应用统计 理学硕士'); expect(both.major).toBeUndefined(); expect(both.degree).toBeUndefined();
   });
   it('英文的「学历 in 专业」', () => {
@@ -83,8 +88,18 @@ describe('在简历上改过的标题行、获奖，拆得准才拆', () => {
     const got = (role: string) => of(profileForFill(en, 'en', final(set(d, 'Beiling', 'role', role))), 'education');
     expect(got('Master of Science in Statistics')).toMatchObject({ degree: 'Master of Science', major: 'Statistics' }); expect(got('M.S. in Data Science')).toMatchObject({ degree: 'M.S.', major: 'Data Science' });
   });
-  it.each([['2025.09-2027.06', '2025.09', '2027.06'], ['2025年9月至2027年6月', '2025年9月', '2027年6月'], ['2025年9月至今', '2025年9月', '至今'], ['Sep 2025 to Present', 'Sep 2025', 'Present'], ['2025-09 – 2027-06', '2025-09', '2027-06'], ['2027.06', undefined, '2027.06'], ['2030', undefined, undefined]])('时间 %s', (text, start, end) => {
+  it.each([['2025.09-2027.06', '2025.09', '2027.06'], ['2025年9月至2027年6月', '2025年9月', '2027年6月'], ['2025年9月至今', '2025年9月', '至今'], ['Sep 2025 to Present', 'Sep 2025', 'Present'], ['2025-09 – 2027-06', '2025-09', '2027-06'], ['2027.06', undefined, '2027.06'], ['2024年9月-2025年6月', '2024年9月', '2025年6月'], ['Sep 2024-Jun 2026', 'Sep 2024', 'Jun 2026'], ['2024-09-2025-06', '2024-09', '2025-06'], ['2024-2025', '2024', '2025'], ['2024-09', undefined, undefined], ['2030', undefined, undefined]])('时间 %s', (text, start, end) => {
     const got = edu('数据科学 硕士', text); expect([got.start, got.end]).toEqual([start, end]);
+  });
+  it('备注里提到 GPA 的那行不当成 GPA；自己加的「GPA 3.9」算', () => {
+    const noted = { ...p, fields: p.fields.flatMap((f) => (f.section === 'education' && f.key === 'gpa' ? [f, { ...f, id: 'note', key: 'note', value: 'GPA 排名 3/120' }] : [f])) };
+    expect(of(profileForFill(noted, 'zh', final(startDraft(noted, 'zh').doc)), 'education')).toMatchObject({ gpa: '3.85/4.0', note: 'GPA 排名 3/120' });
+    const bare = { ...p, fields: p.fields.filter((f) => f.key !== 'gpa' && f.key !== 'courses') }; const d = startDraft(bare, 'zh').doc; const [more] = addPaperLine(d, idOf(d, '澄溪大学'), 'GPA 3.9/4.0');
+    expect(of(profileForFill(bare, 'zh', final(more)), 'education').gpa).toBe('3.9/4.0');
+  });
+  it('项目链接那行改写成一句话：不当链接填', () => {
+    const q = addEntry(p, 'project', 'zh', { name: '抽样工具', link: 'https://example.com/tool', description: '写了脚本' }); const d = startDraft(q, 'zh').doc; const got = (text: string) => of(profileForFill(q, 'zh', final(set(d, 'example.com/tool', 'text', text))), 'project');
+    expect(got('https://example.com/new').link).toBe('https://example.com/new'); expect(got('已在课程中开源')).toMatchObject({ description: '已在课程中开源\n写了脚本' }); expect(got('已在课程中开源')).not.toHaveProperty('link');
   });
   it('获奖改了名称，时间和颁发单位还在', () => {
     const got = (text: string) => of(profileForFill(p, 'zh', final(set(doc, '优秀助教', 'text', text))), 'award');
@@ -97,8 +112,22 @@ describe('「我的资料」变了', () => {
   it('定稿上的旧电话、旧邮箱', () => {
     const now = withPhone('139-0000-0001'); expect(staleContact(p, job)).toEqual([]); expect(staleContact(now, job)).toEqual(['phone']); expect(staleContact(now, base)).toEqual([]);
     expect(staleContact(withPhone('+86 136 0000 8192'), job)).toEqual([]); expect(staleContact({ ...now, fields: now.fields.map((f) => (f.key === 'email' ? { ...f, value: 'new@example.com' } : f)) }, job)).toEqual(['phone', 'email']);
-    const kept = { ...job, resumeDraft: { ...job.resumeDraft!, kept: paperBasis(now, 'zh') } }; expect(staleContact(now, kept)).toEqual([]); expect(staleContact(withPhone('139-0000-0002'), kept)).toEqual(['phone']);
+    const kept = { ...job, resumeDraft: undefined, resumeKept: { zh: paperBasis(now, 'zh') } }; expect(staleContact(now, kept)).toEqual([]); expect(staleContact(withPhone('139-0000-0002'), kept)).toEqual(['phone']);
     expect(staleContact(p, final(setPaperText(job.finalResume!.doc, { id: 'c0', field: 'text' }, '电话：137-0000-0003'), job.finalResume!.basis))).toEqual([]);
+  });
+  it('电话、邮箱后面加了说明，也认得出是旧的', () => {
+    const phone = setPaperText(job.finalResume!.doc, { id: 'c0', field: 'text' }, '电话：136-0000-8192（微信同号）'); const both = setPaperText(phone, { id: 'c1', field: 'text' }, '邮箱：ruolan.xu@example.com（常用）');
+    const of2 = final(both, job.finalResume!.basis); const now = withPhone('139-0000-0001');
+    expect(staleContact(now, of2)).toEqual(['phone']); expect(staleContact({ ...now, fields: now.fields.map((f) => (f.key === 'email' ? { ...f, value: 'new@example.com' } : f)) }, of2)).toEqual(['phone', 'email']);
+  });
+  it('资料里补了电话后重新生成，别的页面同时改了城市：邮箱不丢；撤销也不丢后来改的', () => {
+    const q = addEntry({ ...p, fields: p.fields.filter((f) => f.key !== 'phone') }, 'basic', 'zh', { city: '上海' }); const old = startDraft(q, 'zh'); const now = addEntry(q, 'basic', 'zh', { phone: '139-0000-0001' }); const next = rebuildDraft(now, base, old);
+    const city = old.doc.contact.find((c) => c.text === '上海')!.id; const other = { ...old, doc: setPaperText(old.doc, { id: city, field: 'text' }, '上海（可到岗北京）') };
+    expect(mergeDraft(old, next, other).doc.contact.map((c) => c.text)).toEqual(['电话：139-0000-0001', '邮箱：ruolan.xu@example.com', '上海（可到岗北京）']);
+    const later = { ...next, doc: setPaperText(next.doc, { id: next.doc.contact.find((c) => c.text === '上海')!.id, field: 'text' }, '北京') };
+    expect(mergeDraft(next, old, later).doc.contact.map((c) => c.text)).toEqual(['邮箱：ruolan.xu@example.com', '北京']);
+    // 重新生成过（编号已经换过）再生成建议，期间改的城市搬到对的那一项上
+    expect(carryOver(next, later, startDraft(now, 'zh'))!.doc.contact.map((c) => c.text)).toEqual(['电话：139-0000-0001', '邮箱：ruolan.xu@example.com', '北京']);
   });
   const change = (id: string, before: string, after: string | null) => ({ id, before, after: after === null ? null : { id: `tailor:${id}`, text: after, kind: 'fact' as const, citations: [], placeholder: null }, reason: '' });
   const tailoring = { lang: 'zh' as const, resumeImportedAt: '', createdAt: '', perChange: true as const, changes: [change('a', '参与平台开发', '开发平台接口'), change('b', '写周报', null), change('c', '清洗数据', '清洗并合并数据')] };
@@ -120,8 +149,8 @@ describe('「我的资料」变了', () => {
     const later = { ...next, doc: set(next.doc, '写周报', 'text', '后来改的') }; const back = text(mergeDraft(next, old, later)); expect(back).toContain('优秀助教'); expect(back).toContain('后来改的');
   });
   it('备份导出再导入，草稿、定稿、「保持不变」都在', () => {
-    const kept = withDraft({ ...job, tailoring }, { ...startDraft(p, 'zh', { tailoring }), kept: 'k' });
+    const kept = withDraft({ ...job, tailoring, resumeKept: { zh: 'k' } }, startDraft(p, 'zh', { tailoring }));
     const made = parseBackup(JSON.stringify(makeBackup({ profile: p, packs: [kept], settings: { apiKey: null }, files: { final: 'QUJD' } })));
-    expect(made).toMatchObject({ ok: true }); const back = made.ok ? made.data.packs[0] : undefined; expect(stableText(back!.resumeDraft)).toBe(stableText(kept.resumeDraft)); expect(back!.resumeDraft!.kept).toBe('k'); expect(stableText(finalOf(back!))).toBe(stableText(kept.finalResume)); expect(made.ok && made.data.files).toEqual({ final: 'QUJD' });
+    expect(made).toMatchObject({ ok: true }); const back = made.ok ? made.data.packs[0] : undefined; expect(stableText(back!.resumeDraft)).toBe(stableText(kept.resumeDraft)); expect(back!.resumeKept).toEqual({ zh: 'k' }); expect(stableText(finalOf(back!))).toBe(stableText(kept.finalResume)); expect(made.ok && made.data.files).toEqual({ final: 'QUJD' });
   });
 });

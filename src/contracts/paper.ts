@@ -23,8 +23,6 @@ export interface ResumeDraft {
   done: Record<string, { use: boolean; was: PaperLine[]; /** 删掉的行原来在谁后面，null = 这一段的第一行 */ after: string | null; /** 第几个处理的 */ n?: number }>;
   /** 拼这份草稿时资料的样子（paperBasis），用来看资料后来变没变 */
   basis: string;
-  /** 资料变了、用户选了「保持不变」：那时资料的样子。又变了才再提醒 */
-  kept?: string;
 }
 /** 这个岗位的定稿：网申时传的 PDF 就是它排出来的（fileId） */
 export interface FinalResume { doc: PaperDoc; basis: string; fileId: string; savedAt: string }
@@ -185,8 +183,7 @@ export function mergeDraft(base: ResumeDraft, mine: ResumeDraft, theirs: ResumeD
     .map((k) => [k, !same(m[k], b[k]) ? m[k] : t[k]] as const).filter((x): x is [string, T & {}] => x[1] !== undefined));
   const mineOnly = mine.doc.sections.filter((s) => !theirs.doc.sections.some((x) => x.section === s.section) && !base.doc.sections.some((x) => x.section === s.section));
   const sections = [...theirs.doc.sections, ...mineOnly.map((s) => ({ ...s, items: [] }))].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
-  const { kept: _, ...rest } = theirs; const kept = mine.kept !== base.kept ? mine.kept : theirs.kept;
-  return { ...rest, basis: mine.basis !== base.basis ? mine.basis : theirs.basis, ...(kept ? { kept } : {}), doc: {
+  return { ...theirs, basis: mine.basis !== base.basis ? mine.basis : theirs.basis, doc: {
     ...theirs.doc, name: mine.doc.name !== base.doc.name ? mine.doc.name : theirs.doc.name,
     contact: mergeList(base.doc.contact, mine.doc.contact, theirs.doc.contact),
     sections: sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => x.section === s.section)?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
@@ -215,13 +212,19 @@ function mergeList<T extends { id: string }>(base: readonly T[], mine: readonly 
   return out;
 }
 
-/** 资料变过以后重新拼的一份，照文字沿用原来的编号，对不上的给新编号。编号对得上，合并和撤销才不会张冠李戴 */
+/** 联系方式是哪一种。只认得出带说法的电话、邮箱 */
+const contactKind = (text: string) => /^(电话|邮箱|Phone|Email)\s*[:：]/i.exec(text)?.[1]?.toLowerCase();
+/** 重新拼的一份，照文字沿用原来的编号，对不上的给新编号（资料没变过的，同一个编号还是同一行，照旧）。编号对得上，合并和撤销才不会张冠李戴 */
 function renumber(old: ResumeDraft, fresh: ResumeDraft): ResumeDraft {
   const left = allLines(old.doc); const ids = new Map<string, string>();
   const lines = [...allLines(fresh.doc), ...Object.values(fresh.marks).flatMap((m) => [...m.lines, ...m.next]), ...Object.values(fresh.done).flatMap((d) => d.was)];
-  for (const line of lines) { if (ids.has(line.id)) continue; const at = left.findIndex((x) => lineOf(x) === lineOf(line)); ids.set(line.id, at < 0 ? newId() : left.splice(at, 1)[0]!.id); }
+  for (const line of lines) { if (ids.has(line.id)) continue; const at = left.findIndex((x) => lineOf(x) === lineOf(line)); if (at >= 0) ids.set(line.id, left.splice(at, 1)[0]!.id); }
+  for (const line of lines) { if (ids.has(line.id)) continue; const at = old.basis === fresh.basis ? left.findIndex((x) => x.id === line.id) : -1; ids.set(line.id, at < 0 ? newId() : left.splice(at, 1)[0]!.id); }
+  const contacts = [...old.doc.contact]; const take = (is: (c: PaperDoc['contact'][number]) => boolean) => { const at = contacts.findIndex(is); return at < 0 ? undefined : contacts.splice(at, 1)[0]!.id; };
+  const contact = fresh.doc.contact.map((c) => ({ ...c, was: take((x) => x.text === c.text) }))
+    .map(({ was, ...c }) => ({ ...c, id: was ?? take((x) => !!contactKind(c.text) && contactKind(x.text) === contactKind(c.text)) ?? (old.basis === fresh.basis ? take((x) => x.id === c.id) : undefined) ?? newId() }));
   const turn = (line: PaperLine): PaperLine => ({ ...line, id: ids.get(line.id)! });
-  return { ...fresh, doc: { ...fresh.doc, sections: fresh.doc.sections.map((s) => ({ ...s, items: s.items.map(turn) })) },
+  return { ...fresh, doc: { ...fresh.doc, contact, sections: fresh.doc.sections.map((s) => ({ ...s, items: s.items.map(turn) })) },
     marks: Object.fromEntries(Object.entries(fresh.marks).map(([id, m]) => [id, { ...m, lines: m.lines.map(turn), next: m.next.map(turn) }])),
     done: Object.fromEntries(Object.entries(fresh.done).map(([id, d]) => [id, { ...d, was: d.was.map(turn), after: d.after && (ids.get(d.after) ?? d.after) }])) };
 }
@@ -234,8 +237,8 @@ export const rebuildDraft = (profile: Profile, job: Job, old: ResumeDraft): Resu
  */
 export function carryOver(base: ResumeDraft, mine: ResumeDraft, fresh: ResumeDraft): ResumeDraft | null {
   if (same(base.doc, mine.doc)) return null;
-  // 资料变过，同一个编号可能已经不是同一句
-  const next = base.basis === fresh.basis ? fresh : renumber(base, fresh);
+  // 资料变过，或者用新资料重新生成过，同一个编号可能已经不是同一句
+  const next = renumber(base, fresh);
   return { ...next, doc: mergeDraft(base, mine, next).doc };
 }
 
@@ -260,7 +263,7 @@ export const hasPaper = (profile: Profile, lang: Lang): boolean => composeResume
 // ---------- 存进岗位 ----------
 
 /**
- * 存草稿，同时把建议的决定记回改动清单（岗位详情、旧侧边栏和填网申还在读）。
+ * 存草稿，同时把建议的决定记回改动清单（岗位详情和旧侧边栏还在读；填网申只看定稿）。
  * 旧清单（没有 perChange）一次把每条都写明：不然存了定稿、这一步算做完以后，没处理的会被当成全部采用。
  */
 export function withDraft<P extends Job>(job: P, draft: ResumeDraft): P {

@@ -27,19 +27,24 @@ type Values = Record<string, string | undefined>;
 function splitPair(text: string, first: string, second: string, by: string, was: Values): Values {
   const a = was[first]; const b = was[second];
   if (!text) return {};
-  if (!a || !b) return a ? { [first]: text } : b ? { [second]: text } : {};
   if (text === a) return { [first]: a };
   if (text === b) return { [second]: b };
+  // 资料里本来只有一格：改过以后可能两格都写了，分不清
+  if (!a || !b) return {};
   if (text.endsWith(by + b)) return { [first]: text.slice(0, -(by + b).length).trim(), [second]: b };
   if (text.startsWith(a + by)) return { [first]: a, [second]: text.slice((a + by).length).trim() };
   return {};
 }
+const ONE_DATE = /^(?:\d{4}(?:[./-]\d{1,2}|年(?:\d{1,2}月?)?)?|[a-z]{3,9}\.?,? \d{4})$/i;
 function splitDates(text: string, was: Values): Values {
   const ongoing = /^(.+?)\s*(?:[–—~～-]|to|到|至)?\s*(至今|现在|present|now|current)$/i.exec(text);
   if (ongoing) return { start: ongoing[1]!.trim(), end: ongoing[2] };
-  for (const by of [/\s*[–—~～]\s*/, /\s+(?:-|to|至|到)\s+/i, /至|到/, /(?<=\d{4}[./]\d{1,2}|^\d{4})-(?=\d{4})/]) {
+  for (const by of [/\s*[–—~～]\s*/, /\s+(?:-|to|至|到)\s+/i, /至|到/]) {
     const pair = text.split(by); if (pair.length === 2 && pair[0] && pair[1]) return { start: pair[0].trim(), end: pair[1].trim() };
   }
+  // 中间的「-」没有空格：两边都像年月的那一处才算
+  const dashes = [...text].flatMap((c, n) => (c === '-' && ONE_DATE.test(text.slice(0, n).trim()) && ONE_DATE.test(text.slice(n + 1).trim()) ? [n] : []));
+  if (dashes.length === 1) return { start: text.slice(0, dashes[0]).trim(), end: text.slice(dashes[0]! + 1).trim() };
   if (!text) return {};
   // 只剩一个时间：本来就只有一个的照旧；本来有两个的，和哪个一样算哪个
   if (was.start && was.end) return text === was.start ? { start: text } : text === was.end ? { end: text } : {};
@@ -55,7 +60,8 @@ function splitAward(text: string, was: Values): Values {
   return { ...out, award: rest };
 }
 const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
-const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*\||$)/i; const COURSES = /(?:^|\|\s*)(?:主修课程|courses)\s*[:：]\s*(.+)$/i;
+/** 手写的那行要以分数或等级开头才算，「GPA 排名 3/120」不算 */
+const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*\||$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i; const COURSES = /(?:^|\|\s*)(?:主修课程|courses)\s*[:：]\s*(.+)$/i;
 
 /** 一段经历：标题行，和它下面的几行 */
 function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }, lines: readonly Exclude<ResumeLine, { kind: 'entry' }>[], was: Values, zh: boolean): Values {
@@ -64,8 +70,10 @@ function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }
   else if (section === 'experience') Object.assign(out, { company: head.org, title: head.role });
   else Object.assign(out, { name: head.org, role: head.role.replace(/^（(.*)）$/, '$1') });
   lines.forEach((line, n) => {
-    const gpa = section === 'education' ? GPA.exec(line.text)?.[1] : undefined; const courses = section === 'education' ? COURSES.exec(line.text)?.[1] : undefined;
-    if (gpa || courses) { if (gpa) out.gpa = gpa; if (courses) out.courses = courses; } else if (section === 'project' && !out.link && (line.parts?.link || (n === 0 && line.kind === 'text' && LINK.test(line.text)))) out.link = line.text;
+    // 成绩和课程那一行，或者自己在纸上加的；从备注来的照旧算备注
+    const info = section === 'education' && (line.parts?.gpa || line.parts?.courses || !line.fieldIds.length); const found = info ? GPA.exec(line.text)?.[1] : undefined;
+    const gpa = found && (found === line.parts?.gpa || SCORE.test(found)) ? found : undefined; const courses = info ? COURSES.exec(line.text)?.[1] : undefined;
+    if (gpa || courses) { if (gpa) out.gpa = gpa; if (courses) out.courses = courses; } else if (section === 'project' && !out.link && (line.text === line.parts?.link || ((line.parts?.link || (n === 0 && line.kind === 'text')) && LINK.test(line.text)))) out.link = line.text;
     else rest.push(line.text);
   });
   out[section === 'education' ? 'note' : 'description'] = rest.join('\n');
@@ -89,7 +97,7 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
     for (let i = 0; i < items.length; i++) {
       const head = items[i]!; if (head.kind !== 'entry') continue;
       const lines: Exclude<ResumeLine, { kind: 'entry' }>[] = [];
-      for (let next = items[i + 1]; next && next.kind !== 'entry'; next = items[i + 1]) { lines.push(next); i++; }
+      for (let next = items[i + 1]; next && next.kind !== 'entry'; next = items[i + 1]) { lines.push({ ...next, parts: wasOf(next) as Record<string, string> }); i++; }
       put(section, index++, entryValues(section, head, lines, wasOf(head), lang === 'zh'));
     }
   }
@@ -97,13 +105,14 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
 }
 
 /** 定稿上印的电话、邮箱，和资料里现在的不一样。资料没变过（是在简历上特意改的）、用户选过「保持不变」的不算 */
-export function staleContact(saved: Profile, job?: JobFinal & Pick<Job, 'resumeDraft'>): ('phone' | 'email')[] {
+export function staleContact(saved: Profile, job?: JobFinal & Pick<Job, 'resumeKept'>): ('phone' | 'email')[] {
   const final = job && finalOf(job); if (!final) return [];
-  const basis = paperBasis(saved, final.doc.lang); if (final.basis === basis || job.resumeDraft?.kept === basis) return [];
+  const basis = paperBasis(saved, final.doc.lang); if (final.basis === basis || job.resumeKept?.[final.doc.lang] === basis) return [];
   const now = (key: string) => saved.fields.find((f) => f.section === 'basic' && f.key === key && f.value.trim())?.value.trim() ?? '';
-  const printed = printable(final.doc).contact.map((text) => text.replace(/^(?:电话|手机|邮箱|phone|email)\s*[:：]\s*/i, ''));
-  const digits = (text: string) => text.replace(/\D/g, '');
-  const phones = printed.filter((text) => /^[+\d\s().-]+$/.test(text) && digits(text).length >= 7).map(digits); const emails = printed.filter((text) => text.includes('@')).map((text) => text.toLowerCase());
+  // 后面可能加了说明（「微信同号」），只取号码和地址那一段。链接里的数字不算
+  const printed = printable(final.doc).contact; const digits = (text: string) => text.replace(/\D/g, '');
+  const phones = printed.filter((text) => /^(?:电话|手机|phone|tel|mobile)|^[+\d\s().-]+$/i.test(text)).map((text) => digits(/\+?\d[\d\s().-]{5,}/.exec(text)?.[0] ?? '')).filter((one) => one.length >= 7);
+  const emails = printed.flatMap((text) => text.match(/[\w.+-]+@[\w.-]+\w/g) ?? []).map((text) => text.toLowerCase());
   const phone = digits(now('phone')); const email = now('email').toLowerCase();
   return [...(phone && phones.length && !phones.some((one) => one.endsWith(phone) || phone.endsWith(one)) ? ['phone' as const] : []), ...(email && emails.length && !emails.includes(email) ? ['email' as const] : [])];
 }

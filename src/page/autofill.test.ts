@@ -108,6 +108,17 @@ it('网站自己画的下拉框：选唯一对得上的；没有就留空，不�
   expect([val('s'), document.getElementById('now')!.textContent]).toEqual(['', 'Select...']);
 });
 
+it('没标 role 的选项外面有 aria-live、底下一直挂着「加载中」：照样马上选上', async () => {
+  for (const [attr, foot] of [['aria-live="polite"', ''], ['', '<div>加载中...</div>']]) {
+    document.body.innerHTML = `<label for="s">Degree</label><div id="box"><div id="now"></div><input id="s" role="combobox"></div><div id="pop" ${attr} style="position:absolute"></div>`;
+    const pop = document.getElementById('pop')!; const input = document.getElementById('s') as HTMLInputElement;
+    input.addEventListener('mousedown', () => { pop.innerHTML = `<div>Bachelor's Degree</div><div>Master's Degree</div>${foot}`; });
+    pop.addEventListener('click', (e) => { document.getElementById('now')!.textContent = (e.target as Element).textContent; pop.replaceChildren(); input.value = ''; });
+    const page = createAutofill(document); const at = Date.now();
+    expect(await page.fill(page.scan().fields[0]!.fieldToken, degree)).toMatchObject({ ok: true }); expect(document.getElementById('now')!.textContent).toBe("Master's Degree"); expect(Date.now() - at).toBeLessThan(3000);
+  }
+}, 20000);
+
 it('选项要从网上查、显示 Loading 时多等一会儿', async () => {
   document.body.innerHTML = '<label for="s">Location (City)</label><div id="box"><div id="now"></div><input id="s" role="combobox" aria-controls="menu"></div><div id="menu" role="listbox"></div>';
   const menu = document.getElementById('menu')!; const input = document.getElementById('s') as HTMLInputElement; let asked = '';
@@ -127,7 +138,7 @@ it('点开时先冒出读屏提示，再显示 Loading，选项过一会儿才�
   document.body.innerHTML = '<label for="s">Degree</label><div id="box"><div id="now"></div><input id="s" role="combobox"></div>';
   const input = document.getElementById('s') as HTMLInputElement; const box = document.getElementById('box')!; let loaded = false; let asking = false;
   const draw = () => { document.getElementById('menu')?.remove(); const all = ["Bachelor's Degree", "Master's Degree"].filter((x) => x.includes(input.value));
-    document.getElementById('live')?.remove(); box.insertAdjacentHTML('beforeend', `<span id="live" aria-live="polite" style="position:absolute">Select is focused, type to refine list</span><div id="menu" style="position:absolute">${!loaded ? (asking ? '<div>Loading...</div>' : '') : all.length ? all.map((x) => `<div role="option">${x}</div>`).join('') : '<div>No options</div>'}</div>`); };
+    document.getElementById('live')?.remove(); box.insertAdjacentHTML('beforeend', `<span id="live" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden">Select is focused, type to refine list</span><div id="menu" style="position:absolute">${!loaded ? (asking ? '<div>Loading...</div>' : '') : all.length ? all.map((x) => `<div role="option">${x}</div>`).join('') : '<div>No options</div>'}</div>`); };
   input.addEventListener('mousedown', () => { draw(); setTimeout(() => { asking = true; draw(); }, 120); setTimeout(() => { loaded = true; draw(); }, 1500); }); input.addEventListener('input', () => { if (document.getElementById('menu')) draw(); });
   box.addEventListener('click', (e) => { const one = (e.target as Element).closest('[role=option]'); if (!one) return; document.getElementById('now')!.textContent = one.textContent; input.value = ''; document.getElementById('menu')!.remove(); });
   const page = createAutofill(document); await page.fill(page.scan().fields[0]!.fieldToken, { target: 'education.degree', value: 'M.S.' });

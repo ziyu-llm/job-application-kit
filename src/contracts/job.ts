@@ -143,6 +143,8 @@ export interface Job {
   tailoring?: TailoringResult;
   /** 改简历页纸上改到一半的样子（v0.3 任务单 18），没动过就没有 */
   resumeDraft?: ResumeDraft;
+  /** 「我的资料」更新时选了「保持不变」：当时资料的样子（paperBasis），中英文分开记。又变了才再提醒 */
+  resumeKept?: Partial<Record<Lang, string>>;
   /** 这个岗位的定稿。resumeFile.id = finalResume.fileId 时，网申传的就是它 */
   finalResume?: FinalResume;
   openAnswers?: OpenAnswer[];
@@ -276,7 +278,7 @@ export function changeDecision(job: DecisionState, change: TailoringChange): Cha
 
 /**
  * 这条改动已经采用或自己改了，但用进简历的文字里还有没补的【填：……】。
- * 只提醒，不拦采用和复制（简历是用户拿到 Word 里接着改的）；填网申时不用它，免得半成品直接进表。
+ * 只提醒，不拦采用和复制（简历是用户拿到 Word 里接着改的）。
  */
 export function changeHasBlank(job: DecisionState, change: TailoringChange): boolean {
   const d = changeDecision(job, change);

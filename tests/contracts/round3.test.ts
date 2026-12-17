@@ -1,13 +1,11 @@
 // 第 3 轮交接单（2026-11-22 产品负责人定，docs/product.md 第 3、4、5 节）：
 // 「我的投递」四组（自动往前走、手动换组、旧数据怎么读）、列表计算、管理页网址、
-// 每条改动的决定（采用 / 不采用 / 自己改，旧清单的读法）、完整文本只套用采用的、填网申优先用改后句。
+// 每条改动的决定（采用 / 不采用 / 自己改，旧清单的读法）、完整文本只套用采用的。
 // 简历内容全部虚构。
 import { describe, expect, it } from 'vitest';
 import { isLate, type JobGroup,
   type Job,
-  type FocusedField,
   type MatchSummary,
-  type Profile,
   type SourcedSentence,
   type TailoringChange,
   type TailoringResult,
@@ -27,7 +25,6 @@ import { isLate, type JobGroup,
   sameCompanyCount,
   setChangeDecision,
   setGroup,
-  suggestFill,
   tailoringStale,
   visibleChanges,
   withApplyStarted,

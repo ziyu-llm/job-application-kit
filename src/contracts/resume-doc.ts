@@ -69,7 +69,7 @@ export function composeResume(profile: Profile, lang: Lang): ComposedResume {
       const role = zh ? [text(e, 'major'), text(e, 'degree')].filter(Boolean).join(' ') : [text(e, 'degree'), text(e, 'major')].filter(Boolean).join(' in ');
       const more = [text(e, 'gpa') && `GPA ${text(e, 'gpa')}`, text(e, 'courses') && `${zh ? '主修课程：' : 'Courses: '}${text(e, 'courses').replace(/\s*\n\s*/g, ' ')}`].filter(Boolean).join(' | ');
       return [{ kind: 'entry', org: text(e, 'school'), role, date: dates(e), fieldIds: ids(e, ['school', 'major', 'degree', 'start', 'end']), parts: parts(e, ['major', 'degree', 'start', 'end']) },
-        ...(more ? [{ kind: 'text', text: more, fieldIds: ids(e, ['gpa', 'courses']) } as const] : []), ...block(e, 'note')];
+        ...(more ? [{ kind: 'text', text: more, fieldIds: ids(e, ['gpa', 'courses']), parts: parts(e, ['gpa', 'courses']) } as const] : []), ...block(e, 'note')];
     }),
     experience: list('experience').flatMap((e) => [
       { kind: 'entry', org: text(e, 'company'), role: text(e, 'title'), date: dates(e), fieldIds: ids(e, ['company', 'title', 'start', 'end']), parts: parts(e, ['start', 'end']) }, ...block(e, 'description')]),

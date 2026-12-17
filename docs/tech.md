@@ -93,10 +93,10 @@ interface CompanyPack {
 
 **在纸上改简历**（v0.3 任务单 18）：规则都在 `contracts/paper.ts`，不碰界面；`manager/useDraft.ts` 管自动保存、撤销和两个页面合并，`PaperSheet.tsx` 是纸面，`SuggestionCard.tsx` 是建议卡片和虚线。
 - `Job.resumeDraft` 是草稿（纸上的每一行有固定的 `id`，建议对到行上）；第一次改动时才存，重新生成时删掉。`Job.finalResume` 是定稿，`fileId` 和 `Job.resumeFile.id` 相同才算数，用 `finalOf(job)` 判断。
-- 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，旧侧边栏和填网申还在读。
+- 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，旧侧边栏还在读；填网申只看定稿。
 - **比较存回来的对象用 `stableText`**：`chrome.storage` 会把对象里的格子重新排序，直接比 `JSON.stringify` 会误以为别的页面改过。组件测试里的假存储不会重排，只有真插件里看得出来。
 - 照定稿填网申（任务单 19）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写和点框填都先过它。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
-- 资料变没变：`draft.basis` 和现在的 `paperBasis` 比，`draft.kept` 是用户选「保持不变」时的。`rebuildDraft` 重新拼，沿用原来的行 `id`，撤销和合并才对得上。
+- 资料变没变：`draft.basis` 和现在的 `paperBasis` 比，`job.resumeKept` 是用户选「保持不变」时的，记在岗位上，草稿换掉了也在。没有草稿时拿 `finalResume.basis` 比。`rebuildDraft` 重新拼，沿用原来的行 `id`，撤销和合并才对得上。
 - 纸面的尺寸照 `resume.typ` 抄，改了一边要改另一边，用 `npm run try-tailor` 生成 PDF 并排看。Chrome 读不了 NewCM10 的 Regular 和 Italic，所以另存了两份在 `assets/typst/paper-fonts/`，来历写在 `scripts/typst/subset-fonts.py`。
 
 **简历排成 PDF**（v0.3 任务单 17，ADR 0011）：`src/resume-pdf/`。`createResumePrinter().print(composeResume(profile, lang))` 返回 PDF，或者印不出的字。真正干活的是后台线程 `entrypoints/resume-pdf-worker.ts`，第一次用到才读编译器和字体。版式在 `resume.typ`，内容从 JSON 传进去，只当文字印。
@@ -177,7 +177,7 @@ interface CompanyPack {
 | `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题和点框填框（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
 | `npm run try-tailor` / `try-final` / `try-profile` / `try-pdf` | 在真插件里走一遍改简历 / 照定稿填网申 / 我的资料 / 简历排 PDF，断网，不花钱，逐条写过不过。除了 `try-pdf` 都能加 `--light` 看浅色 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
-| `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份 |
+| `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份。加 `--final`：每个网址带一份改过的定稿，看是不是照定稿填 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
 
 `npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面两个脚本的输出。

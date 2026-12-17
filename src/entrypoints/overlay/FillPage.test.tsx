@@ -219,3 +219,13 @@ it('有定稿：写明传的是定稿，经历照定稿、电话照最新的；�
   expect(body()).toContain('定稿上仍是旧电话'); expect(find('更新定稿上的电话')).toBeTruthy();
   await click('自动填写这一页'); expect(pages[7]!.map(box => box.value)).toEqual(['13900000001', company, '定稿上的职位', '虚构_云杉智能.pdf']); expect(body()).toContain('已上传'); expect(body()).not.toContain('仍是旧');
 });
+
+it('定稿上的时间缺月份：「去补充」打开改简历页，没有定稿才去我的资料', async () => {
+  const draft = startDraft(pivot, 'zh'); const head = draft.doc.sections.find(one => one.section === 'experience')!.items.find(one => one.kind === 'entry')!;
+  const doc = setPaperText(draft.doc, { id: head.id, field: 'date' }, '2025 – 2026'); const resumeFile = await saveResumeFile(new File(['x'], '定稿.pdf'));
+  await writeProfile(pivot); const one = job({ resumeFile, finalResume: { doc, basis: draft.basis, fileId: resumeFile.id, savedAt: '' } }); await writeJobs([one]);
+  pages[7] = [['c', '公司名称'], ['s', '开始时间']].map(([fieldToken, label]) => ({ fieldToken: fieldToken!, label: label!, section: 'internship', block: 1, ...(label === '开始时间' ? { inputType: 'month' } : {}) })) as never;
+  await show(); await click('自动填写这一页'); expect(body()).toContain('起止时间缺少月份');
+  await act(async () => document.querySelector<HTMLElement>('[aria-label^="去补充"]')!.click());
+  const { url } = vi.mocked(fakeBrowser.tabs.create).mock.calls[0]![0]!; expect(url).toContain('tailor'); expect(url).toContain(one.id);
+});

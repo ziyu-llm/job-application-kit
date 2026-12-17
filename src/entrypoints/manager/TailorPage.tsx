@@ -55,9 +55,12 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
   const sources = citationSources(profile); for (const source of [job.jd, ...job.interviewNotes]) sources.set(source.id, source);
   const cut = lastCut(draft);
   // 草稿拼好以后，资料里会印在简历上的内容又变了
-  const basis = useMemo(() => paperBasis(profile, lang), [profile, lang]); const updated = state.touched && draft.basis !== basis && draft.kept !== basis;
+  const basis = useMemo(() => paperBasis(profile, lang), [profile, lang]); const updated = state.touched && draft.basis !== basis && job.resumeKept?.[lang] !== basis;
   const ready = hasPaper(profile, lang) || !!job.resumeDraft;
-  const final = finalOf(job); const saved = final && samePaper(final.doc, draft.doc);
+  const final = finalOf(job);
+  // 草稿已经换掉（重新生成过建议、换过语言），纸上是按新资料拼的，定稿还是旧的
+  const finalLang = final?.doc.lang ?? lang; const finalBasis = useMemo(() => paperBasis(profile, finalLang), [profile, finalLang]); const finalOld = !state.touched && !!final && final.basis !== finalBasis && job.resumeKept?.[finalLang] !== finalBasis;
+  const saved = final && samePaper(final.doc, draft.doc);
   const blanks = composedText(printable(draft.doc)).match(PLACEHOLDER_PATTERN)?.length ?? 0;
   const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
 
@@ -108,6 +111,8 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
     setDialog(undefined); await state.flush();
     await updateJobs([jobId], ({ resumeDraft: _replaced, ...latest }) => latest); onLang(to);
   });
+  /** 资料更新了也不换：记下现在资料的样子，又变了才再提醒 */
+  const keep = (which: Lang, now: string) => run(async () => { await updateJobs([jobId], latest => ({ ...latest, resumeKept: { ...latest.resumeKept, [which]: now } })); });
   const skip = () => run(async () => { await state.flush(); await updateJobs([jobId], latest => withResumeStep(withApplyStarted(latest), 'skipped')); back(); });
   const askRedo = () => { setRedoLang(lang); setDialog('redo'); };
   const picker = (value: Lang, onChange: (to: Lang) => void) => <label className="fd"><span>使用的资料</span><select aria-label="使用的资料" value={value} onChange={event => onChange(event.target.value as Lang)}><option value="zh">中文资料</option><option value="en">英文资料</option></select></label>;
@@ -125,7 +130,8 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
     {blanks > 0 && <p className="warn tipline">简历里有 {blanks} 处【填：…】，提交前请补充或删除。</p>}
     {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
     {ready && updated && <div className="tile rem" role="status"><p>「我的资料」有更新，这份简历仍是原来的内容。<span className="sub">重新生成后，已采用的建议保留，手动修改的内容会被替换，可撤销。</span></p>
-      <button type="button" className="btn" disabled={generating} onClick={() => state.edit({ ...state.current(), kept: basis })}>保持不变</button><button type="button" className="btn pri" disabled={generating} onClick={() => { undoable('已用新资料重新生成', state.edit(rebuildDraft(profile, job, state.current()))); setCurrentId(undefined); }}>用新资料重新生成</button></div>}
+      <button type="button" className="btn" disabled={generating} onClick={() => keep(lang, basis)}>保持不变</button><button type="button" className="btn pri" disabled={generating} onClick={() => { undoable('已用新资料重新生成', state.edit(rebuildDraft(profile, job, state.current()))); setCurrentId(undefined); }}>用新资料重新生成</button></div>}
+    {ready && finalOld && <div className="tile rem" role="status"><p>「我的资料」有更新，定稿仍是原来的内容。<span className="sub">下方简历使用新资料，保存定稿后，网申才会使用这一份。</span></p><button type="button" className="btn" disabled={busy} onClick={() => keep(finalLang, finalBasis)}>保持不变</button></div>}
     {hidden > 0 && <div className="tile rem" role="status"><p>有 {hidden} 条建议与现在的资料不符，已隐藏。</p><button type="button" className="btn" disabled={generating} onClick={askRedo}>重新生成</button></div>}
     {!ready ? <section className="tile"><div className="empty none"><b>请先填写{LANGUAGE[lang]}资料</b>{hasResume(profile, lang) && <p>{LANGUAGE[lang]}简历尚未识别出内容，请重新识别或手动填写。</p>}
       <button type="button" className="btn pri big2" onClick={() => navigate({ page: 'resume', lang })}>前往我的资料</button>

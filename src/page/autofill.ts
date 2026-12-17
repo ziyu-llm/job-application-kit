@@ -378,7 +378,7 @@ export function createAutofill(doc: Document) {
       if (mine.length) return mine;
       const known = visibleOptions().filter((o) => !before.has(o));
       // 认不出是哪家的组件：看点开以后冒出了哪些字。给读屏软件念的提示不算
-      return known.length ? known : popped(shown, element).filter((o) => !o.closest('button, a, [aria-live]') && !LOADING.test(textOf(o)));
+      return known.length ? known : popped(shown, element).filter((o) => !o.closest('button, a') && !forReader(o) && !LOADING.test(textOf(o)));
     };
     const loading = () => {
       const id = element.getAttribute('aria-controls') ?? input?.getAttribute('aria-controls');
@@ -409,7 +409,7 @@ export function createAutofill(doc: Document) {
     if (!opens()) press(element);
     let listed = await waitFor(() => options().length > 0, 800);
     // 选项还在从网上取（「Loading...」）：等取完再看，这时打字去搜只会搜不到
-    if (loading() && !visibleOptions().some((o) => !before.has(o))) { await waitFor(() => !loading(), 8000); listed = await waitFor(() => options().length > 0, 300); }
+    if (!listed && loading()) { await waitFor(() => options().length > 0 || !loading(), 8000); listed = await waitFor(() => options().length > 0, 300); }
     if (id && element.getAttribute('aria-haspopup') === 'grid') {
       await sleep(60);
       if (!opens()) { press(element); listed = await waitFor(opens, 800); }
@@ -434,7 +434,7 @@ export function createAutofill(doc: Document) {
       setValue(input, searchText(value));
       // 有些选项是边打字边从网上查的，查完之前先显示「Loading」
       const start = Date.now();
-      await waitFor(() => find() !== null || (!loading() && Date.now() - start > (listed ? 1200 : 2500)), 8000);
+      await waitFor(() => find() !== null || (!(loading() && !options().length) && Date.now() - start > (listed ? 1200 : 2500)), 8000);
       await sleep(150); found = find();
     }
     if (!found && input && /^education\.(school|major)$/.test(value.target) && await addCustom(value.value, () => popped(shown, element)) && await waitFor(() => sameContent(currentValue(element, 'combobox'), value.value), 800)) { dismiss(input); return ok; }
@@ -470,6 +470,11 @@ export function createAutofill(doc: Document) {
   function isFloating(e: HTMLElement, element: HTMLElement): boolean {
     for (let n: HTMLElement | null = e; n && n !== doc.body && !n.contains(element); n = n.parentElement) if (/absolute|fixed/.test(doc.defaultView!.getComputedStyle(n).position)) return true;
     return false;
+  }
+  /** 只念给读屏软件听的那块：眼睛看不见，缩成 1 像素或整个裁掉。外面带 aria-live 的普通选项不算 */
+  function forReader(e: HTMLElement): boolean {
+    const live = e.closest<HTMLElement>('[aria-live]'); if (!live) return false;
+    const style = doc.defaultView!.getComputedStyle(live); return parseFloat(style.width) <= 2 || /rect/.test(style.clip);
   }
   const textOf = (e: Element) => compact(e.textContent ?? '');
   /** 省、市一层层点。只点得到省也算：写的都是对的 */

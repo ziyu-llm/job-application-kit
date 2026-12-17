@@ -50,9 +50,8 @@ export function fileSlotLang(text: string): Lang | null {
 }
 
 export interface ResumeUpload { fieldToken: string; file: ResumeFile; /** 这个框要哪种语言 */ lang: Lang; /** 网站收到后会自己解析、改写表单（Moka），所以要先传，等它改完再填 */ parses?: true }
-/**
- * 这个岗位的定稿、专用文件优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶。
- * slot：上传框写明了要哪种语言。专用文件不知道是什么语言，不往里放；定稿知道，对得上就用定稿
- */
+/** 岗位自己的文件这里用不用得上。定稿知道是什么语言，对得上才用；自己选的专用文件不知道，上传框写明了语言（slot）就不往里放 */
+export const jobFileFits = (job: Pick<Job, 'resumeFile' | 'finalResume'>, lang: Lang, slot?: Lang | null): boolean => { const final = finalOf(job); return final ? final.doc.lang === (slot ?? lang) : !slot; };
+/** 岗位自己的文件优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶 */
 export const resumeFileFor = ({ profile, lang, job, slot }: { profile: Profile; lang: Lang; job?: Pick<Job, 'resumeFile' | 'finalResume'>; slot?: Lang | null }): ResumeFile | null =>
-  (!slot || (job && finalOf(job)?.doc.lang === slot) ? job?.resumeFile : undefined) ?? profile.resumes[slot ?? lang]?.file ?? null;
+  (job && jobFileFits(job, lang, slot) ? job.resumeFile : undefined) ?? profile.resumes[slot ?? lang]?.file ?? null;

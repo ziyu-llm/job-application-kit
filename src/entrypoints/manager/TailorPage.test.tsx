@@ -166,9 +166,15 @@ describe('「我的资料」变了', () => {
   it('没动过的照新的显示，不提醒；存过定稿的才提醒，定稿不变；保持不变以后，又变了才再提醒', async () => {
     await open(jobOf('a')); await change('new1@example.com'); await wait(20); expect(reminder()).toBe(''); expect(paper().textContent).toContain('new1@example.com');
     await click('保存定稿'); await wait(30); const before = await saved(); await change('new2@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新'); expect(reminder()).toContain('手动修改的内容会被替换');
-    expect(paper().textContent).toContain('new1@example.com'); await click('保持不变'); expect(reminder()).toBe(''); const kept = await saved(); expect(kept.finalResume).toEqual(before.finalResume); expect(kept.resumeFile).toEqual(before.resumeFile); expect(kept.resumeDraft!.kept).toBeTruthy();
+    expect(paper().textContent).toContain('new1@example.com'); await click('保持不变'); expect(reminder()).toBe(''); const kept = await saved(); expect(kept.finalResume).toEqual(before.finalResume); expect(kept.resumeFile).toEqual(before.resumeFile); expect(kept.resumeKept!.zh).toBeTruthy();
     await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(<App engineFactory={() => engine} />)); await wait(); expect(reminder()).toBe('');
     await change('new3@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新');
+  });
+  it('有定稿、草稿已经换掉（重新生成过建议）：也提醒，保持不变后不再提醒', async () => {
+    await open(jobOf('a')); await click('保存定稿'); await wait(30); await act(async () => { await updateJobs(['a'], ({ resumeDraft: _, ...job }) => job); }); await wait(20); expect(reminder()).toBe('');
+    await change('new2@example.com'); await wait(20); expect(reminder()).toContain('定稿仍是原来的内容'); expect(paper().textContent).toContain('new2@example.com');
+    await click('保持不变'); await wait(20); expect(reminder()).toBe(''); await change('new3@example.com'); await wait(20); expect(reminder()).toContain('定稿仍是原来的内容');
+    await click('保存定稿'); await wait(30); expect(reminder()).toBe(''); expect(JSON.stringify((await saved()).finalResume!.doc)).toContain('new3@example.com');
   });
   it('重新生成：采用的照用，手动改的换掉，能撤销；不调用模型；定稿要再存', async () => {
     await open(jobOf('a', { tailoring: list })); await click('采用'); await type(cell(rows[1]!), '手动改的'); await click('保存定稿'); await wait(30); await change('new2@example.com'); await wait(20);
