@@ -5,14 +5,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import { groupOf, type Job } from '../../contracts';
+import { pivot } from '../../../tests/fixtures/personas/pivot';
+import { groupOf, setPaperText, startDraft, type Job } from '../../contracts';
 import { readJobs, readProfile, saveResumeFile, writeJobs, writeProfile } from '../../storage';
 import { rememberApplyTab } from '../../storage/apply-tabs';
 import { fillSlot } from '../../storage/fill-tabs';
 import type { PanelConnection } from '../sidepanel/connection';
 import { Overlay } from './Overlay';
 
-type Box = { fieldToken: string; label: string; value?: string; tag?: string; fileLang?: string };
+type Box = { fieldToken: string; label: string; value?: string; tag?: string; fileLang?: string; section?: string; block?: number };
 let host: HTMLDivElement; let root: Root; let connection: PanelConnection;
 /** 每个标签页里有哪些框；null 是网页不回话了 */
 let pages: Record<number, Box[] | null>; let urls: Record<number, string>; let titles: Record<number, string>;
@@ -204,4 +205,17 @@ it('必填项还空着时不说「已填好」：列出是哪几项，在网页�
   await show(); await click('自动填写这一页'); await wait(1200);
   expect(body()).toContain('还有 1 个必填项未填'); expect(body()).toContain('应聘学科'); expect(body()).not.toContain('已填好');
   pages[7]![2]!.value = '数学'; await wait(1200); expect(body()).toContain('已填好');
+});
+
+it('有定稿：写明传的是定稿，经历照定稿、电话照最新的；定稿上印着旧电话时提醒，不拦', async () => {
+  const draft = startDraft(pivot, 'zh'); const lines = draft.doc.sections.find(one => one.section === 'experience')!.items; const head = lines.find(one => one.kind === 'entry')!;
+  const doc = setPaperText(draft.doc, { id: head.id, field: 'role' }, '定稿上的职位'); const resumeFile = await saveResumeFile(new File(['x'], '虚构_云杉智能.pdf'));
+  const company = head.kind === 'entry' ? head.org : '';
+  await writeProfile(pivot);
+  await writeJobs([job({ resumeFile, resumeDraft: { ...draft, doc }, finalResume: { doc, basis: draft.basis, fileId: resumeFile.id, savedAt: '' } })]);
+  pages[7] = [{ fieldToken: 'p', label: '手机号' }, ...[['c', '公司名称'], ['t', '职位名称']].map(([fieldToken, label]) => ({ fieldToken: fieldToken!, label: label!, section: 'internship', block: 1 })), { fieldToken: 'u', label: '简历', tag: 'file' }];
+  await show(); expect(body()).toContain('虚构_云杉智能.pdf'); expect(body()).toContain('此岗位的定稿'); expect(body()).not.toContain('仍是旧');
+  await act(async () => writeProfile({ ...pivot, fields: pivot.fields.map(one => one.section === 'basic' && one.key === 'phone' ? { ...one, value: '139-0000-0001' } : one) })); await wait(30);
+  expect(body()).toContain('定稿上仍是旧电话'); expect(find('更新定稿上的电话')).toBeTruthy();
+  await click('自动填写这一页'); expect(pages[7]!.map(box => box.value)).toEqual(['13900000001', company, '定稿上的职位', '虚构_云杉智能.pdf']); expect(body()).toContain('已上传'); expect(body()).not.toContain('仍是旧');
 });

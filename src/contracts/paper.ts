@@ -3,11 +3,11 @@
 import type { Lang } from './common';
 import { changeDecision, type Job, type TailoringChange } from './job';
 import type { FieldSection, Profile } from './profile';
-import { composedText, composeResume, resumeText, type ComposedResume } from './resume-doc';
+import { composedText, composeResume, resumeText, SECTION_ORDER, type ComposedResume } from './resume-doc';
 import { withoutBullet } from './tailor-map';
 
 /** 纸上一行。id 一直不变，合并、撤销、连线都靠它；fieldIds 是它来自资料里的哪几格，用户自己加的是空的 */
-export type PaperLine = { id: string; fieldIds: string[] } & (
+export type PaperLine = { id: string; fieldIds: string[]; /** 见 ResumeLine */ parts?: Record<string, string> } & (
   | { kind: 'entry'; org: string; role: string; date: string }
   | { kind: 'bullet' | 'text'; text: string }
 );
@@ -23,6 +23,8 @@ export interface ResumeDraft {
   done: Record<string, { use: boolean; was: PaperLine[]; /** 删掉的行原来在谁后面，null = 这一段的第一行 */ after: string | null; /** 第几个处理的 */ n?: number }>;
   /** 拼这份草稿时资料的样子（paperBasis），用来看资料后来变没变 */
   basis: string;
+  /** 资料变了、用户选了「保持不变」：那时资料的样子。又变了才再提醒 */
+  kept?: string;
 }
 /** 这个岗位的定稿：网申时传的 PDF 就是它排出来的（fileId） */
 export interface FinalResume { doc: PaperDoc; basis: string; fileId: string; savedAt: string }
@@ -79,7 +81,8 @@ export function startDraft(profile: Profile, lang: Lang, job?: Pick<Job, 'tailor
   const resume = composeResume(profile, lang);
   const doc: PaperDoc = { lang, name: resume.name, contact: resume.contact.map((text, n) => ({ id: `c${n}`, text })),
     sections: resume.sections.map(({ section, title, items }) => ({ section, title, items: items.map((x, n): PaperLine => { const id = `${section}${n}`;
-      return x.kind === 'entry' ? { id, kind: x.kind, org: x.org, role: x.role, date: x.date, fieldIds: x.fieldIds } : { id, kind: x.kind, text: x.text, fieldIds: x.fieldIds }; }) })) };
+      const from = { id, fieldIds: x.fieldIds, ...(x.parts ? { parts: x.parts } : {}) };
+      return x.kind === 'entry' ? { ...from, kind: x.kind, org: x.org, role: x.role, date: x.date } : { ...from, kind: x.kind, text: x.text }; }) })) };
   let draft: ResumeDraft = { doc, marks: {}, done: {}, basis: paperBasis(profile, lang) };
   const tailoring = job?.tailoring;
   if (tailoring?.lang !== lang) return draft;
@@ -180,10 +183,13 @@ export function removePaperLine(doc: PaperDoc, id: string): PaperDoc {
 export function mergeDraft(base: ResumeDraft, mine: ResumeDraft, theirs: ResumeDraft): ResumeDraft {
   const keys = <T>(b: Record<string, T>, m: Record<string, T>, t: Record<string, T>) => Object.fromEntries([...new Set([...Object.keys(m), ...Object.keys(t)])]
     .map((k) => [k, !same(m[k], b[k]) ? m[k] : t[k]] as const).filter((x): x is [string, T & {}] => x[1] !== undefined));
-  return { ...theirs, doc: {
+  const mineOnly = mine.doc.sections.filter((s) => !theirs.doc.sections.some((x) => x.section === s.section) && !base.doc.sections.some((x) => x.section === s.section));
+  const sections = [...theirs.doc.sections, ...mineOnly.map((s) => ({ ...s, items: [] }))].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+  const { kept: _, ...rest } = theirs; const kept = mine.kept !== base.kept ? mine.kept : theirs.kept;
+  return { ...rest, basis: mine.basis !== base.basis ? mine.basis : theirs.basis, ...(kept ? { kept } : {}), doc: {
     ...theirs.doc, name: mine.doc.name !== base.doc.name ? mine.doc.name : theirs.doc.name,
     contact: mergeList(base.doc.contact, mine.doc.contact, theirs.doc.contact),
-    sections: theirs.doc.sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => x.section === s.section)?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
+    sections: sections.map((s) => { const of = (d: ResumeDraft) => d.doc.sections.find((x) => x.section === s.section)?.items ?? []; return { ...s, items: mergeList(of(base), of(mine), s.items) }; }),
   }, marks: keys(base.marks, mine.marks, theirs.marks), done: keys(base.done, mine.done, theirs.done) };
 }
 /** 这一行属于哪段经历的标题行 */
@@ -209,20 +215,27 @@ function mergeList<T extends { id: string }>(base: readonly T[], mine: readonly 
   return out;
 }
 
+/** 资料变过以后重新拼的一份，照文字沿用原来的编号，对不上的给新编号。编号对得上，合并和撤销才不会张冠李戴 */
+function renumber(old: ResumeDraft, fresh: ResumeDraft): ResumeDraft {
+  const left = allLines(old.doc); const ids = new Map<string, string>();
+  const lines = [...allLines(fresh.doc), ...Object.values(fresh.marks).flatMap((m) => [...m.lines, ...m.next]), ...Object.values(fresh.done).flatMap((d) => d.was)];
+  for (const line of lines) { if (ids.has(line.id)) continue; const at = left.findIndex((x) => lineOf(x) === lineOf(line)); ids.set(line.id, at < 0 ? newId() : left.splice(at, 1)[0]!.id); }
+  const turn = (line: PaperLine): PaperLine => ({ ...line, id: ids.get(line.id)! });
+  return { ...fresh, doc: { ...fresh.doc, sections: fresh.doc.sections.map((s) => ({ ...s, items: s.items.map(turn) })) },
+    marks: Object.fromEntries(Object.entries(fresh.marks).map(([id, m]) => [id, { ...m, lines: m.lines.map(turn), next: m.next.map(turn) }])),
+    done: Object.fromEntries(Object.entries(fresh.done).map(([id, d]) => [id, { ...d, was: d.was.map(turn), after: d.after && (ids.get(d.after) ?? d.after) }])) };
+}
+/** 用新资料重新拼一份：处理过的建议照用，手动改过的换掉。不调用模型 */
+export const rebuildDraft = (profile: Profile, job: Job, old: ResumeDraft): ResumeDraft => renumber(old, startDraft(profile, old.doc.lang, withDraft(job, old)));
+
 /**
  * 生成新建议的这段时间里又改了简历：把这些修改搬到新的一份上。base 是点生成时的样子，fresh 是照新建议拼的。
  * 点生成之前的修改不搬，点之前说明过会被替换。没有新修改返回 null。
  */
 export function carryOver(base: ResumeDraft, mine: ResumeDraft, fresh: ResumeDraft): ResumeDraft | null {
   if (same(base.doc, mine.doc)) return null;
-  let next = fresh;
-  if (base.basis !== fresh.basis) {
-    // 资料变过，同一个编号可能已经不是同一句：照文字重新对编号
-    const left = allLines(base.doc); const ids = new Map<string, string>();
-    for (const line of allLines(fresh.doc)) { const at = left.findIndex((x) => lineOf(x) === lineOf(line)); ids.set(line.id, at < 0 ? newId() : left.splice(at, 1)[0]!.id); }
-    const turn = (line: PaperLine): PaperLine => ({ ...line, id: ids.get(line.id) ?? line.id });
-    next = { ...fresh, doc: { ...fresh.doc, sections: fresh.doc.sections.map((s) => ({ ...s, items: s.items.map(turn) })) }, marks: Object.fromEntries(Object.entries(fresh.marks).map(([id, m]) => [id, { ...m, lines: m.lines.map(turn), next: m.next.map(turn) }])) };
-  }
+  // 资料变过，同一个编号可能已经不是同一句
+  const next = base.basis === fresh.basis ? fresh : renumber(base, fresh);
   return { ...next, doc: mergeDraft(base, mine, next).doc };
 }
 

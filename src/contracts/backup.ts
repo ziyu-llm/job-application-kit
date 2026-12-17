@@ -140,11 +140,11 @@ const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isT
   && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);
 
 /** 改简历的草稿和定稿（v0.3 任务单 18 起才有） */
-const lineOk = (v: unknown): boolean => isObject(v) && isText(v.id) && textsOk(v.fieldIds) && (v.kind === 'entry' ? isText(v.org) && isText(v.role) && isText(v.date) : (v.kind === 'bullet' || v.kind === 'text') && isText(v.text));
+const lineOk = (v: unknown): boolean => isObject(v) && isText(v.id) && textsOk(v.fieldIds) && optional(v.parts, (p) => isObject(p) && Object.values(p).every(isText)) && (v.kind === 'entry' ? isText(v.org) && isText(v.role) && isText(v.date) : (v.kind === 'bullet' || v.kind === 'text') && isText(v.text));
 const linesOk = (v: unknown): boolean => Array.isArray(v) && v.every(lineOk);
 const paperOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && isText(v.name) && Array.isArray(v.contact) && v.contact.every((c) => isObject(c) && isText(c.id) && isText(c.text))
   && Array.isArray(v.sections) && v.sections.every((s) => isObject(s) && isText(s.section) && isText(s.title) && linesOk(s.items));
-const draftOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isObject(v.marks) && Object.values(v.marks).every((m) => isObject(m) && linesOk(m.lines) && (m.lines as unknown[]).length > 0 && linesOk(m.next) && optional(m.part, (x) => isObject(x) && isText(x.from) && isText(x.to)))
+const draftOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && optional(v.kept, isText) && isObject(v.marks) && Object.values(v.marks).every((m) => isObject(m) && linesOk(m.lines) && (m.lines as unknown[]).length > 0 && linesOk(m.next) && optional(m.part, (x) => isObject(x) && isText(x.from) && isText(x.to)))
   && isObject(v.done) && Object.values(v.done).every((d) => isObject(d) && typeof d.use === 'boolean' && linesOk(d.was) && (d.after === null || isText(d.after)) && optional(d.n, (n) => typeof n === 'number'));
 const finalOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isText(v.fileId) && isText(v.savedAt);
 

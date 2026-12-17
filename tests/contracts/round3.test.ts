@@ -33,7 +33,6 @@ import { isLate, type JobGroup,
   withApplyStarted,
   withFormDone,
   withResumeStep,
-  withTailoredText,
   withTailoring,
 } from '../../src/contracts';
 
@@ -268,53 +267,6 @@ describe('管理页点「改简历」= 点了「我要投」', () => {
     expect(withApplyStarted(job()).progress).toEqual({ resume: 'todo' });
     const applied = job({ stage: 'applying' });
     expect(withApplyStarted(applied)).toBe(applied);
-  });
-});
-
-// ---------- 填网申优先用改后句 ----------
-
-describe('填网申：采用了的句子给改后句', () => {
-  const profile: Profile = {
-    resumes: {}, thoughts: [], deepNotes: [], formInfo: {},
-    fields: [
-      { id: 'zh.experience.0.description', section: 'experience', index: 0, key: 'description', lang: 'zh', value: '搭建每周交易额报表。参与推荐模型训练，使用 PyTorch。', quote: '' },
-      { id: 'en.experience.0.description', section: 'experience', index: 0, key: 'description', lang: 'en', value: 'Built weekly reports.', quote: '' },
-      { id: 'zh.skill.0.skills', section: 'skill', index: 0, key: 'skills', lang: 'zh', value: '熟悉 Excel。', quote: '' },
-    ],
-  };
-  const field = (label: string): FocusedField => ({
-    url: 'https://jobs.example.com/apply', fieldToken: 't', label, placeholder: '', name: '', tag: 'textarea',
-    inputType: null, maxLength: null, options: null,
-  });
-  const decided = () => {
-    let p = withTailoring(job(), { tailoring: tailoring() });
-    p = setChangeDecision(p, 'c1', 'accept');
-    p = setChangeDecision(p, 'c3', 'reject');
-    return p;
-  };
-
-  it('字段里出现了采用的原句：换成改后句，标 tailored，留着原文', () => {
-    const out = suggestFill(field('工作内容'), { profile, lang: 'zh', job: decided() });
-    expect(out[0]).toEqual(expect.objectContaining({
-      value: '搭建每周交易额报表。参与推荐模型训练（PyTorch）。', tailored: true,
-      original: '搭建每周交易额报表。参与推荐模型训练，使用 PyTorch。',
-    }));
-  });
-  it('不采用、没决定的不换', () => {
-    const out = suggestFill(field('专业技能'), { profile, lang: 'zh', job: decided() });
-    expect(out[0]).toEqual(expect.objectContaining({ value: '熟悉 Excel。' }));
-    expect(out[0]!.tailored).toBeUndefined();
-  });
-  it('旧清单读成「采用」但改后句还留着【填】：不换；以前被诚实检查拦下的照常换', () => {
-    const legacy = job({ tailoring: unfilled(), progress: { resume: 'done' } });
-    expect(suggestFill(field('工作内容'), { profile, lang: 'zh', job: legacy })[0]!.tailored).toBeUndefined();
-    const flagged = { ...legacy, tailoring: tailoring(), findings: [{ sentenceId: 'tailor:c1', layer: 3, type: 'role_upgrade', reason: 'x' }], confirmedFindings: [] };
-    expect(suggestFill(field('工作内容'), { profile, lang: 'zh', job: flagged })[0]!.tailored).toBe(true);
-  });
-  it('语言和清单不一致的字段不换；没有清单原样返回', () => {
-    const cands = [{ label: 'x', value: 'Built weekly reports.', from: 'field' as const, refId: 'en.experience.0.description', blocked: false }];
-    expect(withTailoredText(cands, profile, decided())).toEqual(cands);
-    expect(withTailoredText(cands, profile, undefined)).toEqual(cands);
   });
 });
 

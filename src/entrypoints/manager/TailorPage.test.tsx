@@ -159,3 +159,24 @@ describe('预览、定稿、导出', () => {
   it('跳过此步：回到岗位', async () => { await open(jobOf('a')); await click('跳过此步'); expect(progressOf(await saved()).resume).toBe('skipped'); expect(location.hash).toBe('#job/a'); });
   it('换语言：改过的先问', async () => { await open(jobOf('a')); await type(cell(rows[0]!), '我改的'); await language('en'); expect(host.querySelector('dialog')!.textContent).toContain('简历上的修改将被替换'); expect(lines()).toContain('我改的'); await click('替换'); await wait(50); expect(paper().lang).toBe('en'); expect((await saved()).resumeDraft).toBeUndefined(); });
 });
+
+describe('「我的资料」变了', () => {
+  const change = (email: string) => act(async () => { const now = await readProfile(); await writeProfile({ ...now, fields: now.fields.map(f => f.section === 'basic' && f.key === 'email' ? { ...f, value: email } : f) }); });
+  const reminder = () => host.querySelector('.rem')?.textContent ?? '';
+  it('没动过的照新的显示，不提醒；存过定稿的才提醒，定稿不变；保持不变以后，又变了才再提醒', async () => {
+    await open(jobOf('a')); await change('new1@example.com'); await wait(20); expect(reminder()).toBe(''); expect(paper().textContent).toContain('new1@example.com');
+    await click('保存定稿'); await wait(30); const before = await saved(); await change('new2@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新'); expect(reminder()).toContain('手动修改的内容会被替换');
+    expect(paper().textContent).toContain('new1@example.com'); await click('保持不变'); expect(reminder()).toBe(''); const kept = await saved(); expect(kept.finalResume).toEqual(before.finalResume); expect(kept.resumeFile).toEqual(before.resumeFile); expect(kept.resumeDraft!.kept).toBeTruthy();
+    await act(async () => root.unmount()); root = createRoot(host); await act(async () => root.render(<App engineFactory={() => engine} />)); await wait(); expect(reminder()).toBe('');
+    await change('new3@example.com'); await wait(20); expect(reminder()).toContain('「我的资料」有更新');
+  });
+  it('重新生成：采用的照用，手动改的换掉，能撤销；不调用模型；定稿要再存', async () => {
+    await open(jobOf('a', { tailoring: list })); await click('采用'); await type(cell(rows[1]!), '手动改的'); await click('保存定稿'); await wait(30); await change('new2@example.com'); await wait(20);
+    await click('用新资料重新生成'); expect(paper().textContent).toContain('new2@example.com'); expect(lines()).toContain(texts[0]); expect(lines()).toContain(rows[1]); expect(lines()).not.toContain('手动改的'); expect(reminder()).toBe(''); expect(marks()).toBe(2); expect(host.textContent).toContain('尚未存为定稿');
+    const job = await saved(); expect(JSON.stringify(job.resumeDraft!.doc)).toContain('new2@example.com'); expect(JSON.stringify(job.finalResume!.doc)).toContain('手动改的'); expect(changeDecision(job, job.tailoring!.changes[0]!)).toBe('accept');
+    await click('撤销'); expect(lines()).toContain('手动改的'); expect(paper().textContent).not.toContain('new2@example.com'); expect(reminder()).toContain('「我的资料」有更新'); expect(buildTailoring).not.toHaveBeenCalled();
+  });
+  it('只改网申常用资料、开放题，不提醒', async () => {
+    await open(jobOf('a')); await click('保存定稿'); await wait(30); await act(async () => { const now = await readProfile(); await writeProfile({ ...now, formInfo: { ...now.formInfo, expectedSalary: '30k' }, thoughts: [] }); }); await wait(20); expect(reminder()).toBe('');
+  });
+});

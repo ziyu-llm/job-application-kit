@@ -122,6 +122,18 @@ it('选项要从网上查、显示 Loading 时多等一会儿', async () => {
   expect(asked).toBe('New York');
 }, 10000);
 
+it('点开时先冒出读屏提示，再显示 Loading，选项过一会儿才到：等到了再选，不急着打字去搜（Greenhouse 的学历）', async () => {
+  // 只有打了字才筛；资料里是 M.S.，选项叫 Master's Degree，打字搜不到
+  document.body.innerHTML = '<label for="s">Degree</label><div id="box"><div id="now"></div><input id="s" role="combobox"></div>';
+  const input = document.getElementById('s') as HTMLInputElement; const box = document.getElementById('box')!; let loaded = false; let asking = false;
+  const draw = () => { document.getElementById('menu')?.remove(); const all = ["Bachelor's Degree", "Master's Degree"].filter((x) => x.includes(input.value));
+    document.getElementById('live')?.remove(); box.insertAdjacentHTML('beforeend', `<span id="live" aria-live="polite" style="position:absolute">Select is focused, type to refine list</span><div id="menu" style="position:absolute">${!loaded ? (asking ? '<div>Loading...</div>' : '') : all.length ? all.map((x) => `<div role="option">${x}</div>`).join('') : '<div>No options</div>'}</div>`); };
+  input.addEventListener('mousedown', () => { draw(); setTimeout(() => { asking = true; draw(); }, 120); setTimeout(() => { loaded = true; draw(); }, 1500); }); input.addEventListener('input', () => { if (document.getElementById('menu')) draw(); });
+  box.addEventListener('click', (e) => { const one = (e.target as Element).closest('[role=option]'); if (!one) return; document.getElementById('now')!.textContent = one.textContent; input.value = ''; document.getElementById('menu')!.remove(); });
+  const page = createAutofill(document); await page.fill(page.scan().fields[0]!.fieldToken, { target: 'education.degree', value: 'M.S.' });
+  expect(document.getElementById('now')!.textContent).toBe("Master's Degree");
+}, 15000);
+
 it.each([
   ['<button type="button">+ Add</button>', 'experience'], ['<button type="button">Add Another</button>', 'experience'], ['<button type="button">＋ 添加实习经历</button>', 'internship'],
   ['<button type="button">Add education</button>', 'education'], ['<a href="#">添加</a>', 'experience'],

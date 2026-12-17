@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { addInterviewNote, advanceGroup, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type RadarData, type Source } from '../../contracts';
+import { addInterviewNote, advanceGroup, applyLang, applyUrlOf, currentJobStep, groupOf, isApplyPageUrl, isExtensionMessage, isHttpUrl, isMatchV2, langConflict, lowExperienceMessage, lowExperienceScore, managerHash, NoResumeError, NO_RESUME_MESSAGE, noteTitle, JOB_STEPS, JOB_STEP_LABELS, progressOf, removeInterviewNote, setGroup, withApplyStarted, withFormDone, withResumeStep, type Job, type EngineApi, type EngineOptions, type Lang, type JobGroup, type JobSort, type JobStep, type RadarData, type Source } from '../../contracts';
 import { addJob, readJobs, readProfile, readRadar, readSettings, updateJobs, watchJobs, watchRadar } from '../../storage';
 import { newJobCount } from '../../radar';
 import { readApplyTabs, rememberApplyTab, watchApplyTabs } from '../../storage/apply-tabs';
@@ -113,7 +113,7 @@ export function App({ connection = pageConnection, engineFactory = getEngine }: 
   // 所有打开岗位的入口都走这里：「面试中」的岗位一律停在面试（任务单 15），其余在投递页上停填网申，否则停在第一件没做的事。
   function openJob(next: Job) {
     currentJob.current = next; setJob(next); setTailorIndex(0); setTailorCount(next.tailoring?.changes.length ?? 0);
-    setLanguage(next.tailoring?.lang ?? next.lang); setStep(groupOf(next) === 'interviewing' ? 'interview' : onForm(next) ? 'fill' : currentJobStep(next));
+    setLanguage(applyLang(next)); setStep(groupOf(next) === 'interviewing' ? 'interview' : onForm(next) ? 'fill' : currentJobStep(next));
     setGate(false); setEditing(false); setLinkEditing(false); setError(''); setNotice('');
   }
   async function updateJob(id: string, update: (current: Job) => Job) {

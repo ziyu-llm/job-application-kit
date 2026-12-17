@@ -377,12 +377,12 @@ export function createAutofill(doc: Document) {
       const mine = list ? visibleOptions(list, list.matches('[role="grid"]') ? '[role="gridcell"]' : OPTIONS) : [];
       if (mine.length) return mine;
       const known = visibleOptions().filter((o) => !before.has(o));
-      // 认不出是哪家的组件：看点开以后冒出了哪些字
-      return known.length ? known : popped(shown, element).filter((o) => !o.closest('button, a'));
+      // 认不出是哪家的组件：看点开以后冒出了哪些字。给读屏软件念的提示不算
+      return known.length ? known : popped(shown, element).filter((o) => !o.closest('button, a, [aria-live]') && !LOADING.test(textOf(o)));
     };
     const loading = () => {
       const id = element.getAttribute('aria-controls') ?? input?.getAttribute('aria-controls');
-      return LOADING.test(compact((id && doc.getElementById(id)?.textContent) || ''));
+      return LOADING.test(compact((id && doc.getElementById(id)?.textContent) || '')) || popped(shown, element).some((o) => LOADING.test(textOf(o)));
     };
     const find = () => {
       const list = options(); const texts = list.map((o) => compact(o.textContent ?? ''));
@@ -408,6 +408,8 @@ export function createAutofill(doc: Document) {
     const id = element.getAttribute('aria-controls'); const opens = () => !!id && element.getAttribute('aria-expanded') === 'true' && !!doc.getElementById(id) && options().length > 0;
     if (!opens()) press(element);
     let listed = await waitFor(() => options().length > 0, 800);
+    // 选项还在从网上取（「Loading...」）：等取完再看，这时打字去搜只会搜不到
+    if (loading() && !visibleOptions().some((o) => !before.has(o))) { await waitFor(() => !loading(), 8000); listed = await waitFor(() => options().length > 0, 300); }
     if (id && element.getAttribute('aria-haspopup') === 'grid') {
       await sleep(60);
       if (!opens()) { press(element); listed = await waitFor(opens, 800); }

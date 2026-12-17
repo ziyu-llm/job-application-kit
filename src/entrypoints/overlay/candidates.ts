@@ -1,7 +1,7 @@
 // 能填进一个框的内容：全部资料、每一条的说明
-import { legacyView, FORM_INFO_KEYS, FORM_INFO_LABELS, fillTargetLabel, openAnswerBlocked, openAnswerText, thoughtCandidate, type FillCandidate, type FillTargetKey, type Job, type Lang, type Profile } from '../../contracts';
+import { legacyView, profileForFill, FORM_INFO_KEYS, FORM_INFO_LABELS, fillTargetLabel, openAnswerBlocked, openAnswerText, thoughtCandidate, type FillCandidate, type FillTargetKey, type Job, type Lang, type Profile } from '../../contracts';
 
-/** 「在全部资料中查找」的范围 */
+/** 「在全部资料中查找」的范围：始终是「我的资料」里的，定稿删掉的也找得到 */
 export function allFillCandidates(saved: Profile, lang: Lang, job?: Job): FillCandidate[] {
   const view = legacyView(saved, lang);
   const profile = { ...view, fields: view.fields.filter(f => f.section !== 'link' && f.section !== 'language') };
@@ -15,8 +15,9 @@ export function allFillCandidates(saved: Profile, lang: Lang, job?: Job): FillCa
 }
 export const candidateKey = (c: FillCandidate) => `${c.from}:${c.refId}`;
 /** 学历、公司这类加一句是哪段经历，好分清 */
-export function candidateDetail(c: FillCandidate, profile: Profile | undefined, lang: Lang): string {
-  if (c.from !== 'field' || !profile) return '';
+export function candidateDetail(c: FillCandidate, saved: Profile | undefined, lang: Lang, job?: Job): string {
+  if (c.from !== 'field' || !saved) return '';
+  const profile = saved.fields.some(f => f.id === c.refId) ? saved : profileForFill(saved, lang, job);
   const field = profile.fields.find(f => f.id === c.refId);
   if (!field || !['education', 'experience', 'project'].includes(field.section)) return '';
   const detailLang = field.lang === 'shared' ? lang : field.lang;

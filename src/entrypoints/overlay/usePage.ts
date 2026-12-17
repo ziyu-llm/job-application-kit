@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { applyUrlOf, isApplyPageUrl, isExtensionMessage, type Job, type Lang, type PanelRequest } from '../../contracts';
+import { applyLang, applyUrlOf, isApplyPageUrl, isExtensionMessage, type Job, type Lang, type PanelRequest } from '../../contracts';
 import { readApplyTabs, watchApplyTabs } from '../../storage/apply-tabs';
 
 export interface Page { url: string; title: string; lang: Lang }
@@ -44,7 +44,7 @@ function otherRoute(pageUrl: string, job: Job): boolean {
   const here = parts(pageUrl); const there = parts(applyUrlOf(job) ?? '');
   return !!here && !!there && here[1] === there[1] && here[2] !== there[2];
 }
-export const langOn = (page: Page, job?: Job): Lang => job ? job.tailoring?.lang ?? job.lang : page.lang;
+export const langOn = (page: Page, job?: Job): Lang => job ? applyLang(job) : page.lang;
 /**
  * 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的），再看是不是从这个岗位点「打开投递页」开的标签页。
  * 那个标签页后来可能去了别家网站：换了网站的，要网页上提到这家公司或这个岗位才算，不然会传错简历、标错岗位

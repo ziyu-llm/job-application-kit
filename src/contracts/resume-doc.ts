@@ -9,7 +9,7 @@ import { descriptionLines, foldText, valueSpans } from './tailor-map';
 // ---------- 拼简历 ----------
 
 /** 简历上的一行。entry 是经历的标题行；bullet 带圆点；text 是普通一行。fieldIds 说明这一行用了哪几个字段 */
-export type ResumeLine = { fieldIds: string[] } & (
+export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼的时候各格是什么。照定稿填网申时靠它拆回去 */ parts?: Record<string, string> } & (
   | { kind: 'entry'; org: string; role: string; date: string }
   | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string }
 );
@@ -31,6 +31,9 @@ const TITLES: Record<Exclude<FieldSection, 'basic' | 'link'>, Record<Lang, strin
   language: { zh: '语言', en: 'LANGUAGES' },
 };
 
+/** 简历上各段的先后 */
+export const SECTION_ORDER: readonly FieldSection[] = Object.keys(TITLES) as FieldSection[];
+
 /** 这种语言自己的条目，按显示的先后。只剩共用格（另一种语言那条的项目链接）的不算 */
 export const ownEntries = (fields: readonly ProfileField[], section: FieldSection, lang: Lang): Entry[] =>
   inOrder(entriesIn(fields, section, lang).filter((e) => section === 'basic' || section === 'link' || e.fields.some((f) => f.lang === lang && f.value.trim())));
@@ -38,6 +41,7 @@ export const ownEntries = (fields: readonly ProfileField[], section: FieldSectio
 const field = (entry: Entry, key: string): ProfileField | undefined => entry.fields.find((f) => f.key === key && f.value.trim());
 const text = (entry: Entry, key: string) => field(entry, key)?.value.trim() ?? '';
 const ids = (entry: Entry, keys: readonly string[]) => keys.flatMap((key) => field(entry, key)?.id ?? []);
+const parts = (entry: Entry, keys: readonly string[]) => Object.fromEntries(keys.flatMap((key) => (text(entry, key) ? [[key, text(entry, key)]] : [])));
 const dates = (entry: Entry) => [text(entry, 'start'), text(entry, 'end')].filter(Boolean).join(' – ');
 
 /** 一段多行文字：一行一条，哪几行画圆点照 descriptionLines */
@@ -64,18 +68,18 @@ export function composeResume(profile: Profile, lang: Lang): ComposedResume {
     education: list('education').flatMap((e) => {
       const role = zh ? [text(e, 'major'), text(e, 'degree')].filter(Boolean).join(' ') : [text(e, 'degree'), text(e, 'major')].filter(Boolean).join(' in ');
       const more = [text(e, 'gpa') && `GPA ${text(e, 'gpa')}`, text(e, 'courses') && `${zh ? '主修课程：' : 'Courses: '}${text(e, 'courses').replace(/\s*\n\s*/g, ' ')}`].filter(Boolean).join(' | ');
-      return [{ kind: 'entry', org: text(e, 'school'), role, date: dates(e), fieldIds: ids(e, ['school', 'major', 'degree', 'start', 'end']) },
+      return [{ kind: 'entry', org: text(e, 'school'), role, date: dates(e), fieldIds: ids(e, ['school', 'major', 'degree', 'start', 'end']), parts: parts(e, ['major', 'degree', 'start', 'end']) },
         ...(more ? [{ kind: 'text', text: more, fieldIds: ids(e, ['gpa', 'courses']) } as const] : []), ...block(e, 'note')];
     }),
     experience: list('experience').flatMap((e) => [
-      { kind: 'entry', org: text(e, 'company'), role: text(e, 'title'), date: dates(e), fieldIds: ids(e, ['company', 'title', 'start', 'end']) }, ...block(e, 'description')]),
+      { kind: 'entry', org: text(e, 'company'), role: text(e, 'title'), date: dates(e), fieldIds: ids(e, ['company', 'title', 'start', 'end']), parts: parts(e, ['start', 'end']) }, ...block(e, 'description')]),
     project: list('project').flatMap((e) => {
       const role = text(e, 'role');
-      return [{ kind: 'entry', org: text(e, 'name'), role: role && zh ? `（${role}）` : role, date: dates(e), fieldIds: ids(e, ['name', 'role', 'start', 'end']) },
-        ...(text(e, 'link') ? [{ kind: 'text', text: text(e, 'link'), fieldIds: ids(e, ['link']) } as const] : []), ...block(e, 'description')];
+      return [{ kind: 'entry', org: text(e, 'name'), role: role && zh ? `（${role}）` : role, date: dates(e), fieldIds: ids(e, ['name', 'role', 'start', 'end']), parts: parts(e, ['start', 'end']) },
+        ...(text(e, 'link') ? [{ kind: 'text', text: text(e, 'link'), fieldIds: ids(e, ['link']), parts: parts(e, ['link']) } as const] : []), ...block(e, 'description')];
     }),
     skill: list('skill').flatMap((e) => plain(e, 'skills')),
-    award: list('award').map((e) => ({ kind: 'text', text: [text(e, 'award'), text(e, 'issuer'), text(e, 'date')].filter(Boolean).join(zh ? '，' : ', '), fieldIds: ids(e, ['award', 'issuer', 'date']) })),
+    award: list('award').map((e) => ({ kind: 'text', text: [text(e, 'award'), text(e, 'issuer'), text(e, 'date')].filter(Boolean).join(zh ? '，' : ', '), fieldIds: ids(e, ['award', 'issuer', 'date']), parts: parts(e, ['issuer', 'date']) })),
     language: list('language').map((e) => {
       const name = text(e, 'name'); const more = [text(e, 'level'), text(e, 'score')].filter(Boolean).join(zh ? '，' : ', ');
       return { kind: 'text', text: [name, more].filter(Boolean).join(zh ? '：' : ': '), fieldIds: ids(e, ['name', 'level', 'score']) };

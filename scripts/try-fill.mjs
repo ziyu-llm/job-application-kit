@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // 拿真实网申表试自动填写：打包好的真插件 + 虚构资料 + Chrome for Testing，点图标打开浮窗，点一次「自动填写这一页」，看填了什么。
 //
-//   npm run try-fill -- [--no-build] [--seed 备份文件] [--again] [--pick] [--out 目录] <网申页网址> ...
+//   npm run try-fill -- [--no-build] [--seed 备份文件] [--again] [--pick] [--final] [--out 目录] <网申页网址> ...
 //
 //   --again   填完再点一次，确认不会重复加、不会改已填的
 //   --pick    本机先不放简历文件，在浮窗里现选一份（虚构的）再填
+//   --final   每个网址当成收过的岗位，带一份在简历上改过的定稿：第一句经历前加「定稿写法」，传定稿那个文件
 //   --seed    默认用 npm run shot 的虚构数据（private/shot/seed.backup.json，没有就先跑一次 npm run shot）
 //
 // 绝不提交：网页发出的请求里，除了读数据的（GET、HEAD、OPTIONS，GraphQL 查询，和 Moka 下面列明的几个）一律拦下，拦了几个会打出来。
@@ -14,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
 import { launch, sleep, until } from './overlay/chrome.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,11 +24,12 @@ const MOKA_READS = /^https:\/\/app\.mokahr\.com\/api\/outer\/[a-z/-]*\/(get|quer
 const MOKA_PARSE = /^https:\/\/app\.mokahr\.com\/api\/outer\/ats-candidate-extractor\/resume\/uploadAndParse\//;
 const MOKA_RESULT = { resumeKey: 'try/resume.pdf', resumeName: 'Resume_zh.pdf', name: '解析错的名字', phone: '13000000000', email: 'parsed@example.com', educationInfo: [{ startDate: '2019-09', endDate: '2023-06', school: '解析错的学校', speciality: '解析错的专业', academicDegree: '本科' }] };
 const args = process.argv.slice(2);
-const opt = { build: true, again: false, pick: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
+const opt = { build: true, again: false, pick: false, final: false, seed: join(root, 'private/shot/seed.backup.json'), out: join(root, 'private/try-fill'), urls: [] };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--no-build') opt.build = false;
   else if (args[i] === '--again') opt.again = true;
   else if (args[i] === '--pick') opt.pick = true;
+  else if (args[i] === '--final') opt.final = true;
   else if (args[i] === '--seed') opt.seed = resolve(args[++i]);
   else if (args[i] === '--out') opt.out = resolve(args[++i]);
   else opt.urls.push(args[i]);
@@ -44,7 +47,18 @@ for (const lang of ['zh', 'en']) {
   const id = `try-${lang}`; profile.resumes[lang].file = { id, name: `Resume_${lang}.pdf`, type: 'application/pdf' };
   files[`resumeFile:${id}`] = readFileSync(join(root, `tests/fixtures/resumes/eng.${lang}.pdf`)).toString('base64');
 }
-const chrome = await launch(join(root, '.output/chrome-mv3'), { profile, packs: [], overlay: true, theme: 'dark', ...files }, { size: '1280,1000' });
+const packs = [];
+if (opt.final) {
+  const bundle = await build({ root, configFile: false, logLevel: 'error', build: { write: false, lib: { entry: join(root, 'src/contracts/index.ts'), formats: ['es'] } } });
+  const { startDraft } = await import(`data:text/javascript;base64,${Buffer.from([bundle].flat()[0].output[0].code).toString('base64')}`);
+  opt.urls.forEach((url, n) => {
+    const lang = /mokahr/.test(url) ? 'zh' : 'en'; const draft = startDraft(profile, lang); const id = `final-${n}`;
+    const line = draft.doc.sections.flatMap((s) => ['experience', 'project'].includes(s.section) ? s.items : []).find((x) => x.kind !== 'entry'); line.text = `${lang === 'zh' ? '定稿写法：' : 'Final wording: '}${line.text}`;
+    files[`resumeFile:${id}`] = files[`resumeFile:try-${lang}`];
+    packs.push({ id, company: '虚构公司', role: '虚构岗位', lang, stage: 'applying', createdAt: '2026-12-16T00:00:00Z', applyUrl: url, jd: { id: `jd:${id}`, kind: 'jd', lang, text: '虚构岗位描述' }, interviewNotes: [], resumeFile: { id, name: `Final_${lang}.pdf`, type: 'application/pdf' }, resumeDraft: draft, finalResume: { doc: draft.doc, basis: draft.basis, fileId: id, savedAt: '2026-12-16T00:00:00Z' } });
+  });
+}
+const chrome = await launch(join(root, '.output/chrome-mv3'), { profile, packs, overlay: true, theme: 'dark', ...files }, { size: '1280,1000' });
 
 /** 记下哪个上传框收到了什么文件：很多网站收到后马上把框清空，事后看不到 */
 const UPLOADS = `setInterval(() => { for (const e of document.querySelectorAll('input, [class*=display-value]')) { const v = e.value || e.textContent; if (v?.includes('解析错')) (window.__parsed ??= new Set()).add(v.trim()); } }, 100);

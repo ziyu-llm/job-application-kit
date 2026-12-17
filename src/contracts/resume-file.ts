@@ -1,6 +1,7 @@
 // 投递用的简历文件。资料和岗位里只记文件名这些（ResumeFile），文件内容按 id 单独存：资料每秒都要读，不能每次带着几 MB。
 import type { Lang } from './common';
 import type { Job } from './job';
+import { finalOf } from './paper';
 import type { Profile } from './profile';
 
 export interface ResumeFile { id: string; name: string; /** MIME 类型 */ type: string }
@@ -49,5 +50,9 @@ export function fileSlotLang(text: string): Lang | null {
 }
 
 export interface ResumeUpload { fieldToken: string; file: ResumeFile; /** 这个框要哪种语言 */ lang: Lang; /** 网站收到后会自己解析、改写表单（Moka），所以要先传，等它改完再填 */ parses?: true }
-/** 这个岗位专用的优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶 */
-export const resumeFileFor = ({ profile, lang, job }: { profile: Profile; lang: Lang; job?: Pick<Job, 'resumeFile'> }): ResumeFile | null => job?.resumeFile ?? profile.resumes[lang]?.file ?? null;
+/**
+ * 这个岗位的定稿、专用文件优先，没有就用和网申同语言的那份；同语言的没有就不传，不拿另一种语言顶。
+ * slot：上传框写明了要哪种语言。专用文件不知道是什么语言，不往里放；定稿知道，对得上就用定稿
+ */
+export const resumeFileFor = ({ profile, lang, job, slot }: { profile: Profile; lang: Lang; job?: Pick<Job, 'resumeFile' | 'finalResume'>; slot?: Lang | null }): ResumeFile | null =>
+  (!slot || (job && finalOf(job)?.doc.lang === slot) ? job?.resumeFile : undefined) ?? profile.resumes[slot ?? lang]?.file ?? null;

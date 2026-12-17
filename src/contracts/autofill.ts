@@ -1,9 +1,9 @@
 // 整页自动填写：看网页上扫出来的框，决定哪些拿得准、填什么。规则见 docs/product.md 第 5 节「自动填写」，理由见 ADR 0008。
 // 宁可少填，不可填错：标题必须整个对得上（不是「包含这个词」），对不上、对得上好几项的都不填。
 // 这里只做判断，不碰网页；扫描和写入在 src/page/autofill.ts。
-import { legacyView } from './entries';
+import { profileForFill } from './final-fields';
 import type { Lang } from './common';
-import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
+import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
 import type { Job } from './job';
 import type { FocusedField } from './messages';
 import type { PageQuestion } from './questions';
@@ -322,7 +322,7 @@ function dateText(field: ScannedField, raw: string, part: DatePart | null, lang:
   return pattern.replace('YYYY', String(ym.year)).replace('MM', pad(ym.month)).replace('DD', full ? pad(full[3]!) : '');
 }
 
-type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress' | 'resumeFile'> };
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'resumeFile' | 'finalResume'> };
 const ENTRY_SECTIONS: readonly EntrySection[] = ['education', 'experience', 'project'];
 const entryOf = (t: FillTargetKey) => ENTRY_SECTIONS.find((s) => t.startsWith(`${s}.`)) ?? null;
 /** 获奖只有在写明是「获奖经历」的那一块里才一条条填；别处的「获奖情况」是一整格 */
@@ -439,8 +439,7 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
       if (!text) return null;
       candidate = { target, value: text, ...(part ? { datePart: part, raw: f.value } : {}) };
     } else {
-      const [c] = withTailoredText([{ label: '', value: f.value, from: 'field', refId: f.id, blocked: false }], ctx.profile, ctx.job);
-      candidate = { target, value: c!.value.trim() };
+      candidate = { target, value: f.value.trim() };
     }
   }
   if (!candidate.value || (field.maxLength !== null && candidate.value.length > field.maxLength)) return null;
@@ -482,8 +481,8 @@ export function blankRequired(scan: FormScan): string[] {
 }
 
 export function planAutofill(scan: FormScan, input: Ctx): AutofillPlan {
-  // 链接、外语存在条目里，这里照原来的几项取
-  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
+  // 链接、外语存在条目里，这里照原来的几项取；有定稿的岗位，经历照定稿
+  const ctx = { ...input, profile: profileForFill(input.profile, input.lang, input.job) };
   // 工作和实习分两块的表：资料里的是实习，只填实习那块
   const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
   const split = all.includes('internship') && all.includes('experience');
@@ -670,7 +669,7 @@ export function planAutofill(scan: FormScan, input: Ctx): AutofillPlan {
     if (!f.fileLang) general = true;
     if (f.value) continue;
     const lang = f.fileLang ?? ctx.lang;
-    const file = f.fileLang ? resumeFileFor({ profile: ctx.profile, lang }) : resumeFileFor(ctx);
+    const file = resumeFileFor({ ...ctx, slot: f.fileLang });
     if (file && acceptsFile(f.accept, file)) { plan.uploads.push({ fieldToken: f.fieldToken, file, lang, ...(f.parses ? { parses: true as const } : {}) }); continue; }
     plan.resumeProblem = file ? 'format' : ctx.profile.resumes[lang] ? 'missing' : 'none'; plan.resumeLang = lang;
   }

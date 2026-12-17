@@ -8,6 +8,7 @@ export * from './resume-file';
 export * from './match';
 export * from './job';
 export * from './paper';
+export * from './final-fields';
 export * from './progress';
 export * from './history';
 export * from './board';

@@ -1,6 +1,6 @@
 // 点中网页上的一个空框：列出能填的内容，选一条填入。样子和开放题那一页一样（ui.md）
 import { useEffect, useState } from 'react';
-import { countByUnit, fillMissingMessage, limitFromField, limitOverBy, matchCandidateOption, questionTitle, suggestFill, withTailoredText, type FillCandidate, type Job, type Lang, type Profile } from '../../contracts';
+import { countByUnit, fillMissingMessage, limitFromField, limitOverBy, matchCandidateOption, questionTitle, suggestFill, type FillCandidate, type Job, type Lang, type Profile } from '../../contracts';
 import type { PanelConnection } from '../sidepanel/connection';
 import { allFillCandidates, candidateDetail, candidateKey } from './candidates';
 import { unitName, unitOf } from './AnswerPage';
@@ -20,7 +20,7 @@ export function FieldPage({ connection, tabId, target, profile, lang, job, onBac
   const suggestions = suggestFill(field, ctx).filter(one => one.value.trim());
   const option = field.tag === 'select' && suggestions[0] ? matchCandidateOption(field.options ?? [], suggestions[0]) : null;
   const words = search?.trim().toLowerCase() ?? '';
-  const found = search === null ? [] : withTailoredText(allFillCandidates(profile, lang, job), profile, job).filter(one => one.value.trim() && `${one.label} ${one.value} ${one.original ?? ''}`.toLowerCase().includes(words));
+  const found = search === null ? [] : allFillCandidates(profile, lang, job).filter(one => one.value.trim() && `${one.label} ${one.value}`.toLowerCase().includes(words));
 
   async function fill(one: FillCandidate) {
     if (busy || one.blocked) return;
@@ -37,7 +37,7 @@ export function FieldPage({ connection, tabId, target, profile, lang, job, onBac
   function row(one: FillCandidate) {
     const own = one.from === 'thought' || one.from === 'answer'; const unit = unitOf(limit, one.otherLang ?? lang); const name = unitName(unit);
     const over = own ? limitOverBy(one.value, limit) : 0;
-    const notes = [one.label, one.otherLang && (one.otherLang === 'zh' ? '中文' : '英文'), one.tailored && '改过的句子', own ? `${countByUnit(one.value, unit)} ${name}` : candidateDetail(one, profile, lang), one.derived && '由英文姓名拆分，请核对'].filter(Boolean).join('，');
+    const notes = [one.label, one.otherLang && (one.otherLang === 'zh' ? '中文' : '英文'), own ? `${countByUnit(one.value, unit)} ${name}` : candidateDetail(one, profile, lang, job), one.derived && '由英文姓名拆分，请核对'].filter(Boolean).join('，');
     return <div className="pgr wrap cand" key={candidateKey(one)}><div><b title={one.value}>{one.value}</b><small>{notes}</small>{over > 0 && <small className="wn">超出 {over} {name}</small>}{one.blocked && <small className="wn">有【填：…】未补充，请先修改</small>}</div>
       <button type="button" className="ib" aria-label={`复制：${one.label}`} title="复制" disabled={one.blocked} onClick={() => void copy(one)}><Line>{COPY}</Line></button>
       {!failed.includes(candidateKey(one)) && <button type="button" className="r" aria-label={`填入：${one.label}`} disabled={busy || one.blocked} onClick={() => void fill(one)}>填入</button>}</div>;

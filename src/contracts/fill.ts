@@ -2,9 +2,9 @@
 // 只靠框的标题猜「这个框要什么」，不去猜整张表；猜不出来就什么都不推荐，让用户自己在列表里找。
 // 推荐出来的内容也要用户点「填入」才写进去。
 import type { Lang } from './common';
-import { type Job, type OpenAnswer, changeDecision, changeHasBlank, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
+import { type Job, type OpenAnswer, openAnswerBlocked, openAnswerText } from './job';
 import type { FocusedField } from './messages';
-import { legacyView } from './entries';
+import { profileForFill } from './final-fields';
 import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, THOUGHT_TOPICS, thoughtLabel, type FieldSection, type FormInfoKey, type Profile, type ProfileField, type ProfileThought, type ThoughtTopic } from './profile';
 
 /** 可以被推荐的资料：简历拆出来的字段（section.key），或网申常用资料（form.key） */
@@ -102,12 +102,6 @@ export interface FillCandidate {
   /** 框只要年或只要月（Month / Year 分开的下拉框）。value 是拆好的那一部分，raw 是原来的整段时间 */
   datePart?: DatePart;
   raw?: string;
-  /**
-   * 第 3 轮（2026-11-22）：这一项里有一句被这个岗位采用了的改动换掉了（value 已经是换过的）。
-   * 界面标「改过的句子」小标签；original 是换之前的原文。
-   */
-  tailored?: true;
-  original?: string;
 }
 
 export type DatePart = 'year' | 'month';
@@ -246,48 +240,7 @@ export function fillTargetLabel(key: FillTargetKey): string {
   return `${SECTION_LABELS[section]} · ${KEY_LABELS[k] ?? k}`;
 }
 
-type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'tailoring' | 'progress'> };
-
-/**
- * 填网申优先用改后句（2026-11-22 产品负责人定）：简历字段的内容里完整出现了这个岗位一条「采用」或「自己改」的原句，
- * 就换成改后的那句（建议删掉的就删掉），标 tailored，这样表格和交出去的简历对得上。
- * 只换来自简历字段（from = 'field'）、语言和改动清单一致（或中英共用）的；未决定、不采用的不换。
- * 改后的文字里还有没补的【填：……】的也不换，免得半成品被填进表里。
- * 局限：原句跨了几个字段（字段内容只是原句的一部分）时换不了，照旧给原文。
- * suggestFill 已经调过；侧边栏「在全部资料里找」那份列表自己拼的，也要过一遍这个函数。
- */
-export function withTailoredText(
-  candidates: readonly FillCandidate[],
-  profile: Pick<Profile, 'fields'>,
-  job: Pick<Job, 'tailoring' | 'progress'> | undefined,
-): FillCandidate[] {
-  const t = job?.tailoring;
-  if (!t || !job) return [...candidates];
-  const used = t.changes.filter((c) => {
-    const d = changeDecision(job, c);
-    return c.before.trim() && (d === 'edit' || d === 'accept') && !changeHasBlank(job, c);
-  });
-  if (!used.length) return [...candidates];
-  const langOf = new Map(profile.fields.map((f) => [f.id, f.lang]));
-  return candidates.map((cand) => {
-    if (cand.from !== 'field' || cand.datePart) return cand;
-    const langs = cand.refId === 'award.all'
-      ? profile.fields.filter((f) => f.section === 'award' && cand.value.includes(f.value)).map((f) => f.lang)
-      : [langOf.get(cand.refId)];
-    if (!langs.every((l) => l === t.lang || l === 'shared')) return cand;
-    let value = cand.value;
-    let hit = false;
-    for (const c of used) {
-      const at = value.indexOf(c.before);
-      if (at < 0) continue;
-      value = value.slice(0, at) + decidedChangeText(job, c) + value.slice(at + c.before.length);
-      hit = true;
-    }
-    if (!hit) return cand;
-    value = value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    return { ...cand, value, tailored: true as const, original: cand.value };
-  });
-}
+type Ctx = { profile: Profile; lang: Lang; job?: Pick<Job, 'openAnswers' | 'resumeFile' | 'finalResume'> };
 
 /** 简历字段：同语言（或中英共用）优先；这一项一条都没有，就拿另一种语言的顶上，标 otherLang */
 function fieldsFor(profile: Profile, lang: Lang, section: FieldSection, key: string): { fields: ProfileField[]; otherLang?: Lang } {
@@ -400,16 +353,16 @@ export function thoughtCandidate(thought: ProfileThought, lang: Lang): FillCandi
  * - 同一 key 有多段经历时每段一条；获奖不止一条时，最前面多一条「全部获奖」合在一起
  * - First / Last name 没填时从英文姓名拆，标 derived
  * - 框只要年或月时（dateFieldPart），时间类候选拆成那一部分
- * - 这个岗位采用了的改动，原句出现在简历字段里时换成改后句（withTailoredText）
+ * - 这个岗位有定稿时，经历、技能照定稿（profileForFill）
  * - 多行文本框（textarea / contenteditable）另外列出这家公司所有开放题回答，还有没补的【填：……】的标 blocked
  * 没命中任何资料时，返回的列表可能是空的；用 fillMissingMessage 告诉用户缺什么。
  */
 export function suggestFill(field: FocusedField, input: Ctx): FillCandidate[] {
-  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
+  const ctx = { ...input, profile: profileForFill(input.profile, input.lang, input.job) };
   const { targets, part } = targetsFor(field);
   const out: FillCandidate[] = [
     ...matchThoughts(field, ctx),
-    ...withTailoredText(targets.flatMap((t) => candidatesFor(t, ctx, part)), ctx.profile, ctx.job),
+    ...targets.flatMap((t) => candidatesFor(t, ctx, part)),
   ];
   if ((field.tag === 'textarea' || field.tag === 'contenteditable') && ctx.job?.openAnswers) {
     for (const a of ctx.job.openAnswers as OpenAnswer[]) {
@@ -430,7 +383,7 @@ export function suggestFill(field: FocusedField, input: Ctx): FillCandidate[] {
  * 认出了且有资料，或根本没认出来，都返回 null（没认出来时侧边栏照旧说「没认出这个框要填什么」）。
  */
 export function fillMissingMessage(field: FocusedField, input: Ctx): string | null {
-  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
+  const ctx = { ...input, profile: profileForFill(input.profile, input.lang, input.job) };
   const { targets, part } = targetsFor(field);
   if (!targets.length) {
     const topic = thoughtTopicsFor(field)[0];

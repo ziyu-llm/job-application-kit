@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import type { Job, Profile } from '../../contracts';
+import { setPaperText, startDraft, type Job, type Profile } from '../../contracts';
 import { writeProfile } from '../../storage';
 import { FillAssistant } from './FillAssistant';
 import type { FocusedTarget, PanelConnection } from './connection';
@@ -215,28 +215,18 @@ it('英文候选在中文投递时也有英文标签；明确保存的 First Nam
   expect(host.textContent).not.toContain('从英文姓名拆出'); expect(host.querySelector('.candidate-value')?.textContent).toBe('Ke');
 });
 
-it('推荐和全部资料都标出采用的改后句，撤回后恢复原句', async () => {
-  const before = '负责提示词模板管理模块的 REST API 开发';
-  const after = '开发提示词模板管理模块的 REST API';
-  profile.fields = [{ id: 'zh.experience.0.description', lang: 'zh', section: 'experience', index: 0, key: 'description', value: before, quote: before }];
+it('有定稿：推荐照定稿；全部资料里仍是「我的资料」。没有定稿照「我的资料」', async () => {
+  const before = '负责提示词模板管理模块的 REST API 开发'; const after = '开发提示词模板管理模块的 REST API';
+  profile.fields = [{ id: 'zh.experience.0.company', lang: 'zh', section: 'experience', index: 0, key: 'company', value: '砚湖智能', quote: '' }, { id: 'zh.experience.0.description', lang: 'zh', section: 'experience', index: 0, key: 'description', value: before, quote: before }];
   await writeProfile(profile);
   const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-11-22');
-  const change = { id: 'c1', before, after: { id: 'tailor:c1', text: after, citations: [{ sourceId: 'resume:zh', quote: before }], placeholder: null, kind: 'fact' as const }, reason: '简化表达' };
-  job.tailoring = { perChange: true, lang: 'zh', resumeImportedAt: eng.resumes.zh!.importedAt, createdAt: '', changes: [{ ...change, decision: 'accept' }] };
+  const draft = startDraft(profile, 'zh'); const line = draft.doc.sections[0]!.items[1]!;
   target.field.label = 'Job Description';
-  await mount(job);
+  await mount({ ...job, resumeDraft: draft }); expect(host.querySelector('.candidate-value')?.textContent).toBe(before);
+  await mount({ ...job, resumeFile: { id: 'f', name: '定稿.pdf', type: 'application/pdf' }, finalResume: { doc: setPaperText(draft.doc, { id: line.id, field: 'text' }, after), basis: draft.basis, fileId: 'f', savedAt: '' } });
   expect(host.querySelector('.candidate-value')?.textContent).toBe(after);
-  expect(host.querySelector('.candidate-language.tailored')?.textContent).toBe('改过的句子');
   await click('填入'); expect(connection.fill).toHaveBeenLastCalledWith(42, 7, 'f-token', after);
-  await click('在全部资料中查找');
-  expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(after);
-  expect(host.querySelector('.fill-search .tailored')?.textContent).toBe('改过的句子');
-  await mount({ ...job, tailoring: { ...job.tailoring, changes: [change] } });
-  expect(host.querySelector('.candidate-value')?.textContent).toBe(before); expect(host.querySelector('.tailored')).toBeNull();
-  const unfilled = { ...change, decision: 'accept' as const, after: { ...change.after, text: `${after}【填：效果】` } };
-  await mount({ ...job, tailoring: { ...job.tailoring, changes: [unfilled] } });
-  expect(host.querySelector('.candidate-value')?.textContent).toBe(before);
-  expect(host.querySelector('.fill-search .candidate-value')?.textContent).toBe(before);
+  await click('在全部资料中查找'); expect([...host.querySelectorAll('.fill-search .candidate-value')].map(x => x.textContent)).toEqual(expect.arrayContaining(['砚湖智能', before])); expect(host.querySelector('.fill-search')?.textContent).not.toContain(after);
 });
 
 it('点「自我评价」先列出自己写的答案，一键填入；超过框的字数有提示，没写过时说去哪补', async () => {

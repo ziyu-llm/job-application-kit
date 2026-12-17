@@ -1,6 +1,6 @@
 // 网申页上的浮窗：点一下整页填好。照原型 app.html 的 ?p=side&pg2=fill
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { answerLimit, FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, openAnswerText, resumeFileFor, sameTitle, withApplyStarted, withFormDone, type AnswerAsk, type FormInfoKey, type Job, type JobPageRead, type Lang, type PageMessage } from '../../contracts';
+import { answerLimit, finalOf, FORM_INFO_LABELS, groupOf, JOB_GROUP_LABELS, openAnswerText, resumeFileFor, sameTitle, staleContact, withApplyStarted, withFormDone, type AnswerAsk, type FormInfoKey, type Job, type JobPageRead, type Lang, type PageMessage } from '../../contracts';
 import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfile } from '../../storage';
 import { answerKey, clearAnswerRun, readAnswerRuns, watchAnswerRuns } from '../../storage/answer-run';
 import { answerTo } from '../../storage/answers';
@@ -90,7 +90,7 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
       : <Progress state={state} blank={look?.blank ?? []} onStart={() => void start()} onStop={stop} />}</div>
     <div className="pgl">
       {finished && <Lacking names={state.missing.map(missingName)} one="资料中缺少此项" many="资料中缺少 N 项" link={openMain({ page: 'form' })} />}
-      {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain({ page: 'resume', lang })} />}
+      {finished && <Lacking names={state.noMonth} one="起止时间缺少月份" many="N 段经历的起止时间缺少月份" link={openMain(job && finalOf(job)?.doc.lang === lang ? { page: 'tailor', jobId: job.id } : { page: 'resume', lang })} />}
       <ResumeRow state={state} look={form.look} lang={lang} job={job} openMain={openMain} onPicked={() => { /* 刚才缺文件没传上的，回到能点的样子，再点一次补传。没有上传框的不动，提醒还在 */ if (state.phase === 'done' && state.resumeProblem) reset(); }} />
       {profile && questions.map(one => {
         const asked = { question: one.question, lang, limit: one.limit };
@@ -140,8 +140,9 @@ function ResumeRow({ state, look, lang: pageLang, job: pageJob, openMain, onPick
   const lang = done?.resumeLang ?? look?.resumeLang ?? pageLang;
   const language = lang === 'zh' ? '中文简历' : '英文简历';
   const problem = done?.resumeProblem ?? (state.phase === 'ready' ? look?.resumeProblem : undefined);
-  // 上传框写明了要哪种语言时，岗位专用的那份用不上，看和换的都是资料里的
-  const job = look?.langSlot ? undefined : pageJob;
+  // 上传框写明了要哪种语言时，岗位专用的那份用不上，看和换的都是资料里的；定稿正好是那种语言的除外
+  const pageFinal = pageJob && finalOf(pageJob);
+  const job = look?.langSlot && pageFinal?.doc.lang !== lang ? undefined : pageJob; const final = job && pageFinal;
   const own = resumeFileFor({ profile, lang, job });
   // 两个框各传了一份、这里对不上是哪份时，显示真传上去的；自己刚换过的除外
   const file = done?.uploaded && !changed && !done.uploaded.some(one => one.id === own?.id) ? done.uploaded[0]! : own;
@@ -157,11 +158,13 @@ function ResumeRow({ state, look, lang: pageLang, job: pageJob, openMain, onPick
   });
   const [note, warn] = done?.uploaded ? done.uploaded.some(one => one.id === file?.id) ? ['已上传', false] : ['网页上仍是更换前的文件，请手动替换', true]
     : problem === 'format' ? ['网站不接受此格式，请更换', true] : problem === 'failed' ? ['未确认上传成功，请检查上传框', true]
-      : !file ? ['尚未选择文件', true] : job?.resumeFile ? ['仅用于此岗位', false] : [changed && !job ? `${language}，之后的网申都使用这份` : language, false];
+      : !file ? ['尚未选择文件', true] : final ? ['此岗位的定稿', false] : job?.resumeFile ? ['仅用于此岗位', false] : [changed && !job ? `${language}，之后的网申都使用这份` : language, false];
   const title = file?.name ?? language;
-  return <div className={`pgr${warn || error ? ' wrap' : ''}`}><Line>{DOC}</Line><div title={title}><b>{title}</b><small className={warn ? 'wn' : undefined}>{note}</small>{error && <small role="alert" className="bad">{error}</small>}</div>
+  // 已经传上去的就不提醒了
+  const old = final && !done?.uploaded ? staleContact(profile, job).map(key => key === 'phone' ? '电话' : '邮箱').join('和') : '';
+  return <>{old && <div className="pgr wrap"><Line>{ALERT}</Line><div><b>定稿上仍是旧{old}</b><small>仍可上传，网页上将填写新的{old}</small></div><a className="r" aria-label={`更新定稿上的${old}`} {...openMain({ page: 'tailor', jobId: job!.id })}>去更新</a></div>}<div className={`pgr${warn || error ? ' wrap' : ''}`}><Line>{DOC}</Line><div title={title}><b>{title}</b><small className={warn ? 'wn' : undefined}>{note}</small>{error && <small role="alert" className="bad">{error}</small>}</div>
     {/* 用 showPicker 打开：代码里的 click() 不算真人点的，会被防骗点击拦下（guard.ts） */}
     <input ref={picker} hidden type="file" accept=".pdf,.docx,.doc" aria-label={`选择网申上传的${language}`} onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void pick(picked); }} />
     {state.phase !== 'filling' && <>{job?.resumeFile && !done?.uploaded && <button type="button" className="r" disabled={saving} onClick={() => void run(() => updateJobs([job!.id], ({ resumeFile: _removed, ...now }) => now))}>恢复默认</button>}
-      <button type="button" className="r" aria-label={`${file ? '更换' : '选择'}简历文件`} disabled={saving} onClick={() => picker.current?.showPicker()}>{file ? '更换' : '选择'}</button></>}</div>;
+      <button type="button" className="r" aria-label={`${file ? '更换' : '选择'}简历文件`} disabled={saving} onClick={() => picker.current?.showPicker()}>{file ? '更换' : '选择'}</button></>}</div></>;
 }
