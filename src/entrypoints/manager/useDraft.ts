@@ -1,6 +1,6 @@
 // 改简历的草稿：随改随存、撤销重做、两个页面同时改时合并。改的规则在 contracts/paper.ts。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { carryOver, mergeDraft, stableText, startDraft, withDraft, type Job, type Lang, type PaperSpot, type Profile, type ResumeDraft } from '../../contracts';
+import { carryOver, inSectionOrder, mergeDraft, sectionOrder, stableText, startDraft, withDraft, type Job, type Lang, type PaperSpot, type Profile, type ResumeDraft } from '../../contracts';
 import { updateJobs } from '../../storage';
 
 export interface Caret { spot: PaperSpot; offset: number }
@@ -8,7 +8,10 @@ export interface DraftStep { before: ResumeDraft; after: ResumeDraft; /** 撤销
 const SAVE_AFTER = 300; const TYPING = 1000; const MAX_STEPS = 200;
 
 export function useDraft({ job, profile, lang, onError }: { job: Job; profile: Profile; lang: Lang; onError: (text: string) => void }) {
-  const saved = job.resumeDraft?.doc.lang === lang ? job.resumeDraft : undefined;
+  // 存着的草稿各段按现在的先后排（照原简历），见 inSectionOrder
+  const order = useMemo(() => sectionOrder(profile, lang), [profile, lang]);
+  const storedDraft = job.resumeDraft?.doc.lang === lang ? job.resumeDraft : undefined;
+  const saved = useMemo(() => storedDraft && inSectionOrder(storedDraft, order), [storedDraft, order]);
   const fresh = useMemo(() => startDraft(profile, lang, job), [profile, lang, job.tailoring, job.progress]);
   /** 在这一页改过以后用这一份；没改过就看存着的，再没有就由资料现拼 */
   const [mine, setMine] = useState<ResumeDraft | null>(null);
@@ -30,7 +33,7 @@ export function useDraft({ job, profile, lang, onError }: { job: Job; profile: P
     dirty.current = false;
     try {
       await updateJobs([job.id], latest => {
-        const there = latest.resumeDraft;
+        const there = latest.resumeDraft && inSectionOrder(latest.resumeDraft, sectionOrder(profileNow.current, lang));
         if (latest.tailoring?.createdAt !== started) {
           replaced = true; if (latest.tailoring && latest.tailoring.lang !== lang) return latest;
           const theirs = there?.doc.lang === lang ? there : startDraft(profileNow.current, lang, latest);

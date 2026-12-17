@@ -24,15 +24,25 @@ export interface ResumeDraft {
   /** 拼这份草稿时资料的样子（paperBasis），用来看资料后来变没变 */
   basis: string;
 }
+/**
+ * 存着的草稿按现在的先后排（sectionOrder）。各段按种类存，只调先后，不动内容；
+ * 读存着的草稿都要过一遍，这样以前按平常先后存的，打开时也照原简历的先后。
+ */
+export function inSectionOrder(draft: ResumeDraft, order: readonly FieldSection[]): ResumeDraft {
+  const rank = (s: FieldSection) => { const i = order.indexOf(s); return i < 0 ? SECTION_ORDER.indexOf(s) + order.length : i; };
+  const sections = draft.doc.sections.toSorted((a, b) => rank(a.section) - rank(b.section));
+  return sections.every((s, i) => s === draft.doc.sections[i]) ? draft : { ...draft, doc: { ...draft.doc, sections } };
+}
 /** 这个岗位的定稿：网申时传的 PDF 就是它排出来的（fileId） */
 export interface FinalResume { doc: PaperDoc; basis: string; fileId: string; savedAt: string }
 
 const newId = () => crypto.randomUUID().slice(0, 8);
 const copy = <T>(value: T): T => structuredClone(value);
-/** 会印在简历上的内容的指纹。只用来比变没变 */
+/** 会印在简历上的内容的指纹。只用来比变没变。各段按平常的先后算：只是改成照原文的先后排，不算资料变了 */
 export function paperBasis(profile: Profile, lang: Lang): string {
-  let hash = 5381;
-  for (const char of composedText(composeResume(profile, lang))) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0;
+  const resume = composeResume(profile, lang); let hash = 5381;
+  const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+  for (const char of composedText({ ...resume, sections })) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0;
   return hash.toString(36);
 }
 
@@ -182,7 +192,12 @@ export function mergeDraft(base: ResumeDraft, mine: ResumeDraft, theirs: ResumeD
   const keys = <T>(b: Record<string, T>, m: Record<string, T>, t: Record<string, T>) => Object.fromEntries([...new Set([...Object.keys(m), ...Object.keys(t)])]
     .map((k) => [k, !same(m[k], b[k]) ? m[k] : t[k]] as const).filter((x): x is [string, T & {}] => x[1] !== undefined));
   const mineOnly = mine.doc.sections.filter((s) => !theirs.doc.sections.some((x) => x.section === s.section) && !base.doc.sections.some((x) => x.section === s.section));
-  const sections = [...theirs.doc.sections, ...mineOnly.map((s) => ({ ...s, items: [] }))].sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+  // 只有我这边有的段，放在我这边排在它前面的那段后面
+  const sections = [...theirs.doc.sections];
+  for (const s of mineOnly) {
+    const before = mine.doc.sections.slice(0, mine.doc.sections.indexOf(s)).findLast((x) => sections.some((y) => y.section === x.section));
+    sections.splice(before ? sections.findIndex((y) => y.section === before.section) + 1 : 0, 0, { ...s, items: [] });
+  }
   return { ...theirs, basis: mine.basis !== base.basis ? mine.basis : theirs.basis, doc: {
     ...theirs.doc, name: mine.doc.name !== base.doc.name ? mine.doc.name : theirs.doc.name,
     contact: mergeList(base.doc.contact, mine.doc.contact, theirs.doc.contact),

@@ -31,8 +31,34 @@ const TITLES: Record<Exclude<FieldSection, 'basic' | 'link'>, Record<Lang, strin
   language: { zh: '语言', en: 'LANGUAGES' },
 };
 
-/** 简历上各段的先后 */
+/** 简历上各段平常的先后。导入过原文的，按原文的先后排（sectionOrder） */
 export const SECTION_ORDER: readonly FieldSection[] = Object.keys(TITLES) as FieldSection[];
+type Titled = keyof typeof TITLES;
+
+/**
+ * 这种语言的简历上各段的先后：按每段识别时的原句在导入原文里最早出现的位置排（2026-12-16 产品负责人定，
+ * 例如获奖写在教育背景下面，就紧跟在教育背景后面）。原文里找不到的段（手动加的、没导入原文的），放在平常排在它前面的那段后面。
+ */
+export function sectionOrder(profile: Profile, lang: Lang): Titled[] {
+  const { fields } = normalizeProfile(profile);
+  const squash = (t: string) => t.replace(/\s+/g, '');
+  const text = squash(profile.resumes[lang]?.text ?? '');
+  const at = new Map<Titled, number>();
+  for (const f of fields) {
+    if (f.lang !== lang || !(f.section in TITLES) || f.entry || !text) continue;
+    const quote = squash(f.quote ?? ''); const i = quote ? text.indexOf(quote) : -1;
+    const section = f.section as Titled;
+    if (i >= 0 && i < (at.get(section) ?? Infinity)) at.set(section, i);
+  }
+  const all = Object.keys(TITLES) as Titled[];
+  const order = all.filter((s) => at.has(s)).sort((a, b) => at.get(a)! - at.get(b)!);
+  for (const [n, s] of all.entries()) {
+    if (at.has(s)) continue;
+    const before = all.slice(0, n).findLast((x) => order.includes(x));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, s);
+  }
+  return order;
+}
 
 /** 这种语言自己的条目，按显示的先后。只剩共用格（另一种语言那条的项目链接）的不算 */
 export const ownEntries = (fields: readonly ProfileField[], section: FieldSection, lang: Lang): Entry[] =>
@@ -90,7 +116,7 @@ export function composeResume(profile: Profile, lang: Lang): ComposedResume {
     name: text(basic, 'name'),
     contact: [text(basic, 'phone') && `${zh ? '电话：' : 'Phone: '}${text(basic, 'phone')}`, text(basic, 'email') && `${zh ? '邮箱：' : 'Email: '}${text(basic, 'email')}`,
       text(basic, 'city'), ...list('link').map((e) => text(e, 'url').replace(/^https?:\/\//i, ''))].filter(Boolean),
-    sections: (Object.keys(TITLES) as (keyof typeof TITLES)[]).filter((section) => items[section].length).map((section) => ({ section, title: TITLES[section][lang], items: items[section] })),
+    sections: sectionOrder(profile, lang).filter((section) => items[section].length).map((section) => ({ section, title: TITLES[section][lang], items: items[section] })),
   };
 }
 

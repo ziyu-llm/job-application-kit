@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntry, addPaperLine, carryOver, changeDecision, lastCut, reopenable, withDraft, composedText, composeResume, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
+  addEntry, addPaperLine, carryOver, inSectionOrder, sectionOrder, changeDecision, lastCut, reopenable, withDraft, composedText, composeResume, decideOnPaper, finalFileName, isPending, makeBackup, markText, mergeDraft, parseBackup, printable, removePaperLine, reopenOnPaper, samePaper, setPaperText, stableText, startDraft, withTailoring,
   type Job, type Profile, type ResumeDraft, type TailoringChange,
 } from '../../src/contracts';
 import { algo } from '../fixtures/personas/algo';
@@ -111,4 +111,25 @@ it('草稿和定稿进备份；坏的整份拒绝；重新生成只换掉草稿'
   const read = (j: unknown) => parseBackup(JSON.stringify(makeBackup({ profile: p, packs: [j as Job], settings: { apiKey: null } })));
   const ok = read(job); expect(ok.ok && ok.data.packs[0]).toEqual(job); expect(read({ ...job, resumeDraft: { ...draft, doc: { ...draft.doc, sections: [{}] } } }).ok).toBe(false);
   const next = withTailoring(job, { tailoring: { lang: 'zh', resumeImportedAt: '', createdAt: '', changes: [] } }); expect(next.resumeDraft).toBeUndefined(); expect(next.finalResume).toEqual(final);
+});
+
+describe('各段照原简历的先后（2026-12-16）', () => {
+  const text = '教育背景\n江临理工大学\n荣誉：校级三好学生\n实习经历\n云帆智能 后端实习生';
+  const f = (section: Profile['fields'][number]['section'], key: string, value: string, quote = value) => ({ id: `zh.${section}.0.${key}`, section, index: 0, key, value, quote, lang: 'zh' as const });
+  const q: Profile = { resumes: { zh: { lang: 'zh', text, origin: 'pdf', warnings: [], importedAt: '' } }, thoughts: [], deepNotes: [],
+    fields: [f('education', 'school', '江临理工大学'), f('award', 'award', '校级三好学生', '荣誉：校级三好学生'), f('experience', 'company', '云帆智能'), f('experience', 'title', '后端实习生', '云帆智能 后端实习生')] };
+  const order = (d: ResumeDraft) => d.doc.sections.map((s) => s.section);
+  it('以前按平常先后存的草稿，读出来照原简历的先后；内容和指纹不变', () => {
+    const old = startDraft({ ...q, resumes: {} }, 'zh');
+    expect(order(old)).toEqual(['education', 'experience', 'award']);
+    const now = inSectionOrder(old, sectionOrder(q, 'zh'));
+    expect(order(now)).toEqual(['education', 'award', 'experience']);
+    expect(now.basis).toBe(startDraft(q, 'zh').basis);
+    expect(stableText(now.doc.sections.find((s) => s.section === 'award'))).toBe(stableText(old.doc.sections.find((s) => s.section === 'award')));
+    expect(inSectionOrder(now, sectionOrder(q, 'zh'))).toBe(now);
+  });
+  it('两个页面同时改：只有我这边有的段，放回我这边的位置', () => {
+    const fresh = startDraft(q, 'zh'); const theirs = { ...fresh, doc: { ...fresh.doc, sections: fresh.doc.sections.filter((s) => s.section !== 'award') } };
+    expect(order(mergeDraft(theirs, fresh, theirs))).toEqual(['education', 'award', 'experience']);
+  });
 });

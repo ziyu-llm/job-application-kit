@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   FORM_INFO_KEYS, addEntry, citationSources, composeResume, composedText, entriesIn, hasResume, interviewProjects, legacyView, linkKind, makeBackup,
-  mapChangesToFields, normalizeProfile, ownEntries, parseBackup, planAutofill, profileToSources, resumeText, saveEntry, tailoringBase, unrecognizedLines, visibleChanges,
+  mapChangesToFields, normalizeProfile, ownEntries, paperBasis, parseBackup, planAutofill, profileToSources, resumeText, saveEntry, tailoringBase, unrecognizedLines, visibleChanges,
   type Job, type Lang, type Profile, type ProfileField, type ScannedField,
 } from '../../src/contracts';
 import { createEngine } from '../../src/engine';
@@ -146,6 +146,40 @@ describe('条目拼成的简历', () => {
     const map = mapChangesToFields(base.profile, 'zh', [{ id: 'a', before }, { id: 'b', before: '2025.06' }, { id: 'c', before: '沐川咨询 研究助理（暑期） 2024.07 – 2024.09' }]);
     expect(map.spots.a).toMatchObject({ fieldId: 'zh.experience.0.description' }); expect(map.spots.b).toMatchObject({ fieldId: 'zh.education.1.end' });
     expect(map.lines[0]).toMatchObject({ place: { kind: 'after', section: 'experience', index: 1 } }); expect(map.unplaced).toEqual([]);
+  });
+});
+
+// ---------- 各段照原简历的先后（2026-12-16 产品负责人定） ----------
+
+describe('各段照原简历的先后排', () => {
+  const text = '林晓禾\n教育背景\n江临理工大学 统计学 本科 2021.09 – 2025.06\n荣誉：校级三好学生；省大学生物理竞赛二等奖\n专业技能\nPython、SQL\n实习经历\n青梧科技 数据分析实习生 2024.07 – 2024.10\n整理周报数据';
+  const f = (section: ProfileField['section'], index: number, key: string, value: string, quote = value): ProfileField => ({ id: `zh.${section}.${index}.${key}`, section, index, key, value, quote, lang: 'zh' });
+  const base: Profile = {
+    resumes: { zh: { lang: 'zh', text, origin: 'pdf', warnings: [], importedAt: '2026-12-01T00:00:00.000Z' } }, thoughts: [], deepNotes: [],
+    fields: [f('basic', 0, 'name', '林晓禾'), f('education', 0, 'school', '江临理工大学'), f('education', 0, 'major', '统计学'),
+      f('award', 0, 'award', '校级三好学生', '荣誉：校级三好学生；省大学生物理竞赛二等奖'), f('award', 1, 'award', '省大学生物理竞赛二等奖', '荣誉：校级三好学生；省大学生物理竞赛二等奖'),
+      f('skill', 0, 'skills', 'Python、SQL'), f('experience', 0, 'company', '青梧科技'), f('experience', 0, 'description', '整理周报数据')],
+  };
+  const titles = (p: Profile) => composeResume(p, 'zh').sections.map((s) => s.title);
+  it('获奖写在教育背景下面，就紧跟在教育背景后面；技能写在实习前面也照原样', () => {
+    expect(titles(base)).toEqual(['教育背景', '证书和获奖', '专业技能', '实习经历']);
+    expect(composedText(composeResume(base, 'zh'))).toMatch(/教育背景[\s\S]*证书和获奖[\s\S]*专业技能[\s\S]*实习经历/);
+  });
+  it('原文里找不到的段（手动加的、粘贴后改过的）放在它平常的前一段后面', () => {
+    const p = addEntry(base, 'project', 'zh', { name: '抽样小工具', description: '写了抽样脚本' });
+    expect(titles(p)).toEqual(['教育背景', '证书和获奖', '专业技能', '实习经历', '项目经历']);
+    const intro = addEntry(base, 'intro', 'zh', { summary: '喜欢和数据打交道' });
+    expect(titles(intro)).toEqual(['个人简介', '教育背景', '证书和获奖', '专业技能', '实习经历']);
+  });
+  it('没有导入的原文时按平常的先后', () => {
+    expect(titles({ ...base, resumes: {} })).toEqual(['教育背景', '实习经历', '专业技能', '证书和获奖']);
+  });
+  it('只是先后变了，不算资料有更新（已存的定稿不提醒）', () => {
+    expect(paperBasis(base, 'zh')).toBe(paperBasis({ ...base, resumes: {} }, 'zh'));
+  });
+  it('英文的段只看英文原文', () => {
+    const en = { ...base, fields: [...base.fields, { ...f('skill', 0, 'skills', 'Python'), id: 'en.skill.0.skills', lang: 'en' as const }, { ...f('education', 0, 'school', 'Jiangling Tech'), id: 'en.education.0.school', lang: 'en' as const }] };
+    expect(composeResume(en, 'en').sections.map((s) => s.section)).toEqual(['education', 'skill']);
   });
 });
 
