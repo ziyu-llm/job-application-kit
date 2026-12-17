@@ -16,7 +16,7 @@ import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentenc
 /** 改动清单里的一条：简历原句 → 改后句 + 理由 */
 export interface TailoringChange {
   id: string;
-  /** 简历原文里的一段，必须是原文的精确子串（engine 用 honesty 的 findQuoteSpan 取原文，找不到就丢掉这条） */
+  /** 简历里的一段，必须是精确子串：basis 是 entries 的对照条目拼成的简历，更早的对照导入的原文（tailoringBase）。engine 用 honesty 的 findQuoteSpan 取那一段，找不到就丢掉这条 */
   before: string;
   /** 改后的句子，id = `tailor:<id>`；null = 建议删掉这句 */
   after: SourcedSentence | null;
@@ -312,7 +312,7 @@ export function tailoringStale(tailoring: Pick<TailoringResult, 'resumeImportedA
   return !!resume && resume.importedAt !== tailoring.resumeImportedAt;
 }
 
-/** 界面要列出来的改动：原句在这份简历原文里找得到的。简历没换过时就是全部 */
+/** 界面要列出来的改动：原句在这份简历文字（tailoringBase）里找得到的。简历没换过时就是全部 */
 export function visibleChanges(tailoring: Pick<TailoringResult, 'changes'>, resumeText: string): TailoringChange[] {
   return tailoring.changes.filter((c) => resumeText.includes(c.before));
 }

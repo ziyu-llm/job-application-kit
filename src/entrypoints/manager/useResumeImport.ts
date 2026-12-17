@@ -1,3 +1,4 @@
+import { notRecognized } from '../../contracts';
 // 导入简历、识别内容、换文件、重新识别。规则不在界面里改：识别靠 engine，替换靠 model.ts。
 import { useState } from 'react';
 import type { EngineApi, Lang, Profile, ProfileField, ResumeDoc } from '../../contracts';
@@ -47,7 +48,7 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     const read = async () => engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
     const before = await readProfile();
     // 还没识别出内容的，没有东西会被冲掉，和第一次导入一样
-    if (!before.resumes[lang] || !before.fields.some(field => field.lang === lang)) {
+    if (!before.resumes[lang] || notRecognized(before, lang)) {
       const resume = await read();
       // 存不下（太大）不挡着导入，导完再说明
       let unsaved = '';

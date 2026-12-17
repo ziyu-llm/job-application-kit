@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { entriesIn, fieldId, isSharedField, legacyView, linkKind, type Lang, type ManagerRoute, type Profile, type ProfileField } from '../../contracts';
+import { entriesIn, notRecognized, manualFields, fieldId, isSharedField, legacyView, linkKind, type Lang, type ManagerRoute, type Profile, type ProfileField } from '../../contracts';
 import { Dialog } from '../../ui/Dialog';
 import { Problem } from './problem';
 import { deleteResume, fieldProblems, fieldLabels } from './model';
@@ -48,9 +48,11 @@ export function ResumePanel({ profile: saved, lang, progress, splitError, naviga
   const entries = resumeEntries(profile, lang);
   const [extraKey, setExtraKey] = useState<string>();
   const resume = profile.resumes[lang];
+  const recognized = !notRecognized(saved, lang);
   const language = lang === 'zh' ? '中文' : '英文';
   /** 重新识别会换掉的手动修改，有的话先确认 */
-  const edited = profile.fields.filter(field => field.userEdited && (field.lang === lang || field.lang === 'shared')).length;
+  const manual = new Set(manualFields(saved.fields).map(field => field.id));
+  const edited = saved.fields.filter(field => field.userEdited && !manual.has(field.id) && (field.lang === lang || field.lang === 'shared')).length;
   const split = () => { setDialog(undefined); setSelected(undefined); onSplit(); };
   const retry = () => edited ? setDialog('retry') : split();
   const bar = progress && <div className="pbar run" aria-hidden="true"><i /></div>;
@@ -84,12 +86,12 @@ export function ResumePanel({ profile: saved, lang, progress, splitError, naviga
         {!changed && <div className="acts more"><button type="button" className="lnk" onClick={retry}>重新识别简历</button><button type="button" className="lnk" onClick={() => setDialog('delete')}>删除简历</button></div>}
       </section>
       <article className="cv resume-sheet" aria-label="简历内容">
-        {(!entries.length || splitError) && <div className="state">
+        {(!recognized || splitError) && <div className="state">
           {progress ? <p>{progress}</p> : <><p>{splitError ? '简历原文已保留，内容识别失败。' : '尚未识别出内容。'}</p>
             {splitError && <Problem text={splitError} navigate={navigate} />}
             <button type="button" className="btn" onClick={retry}>重新识别简历</button></>}
         </div>}
-        {!entries.length && <div className="raw">{resume.text}</div>}
+        {!recognized && <div className="raw">{resume.text}</div>}
         <ResumeSections entries={entries} renderEntry={item => selected === item.key
           ? <ResumeEditBlock entry={item} profile={profile} lang={lang} extraKey={extraKey} onField={onField} onDone={() => setSelected(undefined)} />
           : <ResumeReadBlock item={item} onEdit={key => { setSelected(item.key); setExtraKey(key); }} />} />
@@ -118,7 +120,7 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
     : SECTION_FIELD_ROWS[entry.section].map(keys => keys.flatMap(key => fields.filter(field => field.key === key)));
   const focused = fields.find(field => field.id === focusedId);
   const awards = fields.filter(field => field.key === 'award');
-  const labelFor = (field: ProfileField) => isAward && field.key === 'award' ? `奖项 ${awards.indexOf(field) + 1}` : fieldName(field.section, field.key);
+  const labelFor = (field: ProfileField) => isAward && field.key === 'award' ? `证书或奖项 ${awards.indexOf(field) + 1}` : fieldName(field.section, field.key);
   const sharedLabels = fields.filter(field => field.lang === 'shared').map(labelFor);
 
   return <div className="detail resume-editor" aria-label="当前段落内容">

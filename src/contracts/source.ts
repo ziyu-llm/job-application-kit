@@ -3,7 +3,7 @@ import { type JsonSchema, type Lang, type ValidationResult, result, validateSche
 
 /** 可以被引用的资料种类 */
 export type SourceKind =
-  | 'resume' // 简历原文（中 / 英各一份）
+  | 'resume' // 条目拼成的简历（中 / 英各一份，见 resume-doc.ts）
   | 'profile_field' // 用户确认过的网申字段
   | 'profile_thought' // 用户自己写的开放题答案（自我评价、求职动机等）
   | 'deep_notes' // 深度履历的一条（只写中文）

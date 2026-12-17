@@ -534,7 +534,7 @@ it('多条获奖合在一项目录和一张卡，每条独立编辑保存并显�
   expect(host.querySelectorAll('.detail input')).toHaveLength(3);
   expect(host.querySelector('.detail textarea')).toBeNull();
   expect(host.querySelector('.detail .field-card label')).toBeNull();
-  expect([...host.querySelectorAll('.detail input')].map(field => field.getAttribute('aria-label'))).toEqual(['奖项 1', '奖项 2', '奖项 3']);
+  expect([...host.querySelectorAll('.detail input')].map(field => field.getAttribute('aria-label'))).toEqual(['证书或奖项 1', '证书或奖项 2', '证书或奖项 3']);
   expect([...host.querySelectorAll('.field-card')].every(card => card.classList.contains('wide'))).toBe(true);
   const award = host.querySelector<HTMLInputElement>('.detail input')!;
   await act(async () => {
@@ -710,7 +710,7 @@ describe('第 3 轮：管理页改简历', () => {
     expect(host.querySelector('.revision-mark ins')?.textContent).toBe(tailoringFixture.changes[0]?.after?.text);
     expect(host.querySelector('.revision-cut')?.textContent).toBe('建议删除');
     expect(host.querySelector('.location')?.textContent).toBe('实习经历，云帆智能');
-    expect(host.querySelector('.sources')?.textContent).toBe(`简历原文「${originalRows[0]}」`);
+    expect(host.querySelector('.sources')?.textContent).toBe(`简历「${originalRows[0]}」`);
     expect(host.querySelector('.side')?.textContent).not.toContain('resume:zh');
     expect(host.querySelector('.li button > span:nth-child(2)')?.textContent).toBe(originalRows[0]);
     await click('完成修改');

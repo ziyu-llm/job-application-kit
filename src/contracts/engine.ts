@@ -50,7 +50,7 @@ export interface EngineApi {
   // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，改简历页显示出处时再核对）只丢那一条。
 
   /**
-   * 改动清单。每条的 before 用 honesty 的 findQuoteSpan 在简历原文里定位，取原文那一段替换掉模型给的 before；
+   * 改动清单。每条的 before 用 honesty 的 findQuoteSpan 在简历（条目拼成的，resumeText）里定位，取那一段替换掉模型给的 before；
    * 定位不到的整条丢掉（dropped 计数，界面显示「有 N 条与原文不符，已移除」）。
    * changes 的 id 为 c1、c2…，after.id = `tailor:<changeId>`。
    */

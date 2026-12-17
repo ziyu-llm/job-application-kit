@@ -1,6 +1,6 @@
 // 用「我的资料」的条目拼成一份简历（v0.3 任务单 15，ADR 0010）。发给模型的、改简历页上的、以后排 PDF 的都用这一份，别处不另写拼法。
 import type { Lang } from './common';
-import { entriesIn, hasEntries, legacyView, normalizeProfile, type Entry } from './entries';
+import { entriesIn, hasEntries, notRecognized, legacyView, normalizeProfile, type Entry } from './entries';
 import type { TailoringResult } from './job';
 import { FORM_INFO_KEYS, formInfoFieldId, type FieldSection, type Profile, type ProfileField } from './profile';
 import { sourceId, type Source } from './source';
@@ -95,10 +95,13 @@ export function composedText(resume: ComposedResume): string {
 
 /**
  * 这种语言的简历文字，所有生成内容以它为准。没有就是空的。
- * 导入了、但一条都没识别出来（识别失败）时还没有条目，先用导入的文字，免得什么都生成不了。
+ * 导入了、但一条都没识别出来（识别失败）时，接着用导入的文字，免得什么都生成不了；这时手动加的条目放在前面。
  */
 export function resumeText(profile: Profile, lang: Lang): string {
-  return hasEntries(profile, lang) ? composedText(composeResume(profile, lang)) : profile.resumes[lang]?.text ?? '';
+  const imported = profile.resumes[lang]?.text ?? '';
+  if (!hasEntries(profile, lang)) return imported;
+  const own = composedText(composeResume(profile, lang));
+  return notRecognized(profile, lang) ? `${own}\n\n${imported}` : own;
 }
 
 // ---------- 改动清单对照哪份文字 ----------
@@ -111,7 +114,7 @@ export function resumeText(profile: Profile, lang: Lang): string {
 export function tailoringBase(profile: Profile, lang: Lang, tailoring?: Pick<TailoringResult, 'basis'>): { text: string; profile: Pick<Profile, 'resumes' | 'fields'> } {
   const now = normalizeProfile(profile); const imported = now.resumes[lang];
   if ((tailoring && tailoring.basis !== 'entries' && imported) || !hasEntries(now, lang)) return { text: imported?.text ?? '', profile: now };
-  const composed = composeResume(now, lang); const whole = composedText(composed);
+  const composed = composeResume(now, lang); const whole = resumeText(now, lang);
   const lines = new Map<string, string>();
   for (const line of composed.sections.flatMap((s) => s.items)) for (const id of line.fieldIds) if (line.kind === 'entry') lines.set(id, lineText(line));
   return {

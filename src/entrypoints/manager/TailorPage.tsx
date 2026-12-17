@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeHasBlank, decidedChangeText, decidedResumeText,
-  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, citationSources, hasResume, tailoringBase, sectionHeadings,
+  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, citationSources, notRecognized, hasResume, tailoringBase, sectionHeadings,
   setChangeDecision, tailoringStale, visibleChanges, withApplyStarted, withResumeStep, withoutBullet,
   type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type Lang, type ManagerRoute, type Profile, type Source, type SourceKind, type TailoringChange,
 } from '../../contracts';
@@ -24,7 +24,7 @@ interface Props {
 }
 
 const SOURCE_NAMES: Record<SourceKind, string> = {
-  resume: '简历原文', profile_field: '个人资料', profile_thought: '开放题',
+  resume: '简历', profile_field: '个人资料', profile_thought: '开放题',
   deep_notes: '深度履历', jd: '岗位描述', interview_note: '面经',
 };
 
@@ -57,7 +57,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   const back = () => navigate({ page: 'job', jobId });
   const entries = resumeEntries(profile, resumeLang);
   const changeMap = mapChangesToFields(base.profile, resumeLang, list);
-  /** 每一段用简历原文里写的标题；原文里找不到的段退回统一叫法（任务单 06） */
+  /** 分段标题：新的改动清单用条目拼出来的统一标题；以前照原文生成的清单，用原文里写的标题 */
   const headings = sectionHeadings(base.profile, resumeLang);
   const byField = new Map<string, ChangeSpot[]>();
   for (const spot of Object.values(changeMap.spots)) {
@@ -176,7 +176,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
               place.kind === 'after' && place.section === entry.section && (place.index === entry.index || entry.section === 'award'),
             ))}
           </>} />
-          {!entries.length && <div><p>尚未识别简历，请到「我的资料」重新识别。</p><details><summary>查看简历原文</summary><pre className="raw">{text}</pre></details></div>}
+          {notRecognized(profile, resumeLang) && <div><p>尚未识别简历，请到「我的资料」重新识别。</p><details><summary>查看简历原文</summary><pre className="raw">{text}</pre></details></div>}
         </> : <Problem text={new MissingResumeError(resumeLang).message} navigate={navigate} />}
       </article>
       <aside className="side" aria-label="改动详情" ref={rail}>
@@ -230,7 +230,7 @@ function RevisionDecision({ job, change, index, count, location, sources, busy, 
     {hasBlank && <p className="warn">【填：…】需自行补充，提交前请补充或删除。</p>}
     <h4>修改理由</h4><p>{change.reason}</p>
     <h4>出处</h4><div className="sources">{citations.length ? citations.map((citation, at) => <p key={at}>{citation.name}「{withoutBullet(citation.quote)}」</p>)
-      : !change.after ? <p>简历原文「{original}」</p>
+      : !change.after ? <p>简历「{original}」</p>
       : change.after.kind === 'general' ? <p>通用知识</p> : <p className="warn">未找到出处，使用前请核对。</p>}
       {change.after?.kind === 'company' && <p className="sub">关于公司的内容，引用自岗位描述</p>}</div>
     {decision !== 'reject' && !!change.suggestions?.length && <><h4>可自行补充</h4><ul className="suggestions">{change.suggestions.map(line => <li key={line}>{line}</li>)}</ul></>}
