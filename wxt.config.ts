@@ -13,7 +13,7 @@ export default defineConfig({
       files.push({ absoluteSrc: resolve('LICENSE'), relativeDest: 'LICENSE.txt' });
       // 简历排 PDF 用的编译器、字体和它们的许可证，全部在安装包里，不从网上下载（ADR 0011）
       files.push({ contents: patchedCompiler(), relativeDest: 'typst/compiler.mjs' }, { absoluteSrc: WASM_PATH, relativeDest: 'typst/compiler.wasm' });
-      for (const folder of ['fonts', 'licenses']) for (const name of readdirSync(resolve('assets/typst', folder))) {
+      for (const folder of ['fonts', 'paper-fonts', 'licenses']) for (const name of readdirSync(resolve('assets/typst', folder))) {
         files.push({ absoluteSrc: resolve('assets/typst', folder, name), relativeDest: `typst/${folder}/${name}` });
       }
     },

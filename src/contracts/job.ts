@@ -6,6 +6,7 @@ import type { InterviewPack } from './interview';
 import type { LegacyMatchSummaryV1, MatchSummary } from './match';
 import type { JobEvent } from './history';
 import type { EndReason, JobGroup } from './progress';
+import type { FinalResume, ResumeDraft } from './paper';
 import type { ResumeFile } from './resume-file';
 import { PLACEHOLDER_PATTERN, wholePlaceholder, type Source, type SourcedSentence } from './source';
 
@@ -140,6 +141,10 @@ export interface Job {
   /** 用 isMatchV2 区分新旧格式；旧格式界面只提示「重新收一次」。没导入简历时为空 */
   match?: MatchSummary | LegacyMatchSummaryV1;
   tailoring?: TailoringResult;
+  /** 改简历页纸上改到一半的样子（v0.3 任务单 18），没动过就没有 */
+  resumeDraft?: ResumeDraft;
+  /** 这个岗位的定稿。resumeFile.id = finalResume.fileId 时，网申传的就是它 */
+  finalResume?: FinalResume;
   openAnswers?: OpenAnswer[];
   interviewPack?: InterviewPack;
   /** 第 3 轮：「我的投递」里在哪一组。旧数据没有，一律用 groupOf 读，用 advanceGroup / setGroup 写 */
@@ -356,7 +361,9 @@ export function decisionCounts(job: DecisionState, resumeText?: string): { accep
  * 第 2 轮这段在 sidepanel/apply-model.ts，第 3 轮挪到这里给管理页的改简历页共用。
  */
 export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult }): P {
-  return { ...job, tailoring: { ...result.tailoring, perChange: true } };
+  // 草稿是照旧建议改的，一起换掉（点之前说明过）；定稿不动
+  const { resumeDraft: _replaced, ...rest } = job;
+  return { ...rest as P, tailoring: { ...result.tailoring, perChange: true } };
 }
 
 /** 点了「我要投」（或在管理页点了「改简历」，2026-11-22 定）：解锁后面几步。已经点过的原样返回 */

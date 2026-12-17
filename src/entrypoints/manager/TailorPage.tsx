@@ -1,242 +1,161 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+// 改简历（v0.3 任务单 18）：左边是和 PDF 版式一样的纸，直接在上面改；右边一次一张建议卡片。改的规则在 contracts/paper.ts。
+import { useEffect, useRef, useState } from 'react';
 import {
-  CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeHasBlank, decidedChangeText, decidedResumeText,
-  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, citationSources, notRecognized, hasResume, tailoringBase, sectionHeadings,
-  setChangeDecision, tailoringStale, visibleChanges, withApplyStarted, withResumeStep, withoutBullet,
-  type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type Lang, type ManagerRoute, type Profile, type Source, type SourceKind, type TailoringChange,
+  citationSources, composedText, decideOnPaper, finalFileName, finalOf, hasPaper, hasResume, isMatchV2, lowExperienceMessage, lowExperienceScore, pendingOn, PLACEHOLDER_PATTERN, printable, samePaper, withApplyStarted, withDraft, withResumeStep,
+  type Job, type Lang, type ManagerRoute, type Profile, type ResumeDraft,
 } from '../../contracts';
-import { foundCitations } from '../../honesty';
-import { ResumeEntryContent, ResumeFieldContent, ResumeSections, resumeEntries } from './ResumePaper';
-import { updateJobs } from '../../storage';
+import { saveResumeFile, updateJobs } from '../../storage';
 import { Dialog } from '../../ui/Dialog';
 import { companyName, roleName } from './JobDetail';
 import { JobResumeTile } from './JobResumeTile';
+import { PaperSheet } from './PaperSheet';
+import { onScreen, rowOf, SuggestionCard, Wire } from './SuggestionCard';
 import { Problem } from './problem';
+import { useDraft, type DraftStep } from './useDraft';
+import { useResumePdf, type Printer } from './useResumePdf';
 import type { Tailoring } from './useTailoring';
 import './tailor.css';
 
 interface Props {
-  job: Job;
-  profile: Profile;
-  tailoring: Tailoring;
-  navigate: (route: ManagerRoute) => void;
-  notify: (text: string) => void;
+  job: Job; profile: Profile; tailoring: Tailoring; navigate: (route: ManagerRoute) => void;
+  notify: (text: string, undo?: () => void, group?: string) => void; /** 测试里换成假的 */ printer?: () => Printer;
 }
+const LANGUAGE: Record<Lang, string> = { zh: '中文', en: '英文' };
 
-const SOURCE_NAMES: Record<SourceKind, string> = {
-  resume: '简历', profile_field: '个人资料', profile_thought: '开放题',
-  deep_notes: '深度履历', jd: '岗位描述', interview_note: '面经',
-};
-
-export function TailorPage({ job, profile, tailoring: generator, navigate, notify }: Props) {
-  const [preferredLang, setPreferredLang] = useState<Lang>();
-  const [activeId, setActiveId] = useState<string>();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [redo, setRedo] = useState(false);
-  const marks = useRef(new Map<string, HTMLSpanElement>());
-  const rail = useRef<HTMLElement>(null);
-  const tailoring = job.tailoring;
-  const generating = generator.working.includes(job.id);
+export function TailorPage(props: Props) {
+  const { job, tailoring: generator } = props;
+  const [preferred, setPreferred] = useState<Lang>();
   const result = generator.results[job.id];
   // 上次选了一种语言、没生成成功：离开再回来，重试还用那一种
-  const lang = preferredLang ?? (result?.error ? result.args?.[0] : undefined) ?? tailoring?.lang ?? job.lang;
-  const resumeLang = tailoring?.lang ?? lang;
-  const resume = profile.resumes[resumeLang];
-  const ready = hasResume(profile, resumeLang);
-  const base = tailoringBase(profile, resumeLang, tailoring);
-  const text = base.text;
-  const list = tailoring ? visibleChanges(tailoring, text) : [];
-  const selected = list.find(change => change.id === activeId) ?? list[0];
-  const position = selected ? list.indexOf(selected) : 0;
-  const stale = tailoring && (tailoringStale(tailoring, resume) || list.length < tailoring.changes.length);
-  const counts = decisionCounts(job, text);
-  const blankCount = list.filter(change => changeHasBlank(job, change)).length;
+  const lang = job.resumeDraft?.doc.lang ?? preferred ?? (result?.error ? result.args?.[0] : undefined) ?? job.tailoring?.lang ?? job.lang;
+  useEffect(() => { void updateJobs([job.id], withApplyStarted); }, [job.id]);
+  return <Workspace key={lang} {...props} lang={lang} onLang={setPreferred} />;
+}
+
+function Workspace({ job, profile, tailoring: generator, navigate, notify, printer, lang, onLang }: Props & { lang: Lang; onLang: (lang?: Lang) => void }) {
+  const [error, setError] = useState('');
+  const [currentId, setCurrentId] = useState<string>();
+  const [dialog, setDialog] = useState<'redo' | 'preview' | { swap: Lang } | { replace: 'save' | 'export' }>();
+  const [redoLang, setRedoLang] = useState<Lang>(lang);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null); const still = useRef(0); const scrollTo = useRef<string>(undefined);
+  const state = useDraft({ job, profile, lang, onError: setError }); const { draft } = state;
+  const print = useResumePdf(printer);
+  const jobId = job.id; const back = () => navigate({ page: 'job', jobId });
+
+  const tailoring = job.tailoring?.lang === lang ? job.tailoring : undefined;
+  const generating = generator.working.includes(jobId); const result = generator.results[jobId];
+  const order = draft.doc.sections.flatMap(s => s.items.map(x => x.id));
+  const place = (id: string) => { const at = order.indexOf(draft.marks[id]!.lines[0]!.id); return at < 0 ? order.length : at; };
+  const shown = (tailoring?.changes ?? []).filter(c => draft.marks[c.id]).sort((a, b) => place(a.id) - place(b.id));
+  const todo = pendingOn(draft, shown).map(c => shown.find(x => x.id === c.id)!); const current = todo.find(c => c.id === currentId) ?? todo[0];
+  const listed = shown.filter(c => draft.done[c.id] || todo.includes(c));
+  const hidden = (tailoring?.changes.length ?? 0) - shown.length;
+  const sources = citationSources(profile); for (const source of [job.jd, ...job.interviewNotes]) sources.set(source.id, source);
+  const ready = hasPaper(profile, lang) || !!job.resumeDraft;
+  const final = finalOf(job); const saved = final && samePaper(final.doc, draft.doc);
+  const blanks = composedText(printable(draft.doc)).match(PLACEHOLDER_PATTERN)?.length ?? 0;
   const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
-  const jobId = job.id;
-  const back = () => navigate({ page: 'job', jobId });
-  const entries = resumeEntries(profile, resumeLang);
-  const changeMap = mapChangesToFields(base.profile, resumeLang, list);
-  /** 分段标题：新的改动清单用条目拼出来的统一标题；以前照原文生成的清单，用原文里写的标题 */
-  const headings = sectionHeadings(base.profile, resumeLang);
-  const byField = new Map<string, ChangeSpot[]>();
-  for (const spot of Object.values(changeMap.spots)) {
-    const fieldSpots = byField.get(spot.fieldId) ?? [];
-    fieldSpots.push(spot);
-    byField.set(spot.fieldId, fieldSpots);
-  }
-  const changeIndex = new Map(list.map((change, index) => [change.id, index]));
-  const sources = citationSources(profile);
-  for (const source of [job.jd, ...job.interviewNotes]) sources.set(source.id, source);
 
   useEffect(() => {
-    void updateJobs([jobId], withApplyStarted).catch(() => setError('投递进度保存失败，请重新打开此页面。'));
-  }, [jobId]);
+    const id = scrollTo.current; scrollTo.current = undefined; const row = rowOf(box.current, id); if (!row || onScreen(row)) return;
+    still.current = Date.now() + 900; row.scrollIntoView?.({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+  const pick = (id: string | undefined, scroll = false) => { setCurrentId(id); if (scroll) scrollTo.current = id; };
+  /** 连着的那句滚出屏幕、而屏幕里有另一条建议时，换成看得见的那条 */
+  function followScroll() {
+    if (Date.now() < still.current || onScreen(rowOf(box.current, current?.id))) return;
+    const other = todo.find(c => onScreen(rowOf(box.current, c.id))); if (other) pick(other.id);
+  }
+  const undoable = (text: string, step: DraftStep) => notify(text, () => state.back(step), 'paper');
+  function decide(use: boolean) {
+    if (!current) return; const cut = use && !draft.marks[current.id]!.next.length;
+    const at = todo.indexOf(current); pick((todo[at + 1] ?? todo[0])?.id, true);
+    undoable(cut ? '已删除这一句' : use ? '已采用' : '未采用，保留原句', state.edit(decideOnPaper(state.current(), current.id, use)));
+  }
 
   async function run(work: () => Promise<void>) {
-    setBusy(true); setError('');
-    try { await work(); return true; }
-    catch (problem) { setError(problem instanceof Error ? problem.message : '操作失败，请重试。'); return false; }
-    finally { setBusy(false); }
+    if (busy) return; setBusy(true); setError('');
+    try { await work(); } catch (problem) { setError(problem instanceof Error ? problem.message : '操作失败，请重试。'); } finally { setBusy(false); }
   }
-  function select(change: TailoringChange, scroll = false) {
-    setActiveId(change.id);
-    if (scroll) marks.current.get(change.id)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }
-  function renderMark(id: string, original: string) {
-    const index = changeIndex.get(id);
-    const change = index === undefined ? undefined : list[index];
-    if (!change || index === undefined) return original;
-    const decision = changeDecision(job, change);
-    return <span role="button" tabIndex={0} className="revision-mark" data-state={decision ?? 'pending'}
-      aria-pressed={selected?.id === id} aria-label={`查看第 ${index + 1} 条建议`}
-      ref={mark => { if (mark) marks.current.set(id, mark); else marks.current.delete(id); }}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') event.preventDefault();
-        if (event.key === 'Enter' && !event.repeat) event.currentTarget.click();
-      }}
-      onKeyUp={event => { if (event.key === ' ') event.currentTarget.click(); }}
-      onClick={() => {
-        select(change);
-        if (window.matchMedia('(max-width: 1000px)').matches) rail.current?.scrollIntoView?.({ block: 'start' });
-      }}>
-      <span className="revision-number">{index + 1}</span>
-      {decision === 'reject' ? original : <><del>{original}</del>{decision === 'edit' ? <ins>{withoutBullet(decidedChangeText(job, change))}</ins>
-        : change.after ? <ins>{withoutBullet(change.after.text)}</ins> : <span className="revision-cut">{decision ? '已删除' : '建议删除'}</span>}</>}
-    </span>;
-  }
-  function renderLineContent(line: ChangeLine) {
-    return fieldSegments(text.slice(line.start, line.end), line.spots).map((segment, index) =>
-      <Fragment key={segment.changeId ?? index}>{segment.changeId === null ? segment.text : renderMark(segment.changeId, segment.text)}</Fragment>,
-    );
-  }
-  function renderLines(lines: ChangeLine[]) {
-    return lines.map(line => <p className="revision-line" key={line.start}>{renderLineContent(line)}</p>);
-  }
-  function generate(targetLang = lang) {
-    setRedo(false); setError('');
-    void generator.generate(job, targetLang).then(made => { if (made) { setPreferredLang(undefined); setActiveId(undefined); } });
-  }
-  function changeLatest(change: TailoringChange, update: (latest: Job, current: TailoringChange) => Job) {
-    return run(() => updateJobs([jobId], latest => {
-      const current = latest.tailoring?.changes.find(item => item.id === change.id && item.before === change.before);
-      if (!current || latest.tailoring?.createdAt !== tailoring?.createdAt) throw new Error('修改建议已更新，请重新选择。');
-      return update(latest, current);
-    }));
-  }
-  function decide(change: TailoringChange, decision: ChangeDecision, userText?: string) {
-    return changeLatest(change, (latest, current) => {
-      const next = userText === undefined && changeDecision(latest, current) === decision ? null : decision;
-      return setChangeDecision(latest, current.id, next, userText);
-    });
-  }
-  function finish(step: 'done' | 'skipped') {
-    return run(async () => {
-      await updateJobs([jobId], latest => withResumeStep(withApplyStarted(latest), step));
-      back();
-    });
-  }
-  function copy() {
-    return run(async () => {
-      if (!ready || !tailoring) return;
-      await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
-      notify('已复制改后全文');
-    });
-  }
+  /** 存成定稿；exporting：同时下载。两处用的是同一个文件 */
+  const finish = (exporting: boolean) => run(async () => {
+    await state.flush(); const now: ResumeDraft = state.current(); const made = await print(now.doc);
+    if (made.missing) throw new Error(missingText(made.missing));
+    const file = new File([made.pdf], finalFileName(printable(now.doc).name, job.company), { type: 'application/pdf' });
+    const resumeFile = await saveResumeFile(file); const savedAt = new Date().toISOString();
+    await updateJobs([jobId], latest => withResumeStep(withApplyStarted({ ...withDraft(latest, now), resumeFile, finalResume: { doc: now.doc, basis: now.basis, fileId: resumeFile.id, savedAt } }), 'done'));
+    if (exporting) download(file);
+    setDialog(undefined); notify(exporting ? 'PDF 已导出，并保存为定稿' : '定稿已保存，网申将使用这一份');
+  });
+  // 用户自己选过专用文件的，换掉之前先问
+  const store = (how: 'save' | 'export') => job.resumeFile && !final ? setDialog({ replace: how }) : void finish(how === 'export');
 
-  const languagePicker = <label className="fd"><span>使用的简历</span><select aria-label="使用的简历" value={lang} onChange={event => setPreferredLang(event.target.value as Lang)}>
-    <option value="zh">中文简历</option><option value="en">英文简历</option>
-  </select></label>;
-  const waiting = generating && <><p className="sub" role="status">正在生成修改建议，可切换到其他页面。</p><div className="pbar run" aria-hidden="true"><i /></div></>;
-  const problem = result?.error && <Problem text={result.error} navigate={navigate} />;
+  function generate(to: Lang) { setDialog(undefined); setError(''); void state.flush().then(() => generator.generate(job, to)).then(made => { if (made) { onLang(undefined); setCurrentId(undefined); } }); }
+  async function changeLang(to: Lang) {
+    setDialog(undefined); await state.flush();
+    await updateJobs([jobId], ({ resumeDraft: _replaced, ...latest }) => latest); onLang(to);
+  }
+  const skip = () => run(async () => { await state.flush(); await updateJobs([jobId], latest => withResumeStep(withApplyStarted(latest), 'skipped')); back(); });
+  const askRedo = () => { setRedoLang(lang); setDialog('redo'); };
+  const picker = (value: Lang, onChange: (to: Lang) => void) => <label className="fd"><span>使用的资料</span><select aria-label="使用的资料" value={value} onChange={event => onChange(event.target.value as Lang)}><option value="zh">中文资料</option><option value="en">英文资料</option></select></label>;
+  const wait = generating && <><p className="sub" role="status">正在生成修改建议，可切换到其他页面。</p><div className="pbar run" aria-hidden="true"><i /></div></>;
+  const problem = !generating && result?.error && <Problem text={result.error} navigate={navigate} />;
+
   return <section className="tailor" aria-label="改简历">
     <button type="button" className="lnk back" onClick={back}>‹ 返回岗位</button>
-    <header className="top"><h1>改简历</h1><span className="sub">{companyName(job)}，{roleName(job)}{tailoring && `，共 ${list.length} 处修改建议`}</span>
-      {tailoring && <div className="rt"><span className="sub counts">采用 {counts.accepted}，不采用 {counts.rejected}，未决定 {counts.undecided}</span>
-        <button type="button" className="btn big2" disabled={busy || !ready} onClick={copy}>复制改后全文</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => finish('done')}>完成修改</button></div>}
+    <header className="top"><h1>改简历</h1><span className="sub">{companyName(job)}，{roleName(job)}</span>
+      {ready && <div className="rt"><span className="sub state" role="status">{saved ? <>定稿已保存，<time dateTime={final.savedAt}>{clock(final.savedAt)}</time></> : state.touched ? '草稿已自动保存，尚未存为定稿' : ''}</span>
+        <button type="button" className="btn big2" onClick={() => setDialog('preview')}>预览 PDF</button><button type="button" className="btn big2" disabled={busy} onClick={() => store('save')}>保存定稿</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => store('export')}>导出 PDF</button></div>}
     </header>
     {error && <p role="alert" className="fail tipline">{error}</p>}
     {lowScore !== null && !tailoring && <p className="warn tipline">{lowExperienceMessage(lowScore)}</p>}
-    {blankCount > 0 && <p className="warn tipline">有 {blankCount} 条修改建议含有【填：…】，提交前请补充或删除。</p>}
+    {blanks > 0 && <p className="warn tipline">简历里有 {blanks} 处【填：…】，提交前请补充或删除。</p>}
     {!!result?.dropped && <p className="sub tipline" role="status">有 {result.dropped} 条与原文不符，已移除。</p>}
-    {stale && <div className="tile note stale" role="status"><p>简历已更新，{tailoring.changes.length - list.length} 条与原文不符的建议已隐藏。</p>
-      <button type="button" className="btn" disabled={generating} onClick={() => counts.accepted + counts.rejected ? setRedo(true) : generate(resumeLang)}>{generating ? '正在生成…' : '重新生成'}</button></div>}
-    <div className="grid">
-      <article className="cv resume-sheet revision-sheet" aria-label="简历原文与修订">
-        {ready ? <>
-          {renderLines(changeMap.lines.filter(line => line.place.kind === 'top'))}
-          <ResumeSections entries={entries} renderHeading={section => {
-            const lines = changeMap.lines.filter(line => line.place.kind === 'heading' && line.place.section === section);
-            return lines.length ? <span className="revision-heading">{lines.map(line => <span key={line.start}>{renderLineContent(line)}</span>)}</span> : headings[section] ?? null;
-          }} renderEntry={entry => <>
-            <div className="revision-entry">
-              <ResumeEntryContent entry={entry} renderField={field => <ResumeFieldContent field={field} spots={byField.get(field.id)} renderChange={renderMark} />} />
-            </div>
-            {renderLines(changeMap.lines.filter(({ place }) =>
-              place.kind === 'after' && place.section === entry.section && (place.index === entry.index || entry.section === 'award'),
-            ))}
-          </>} />
-          {notRecognized(profile, resumeLang) && <div><p>尚未识别简历，请到「我的资料」重新识别。</p><details><summary>查看简历原文</summary><pre className="raw">{text}</pre></details></div>}
-        </> : <Problem text={new MissingResumeError(resumeLang).message} navigate={navigate} />}
-      </article>
-      <aside className="side" aria-label="改动详情" ref={rail}>
-        {!tailoring ? <section className="tile card"><h3>生成修改建议</h3><p className="sub">根据岗位描述逐条给出修改建议，内容均来自你的资料。</p>
-          {languagePicker}{problem}{waiting}
-          <div className="acts"><button type="button" className="btn pri big2" disabled={generating} onClick={() => generate()}>{generating ? '正在生成…' : problem ? '重试' : '生成修改建议'}</button>
-            <button type="button" className="lnk" disabled={busy} onClick={() => finish('skipped')}>跳过此步</button></div>
-        </section> : <>
-          {(problem || waiting) && <section className="tile">{problem}{waiting}{problem && <div className="acts"><button type="button" className="btn" disabled={generating} onClick={() => generate()}>重试</button></div>}</section>}
-          {selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} job={job} change={selected} index={position} count={list.length} busy={busy || generating}
-            location={changeLocationLabel(base.profile, resumeLang, changeMap, selected.id)}
-            sources={sources}
-            onPrevious={position > 0 ? () => select(list[position - 1]!, true) : undefined}
-            onNext={position + 1 < list.length ? () => select(list[position + 1]!, true) : undefined}
-            onDecision={(decision, userText) => decide(selected, decision, userText)}
-          /> : <section className="tile card"><h3>{stale ? '修改建议需重新生成' : '暂无修改建议'}</h3><p className="sub">{stale ? '原有建议与当前简历不符。' : '可直接使用当前简历，或重新生成。'}</p></section>}
-          <section className="tile" aria-label="全部修改">{list.length > 0 && <><h3>全部修改</h3>
-            <ol className="li">{list.map((change, index) => {
-              const decision = changeDecision(job, change);
-              return <li key={change.id}><button type="button" aria-current={selected?.id === change.id ? 'true' : undefined} onClick={() => select(change, true)}>
-                <span>{index + 1}.</span><span>{withoutBullet(change.before)}</span><small>{decision ? CHANGE_DECISION_LABELS[decision] : '未决定'}</small>
-              </button></li>;
-            })}</ol></>}
-            <div className="acts more"><button type="button" className="lnk" disabled={generating} onClick={() => setRedo(true)}>重新生成或换一种语言</button><button type="button" className="lnk" disabled={busy} onClick={() => finish('skipped')}>跳过此步</button></div></section>
-        </>}
-        <JobResumeTile job={job} profile={profile} lang={resumeLang} />
-      </aside>
-    </div>
-    {redo && <Dialog title="重新生成修改建议" onClose={() => { setRedo(false); setPreferredLang(undefined); }}>{languagePicker}
-      {counts.accepted + counts.rejected > 0 && <p className="sub">生成后将替换现有建议，已做的 {counts.accepted + counts.rejected} 条决定不保留。</p>}
-      <div className="acts"><button type="button" className="btn big2" onClick={() => { setRedo(false); setPreferredLang(undefined); }}>取消</button><button type="button" className="btn pri big2" onClick={() => generate()}>重新生成</button></div></Dialog>}
+    {hidden > 0 && <div className="tile rem" role="status"><p>有 {hidden} 条建议与现在的资料不符，已隐藏。</p><button type="button" className="btn" disabled={generating} onClick={askRedo}>重新生成</button></div>}
+    {!ready ? <section className="tile"><div className="empty none"><b>请先填写{LANGUAGE[lang]}资料</b>{hasResume(profile, lang) && <p>{LANGUAGE[lang]}简历尚未识别出内容，请重新识别或手动填写。</p>}
+      <button type="button" className="btn pri big2" onClick={() => navigate({ page: 'resume', lang })}>前往我的资料</button>
+      {hasPaper(profile, lang === 'zh' ? 'en' : 'zh') && <button type="button" className="lnk" onClick={() => void changeLang(lang === 'zh' ? 'en' : 'zh')}>改用{LANGUAGE[lang === 'zh' ? 'en' : 'zh']}资料</button>}</div></section>
+      : <div className="ws" ref={box}><div className="cvs"><PaperSheet draft={state} ids={shown.map(c => c.id)} currentId={current?.id} onPick={pick} onNotice={undoable} /></div>
+        <aside className="sd" aria-label="修改建议和文件"><div className="sc">
+          {!tailoring ? <section className="tile"><h3>生成修改建议</h3><p className="sub">根据岗位描述逐条给出建议，内容均来自你的资料。不生成也可以直接修改、导出。</p>
+            {picker(lang, to => job.resumeDraft || state.touched ? setDialog({ swap: to }) : void changeLang(to))}{problem}{wait}
+            <div className="acts"><button type="button" className="btn pri big2" disabled={generating} onClick={() => state.touched ? askRedo() : generate(lang)}>{generating ? '正在生成…' : problem ? '重试' : '生成修改建议'}</button></div></section>
+            : <>{(problem || wait) && <section className="tile">{problem}{wait}{problem && <div className="acts"><button type="button" className="btn" onClick={() => generate(result.args?.[0] ?? lang)}>重试</button></div>}</section>}
+              {current ? <SuggestionCard change={current} mark={draft.marks[current.id]!} handled={listed.length - todo.length} total={listed.length} sources={sources} onDecide={decide}
+                onMove={todo.length > 1 ? step => pick(todo[(todo.indexOf(current) + step + todo.length) % todo.length]!.id, true) : undefined} />
+                : <section className="tile sgdone" aria-label="修改建议"><h3>{listed.length ? `${listed.length} 条建议已处理完` : hidden ? '修改建议需重新生成' : '暂无修改建议'}</h3><p className="sub">简历上的文字可直接修改。</p>
+                  <div className="acts"><button type="button" className="btn pri" onClick={() => setDialog('preview')}>预览 PDF</button></div></section>}</>}
+          <div className="links">{tailoring && <button type="button" className="lnk" disabled={generating} onClick={askRedo}>重新生成或换一种语言</button>}<button type="button" className="lnk" disabled={busy} onClick={() => void skip()}>跳过此步</button></div>
+          <JobResumeTile job={job} profile={profile} lang={lang} /></div></aside>
+        <Wire box={box} currentId={current?.id} onScroll={followScroll} /></div>}
+    {dialog === 'redo' && <Dialog title={tailoring ? '重新生成修改建议' : '生成修改建议'} onClose={() => setDialog(undefined)}>{picker(redoLang, setRedoLang)}
+      {(state.touched || listed.length > todo.length) && <p className="sub">生成后将替换现有的建议和纸上的修改。已保存的定稿不变。</p>}
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" disabled={generating} onClick={() => generate(redoLang)}>{tailoring ? '重新生成' : '生成'}</button></div></Dialog>}
+    {typeof dialog === 'object' && 'swap' in dialog && <Dialog title={`改用${LANGUAGE[dialog.swap]}资料`} onClose={() => setDialog(undefined)}><p className="sub">纸上的修改将被替换，已保存的定稿不变。</p>
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => void changeLang(dialog.swap)}>替换</button></div></Dialog>}
+    {typeof dialog === 'object' && 'replace' in dialog && <Dialog title="替换专用文件" onClose={() => setDialog(undefined)}><p className="sub">这个岗位已选择「{job.resumeFile?.name}」。保存定稿后，网申将改用定稿。</p>
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => void finish(dialog.replace === 'export')}>替换</button></div></Dialog>}
+    {dialog === 'preview' && <PdfPreview load={() => print(state.current().doc)} busy={busy} error={error} onExport={() => store('export')} onClose={() => setDialog(undefined)} />}
   </section>;
 }
 
-function RevisionDecision({ job, change, index, count, location, sources, busy, onPrevious, onNext, onDecision }: {
-  job: Job; change: TailoringChange; index: number; count: number; location: string | null; busy: boolean;
-  sources: ReadonlyMap<string, Source>;
-  onPrevious?: () => void; onNext?: () => void; /** 存好了返回 true */ onDecision: (decision: ChangeDecision, userText?: string) => Promise<boolean>;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const decision = changeDecision(job, change);
-  const hasBlank = !!(decision === 'edit' ? change.userText : change.after?.text)?.match(PLACEHOLDER_PATTERN);
-  const citations = foundCitations(change.after?.citations ?? [], sources).map(({ source, quote }) => ({ name: SOURCE_NAMES[source.kind], quote }));
-  const original = withoutBullet(change.before);
-  const next = decision === 'edit' ? withoutBullet(decidedChangeText(job, change)) : change.after ? withoutBullet(change.after.text) : null;
-  return <section className="tile card" aria-label="当前改动">
-    <h3>第 {index + 1} 条<span className="sub">共 {count} 条</span><span className="pg"><button type="button" aria-label="上一条建议" disabled={!onPrevious} onClick={onPrevious}>‹</button><button type="button" aria-label="下一条建议" disabled={!onNext} onClick={onNext}>›</button></span></h3>
-    {location && <p className="sub location">{location}</p>}
-    <div className="cmp"><del>{original}</del>{next ?? <span className="warn">建议删除</span>}</div>
-    {decision === 'edit' && <p className="sub">已手动修改</p>}
-    {hasBlank && <p className="warn">【填：…】需自行补充，提交前请补充或删除。</p>}
-    <h4>修改理由</h4><p>{change.reason}</p>
-    <h4>出处</h4><div className="sources">{citations.length ? citations.map((citation, at) => <p key={at}>{citation.name}「{withoutBullet(citation.quote)}」</p>)
-      : !change.after ? <p>简历「{original}」</p>
-      : change.after.kind === 'general' ? <p>通用知识</p> : <p className="warn">未找到出处，使用前请核对。</p>}
-      {change.after?.kind === 'company' && <p className="sub">关于公司的内容，引用自岗位描述</p>}</div>
-    {decision !== 'reject' && !!change.suggestions?.length && <><h4>可自行补充</h4><ul className="suggestions">{change.suggestions.map(line => <li key={line}>{line}</li>)}</ul></>}
-    {draft !== null ? <><label className="fd"><span>修改后的文字</span><textarea aria-label="修改后的文字" autoFocus rows={4} value={draft} onChange={event => setDraft(event.target.value)} /></label>
-      <div className="acts"><button type="button" className="btn pri big2" disabled={busy} onClick={async () => { if (await onDecision('edit', draft)) setDraft(null); }}>保存修改</button><button type="button" className="btn big2" onClick={() => setDraft(null)}>取消</button></div></>
-      : <div className="acts">{([['accept', '采用'], ['reject', '不采用']] as const).map(([key, label]) => <button type="button" key={key} className={`btn big2${decision === key ? ' pri' : ''}`} aria-pressed={decision === key} disabled={busy} onClick={() => void onDecision(key)}>{label}</button>)}
-        <button type="button" className={`btn big2${decision === 'edit' ? ' pri' : ''}`} aria-pressed={decision === 'edit'} disabled={busy} onClick={() => decision === 'edit' ? void onDecision('edit') : setDraft(change.userText ?? change.after?.text ?? change.before)}>手动修改</button></div>}
-  </section>;
+const clock = (at: string) => { const day = new Date(at); const time = `${String(day.getHours()).padStart(2, '0')}:${String(day.getMinutes()).padStart(2, '0')}`; return day.toDateString() === new Date().toDateString() ? time : `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} ${time}`; };
+const missingText = (chars: readonly string[]) => `「${chars.slice(0, 5).join('」「')}」${chars.length > 5 ? `等 ${chars.length} 个字` : ''}无法印在 PDF 上，请在简历上删除或替换。`;
+function download(file: File) {
+  const url = URL.createObjectURL(file); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** 真 PDF，用 Chrome 自带的阅读器打开 */
+function PdfPreview({ load, busy, error, onExport, onClose }: { load: () => ReturnType<ReturnType<typeof useResumePdf>>; busy: boolean; error: string; onExport: () => void; onClose: () => void }) {
+  const [url, setUrl] = useState(''); const [problem, setProblem] = useState(''); const [canRetry, setCanRetry] = useState(false); const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let gone = false; let made = ''; setProblem('');
+    load().then(result => { if (gone) return; if (result.missing) { setCanRetry(false); setProblem(missingText(result.missing)); } else { made = URL.createObjectURL(new Blob([result.pdf], { type: 'application/pdf' })); setUrl(made); } }, () => { if (gone) return; setCanRetry(true); setProblem('PDF 生成失败，请重试。'); });
+    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
+  }, [attempt]);
+  return <Dialog title="PDF 预览" className="pdfv" onClose={onClose} head={<div className="pvh"><h3>PDF 预览</h3>{error && <p role="alert" className="fail">{error}</p>}<button type="button" className="btn" onClick={onClose}>返回修改</button><button type="button" className="btn pri" disabled={busy || !url} onClick={onExport}>导出 PDF</button></div>}>
+    {problem ? <div className="msg"><p role="alert">{problem}</p>{canRetry && <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>
+      : url ? <iframe title="简历 PDF 预览" src={`${url}#navpanes=0&view=FitH`} /> : <div className="msg" role="status">正在生成 PDF…</div>}
+  </Dialog>;
 }

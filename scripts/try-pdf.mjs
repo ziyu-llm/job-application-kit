@@ -63,5 +63,5 @@ try {
 const zip = join(out, 'size.zip'); rmSync(zip, { force: true });
 spawnSync('zip', ['-qr9', zip, '.'], { cwd: join(root, '.output/chrome-mv3') }); const size = statSync(zip).size / 1e6; rmSync(zip);
 check('安装包不超过 27 MB', size <= 27, `${size.toFixed(1)} MB`);
-check('许可证在安装包里', readdirSync(join(root, '.output/chrome-mv3/typst/licenses')).length === 4);
+check('许可证在安装包里', readdirSync(join(root, '.output/chrome-mv3/typst/licenses')).length === 5);
 console.log(failed ? `\n${failed} 项不过` : '\n全部通过'); process.exit(failed ? 1 : 0);

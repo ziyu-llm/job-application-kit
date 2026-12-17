@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { resumeFileFor, type Job, type Lang, type Profile } from '../../contracts';
+import { finalOf, resumeFileFor, type Job, type Lang, type Profile } from '../../contracts';
 import { saveResumeFile, updateJobs } from '../../storage';
 
 /** 这个岗位网申时上传哪份简历：默认是「我的资料」里的那份，改好的可以换上来，只用在这个岗位 */
@@ -13,7 +13,7 @@ export function JobResumeTile({ job, profile, lang }: { job: Job; profile: Profi
   }
   const file = resumeFileFor({ profile, lang, job });
   return <section className="tile jobfile" aria-label="网申上传的简历"><h3>网申上传的简历</h3>
-    <p>{file?.name ?? '尚未选择文件'}</p><p className="sub">{job.resumeFile ? '仅用于这个岗位。' : file ? '默认简历。修改后可换成这个岗位专用的文件。' : '选择修改后的文件，填写网申时自动上传。'}</p>
+    <p>{file?.name ?? '尚未选择文件'}</p><p className="sub">{finalOf(job) ? '这个岗位的定稿。' : job.resumeFile ? '仅用于这个岗位。' : file ? '默认简历。保存定稿后换成定稿，也可以选一份专用的文件。' : '保存定稿后，填写网申时自动上传。'}</p>
     <input hidden ref={picker} type="file" accept=".pdf,.docx,.doc" aria-label="选择这个岗位的简历文件" onChange={event => {
       const picked = event.target.files?.[0]; event.target.value = '';
       if (picked) void save(async () => { const resumeFile = await saveResumeFile(picked); return latest => ({ ...latest, resumeFile }); });

@@ -1,0 +1,10 @@
+typst/paper-fonts/NewCM10-Regular.woff2 and NewCM10-Italic.woff2
+
+Re-encoded copies of NewCM10-Regular.otf and NewCM10-Italic.otf from New Computer Modern 8.1.1
+(https://ctan.org/pkg/newcomputermodern), made on 2026-12-16 because Chrome refuses to load the
+original files. They are used only to show text on screen.
+
+The glyph set, outlines and widths are unchanged; the script checks every glyph point by point.
+Hinting and the font editor's own FFTM and PfEd tables are dropped, and the files are saved as WOFF2.
+Originals: typst/fonts/. Script: scripts/typst/subset-fonts.py in the source repository.
+Licenses: the same as the originals, see NewComputerModern.txt.

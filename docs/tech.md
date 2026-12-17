@@ -91,6 +91,12 @@ interface CompanyPack {
 - `contracts/resume-doc.ts`：条目拼成简历只有 `composeResume` 一份拼法。判断有没有简历可用 `hasResume`，取文字用 `resumeText`，不要直接读 `resumes[lang].text`。改动清单对照哪份文字用 `tailoringBase`，显示出处用 `citationSources`。
 - 两个页面各加一条会撞同一个位置，合并时由 `separateEntries` 排开，另一页再存时 `followMoves` 跟上新位置。
 
+**在纸上改简历**（v0.3 任务单 18）：规则都在 `contracts/paper.ts`，不碰界面；`manager/useDraft.ts` 管自动保存、撤销和两个页面合并，`PaperSheet.tsx` 是纸面，`SuggestionCard.tsx` 是建议卡片和虚线。
+- `Job.resumeDraft` 是草稿（纸上的每一行有固定的 `id`，建议对到行上）；第一次改动时才存，重新生成时删掉。`Job.finalResume` 是定稿，`fileId` 和 `Job.resumeFile.id` 相同才算数，用 `finalOf(job)` 判断。
+- 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，旧侧边栏和填网申还在读。
+- **比较存回来的对象用 `stableText`**：`chrome.storage` 会把对象里的格子重新排序，直接比 `JSON.stringify` 会误以为别的页面改过。组件测试里的假存储不会重排，只有真插件里看得出来。
+- 纸面的尺寸照 `resume.typ` 抄，改了一边要改另一边，用 `npm run try-tailor` 生成 PDF 并排看。Chrome 读不了 NewCM10 的 Regular 和 Italic，所以另存了两份在 `assets/typst/paper-fonts/`，来历写在 `scripts/typst/subset-fonts.py`。
+
 **简历排成 PDF**（v0.3 任务单 17，ADR 0011）：`src/resume-pdf/`。`createResumePrinter().print(composeResume(profile, lang))` 返回 PDF，或者印不出的字。真正干活的是后台线程 `entrypoints/resume-pdf-worker.ts`，第一次用到才读编译器和字体。版式在 `resume.typ`，内容从 JSON 传进去，只当文字印。
 - 改了版式或字体：`npx vitest run tests/acceptance/resume-pdf.test.ts`（每个字读回来、不重叠、不出界），再 `npm run try-pdf`（真插件、断网、计时、量安装包）。
 - **升级编译器**：改 `package.json` 里 `@myriaddreamin/typst-ts-web-compiler` 的版本（写死，不带 `^`）。插件不允许 `new Function`，打包时由 `scripts/typst/compiler.mjs` 换掉两处；写法对不上会打包失败，照新版代码核对 `SWAPS` 和 `FIXED` 再改。然后跑上面两条，并拿 PDF 和旧的对一眼，新版本的断行可能不同。

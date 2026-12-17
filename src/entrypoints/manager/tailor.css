@@ -1,51 +1,104 @@
-/* 改简历。数值照原型 app.html 的 ?p=tailor 抄 */
+/* 改简历。数值照原型 resume-studio 的 studio.css 抄 */
 .back { display: inline-block; margin-bottom: 10px; }
-.tailor .cv { grid-column: span 7; align-self: start; }
-.tailor .side { grid-column: span 5; position: sticky; top: 20px; align-self: start; display: flex; flex-direction: column; gap: 16px; min-width: 0; max-height: calc(100vh - 40px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: var(--r); }
-.side > * { flex: none; }
-.tailor .note { margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 14px 22px; font-size: 13.5px; }
 .tipline { margin-bottom: 14px; }
-.tailor h4 { font-size: 13px; color: var(--ink2); font-weight: 600; margin: 18px 0 6px; }
+.tailor .state { white-space: nowrap; }
 .tailor .tile p { overflow-wrap: anywhere; }
-.tailor .card h3 { display: flex; align-items: center; gap: 10px; }
-.tailor .card h3 .sub { font-weight: 400; }
-.pg { margin-left: auto; display: flex; gap: 6px; }
-.pg button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--card2); color: var(--ink); }
-.pg button:disabled { opacity: .4; cursor: default; }
-.cmp { background: var(--card2); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cmp del { color: var(--ink3); display: block; margin-bottom: 6px; }
-.tailor .suggestions { margin: 0; padding-left: 18px; color: var(--wt); font-size: 13px; }
-.tailor .card > .warn { margin-top: 10px; }
-.tailor .card .fd { margin-top: 18px; }
-.li { list-style: none; margin: 0; padding: 0; font-size: 13.5px; }
-.li li { border-bottom: 1px solid var(--line); }
-.li li:last-child { border: 0; }
-.li button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; width: 100%; border: 0; background: none; padding: 7px 0; text-align: left; border-radius: 4px; }
-.li button > span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.li button small { color: var(--ink2); font-size: 12.5px; }
-.li button:hover { background: var(--s0); }
-.li button[aria-current=true] { color: var(--lk); }
-.tailor .card .fd + p { margin-top: 12px; }
-.tailor .tile > .more:first-child { margin-top: 0; }
-.tailor ol + .more { margin-top: 12px; }
-.tailor .more .lnk:last-child { margin-left: auto; color: var(--ink2); }
+.tailor .rem { display: flex; align-items: center; gap: 14px; padding: 12px 20px; margin-bottom: 16px; }
+.tailor .rem p { flex: 1; }
+.tailor .none { display: grid; justify-items: center; gap: 14px; padding: 70px 0; }
+.tailor .none b { color: var(--ink); font-size: 15px; }
+.tailor .fd { margin-top: 16px; }
+.tailor .sd .fail { margin-top: 12px; }
+.tailor .sd :is(.pbar, [role=status]) { margin-top: 12px; }
+.tailor .links { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 0 4px; }
+.tailor .links .lnk:last-child { margin-left: auto; color: var(--ink2); }
 .tailor .jobfile p { font-size: 13.5px; }
 .tailor .jobfile .sub { font-size: 13px; margin-top: 4px; }
-.tailor .jobfile .acts { margin-top: 14px; }
+.tailor .jobfile .acts, .tailor .sgdone .acts { margin-top: 14px; }
 
-/* 简历纸上的改动 */
-.cv .revision-entry { padding: 2px 0; margin-bottom: 8px; }
-.cv .revision-line { white-space: pre-wrap; margin-bottom: 6px; }
-.cv .revision-heading { display: grid; }
-.revision-mark { cursor: pointer; border-radius: 4px; padding: 1px 4px; background: #eeeef2; box-decoration-break: clone; -webkit-box-decoration-break: clone; scroll-margin: 30px; }
-:root[data-m=dark] .revision-mark { background: #e6e6eb; }
-.revision-mark[aria-pressed=true] { outline: 2px solid #0088ff; }
-.revision-mark:focus-visible { outline: 2px solid #0088ff; outline-offset: 2px; }
-.revision-mark del { color: #63636a; }
-.revision-mark ins { text-decoration: none; background: #d3e9ff; border-radius: 3px; padding: 0 2px; margin-left: 4px; }
-.revision-number { display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 99px; padding: 0 4px; background: #0071e3; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; margin-right: 6px; vertical-align: 1px; }
-.revision-cut { margin-left: 6px; color: #b25000; font-size: 12px; }
-@media (max-width: 1000px) {
-  .tailor :is(.cv, .side) { grid-column: 1 / -1; }
-  .tailor .side { position: static; max-height: none; grid-row: 1; }
+.ws { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 29%, 360px); gap: 64px; }
+.cvs { container-type: inline-size; min-width: 0; }
+.sc { position: sticky; top: 24px; isolation: isolate; display: grid; gap: 16px; }
+.wire { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.wire path { fill: none; stroke: #0a84ff; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.wire circle { fill: #0a84ff; }
+
+/* 纸面：字体和尺寸照 src/resume-pdf/resume.typ，1 个 --pt 等于 A4 纸上的 1pt。字体和排 PDF 用的一样，用到才读（paper-fonts 的来历见 scripts/typst/subset-fonts.py） */
+@font-face { font-family: "CV CJK"; src: url("/typst/fonts/NotoSerifSC-Regular.otf"); font-weight: 400; }
+@font-face { font-family: "CV CJK"; src: url("/typst/fonts/NotoSerifSC-Bold.otf"); font-weight: 700; }
+@font-face { font-family: "CV Latin"; src: url("/typst/paper-fonts/NewCM10-Regular.woff2"); font-weight: 400; }
+@font-face { font-family: "CV Latin"; src: url("/typst/fonts/NewCM10-Bold.otf"); font-weight: 700; }
+@font-face { font-family: "CV Latin"; src: url("/typst/paper-fonts/NewCM10-Italic.woff2"); font-weight: 400; font-style: italic; }
+.a4 { --pt: calc(100cqw / 595.28); --row: 17; --serif: "CV CJK", "CV Latin", "Songti SC", serif; background: #fff; color: #111; border-radius: 4px; min-height: calc(841.89 * var(--pt)); padding: calc(45 * var(--pt)) calc(51 * var(--pt)); font: 400 calc(10.5 * var(--pt)) / calc(var(--row) * var(--pt)) var(--serif); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 8px 28px rgba(0, 0, 0, .08); color-scheme: light; }
+.a4.en { --row: 14; --serif: "CV Latin", "CV CJK", "Songti SC", serif; }
+.a4 h2 { font: 700 calc(20 * var(--pt)) / 1 var(--serif); text-align: center; margin: 0 0 calc(9 * var(--pt)); letter-spacing: 0; color: inherit; }
+.a4 .ct { text-align: center; }
+.a4 .ct .c { display: inline-block; max-width: 100%; }
+.a4 [hidden] { display: none; }
+.a4 .ct i { font-style: normal; margin: 0 .9em; }
+.a4 h4 { font: 700 calc(12 * var(--pt)) / 1 var(--serif); margin: calc(9.8 * var(--pt)) 0 calc(2.8 * var(--pt)); padding-bottom: calc(3.9 * var(--pt)); border-bottom: max(1px, calc(.5 * var(--pt))) solid #111; color: inherit; }
+.a4.en h4 { margin: calc(9 * var(--pt)) 0 calc(2 * var(--pt)); padding-bottom: calc(2.8 * var(--pt)); }
+.a4 .r { position: relative; }
+.a4 .r.en { display: flex; margin-top: calc(3 * var(--pt)); }
+.a4 h4 + .r.en { margin-top: 0; }
+.a4 .org { font-weight: 700; }
+.a4 .gap { margin-left: .9em; }
+.a4 .dt { margin-left: auto; padding-left: 1.2em; white-space: nowrap; }
+/* 英文的职位在第二行，斜体 */
+.a4.en .r.en { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.a4.en .role { grid-area: 2 / 1; margin: 0; font-style: italic; }
+.a4.en .dt { grid-area: 1 / 2; }
+.a4 .tx { display: block; }
+/* 中文不拉齐：Chrome 会把顿号两边拉开一大块，PDF 里不会 */
+.a4.en .tx { text-align: justify; }
+.a4 .bu { padding-left: calc(15 * var(--pt)); }
+.a4 .bu::before { content: ""; position: absolute; left: calc(5.9 * var(--pt)); top: calc((var(--row) / 2 - .9) * var(--pt)); width: calc(3.2 * var(--pt)); height: calc(3.2 * var(--pt)); border-radius: 50%; background: #111; }
+.a4 .e { outline: 0; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; min-width: 1em; caret-color: #0071e3; }
+.a4 .dt.e { white-space: pre; }
+.a4 .e:hover { background: #f0f0f3; }
+.a4 .e:focus { background: #f0f0f3; box-shadow: 0 0 0 2px #f0f0f3; outline: 0; }
+.a4 .e:empty::before { content: attr(data-ph); color: #8a8a90; }
+/* 空着的职位、时间不占地方，鼠标移上去才提示 */
+.a4 .r:not(:hover, :focus-within) .e:is(.role, .dt, .org):empty::before { content: ""; }
+.a4 .sgd .e { background: #e3f0ff; }
+.a4 .sgd.cur .e { background: #cde4ff; box-shadow: 0 0 0 2px #cde4ff; }
+.a4 .tl { position: absolute; left: 100%; top: 0; height: calc(var(--row) * var(--pt)); padding-left: 6px; display: flex; align-items: center; opacity: 0; z-index: 3; }
+.a4 .r:is(:hover, :focus-within) .tl { opacity: 1; }
+.a4 .tl button { width: 19px; height: 20px; border: 0; border-radius: 5px; background: none; color: #6e6e73; font: 15px/1 var(--bf); padding: 0; }
+.a4 .tl button:hover { background: #e8e8ed; color: #111; }
+.a4 .tl button:focus-visible { outline: 2px solid #0071e3; }
+
+.sgc { position: relative; }
+.sgc header { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 12px; }
+.sgc h3 { margin: 0; font-size: 15px; }
+.sgc .pn { margin-left: auto; display: flex; gap: 6px; }
+.sgc .pn .cb { width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+.sgc .nw { font-size: 14.5px; line-height: 1.65; font-weight: 500; white-space: pre-wrap; }
+.sgc .cut { color: var(--wt); }
+.sgc dl { margin: 14px 0 0; font-size: 13px; line-height: 1.6; max-height: 38vh; overflow: auto; overflow-wrap: anywhere; }
+.sgc dt { color: var(--ink2); }
+.sgc dd { margin: 0; }
+.sgc dd + dt { margin-top: 8px; }
+.sga { display: flex; gap: 8px; margin-top: 14px; }
+.sga .btn { flex: 1; justify-content: center; }
+.sgc.more::before, .sgc.more::after { content: ""; position: absolute; z-index: -1; background: var(--card); border: 1px solid var(--line); border-top: 0; height: 20px; border-radius: 0 0 16px 16px; }
+.sgc.more::before { left: 10px; right: 10px; bottom: -6px; }
+.sgc.more::after { left: 20px; right: 20px; bottom: -12px; z-index: -2; }
+.sgc.more + .links { margin-top: 8px; }
+
+.dlg.pdfv { padding: 0; width: min(1000px, calc(100vw - 48px)); height: calc(100vh - 48px); max-width: none; max-height: none; overflow: hidden; }
+.dlg.pdfv[open] { display: flex; flex-direction: column; }
+.dlg.pdfv iframe { flex: 1; width: 100%; border: 0; background: #282828; }
+.pvh { display: flex; align-items: center; gap: 10px; padding: 12px 18px; }
+.pvh h3 { flex: 1; margin: 0; font-size: 15px; }
+.pdfv .msg { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; background: #282828; color: #c8c8cc; font-size: 13.5px; padding: 30px; text-align: center; }
+
+@media (max-width: 1240px) { .ws { gap: 44px; } }
+@media (max-width: 980px) {
+  .ws { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .wire { display: none !important; }
+  .sd, .sc { display: contents; }
+  .sgc { position: sticky; bottom: 12px; z-index: 4; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+  .sgc dl { display: none; }
+  .sgc.more::before, .sgc.more::after { display: none; }
 }

@@ -19,6 +19,7 @@
     "try-overlay": "node scripts/try-overlay.mjs",
     "try-pdf": "node scripts/try-pdf.mjs",
     "try-profile": "node scripts/try-profile.mjs",
+    "try-tailor": "node scripts/try-tailor.mjs",
     "postinstall": "wxt prepare && (git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true)"
   },
   "dependencies": {

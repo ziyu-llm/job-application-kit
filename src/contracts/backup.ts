@@ -139,6 +139,15 @@ const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && op
 const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isText(a.question) && isLang(a.lang) && sentencesOk(a.sentences)
   && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);
 
+/** 改简历的草稿和定稿（v0.3 任务单 18 起才有） */
+const lineOk = (v: unknown): boolean => isObject(v) && isText(v.id) && textsOk(v.fieldIds) && (v.kind === 'entry' ? isText(v.org) && isText(v.role) && isText(v.date) : (v.kind === 'bullet' || v.kind === 'text') && isText(v.text));
+const linesOk = (v: unknown): boolean => Array.isArray(v) && v.every(lineOk);
+const paperOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && isText(v.name) && Array.isArray(v.contact) && v.contact.every((c) => isObject(c) && isText(c.id) && isText(c.text))
+  && Array.isArray(v.sections) && v.sections.every((s) => isObject(s) && isText(s.section) && isText(s.title) && linesOk(s.items));
+const draftOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isObject(v.marks) && Object.values(v.marks).every((m) => isObject(m) && linesOk(m.lines) && (m.lines as unknown[]).length > 0 && linesOk(m.next) && optional(m.part, (x) => isObject(x) && isText(x.from) && isText(x.to)))
+  && isObject(v.done) && Object.values(v.done).every((d) => isObject(d) && typeof d.use === 'boolean' && linesOk(d.was) && (d.after === null || isText(d.after)));
+const finalOk = (v: unknown): boolean => isObject(v) && paperOk(v.doc) && isText(v.basis) && isText(v.fileId) && isText(v.savedAt);
+
 /** 练习标记：v0.3 起才有 */
 const marksOk = (v: unknown): boolean => isObject(v) && Object.values(v).every((mark) => (PREP_MARKS as readonly unknown[]).includes(mark));
 /** 面试准备包：准备页一打开就会读每道题的思路和回答，坏一处整页都出不来。versions 是任务单 14 加的，旧题没有 */
@@ -171,6 +180,7 @@ function jobProblem(v: unknown): string | null {
   if (!optional(v.group, groupOk) || !optional(v.groupChangedAt, isText) || !optional(v.endReason, isText) || !optional(v.progress, progressOk)) return '的投递进度不完整';
   if (!optional(v.resumeFile, fileOk)) return '的简历文件记录不完整';
   if (!optional(v.tailoring, tailoringOk)) return '的改动清单不完整';
+  if (!optional(v.resumeDraft, draftOk) || !optional(v.finalResume, finalOk)) return '的改后简历不完整';
   if (!optional(v.openAnswers, (list) => Array.isArray(list) && list.every(openAnswerOk))) return '有开放题回答不完整';
   if (!optional(v.log, (list) => Array.isArray(list) && list.every(eventOk))) return '的进度记录不完整';
   if (v.interviewPack !== undefined && !packOk(v.interviewPack)) return '的模拟面试题库不完整';
