@@ -5,9 +5,9 @@ import { readProfile, replaceResumeFile, saveResumeFile, updateJobs, watchProfil
 import { answerKey, clearAnswerRun, readAnswerRuns, watchAnswerRuns } from '../../storage/answer-run';
 import { answerTo } from '../../storage/answers';
 import { fillSlot } from '../../storage/fill-tabs';
-import type { PanelConnection } from '../sidepanel/connection';
-import type { FormQuestion, FormWatch } from '../sidepanel/form-watch';
-import { useAutofill, type FillRecord, type FillState } from '../sidepanel/useAutofill';
+import type { PanelConnection } from './connection';
+import type { FormQuestion, FormWatch } from './form-watch';
+import { useAutofill, type FillRecord, type FillState } from './useAutofill';
 import { AnswerPage, limitText, ownWritings, type Asked } from './AnswerPage';
 import type { OpenMain } from './Overlay';
 import { CollectRow, MatchRow } from './JobPage';

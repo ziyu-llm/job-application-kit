@@ -485,6 +485,35 @@
 - 拦对话框的失焦时，连插件填写触发的也拦了。现在只拦用户点走的那一次。
 - 刚改完就删除再撤销，会回到改之前的版本；两道题同时生成完、岗位又刚好被删，可能丢一份。
 
+## 13 去掉侧边栏，更新文档（2026-12-17）
+
+**做了什么**：点图标只开浮窗。产品负责人 12-17 同意后删了 28 个文件：侧边栏的界面和样式 15 个、`sidepanel/model.ts`，只测它们的测试 5 个，只给手动找内容用的 `overlay/candidates.ts`，早就没人用的 `PrepHome.tsx`、`ResumePaper.tsx`、`cv.css`、`old.css`、`FieldPage.tsx`、`MorePage.tsx`。浮窗还在用的挪走不删：连网页、自动填写、看表单变化的 5 个文件挪到 `entrypoints/overlay/`，`useToday` 挪到 `src/ui/`，测试用的匹配度数据挪到 `tests/fixtures/match.ts`。
+- 去掉：设置里「点击工具栏图标：侧边栏 / 浮窗」的临时开关和它存的 `local:overlay`、后台设置侧边栏的代码、`sidePanel` 权限。
+- 只有侧边栏在用、现在没人调用的 16 个函数和常量一起删了（例如待办三条 `nextUp`、改动计数 `decisionCounts`、`findDuplicateJob`），连同只测它们的测试。
+- 代码注释、脚本里写「侧边栏」的都改了。搜 `侧边栏|sidepanel|sidePanel|Job Application`：`src`、`scripts`、`tests`、`wxt.config.ts` 里一处都没有；`job-application-kit` 只剩备份文件里的标记（完成标准写明除外）。
+- 版本号 0.3.0。文档：`product.md` 第 4 节按浮窗和主页面重写，第 5 节去掉侧边栏的用法；`tech.md` 的目录、权限、文件位置；`GLOSSARY.md`、`AGENTS.md`。
+
+**权限**（完成标准 23）：
+
+| | v0.2 | 现在 |
+|---|---|---|
+| permissions | sidePanel、storage、scripting | storage、unlimitedStorage、scripting |
+| host_permissions | `<all_urls>` | `<all_urls>` |
+
+多了 `unlimitedStorage`：每个岗位都能存一份简历文件，默认 10 MB 不够（产品负责人 12-16 知道，留着）。Chrome 官方权限列表里它没有安装提示。
+
+插件发出的请求：Claude API（生成匹配度、改简历、开放题、面试题库、新岗位打分，带资料和岗位描述）；NVIDIA、Intel、Apple 的招聘网站（只带搜索条件，不带资料）；插件自己的排版字体文件；往你打开的网申页里填资料、放简历文件。API key 只在后台和主页面用，备份里写成 null，网页里的脚本读不到本机存储。
+
+**从 v0.2 覆盖升级**（完成标准 19）：新加 `npm run try-upgrade`。装 v0.2 的安装包、灌虚构数据（v0.2 的备份样例、假 key、新岗位）→ 原地换成新版重新加载（和 chrome://extensions 点 ↻ 一样）→ 22 项全部通过：插件 id 不变；资料、岗位、key、新岗位一个字没变，也没多写别的；主页面四页都读得出；点图标开的是浮窗；没有报错。v0.2 还没有单独存的简历文件，这一项不适用。
+- 试过另一种换法：关掉 Chrome 换文件再开。Chrome 会接着跑缓存里的旧后台代码，测出来不是真升级，所以没用。
+
+**截图和试填工具不依赖侧边栏**：`try-overlay`、`try-final`、`try-upgrade` 全部通过；`npm run shot -- manager.html#jobs` 能截。脚本里灌的 `overlay: true` 去掉了。截图在本机 `private/shot/13/`。
+
+**没做的**：
+- `README.md` 仓库里还没有，按 `product.md`「v0.2 做完的 4 条」第 4 条，放在 v0.3 末尾公开前写，归 14。
+- Codex 审整版放在 14（完成标准 28）。
+- `src/styles/theme.css`（v0.2 的颜色变量）没有页面再引用，等产品负责人点头再删。
+
 ## 验收后的调整
 
 **12-16：只做好自动填写，不要手动找、复制、粘贴**（产品负责人定）。资料里没有的就留空。

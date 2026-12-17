@@ -16,7 +16,7 @@ import { SetupGuide } from './SetupGuide';
 import { RadarPage } from './RadarPage';
 import { realRadarCheck } from '../../storage/radar-run';
 import { restoreManagerBackup, useManagerJobs } from './useManagerJobs';
-import { useToday } from '../sidepanel/useToday';
+import { useToday } from '../../ui/useToday';
 import { useJobMatch } from './useJobMatch';
 import { useProfile } from './useProfile';
 import { useTailoring } from './useTailoring';
@@ -24,9 +24,7 @@ import { useInterviewPack } from './useInterviewPack';
 import { useRadarCollect } from './useRadarCollect';
 import { useRadarRun, type RadarCheck } from './useRadarRun';
 import { errorText, useResumeImport, type PendingWork } from './useResumeImport';
-import '../../styles/theme.css';
 import '../../styles/intoai.css';
-import './old.css';
 
 type Section = 'board' | 'radar' | 'jobs' | 'me' | 'prep' | 'settings';
 const SECTION_OF: Record<ManagerRoute['page'], Section> = {

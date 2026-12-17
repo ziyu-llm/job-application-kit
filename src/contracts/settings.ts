@@ -22,8 +22,6 @@ export const STORAGE_KEYS = {
   theme: 'local:theme',
   /** 今日待办的顺序、打勾、跳过、手动添加的（v0.3 加） */
   todos: 'local:todos',
-  /** 点图标打开浮窗，不开侧边栏（v0.3 加，临时，任务单 13 去掉）。不进备份 */
-  overlay: 'local:overlay',
 } as const;
 
 /** 界面深浅色，默认深色 */

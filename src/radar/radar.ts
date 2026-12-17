@@ -104,7 +104,7 @@ export const expiresTomorrow = (daysAgo: number | null): boolean => daysAgo === 
 /** 网址去掉 ? 和 # 后面的部分、结尾的斜杠 */
 const bareUrl = (url: string) => url.replace(/[?#].*$/, '').replace(/\/+$/, '');
 
-/** 这个雷达岗位收进来过没有：「我的投递」里有没有同一个网址的岗位（从雷达收的、在网页上用侧边栏收的都算） */
+/** 这个雷达岗位收进来过没有：「我的投递」里有没有同一个网址的岗位（从雷达收的、在网页上用浮窗收的都算） */
 export function collectedFrom(radarJob: Pick<RadarJob, 'url'>, jobs: readonly Job[]): Job | undefined {
   const url = bareUrl(radarJob.url);
   return jobs.find(job => job.jd.url !== undefined && bareUrl(job.jd.url) === url);
@@ -115,11 +115,6 @@ export const withDismissed = (data: RadarData, jobId: string): RadarData =>
   (data.dismissed?.includes(jobId) ? data : { ...data, dismissed: [...(data.dismissed ?? []), jobId] });
 
 const isPassed = (data: RadarData) => (row: RadarRow) => !!data.scores?.[row.job.id] && radarPassed(data.scores[row.job.id]!);
-
-/** 侧边栏首页「今天有 N 个新岗位」的 N：今天新出现、判断通过、没点「不感兴趣」的。收进来的也算，和「新岗位」页「今天新出现 · N 个」是同一个数 */
-export function newJobCount(data: RadarData, today: string): number {
-  return radarList(data, today).filter(isPassed(data)).filter(row => data.seen[row.job.id] === today).length;
-}
 
 /**
  * 「新岗位」页顶上那一句：

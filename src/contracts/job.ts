@@ -39,7 +39,6 @@ export interface TailoringChange {
 
 /** 采用 = 用改后句（建议删掉的就删掉）；不采用 = 留原句；自己改 = 用 userText */
 export type ChangeDecision = 'accept' | 'reject' | 'edit';
-export const CHANGE_DECISION_LABELS: Record<ChangeDecision, string> = { accept: '采用', reject: '不采用', edit: '手动修改' };
 
 /** 阶段 ②：改简历的改动清单。完整文本不存，用 decidedResumeText 现算 */
 export interface TailoringResult {
@@ -179,7 +178,7 @@ export function isHttpUrl(text: string): boolean {
 /**
  * 当前网页是不是这家公司的投递页：去掉 # 后面的部分，网址开头和投递链接一样，
  * 并且接下来是 / ? & 或结尾（免得把 id=12 认成 id=123）。
- * 侧边栏另外记住「从岗位点打开投递页打开的那个标签页」，那个标签页里怎么翻页都算（不靠这个函数）。
+ * 浮窗另外记住「从岗位点打开投递页打开的那个标签页」，那个标签页里怎么翻页都算（不靠这个函数）。
  */
 export function isApplyPageUrl(pageUrl: string, job: Pick<Job, 'applyUrl' | 'jd'>): boolean {
   const target = applyUrlOf(job);
@@ -195,15 +194,9 @@ export function progressOf(job: Pick<Job, 'progress'>): ApplyProgress {
   return job.progress ?? { resume: 'todo' };
 }
 
-/** 「投递中 N/3」的 N：改简历（做完或跳过）、打开过投递页、点过填完了 */
-export function applyStepsDone(job: Pick<Job, 'progress'>): number {
-  const p = progressOf(job);
-  return (p.resume !== 'todo' ? 1 : 0) + (p.applyOpenedAt ? 1 : 0) + (p.formDoneAt ? 1 : 0);
-}
-
 /**
  * 打开岗位时默认停在哪一步。没点「我要投」→ 匹配（后 4 步点不了）；之后停在第一件没做的事，都做完停在填网申。
- * 当前网页是这家的投递页时，侧边栏直接切到 fill，不看这个函数。
+ * 当前网页是这家的投递页时，浮窗直接切到 fill，不看这个函数。
  */
 export function currentJobStep(job: Pick<Job, 'stage' | 'progress'>): JobStep {
   if (job.stage === 'collected') return 'match';
@@ -277,15 +270,6 @@ export function changeDecision(job: DecisionState, change: TailoringChange): Cha
 }
 
 /**
- * 这条改动已经采用或自己改了，但用进简历的文字里还有没补的【填：……】。
- * 只提醒，不拦采用和复制（简历是用户拿到 Word 里接着改的）。
- */
-export function changeHasBlank(job: DecisionState, change: TailoringChange): boolean {
-  const d = changeDecision(job, change);
-  return (d === 'accept' || d === 'edit') && !!decidedChangeText(job, change).match(PLACEHOLDER_PATTERN);
-}
-
-/**
  * 改一条改动的决定，返回新的 job（不改原对象）。decision = null 是撤回（「再点一次已选的可以反悔」）。
  * 'edit' 必须带 userText；其他决定不动已有的 userText。
  * 旧清单上第一次做决定时，先按 changeDecision 把每条的决定都写下来，再设 perChange，免得新旧规则混在一起。
@@ -314,16 +298,6 @@ export function decidedChangeText(job: DecisionState, change: TailoringChange): 
   return change.before;
 }
 
-/** 简历换过以后（resumeImportedAt 对不上），原句在新简历里找不到的那几条要拿掉 */
-export function tailoringStale(tailoring: Pick<TailoringResult, 'resumeImportedAt'>, resume: { importedAt: string } | undefined): boolean {
-  return !!resume && resume.importedAt !== tailoring.resumeImportedAt;
-}
-
-/** 界面要列出来的改动：原句在这份简历文字（tailoringBase）里找得到的。简历没换过时就是全部 */
-export function visibleChanges(tailoring: Pick<TailoringResult, 'changes'>, resumeText: string): TailoringChange[] {
-  return tailoring.changes.filter((c) => resumeText.includes(c.before));
-}
-
 /**
  * 改后全文：只套用采用了的和自己改的，未决定和不采用的留原句。
  * 按顺序替换每条 before 第一次出现的位置；找不到的跳过。删掉后留下的空行合并。
@@ -344,23 +318,11 @@ export function decidedResumeText(resumeText: string, job: DecisionState): strin
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
 
-/** 右上角「几条采用、几条不采用、几条未决定」（自己改的算进采用）。传 resumeText 时只数找得到原句的 */
-export function decisionCounts(job: DecisionState, resumeText?: string): { accepted: number; rejected: number; undecided: number } {
-  const t = job.tailoring;
-  const list = !t ? [] : resumeText === undefined ? t.changes : visibleChanges(t, resumeText);
-  const out = { accepted: 0, rejected: 0, undecided: 0 };
-  for (const c of list) {
-    const d = changeDecision(job, c);
-    if (d === 'reject') out.rejected++; else if (d) out.accepted++; else out.undecided++;
-  }
-  return out;
-}
-
-// ---------- 第 3 轮：两边共用的写法（侧边栏和管理页都调这些，别各写一份） ----------
+// ---------- 第 3 轮：两边共用的写法（浮窗和管理页都调这些，别各写一份） ----------
 
 /**
  * 生成（或重新生成）改动清单以后存进 job：换掉旧清单，新清单标 perChange（每条都还未决定）。
- * 第 2 轮这段在 sidepanel/apply-model.ts，第 3 轮挪到这里给管理页的改简历页共用。
+ * 第 3 轮挪到这里，给管理页的改简历页共用。
  */
 export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult }): P {
   // 草稿是照旧建议改的，一起换掉（点之前说明过）；定稿不动

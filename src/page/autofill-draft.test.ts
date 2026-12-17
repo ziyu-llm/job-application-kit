@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/sidepanel/autofill';
+import { runAutofill } from '../entrypoints/overlay/autofill';
 import { createAutofill } from './autofill';
 
 // 照 Oracle 招聘系统的结构写的：点「Add」开一张小表单，填完点「Add Education」才收进列表，开着的时候列表藏起来

@@ -1,7 +1,7 @@
-// 「我的投递」：四组、换组、列表要用的计算，侧边栏和管理页共用（2026-11-22 产品负责人定，docs/product.md 第 3、4 节）。
+// 「我的投递」：四组、换组、列表要用的计算，浮窗和管理页共用（2026-11-22 产品负责人定，docs/product.md 第 3、4 节）。
 // 两边都只调这里的函数，不自己算组别、计数、排序，免得两边对不上。
 import type { Lang } from './common';
-import { applyStepsDone, currentJobStep, progressOf, type Job, type JobStep } from './job';
+import { currentJobStep, progressOf, type Job, type JobStep } from './job';
 import { isMatchV2, overallScore } from './match';
 
 /** 待投递（尚未投递）/ 已投递（等待回复）/ 面试中 / 已结束 */
@@ -44,7 +44,7 @@ export function advanceGroup<P extends GroupState & Pick<Job, 'endReason' | 'gro
 }
 
 /**
- * 手动改投递进度（拖动、「…」菜单、旧侧边栏的下拉框）：任何一组都能选，可以往回。
+ * 手动改投递进度（拖动、「…」菜单）：任何一组都能选，可以往回。
  * 选「已结束」必须带原因；换到别的组时清掉原因。手动换组不动 stage（不会顺带解锁后面几步）。
  */
 export function setGroup<P extends GroupState & Pick<Job, 'endReason' | 'groupChangedAt'>>(
@@ -144,24 +144,7 @@ export function sameCompanyCount(jobs: readonly Job[], job: Pick<Job, 'company'>
   return jobs.filter((p) => companyKey(p.company) === key).length;
 }
 
-/**
- * 「待办事项」，最多三条，按这个顺序：
- * 1–2. 离投出去最近的两个：待投递里点过「我要投」的，「投递中 N/3」的 N 大的在前，同样按分数高、再按最近收的；
- * 3. 一场面经收得最少的面试：面试中里面经最少的那个，一样多按最近收的。
- * 一条都没有就是空数组（界面不显示这一块）。
- */
-export function nextUp(jobs: readonly Job[]): Job[] {
-  const applying = jobs
-    .filter((p) => groupOf(p) === 'todo' && p.stage !== 'collected')
-    .sort((a, b) => applyStepsDone(b) - applyStepsDone(a) || (jobScore(b) ?? -1) - (jobScore(a) ?? -1) || newestFirst(a, b))
-    .slice(0, 2);
-  const interview = jobs
-    .filter((p) => groupOf(p) === 'interviewing')
-    .sort((a, b) => a.interviewNotes.length - b.interviewNotes.length || newestFirst(a, b))[0];
-  return interview ? [...applying, interview] : applying;
-}
-
-// ---------- 管理页的网址（侧边栏「在管理页对照修改」等用） ----------
+// ---------- 管理页的网址（浮窗「打开主页面」等用） ----------
 
 /**
  * 管理页里的位置，写在网址 # 后面：
@@ -171,7 +154,7 @@ export function nextUp(jobs: readonly Job[]): Job[] {
  *   #prep/<jobId>  某个岗位的面试准备整页（第 4 轮：收面经、生成和查看准备包）    #prep  先选岗位（v0.3）
  *   #resume  #form  #thoughts  #deep  #key  #backup  我的资料和设置里的各页（#backup = 导出 / 导入备份，第 4 轮）
  *   #radar  新岗位（岗位雷达）    #radar/<新岗位 id>  直接打开那一个（v0.3）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
- * 侧边栏打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
+ * 浮窗打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
  * 管理页已经开着时，hashchange 也要跟着切页。
  */
 export type ManagerRoute =
@@ -221,13 +204,9 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
   return null;
 }
 
-/** 待投递的岗位停在哪一步时，列表上那句「进度」怎么说（2026-11-22 从管理页挪进来，侧边栏和管理页说法一致） */
+/** 待投递的岗位停在哪一步时，列表上那句「进度」怎么说（2026-11-22 从管理页挪进来，浮窗和管理页说法一致） */
 export const JOB_STEP_STATUS: Record<JobStep, string> = {
   match: '未开始', tailor: '待改简历', go: '简历已修改', fill: '网申未完成', interview: '准备面试',
-};
-/** 「待办事项」按钮上写的动作 */
-export const JOB_NEXT_ACTION: Record<JobStep, string> = {
-  match: '看匹配度', tailor: '改简历', go: '去投递页', fill: '继续填网申', interview: '准备面试',
 };
 
 /**

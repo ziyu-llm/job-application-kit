@@ -280,7 +280,7 @@ export const hasPaper = (profile: Profile, lang: Lang): boolean => composeResume
 // ---------- 存进岗位 ----------
 
 /**
- * 存草稿，同时把建议的决定记回改动清单（岗位详情和旧侧边栏还在读；填网申只看定稿）。
+ * 存草稿，同时把建议的决定记回改动清单（岗位详情还在读；填网申只看定稿）。
  * 旧清单（没有 perChange）一次把每条都写明：不然存了定稿、这一步算做完以后，没处理的会被当成全部采用。
  */
 export function withDraft<P extends Job>(job: P, draft: ResumeDraft): P {

@@ -32,7 +32,7 @@ export default defineContentScript({
 
     const language = handleMessage({ type: 'GET_PAGE_LANG' }, document, window);
     if (language !== null) {
-      // No receiver is expected when the side panel is closed.
+      // 浮窗没开时没人收，不算错
       void browser.runtime.sendMessage(language).catch(() => {});
     }
   },

@@ -1,4 +1,4 @@
-// 侧边栏判断「这一页像不像岗位描述」：页面文字里有没有至少 2 个岗位描述常见的小标题（任务单 06）。文字都是虚构的。
+// 浮窗判断「这一页像不像岗位描述」：页面文字里有没有至少 2 个岗位描述常见的小标题（任务单 06）。文字都是虚构的。
 import { describe, expect, it } from 'vitest';
 import { jobPageHeadings, jobPageSignals, looksLikeJobPage } from './job-page';
 

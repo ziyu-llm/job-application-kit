@@ -1,6 +1,6 @@
 // 改简历页按字段排版：改动对到字段、位置说明、字段按改动切段。数据都是虚构的。
 import { describe, expect, it } from 'vitest';
-import { changeLocationLabel, changeSpotLabel, descriptionLines, fieldSegments, mapChangesToFields, sectionHeadings, withoutBullet, type Profile, type ProfileField } from '../../src/contracts';
+import { descriptionLines, fieldSegments, mapChangesToFields, sectionHeadings, withoutBullet, type Profile, type ProfileField } from '../../src/contracts';
 
 const text = `陈可
 电话：137-0000-4096 ｜ 邮箱：ke.chen@example.com
@@ -183,7 +183,6 @@ Fluent in English and Mandarin`;
     expect(map.spots).toEqual({});
     expect(map.unplaced).toEqual([]);
     expect(map.lines).toEqual([{ start: en.indexOf('EDUCATION &'), end: en.indexOf('EDUCATION &') + 18, place: { kind: 'heading', section: 'education' }, spots: [{ changeId: 'h', start: 0, end: 18 }] }]);
-    expect(changeLocationLabel(p, 'en', map, 'h')).toBe('教育经历这一段的标题');
   });
 
   it('只改标题里的几个词：给出整行，改动是其中一段，能直接交给 fieldSegments', () => {
@@ -205,14 +204,12 @@ Fluent in English and Mandarin`;
   it('同一类里的小标题（上下两段都拆成了实习）不算这一段的标题，画在上一条经历之后', () => {
     const map = mapChangesToFields(p, 'en', [{ id: 'l', before: 'LEADERSHIP EXPERIENCE' }]);
     expect(map.lines[0]!.place).toEqual({ kind: 'after', section: 'experience', index: 0 });
-    expect(changeLocationLabel(p, 'en', map, 'l')).toBe('实习经历，Qinghe Data 之后的一行');
   });
 
   it('没拆成字段的一行（求职意向）：画在它前面那个字段所在的那一条之后；到处都有的「Python」不当路标', () => {
     const before = 'Objective: Data analyst roles where Python and SQL meet product questions';
     const map = mapChangesToFields(p, 'en', [{ id: 'o', before }]);
     expect(map.lines).toEqual([{ start: en.indexOf(before), end: en.indexOf(before) + before.length, place: { kind: 'after', section: 'basic', index: 0 }, spots: [{ changeId: 'o', start: 0, end: before.length }] }]);
-    expect(changeLocationLabel(p, 'en', map, 'o')).toBe('基本信息 之后的一行');
   });
 
   it('后面不是紧跟着字段的行不算标题：求职意向那一行后面隔着真正的标题', () => {
@@ -238,7 +235,6 @@ Fluent in English and Mandarin`;
     const top = { ...p, resumes: { en: { ...p.resumes.en!, text: `RESUME (updated Nov 2026)\n${en}` } } };
     const map = mapChangesToFields(top, 'en', [{ id: 'b', before: '(updated Nov 2026)' }, { id: 'a', before: 'RESUME' }]);
     expect(map.lines).toEqual([{ start: 0, end: 25, place: { kind: 'top' }, spots: [{ changeId: 'a', start: 0, end: 6 }, { changeId: 'b', start: 7, end: 25 }] }]);
-    expect(changeLocationLabel(top, 'en', map, 'a')).toBe('简历开头');
   });
 
   it('一个字段都没拆出来时，原文里有的改动全部按先后进 lines（top），不进 unplaced', () => {
@@ -247,23 +243,10 @@ Fluent in English and Mandarin`;
     expect(map.lines.map((line) => [line.spots[0]!.changeId, line.place.kind])).toEqual([['a', 'top'], ['b', 'top']]);
   });
 
-  it('落在字段上的改动不受影响；位置说明两种都能给，找不到的给 null', () => {
+  it('落在字段上的改动不受影响；原文里找不到的进 unplaced', () => {
     const map = mapChangesToFields(p, 'en', [{ id: 'c', before: 'Time Series' }, { id: 'h', before: 'SKILLS' }, { id: 'n', before: 'not in the resume' }]);
     expect(map.spots.c).toMatchObject({ fieldId: 'en.education.0.courses' });
-    expect(changeLocationLabel(p, 'en', map, 'c')).toBe('教育经历，Beiling University，M.Sc.');
-    expect(changeLocationLabel(p, 'en', map, 'h')).toBe('专业技能这一段的标题');
-    expect(changeLocationLabel(p, 'en', map, 'n')).toBeNull();
     expect(map.unplaced).toEqual(['n']);
-  });
-});
-
-describe('changeSpotLabel', () => {
-  it('教育写学校和学历，实习写公司，项目写名字，技能只写分组名', () => {
-    expect(changeSpotLabel(profile, 'zh', { section: 'education', index: 0 })).toBe('教育经历，北岭大学，硕士');
-    expect(changeSpotLabel(profile, 'zh', { section: 'experience', index: 0 })).toBe('实习经历，青禾数据');
-    expect(changeSpotLabel(profile, 'zh', { section: 'project', index: 0 })).toBe('项目经历，共享单车调度分析');
-    expect(changeSpotLabel(profile, 'zh', { section: 'skill', index: 0 })).toBe('专业技能');
-    expect(changeSpotLabel(profile, 'en', { section: 'education', index: 0 })).toBe('教育经历，Beiling University');
   });
 });
 

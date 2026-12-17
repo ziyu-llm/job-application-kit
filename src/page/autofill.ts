@@ -1,5 +1,5 @@
 // 整页自动填写的网页这一边：扫出有哪些框、把值写进去、点「＋ 添加」。填什么由 src/contracts/autofill.ts 决定。
-// 上传框只认交简历的那个，文件由侧边栏给。这里只会点这几种东西：网站自己画的下拉框和日历、它弹出来的选项（和弹窗里的「确认」「添加学校全称」）、单选题里的一项、「目前在职」、「＋ 添加」，和自己点开的那段经历的「保存」。提交、下一步一律不碰。
+// 上传框只认交简历的那个，文件由浮窗给。这里只会点这几种东西：网站自己画的下拉框和日历、它弹出来的选项（和弹窗里的「确认」「添加学校全称」）、单选题里的一项、「目前在职」、「＋ 添加」，和自己点开的那段经历的「保存」。提交、下一步一律不碰。
 import { classifyHeading, ONGOING, CURRENT_BOX, ENTRY_ANCHORS, FULL_DATE, fieldTitle, fileSlotLang, fileSlotOf, isOpenQuestion, limitFromField, normalizeTitle, parseLimitText, showsFile, parseYearMonth, pickAutoOption, provinceOf, sameChinaCity, sameTitle, searchText, splitChinaPlace, strictTargets, type AnswerLimit, type AutoValue, type FormScan, type FormSection, type PageMessage, type PageQuestion, type ScannedField } from '../contracts';
 import { compact, dateTextPair, fieldLabel, fieldToken, isDateText, questionText, writeInto, pickerEdge, pickerOf, shownText, textWithoutErrors, titleBefore, visible, wrappingLabel } from './fields';
 
@@ -707,7 +707,7 @@ export function createAutofill(doc: Document) {
     emit(input, 'input');
   }
   function emit(element: HTMLElement, type: string) { element.dispatchEvent(new (doc.defaultView!.Event)(type, { bubbles: true })); }
-  // 侧边栏开着时网页不一定有焦点，浏览器就不发这些事件；很多网站要等离开这个框才把内容记下
+  // 在浮窗里点按钮时网页没有焦点，浏览器就不发这些事件；很多网站要等离开这个框才把内容记下
   function focus(element: HTMLElement) { element.dispatchEvent(new (doc.defaultView!.FocusEvent)('focusin', { bubbles: true })); }
   function blur(element: HTMLElement) {
     const win = doc.defaultView!;

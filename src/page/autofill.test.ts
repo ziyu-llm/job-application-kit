@@ -2,12 +2,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { planAutofill, type AutoValue } from '../contracts';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/sidepanel/autofill';
+import { runAutofill } from '../entrypoints/overlay/autofill';
 import { adderSection, createAutofill } from './autofill';
 
 afterEach(() => document.body.replaceChildren());
 
-/** 侧边栏和网页直接连起来跑一整遍 */
+/** 浮窗那一头和网页直接连起来跑一整遍 */
 async function run(lang: 'zh' | 'en' = 'en', signal = new AbortController().signal, onProgress?: () => void, profile = pivot) {
   const page = createAutofill(document);
   return (await runAutofill({

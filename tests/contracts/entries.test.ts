@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   FORM_INFO_KEYS, addEntry, citationSources, leadOf, composeResume, composedText, entriesIn, hasResume, interviewProjects, legacyView, linkKind, makeBackup,
-  mapChangesToFields, normalizeProfile, ownEntries, paperBasis, parseBackup, planAutofill, profileForFill, profileToSources, resumeText, saveEntry, startDraft, tailoringBase, unrecognizedLines, visibleChanges,
+  mapChangesToFields, normalizeProfile, ownEntries, paperBasis, parseBackup, planAutofill, profileForFill, profileToSources, resumeText, saveEntry, startDraft, tailoringBase, unrecognizedLines,
   type Job, type Lang, type Profile, type ProfileField, type ScannedField,
 } from '../../src/contracts';
 import { createEngine } from '../../src/engine';
@@ -78,7 +78,7 @@ describe.each(['v0.1', 'v0.2', 'v0.3-before-entries'])('%s 的旧数据', (name)
     const { profile, jobs } = await load(); const sources = citationSources(profile);
     for (const job of jobs.filter((one) => one.tailoring)) {
       const t = job.tailoring!; const base = tailoringBase(profile, t.lang, t); const rawText = raw.profile.resumes[t.lang]?.text ?? '';
-      expect(visibleChanges(t, base.text)).toEqual(visibleChanges(t, rawText));
+      const found = (text: string) => t.changes.filter((c) => text.includes(c.before)); expect(found(base.text)).toEqual(found(rawText));
       for (const { after } of t.changes) for (const c of after?.citations ?? []) {
         if (c.sourceId === `resume:${t.lang}` && rawText.includes(c.quote)) expect(foundCitations([c], sources)).toHaveLength(1);
       }

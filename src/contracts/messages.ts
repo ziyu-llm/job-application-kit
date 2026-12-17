@@ -1,8 +1,8 @@
-// 插件内部消息：content script（网页里的脚本）⇄ 侧边栏。
+// 插件内部消息：content script（网页里的脚本）⇄ 浮窗。
 // 用 browser.runtime.sendMessage / browser.tabs.sendMessage 传递，消息体必须是下面的类型之一。
 //
 // 第 2 轮：content script 注入所有 frame（all_frames，网申表常在 iframe 里）。
-// - FIELD_FOCUSED 由所在 frame 用 runtime.sendMessage 发出；侧边栏从 sender.frameId 记下是哪个 frame。
+// - FIELD_FOCUSED 由所在 frame 用 runtime.sendMessage 发出；浮窗从 sender.frameId 记下是哪个 frame。
 // - FILL_FIELD 必须用 tabs.sendMessage(tabId, msg, { frameId }) 只发给那个 frame，不能广播给所有 frame。
 // - GET_SELECTION 只问顶层页面（frameId 0）；iframe 里的岗位描述第 2 轮不支持，提示用户打开 iframe 的原页面。
 import type { AutoValue, FormScan } from './autofill';
@@ -15,14 +15,14 @@ export interface PageLang {
   confidence: 'high' | 'low';
 }
 
-// ---------- 侧边栏 → content script（请求） ----------
+// ---------- 浮窗 → content script（请求） ----------
 
 export type PanelRequest =
   /** 第 1 轮：用户点「收进来」，要当前页面选中的文字 */
   | { type: 'GET_SELECTION' }
   /** v0.3 一键收岗位：取这一页的岗位描述，顺便看有没有选中文字，回 JOB_PAGE */
   | { type: 'GET_JOB_PAGE' }
-  /** 第 1 轮：侧边栏打开或切换标签页时，问当前网页的语言 */
+  /** 第 1 轮：打开时，问当前网页的语言 */
   | { type: 'GET_PAGE_LANG' }
   /**
    * 第 2 轮：把内容填进这个 frame 里最近一次点中的输入框。
@@ -43,7 +43,7 @@ export type PanelRequest =
   /** v0.3 自动填写：把简历文件放进扫出来的上传框，回 FILL_RESULT。data 是 base64 */
   | { type: 'UPLOAD_FILE'; fieldToken: string; name: string; mime: string; data: string };
 
-// ---------- content script → 侧边栏（回复或主动推送） ----------
+// ---------- content script → 浮窗（回复或主动推送） ----------
 
 export type PageMessage =
   /** 回复 GET_SELECTION。没有选中文字时 text 为空字符串 */
@@ -52,14 +52,14 @@ export type PageMessage =
   | ({ type: 'JOB_PAGE' } & JobPageRead)
   /**
    * 回复 GET_PAGE_LANG，或页面加载后主动推送一次。
-   * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），侧边栏首页据此说「像是岗位描述」还是「这一页不像岗位描述」
+   * jobLike（任务单 06）：页面文字像不像岗位描述（规则见 src/page/job-page.ts），浮窗据此说「像是岗位描述」还是「这一页不像岗位描述」
    */
   | { type: 'PAGE_LANG'; url: string; lang: PageLang; jobLike?: boolean }
   /** 第 2 轮：用户点中了一个可以填的框 */
   | ({ type: 'FIELD_FOCUSED' } & FocusedField)
   /**
    * 第 2 轮：FILL_FIELD 的结果。写完要再读一次框里的值，和要填的一致才算 ok
-   * （React 等框架可能把值改回去）。失败时侧边栏退回成「一键复制」，error 是给用户看的中文
+   * （React 等框架可能把值改回去）。失败时界面退回成「一键复制」，error 是给用户看的中文
    */
   | { type: 'FILL_RESULT'; ok: boolean; error?: string }
   /** v0.3：回复 SCAN_FORM */
@@ -80,7 +80,7 @@ export interface JobPageRead {
   blank: boolean;
 }
 
-/** 被点中的框。侧边栏靠 label / placeholder / name 猜这个框要填什么（见 fill.ts） */
+/** 被点中的框。插件靠 label / placeholder / name 猜这个框要填什么（见 fill.ts） */
 export interface FocusedField {
   url: string;
   /** page 生成的一次性标记，FILL_FIELD 原样带回 */
@@ -97,7 +97,7 @@ export interface FocusedField {
   inputType: string | null;
   /** maxlength 属性，没有就是 null。开放题的字数上限默认取它 */
   maxLength: number | null;
-  /** 只有原生 <select> 有：每个选项的文字。自己画的下拉框认不出来，侧边栏退回成复制 */
+  /** 只有原生 <select> 有：每个选项的文字。自己画的下拉框认不出来，退回成复制 */
   options: string[] | null;
   /** 不是用户点进去的，是网站自己把光标放进来的 */
   auto?: true;

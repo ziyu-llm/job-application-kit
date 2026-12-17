@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyRadar, MATCH_DIMENSIONS, sourceId, type Job, type RadarCategory, type RadarData, type RadarJob, type RadarScore } from '../contracts';
-import { applyCheck, cityText, hasDetail, withDetail, collectedFrom, expiresTomorrow, newJobCount, postedText, radarList, radarPageView, todayStatus } from './radar';
+import { applyCheck, cityText, hasDetail, withDetail, collectedFrom, expiresTomorrow, postedText, radarList, radarPageView, todayStatus } from './radar';
 import type { SiteResult } from './check';
 
 const job = (id: string, company: string, postedOn: string | null, title = id): RadarJob => ({
@@ -87,7 +87,10 @@ describe('分两段、分页', () => {
   });
 });
 
-// ---------- 任务单 10：按类别筛、不感兴趣、快满 14 天、侧边栏那个数、顶部说明 ----------
+// ---------- 任务单 10：按类别筛、不感兴趣、快满 14 天、今天新出现的个数、顶部说明 ----------
+
+/** 「新岗位」页「今天新出现 · N 个」的 N */
+const todayCount = (data: RadarData, today: string) => radarPageView(data, today, 1).sections.find(s => s.key === 'today')?.total ?? 0;
 
 const TODAY = '2026-12-10';
 const scoreOf = (category: RadarCategory, score = 70, pass = true): RadarScore => ({ dimensions: MATCH_DIMENSIONS.map(dimension => ({ dimension, score })), aiRelated: pass, newGradOk: true, category, reason: '虚构', summary: '虚构', scoredAt: 'x' });
@@ -122,7 +125,7 @@ describe('不感兴趣', () => {
     const again = applyCheck(data, [ok('NVIDIA', [job('t1', 'NVIDIA', '2026-12-09'), job('t2', 'NVIDIA', '2026-12-05')])], '2026-12-10T12:00:00.000Z', TODAY);
     expect(again.dismissed).toEqual(['NVIDIA:t1']);
     expect(idsOf(again)).not.toContain('NVIDIA:t1');
-    expect(newJobCount(again, TODAY)).toBe(1);
+    expect(todayCount(again, TODAY)).toBe(1);
   });
 
   it('岗位下架、过了 14 天从本机删掉以后，「不感兴趣」的记录还在，再出现也不显示', () => {
@@ -142,7 +145,7 @@ describe('快满 14 天', () => {
   });
 });
 
-describe('收没收过、侧边栏上的个数', () => {
+describe('收没收过、今天新出现的个数', () => {
   it('按原帖网址认收没收过，不管 # 和 ? 后面的', () => {
     const radarJob = job('t1', 'NVIDIA', '2026-12-09');
     expect(collectedFrom(radarJob, [collected('https://example.com/t1?source=abc#top')])?.id).toBe('x');
@@ -150,11 +153,10 @@ describe('收没收过、侧边栏上的个数', () => {
   });
 
   it('只数今天新出现、通过的，和「新岗位」页「今天新出现」是同一个数；不感兴趣的、没通过的不数；昨天的不数；从没查过是 0', () => {
-    expect(newJobCount(mixed(), TODAY)).toBe(2);
-    expect(radarPageView(mixed(), TODAY, 1).sections.find(s => s.key === 'today')?.total).toBe(2);
-    expect(newJobCount({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, TODAY)).toBe(0);
-    expect(newJobCount(mixed(), '2026-12-11')).toBe(0);
-    expect(newJobCount(emptyRadar(), TODAY)).toBe(0);
+    expect(todayCount(mixed(), TODAY)).toBe(2);
+    expect(todayCount({ ...mixed(), dismissed: ['NVIDIA:t1', 'Intel:p1'] }, TODAY)).toBe(0);
+    expect(todayCount(mixed(), '2026-12-11')).toBe(0);
+    expect(todayCount(emptyRadar(), TODAY)).toBe(0);
   });
 });
 

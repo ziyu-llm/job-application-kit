@@ -1,6 +1,6 @@
 {
   "name": "job-application-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "IntoAI：AI 岗位搜索、投递与面试准备",
@@ -21,6 +21,7 @@
     "try-profile": "node scripts/try-profile.mjs",
     "try-tailor": "node scripts/try-tailor.mjs",
     "try-final": "node scripts/try-final.mjs",
+    "try-upgrade": "node scripts/try-upgrade.mjs",
     "postinstall": "wxt prepare && (git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true)"
   },
   "dependencies": {

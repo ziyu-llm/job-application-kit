@@ -12,21 +12,16 @@ import { isLate, type JobGroup,
   advanceGroup,
   jobStatusText,
   changeDecision,
-  changeHasBlank,
   decidedResumeText,
-  decisionCounts,
   filterJobs,
   groupCounts,
   groupOf,
   groupText,
   managerHash,
-  nextUp,
   parseManagerHash,
   sameCompanyCount,
   setChangeDecision,
   setGroup,
-  tailoringStale,
-  visibleChanges,
   withApplyStarted,
   withFormDone,
   withResumeStep,
@@ -129,16 +124,6 @@ describe('列表', () => {
     expect(sameCompanyCount(all, a)).toBe(2);
     expect(sameCompanyCount(all, c)).toBe(1);
   });
-  it('接着做：两个离投出去最近的 + 一场面经最少的面试', () => {
-    const near = job({ stage: 'applying', progress: { resume: 'done', applyOpenedAt: NOW } });
-    const mid = job({ stage: 'applying', progress: { resume: 'skipped' }, match: score(80) });
-    const far = job({ stage: 'applying', progress: { resume: 'todo' } });
-    const notApplied = job();
-    const iv1 = job({ group: 'interviewing', interviewNotes: [note, note] });
-    const iv2 = job({ group: 'interviewing', interviewNotes: [note] });
-    expect(nextUp([far, notApplied, mid, iv1, near, iv2]).map((p) => p.id)).toEqual([near.id, mid.id, iv2.id]);
-    expect(nextUp([notApplied])).toEqual([]);
-  });
 });
 
 describe('管理页网址', () => {
@@ -216,7 +201,6 @@ describe('新清单：每条自己定', () => {
     p = setChangeDecision(p, 'c2', 'reject');
     p = setChangeDecision(p, 'c3', 'edit', '熟练使用 Excel。');
     expect(decidedResumeText(resume, p)).toBe('陈可\n参与推荐模型训练（PyTorch）。\n负责周报整理。\n熟练使用 Excel。');
-    expect(decisionCounts(p)).toEqual({ accepted: 2, rejected: 1, undecided: 0 });
     p = setChangeDecision(p, 'c3', null);
     expect(changeDecision(p, p.tailoring!.changes[2]!)).toBeNull();
     expect(p.tailoring!.changes[2]!.userText).toBe('熟练使用 Excel。'); // 撤回后文字留着，下次「自己改」预先填好
@@ -228,33 +212,6 @@ describe('新清单：每条自己定', () => {
   });
   it('「自己改」必须带文字', () => {
     expect(() => setChangeDecision(fresh(), 'c1', 'edit')).toThrow();
-  });
-});
-
-const unfilled = () => {
-  const base = tailoring();
-  const [first, ...rest] = base.changes;
-  return { ...base, changes: [{ ...first!, after: { ...first!.after!, text: '参与推荐模型训练，提升【填：多少】。' } }, ...rest] };
-};
-
-it('用进简历的改动里还有没补的【填：……】：没决定、不采用、补上了都不算', () => {
-  const p = withTailoring(job(), { tailoring: unfilled() });
-  const has = (next: Job) => changeHasBlank(next, next.tailoring!.changes[0]!);
-  expect(has(p)).toBe(false);
-  expect(has(setChangeDecision(p, 'c1', 'reject'))).toBe(false);
-  expect(has(setChangeDecision(p, 'c1', 'accept'))).toBe(true);
-  expect(has(setChangeDecision(p, 'c1', 'edit', '提升【填:多少】。'))).toBe(true);
-  expect(has(setChangeDecision(p, 'c1', 'edit', '参与推荐模型训练。'))).toBe(false);
-});
-
-describe('简历换过', () => {
-  it('importedAt 对不上就是换过；原句找不到的拿掉，不算进计数', () => {
-    const p = job({ tailoring: tailoring({ perChange: true }) });
-    expect(tailoringStale(p.tailoring!, { importedAt: 'r1' })).toBe(false);
-    expect(tailoringStale(p.tailoring!, { importedAt: 'r2' })).toBe(true);
-    const newResume = '陈可\n负责周报整理。\n熟悉 Excel。';
-    expect(visibleChanges(p.tailoring!, newResume).map((c) => c.id)).toEqual(['c2', 'c3']);
-    expect(decisionCounts(p, newResume)).toEqual({ accepted: 0, rejected: 0, undecided: 2 });
   });
 });
 

@@ -1,8 +1,8 @@
 import { isOverlayMessage } from '../contracts';
 import { createRadarEngine } from '../engine/radar';
 import { createClaudeModel } from '../engine/model';
-import { closeAllOverlays, startOverlay, toggleOverlay } from '../overlay/background';
-import { readOverlayOn, readProfile, readSettings, watchOverlayOn } from '../storage';
+import { startOverlay, toggleOverlay } from '../overlay/background';
+import { readProfile, readSettings } from '../storage';
 import { getEngine } from '../storage/engine-client';
 import { runAnswer } from '../storage/answer-run';
 import { runMatch } from '../storage/match-run';
@@ -39,13 +39,7 @@ export default defineBackground(() => {
   // 本机存储只给插件自己的页面读，网页里的脚本读不到
   browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(console.error);
 
-  /** 点图标开侧边栏还是浮窗。过渡期的临时开关，任务单 13 去掉 */
-  // 一个个来，每次都读现在的设置：启动时读到的旧设置要是晚一步生效，点图标就会开出旧侧边栏
-  let turn = Promise.resolve();
-  const apply = () => { turn = turn.then(async () => browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: !await readOverlayOn() })).catch(console.error); };
-  watchOverlayOn(on => { apply(); if (!on) void closeAllOverlays(); });
-  apply();
-  // 侧边栏那种模式下 Chrome 自己处理点击，不会到这里
+  // 点图标开关浮窗
   browser.action.onClicked.addListener(tab => void toggleOverlay(tab));
   startOverlay();
 

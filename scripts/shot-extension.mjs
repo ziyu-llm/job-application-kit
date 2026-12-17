@@ -5,8 +5,8 @@
 //
 //   npm run shot -- [选项] <页面>[@宽度] ...
 //
-//   页面     插件里的页面和 #地址，例如 manager.html#jobs、manager.html#backup、sidepanel.html@400
-//            宽度默认 1280；侧边栏写 @400
+//   页面     插件里的页面和 #地址，例如 manager.html#jobs、manager.html#backup、manager.html#jobs@400
+//            宽度默认 1280；想截窄的写 @宽度，例如 @400
 //   --seed <文件>   灌进去的数据，格式就是管理页「设置 → 备份」导出的备份文件。
 //                  不给就用虚构数据（scripts/shot/make-seed.ts 现生成：虚构人物 + fixtures 里的岗位）
 //   --out <目录>    截图放哪，默认 private/shot/
@@ -31,8 +31,6 @@
 // - 品牌版 Chrome 不认 --load-extension，所以用 Playwright 缓存里的 Chrome for Testing。
 // - 在 Claude Code 的沙箱里 chrome.storage 永远不返回，页面停在「正在读取…」：要关掉沙箱跑。
 // - 插件 id 要从目录路径算，不能拿第一个插件后台页（Chrome 自带的组件插件也有），拿错了页面会落到 chrome-error。
-// - 侧边栏在这里是当普通标签页打开的，宽度照 400 截；它和真侧边栏的差别（拿不到「当前标签页」）
-//   要靠手动验收清单补。
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -66,7 +64,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a.startsWith('--')) fail(`不认识的选项：${a}`);
   else opt.pages.push(a);
 }
-if (!opt.pages.length) fail('用法：npm run shot -- [--seed 备份文件] [--out 目录] [--full] [--no-build] manager.html#jobs sidepanel.html@400');
+if (!opt.pages.length) fail('用法：npm run shot -- [--seed 备份文件] [--out 目录] [--full] [--no-build] manager.html#jobs');
 
 function fail(msg) {
   console.error(msg);

@@ -30,7 +30,7 @@ const withPhone = (phone) => ({ ...profile, fields: profile.fields.map((f) => f.
 const form = readFileSync(join(root, 'scripts/overlay/apply.html'), 'utf8').replace('const field = (name) => `', "const field = (name) => /内容|描述/.test(name) ? `<label>${name}<textarea></textarea></label>` : `");
 const server = createServer((_request, reply) => { reply.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); reply.end(form); }); await new Promise((ok) => server.listen(0, ok)); const base = `http://localhost:${server.address().port}`;
 const job = (id, company) => ({ id, company, role: 'AI 应用开发工程师', lang: 'zh', stage: 'applying', createdAt: '2026-12-10T00:00:00Z', applyUrl: `${base}/apply/${id}`, jd: { id: `jd:${id}`, kind: 'jd', lang: 'zh', text: '负责大模型应用的效果评测。' }, interviewNotes: [] });
-const chrome = await launch(join(root, '.output/chrome-mv3'), { theme, profile, 'resumeFile:default': resume, packs: [job('a', '栖桐科技'), job('b', '砚湖智能')], settings: { apiKey: null }, overlay: true }, { size: '1440,900', hosts: 'MAP * ~NOTFOUND , EXCLUDE localhost' });
+const chrome = await launch(join(root, '.output/chrome-mv3'), { theme, profile, 'resumeFile:default': resume, packs: [job('a', '栖桐科技'), job('b', '砚湖智能')], settings: { apiKey: null } }, { size: '1440,900', hosts: 'MAP * ~NOTFOUND , EXCLUDE localhost' });
 try {
   const put = (data) => chrome.tools.ev(`chrome.storage.local.set(${JSON.stringify(data)})`); const stored = (key) => chrome.tools.ev(`chrome.storage.local.get(${JSON.stringify(key)}).then(r => r[${JSON.stringify(key)}])`);
   const jobOf = async (id) => (await stored('packs')).find((p) => p.id === id); const hash = (b64) => createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');

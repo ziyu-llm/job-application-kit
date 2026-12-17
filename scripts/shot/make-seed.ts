@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { emptyTodos, jobTodo, makeBackup, MATCH_DIMENSIONS, parseBackup, sourceId, withTodoAdded, type Job, type EndReason, type JobGroup, type RadarCategory, type RadarData, type TailoringResult } from '../../src/contracts';
 import { localDay } from '../../src/radar';
-import { matchFixture } from '../../src/entrypoints/sidepanel/match.test-fixtures';
+import { matchFixture } from '../../tests/fixtures/match';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
 import { pivot } from '../../tests/fixtures/personas/pivot';
 

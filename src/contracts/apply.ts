@@ -30,12 +30,6 @@ export class MissingResumeError extends Error {
 
 // ---------- 开放题 ----------
 
-/** 侧边栏上的快捷题目，点一下就填进题目框。用户也可以粘贴或用网申页上点中的框的标题 */
-export const COMMON_OPEN_QUESTIONS: Record<Lang, string[]> = {
-  zh: ['自我评价', '为什么申请这家公司 / 这个岗位', '介绍一个你最有代表性的项目'],
-  en: ['Tell us about yourself', 'Why do you want to join this company?', 'Describe a project you are proud of'],
-};
-
 // ---------- 模型输出格式 ----------
 
 /**

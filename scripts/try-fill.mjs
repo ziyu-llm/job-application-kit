@@ -36,7 +36,7 @@ for (let i = 0; i < args.length; i++) {
 }
 const stop = (msg) => { console.error(msg); process.exit(2); };
 if (!opt.urls.length) stop('用法：npm run try-fill -- [--no-build] [--again] <网申页网址> ...');
-if (!existsSync(opt.seed)) stop(`没有虚构数据 ${opt.seed}，先跑一次 npm run shot -- sidepanel.html@400`);
+if (!existsSync(opt.seed)) stop(`没有虚构数据 ${opt.seed}，先跑一次 npm run shot -- manager.html`);
 if (opt.build && spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' }).status !== 0) stop('打包失败');
 
 const { profile } = JSON.parse(readFileSync(opt.seed, 'utf8')).data;
@@ -58,7 +58,7 @@ if (opt.final) {
     packs.push({ id, company: '虚构公司', role: '虚构岗位', lang, stage: 'applying', createdAt: '2026-12-16T00:00:00Z', applyUrl: url, jd: { id: `jd:${id}`, kind: 'jd', lang, text: '虚构岗位描述' }, interviewNotes: [], resumeFile: { id, name: `Final_${lang}.pdf`, type: 'application/pdf' }, resumeDraft: draft, finalResume: { doc: draft.doc, basis: draft.basis, fileId: id, savedAt: '2026-12-16T00:00:00Z' } });
   });
 }
-const chrome = await launch(join(root, '.output/chrome-mv3'), { profile, packs, overlay: true, theme: 'dark', ...files }, { size: '1280,1000' });
+const chrome = await launch(join(root, '.output/chrome-mv3'), { profile, packs, theme: 'dark', ...files }, { size: '1280,1000' });
 
 /** 记下哪个上传框收到了什么文件：很多网站收到后马上把框清空，事后看不到 */
 const UPLOADS = `setInterval(() => { for (const e of document.querySelectorAll('input, [class*=display-value]')) { const v = e.value || e.textContent; if (v?.includes('解析错')) (window.__parsed ??= new Set()).add(v.trim()); } }, 100);

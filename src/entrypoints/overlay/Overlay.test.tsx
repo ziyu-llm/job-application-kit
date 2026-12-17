@@ -8,7 +8,7 @@ import { jobTodo, withTodoAdded, type Job, type RadarData, type RadarScore } fro
 import { daysBefore, localDay } from '../../radar';
 import { updateTodos, writeJobs, writeRadar } from '../../storage';
 import { writeRadarProgress } from '../../storage/radar-run';
-import type { PanelConnection } from '../sidepanel/connection';
+import type { PanelConnection } from './connection';
 import { Overlay } from './Overlay';
 
 let host: HTMLDivElement; let root: Root;

@@ -4,7 +4,7 @@ import { isMatchV2, sourceId, textLang, type Job, type JobPageRead } from '../..
 import { addJob } from '../../storage';
 import { collectedOn } from '../../storage/jobs';
 import { readMatchRuns, watchMatchRuns, type MatchProblem } from '../../storage/match-run';
-import type { PanelConnection } from '../sidepanel/connection';
+import type { PanelConnection } from './connection';
 import type { Page } from './usePage';
 import { useRuns } from './useRuns';
 

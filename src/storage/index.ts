@@ -45,7 +45,7 @@ export async function writeJobs(jobs: Job[]): Promise<void> {
   await storage.setItem(STORAGE_KEYS.packs, jobs);
 }
 export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
-/** 「读岗位 → 改 → 存」都在这把锁里做，侧边栏和管理页同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
+/** 「读岗位 → 改 → 存」都在这把锁里做，浮窗和管理页同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
 export const withJobsLock = <T>(work: () => Promise<T>) => withLock('jobs', work);
 /** 改这几个岗位，以本机现在的为准；update 返回 null 就是删掉。换组、改完简历这些会自动记进进度记录 */
 export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => {
@@ -120,10 +120,6 @@ export async function readTheme(): Promise<Theme> {
 export async function writeTheme(theme: Theme): Promise<void> {
   await storage.setItem(STORAGE_KEYS.theme, theme);
 }
-/** 点图标打开浮窗还是侧边栏。过渡期的临时开关，任务单 13 去掉 */
-export const readOverlayOn = async (): Promise<boolean> => (await storage.getItem<boolean>(STORAGE_KEYS.overlay)) === true;
-export const writeOverlayOn = (on: boolean): Promise<void> => storage.setItem(STORAGE_KEYS.overlay, on);
-export const watchOverlayOn = (callback: (on: boolean) => void) => watchLocal(STORAGE_KEYS.overlay, value => callback(value === true));
 export async function readRadar(): Promise<RadarData> {
   return (await storage.getItem<RadarData>(STORAGE_KEYS.radar)) ?? emptyRadar();
 }
@@ -179,7 +175,7 @@ export function watchJobs(callback: (jobs: Job[]) => void): () => void {
 export function watchProfile(callback: () => void): () => void {
   return watchLocal(STORAGE_KEYS.profile, value => { if (value) callback(); });
 }
-/** 雷达数据有变化时通知（侧边栏首页「今天有 N 个新岗位」）；删除整个 key 时按空的通知 */
+/** 雷达数据有变化时通知（浮窗和「新岗位」页的今天新出现个数）；删除整个 key 时按空的通知 */
 export function watchRadar(callback: (radar: RadarData) => void): () => void {
   return watchLocal(STORAGE_KEYS.radar, value => callback((value as RadarData | undefined) ?? emptyRadar()));
 }

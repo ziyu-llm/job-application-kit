@@ -25,7 +25,7 @@ const { profile, packs, radar } = JSON.parse(readFileSync(join(root, 'private/sh
 profile.resumes.zh.file = { id: 'try-zh', name: '虚构简历.pdf', type: 'application/pdf' };
 if (profile.formInfo) delete profile.formInfo.expectedSalary; // 留一项缺的，看提醒
 const resume = readFileSync(join(root, 'tests/fixtures/resumes/eng.zh.pdf')).toString('base64');
-const seed = { 'resumeFile:try-zh': resume, profile, packs, radar, settings: { apiKey: null }, theme: 'dark', overlay: true };
+const seed = { 'resumeFile:try-zh': resume, profile, packs, radar, settings: { apiKey: null }, theme: 'dark' };
 
 let failed = 0;
 const check = (name, ok, seen) => { if (!ok) failed++; console.log(`${ok ? '过  ' : '不过'}  ${name}${seen === undefined ? '' : `  → ${typeof seen === 'string' ? seen : JSON.stringify(seen)}`}`); };
@@ -218,8 +218,6 @@ async function odd() {
   check('Chrome 自带页面：打开主页面', (await mains()).length === before + 1); await version.close();
   const main = await open(`chrome-extension://${chrome.id}/manager.html`); before = (await mains()).length; await icon(main); await sleep(800);
   check('已经在主页面上：不再多开一个', (await mains()).length === before);
-  await tools.ev('chrome.storage.local.set({ overlay: false })'); await sleep(500);
-  check('设置里换回侧边栏：点图标开侧边栏', (await tools.ev('chrome.sidePanel.getPanelBehavior()')).openPanelOnActionClick === true); await tools.ev('chrome.storage.local.set({ overlay: true })'); await sleep(300);
 }
 
 async function states() {

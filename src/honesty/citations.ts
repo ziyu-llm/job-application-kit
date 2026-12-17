@@ -1,4 +1,4 @@
-// 改简历的出处：只显示真能在原文里找到的，免得给出一条假出处（ADR 0007）。侧边栏和管理页共用。
+// 改简历的出处：只显示真能在原文里找到的，免得给出一条假出处（ADR 0007）。浮窗和管理页共用。
 import type { Citation, Source } from '../contracts';
 import { containsQuote } from './normalize';
 

@@ -4,7 +4,6 @@ import {
   type Job,
   type OpenAnswer,
   answerLimit,
-  applyStepsDone,
   applyUrlOf,
   countByUnit,
   currentJobStep,
@@ -60,13 +59,6 @@ describe('投递链接', () => {
 describe('投递进度', () => {
   it('旧数据里的岗位没有 progress，当成什么都没做', () => {
     expect(progressOf(job())).toEqual({ resume: 'todo' });
-    expect(applyStepsDone(job())).toBe(0);
-  });
-
-  it('改简历做完或跳过都算一步；打开过投递页、点过填完了各算一步', () => {
-    expect(applyStepsDone(job({ progress: { resume: 'skipped' } }))).toBe(1);
-    expect(applyStepsDone(job({ progress: { resume: 'done', applyOpenedAt: 't' } }))).toBe(2);
-    expect(applyStepsDone(job({ progress: { resume: 'done', applyOpenedAt: 't', formDoneAt: 't' } }))).toBe(3);
   });
 
   it('打开岗位时停在哪一步：没点我要投 → 匹配；之后停在第一件没做的事', () => {

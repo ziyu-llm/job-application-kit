@@ -1,4 +1,4 @@
-// 点框填：用户在网申页上点中一个框，侧边栏列出可以填的内容。见 docs/product.md 第 5 节「网申填表」。
+// 点框填：用户在网申页上点中一个框，插件列出可以填的内容。见 docs/product.md 第 5 节「网申填表」。
 // 只靠框的标题猜「这个框要什么」，不去猜整张表；猜不出来就什么都不推荐，让用户自己在列表里找。
 // 推荐出来的内容也要用户点「填入」才写进去。
 import type { Lang } from './common';
@@ -20,7 +20,7 @@ const END_WORDS = ['结束时间', '截止时间', '结束日期', 'end date', '
  * 标题带问号的是开放题，不对简历字段。
  * 多个目标都命中时，命中的关键词越长越靠前；一个短词如果整个落在别的目标命中的长词里，就不算命中
  * （「First Name」里的 name 不再推荐全名，「紧急联系人电话」里的「电话」不再推荐本人手机）。
- * 经历类目标（教育 / 实习 / 项目）同一个词可以出现在几个目标里，侧边栏每段经历列一条，用户自己挑。
+ * 经历类目标（教育 / 实习 / 项目）同一个词可以出现在几个目标里，每段经历列一条，用户自己挑。
  */
 export const FILL_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'form.firstName': ['first name', 'given name', 'firstname', 'first_name', 'preferred first name'],
@@ -188,7 +188,7 @@ export function datePartText(value: string, part: DatePart, lang: Lang): string 
 
 /**
  * 原生下拉框：在选项里找和要填的值对得上的那一项。
- * 先找完全一样的（忽略大小写和空白），再找互相包含的；对不上就返回 null（侧边栏提示用户自己选）。
+ * 先找完全一样的（忽略大小写和空白），再找互相包含的；对不上就返回 null（提示用户自己选）。
  */
 export function matchSelectOption(options: readonly string[], value: string): string | null {
   const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -201,7 +201,7 @@ export function matchSelectOption(options: readonly string[], value: string): st
 }
 
 /**
- * 侧边栏往原生下拉框里填一条候选时用这个，不要直接用 matchSelectOption：
+ * 往原生下拉框里填一条候选时用这个，不要直接用 matchSelectOption：
  * 年 / 月候选会按数字对选项（March 能对上「3」「03」「Mar」「三月」「3月」），其余候选走 matchSelectOption。
  */
 export function matchCandidateOption(options: readonly string[], c: Pick<FillCandidate, 'value' | 'datePart' | 'raw'>): string | null {
@@ -382,7 +382,7 @@ export function suggestFill(field: FocusedField, input: Ctx): FillCandidate[] {
 
 /**
  * 认出了框要什么、但资料里一条都没有（两种语言都没有）时，给用户看的一句话；
- * 认出了且有资料，或根本没认出来，都返回 null（没认出来时侧边栏照旧说「没认出这个框要填什么」）。
+ * 认出了且有资料，或根本没认出来，都返回 null（没认出来时照旧说「没认出这个框要填什么」）。
  */
 export function fillMissingMessage(field: FocusedField, input: Ctx): string | null {
   const ctx = { ...input, profile: profileForFill(input.profile, input.lang, input.job) };

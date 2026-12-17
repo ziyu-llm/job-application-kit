@@ -9,8 +9,8 @@ import { NoResumeError, type EngineApi, type Job, type JobPageRead } from '../..
 import { readJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { rememberApplyTab } from '../../storage/apply-tabs';
 import { runMatch } from '../../storage/match-run';
-import type { PanelConnection } from '../sidepanel/connection';
-import { matchFixture } from '../sidepanel/match.test-fixtures';
+import type { PanelConnection } from './connection';
+import { matchFixture } from '../../../tests/fixtures/match';
 import { jobOnPage } from './usePage';
 import { Overlay } from './Overlay';
 

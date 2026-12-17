@@ -5,7 +5,7 @@ import { updateJobs } from '../../storage';
 import { isJdOf } from '../../storage/jobs';
 import { Dims } from '../../ui/Dims';
 import { fixFor } from '../manager/problem';
-import type { PanelConnection } from '../sidepanel/connection';
+import type { PanelConnection } from './connection';
 import type { OpenMain } from './Overlay';
 import { ALERT, DOC, Heading, hostOf, IMPORT, Line, Ring, Status, words } from './parts';
 import type { Page } from './usePage';

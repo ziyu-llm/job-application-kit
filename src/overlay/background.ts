@@ -68,12 +68,6 @@ export function toggleOverlay(tab: { id?: number; url?: string }): Promise<void>
   });
 }
 
-/** 换回侧边栏时，把开着的都收掉 */
-export async function closeAllOverlays(): Promise<void> {
-  const ids = Object.keys(await browser.storage.session.get(null)).filter(key => key.startsWith(PREFIX)).map(key => Number(key.slice(PREFIX.length)));
-  await Promise.all(ids.map(tabId => inTurn(tabId, async () => { await forget(tabId); await remove(tabId); })));
-}
-
 /** 网页加载完：这个标签页该有浮窗、现在却没有，就放回去。别的标签页什么都不做 */
 const putBack = (tabId: number) => inTurn(tabId, async () => {
   const open = await read(tabId);

@@ -1,4 +1,4 @@
-// engine 对外提供的函数（实现在 src/engine/，侧边栏和管理页调用）。第 1 轮三个，第 2 轮加两个（我要投），第 4 轮加一个（面试准备包）。
+// engine 对外提供的函数（实现在 src/engine/，后台和管理页调用）。第 1 轮三个，第 2 轮加两个（我要投），第 4 轮加一个（面试准备包）。
 // engine 的测试用假的模型响应，不调用真实 API。
 import type { Lang } from './common';
 import type { AnswerLimit, OpenAnswer, TailoringResult } from './job';

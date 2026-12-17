@@ -1,4 +1,4 @@
-// 侧边栏和管理页是两个页面，各自加载一份存储代码；这里用加载两份来代表两个页面。
+// 浮窗和管理页是两个页面，各自加载一份存储代码；这里用加载两份来代表两个页面。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { emptyRadar, type Job, type StoredData } from '../contracts';

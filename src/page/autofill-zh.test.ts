@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Profile } from '../contracts';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/sidepanel/autofill';
+import { runAutofill } from '../entrypoints/overlay/autofill';
 import { createAutofill } from './autofill';
 
 beforeEach(() => Object.defineProperty(HTMLInputElement.prototype, 'files', { configurable: true, get() { return this._files ?? []; }, set(v) { this._files = v; } }));

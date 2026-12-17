@@ -18,7 +18,7 @@ if (!urls.length) { console.error('用法：npm run try-job -- <岗位页网址>
 // 领英的用户协议禁止自动访问（docs/product.md 第 6 节「不做的」）
 if (urls.some((url) => /(^|\.)linkedin\.com$/.test(new URL(url).hostname))) { console.error('领英不能自动访问，请从网址里去掉'); process.exit(2); }
 mkdirSync(out, { recursive: true });
-const chrome = await launch(join(root, '.output/chrome-mv3'), { packs: [], settings: { apiKey: null }, overlay: true, theme: 'dark' }, { size: '1280,1000' });
+const chrome = await launch(join(root, '.output/chrome-mv3'), { packs: [], settings: { apiKey: null }, theme: 'dark' }, { size: '1280,1000' });
 await sleep(800);
 const squash = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const rows = [];

@@ -41,7 +41,7 @@ export const pageConnection: PanelConnection = {
     try { response = await ask(); }
     catch (problem) {
       try {
-        // 还在加载的网页，Chrome 稍后会自己放脚本；侧边栏过一会儿会再问
+        // 还在加载的网页，Chrome 稍后会自己放脚本；浮窗过一会儿会再问
         if (tab.status === 'loading' && message.type === 'GET_PAGE_LANG') throw problem;
         await injectPageScript(tabId);
         response = await ask();

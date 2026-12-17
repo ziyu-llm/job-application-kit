@@ -10,7 +10,7 @@ import { groupOf, setPaperText, startDraft, type Job } from '../../contracts';
 import { readJobs, readProfile, saveResumeFile, writeJobs, writeProfile } from '../../storage';
 import { rememberApplyTab } from '../../storage/apply-tabs';
 import { fillSlot } from '../../storage/fill-tabs';
-import type { PanelConnection } from '../sidepanel/connection';
+import type { PanelConnection } from './connection';
 import { Overlay } from './Overlay';
 
 type Box = { fieldToken: string; label: string; value?: string; tag?: string; fileLang?: string; section?: string; block?: number };

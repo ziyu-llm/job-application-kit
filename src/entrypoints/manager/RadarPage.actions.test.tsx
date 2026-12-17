@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { App } from './App';
-import { matchFixture } from '../sidepanel/match.test-fixtures';
+import { matchFixture } from '../../../tests/fixtures/match';
 import { readJobs, readRadar, writeJobs, writeProfile, writeRadar, writeSettings } from '../../storage';
 import { applyCheck, daysBefore, localDay, type ScoreBatch } from '../../radar';
 import { groupOf, isMatchV2, MATCH_DIMENSIONS, NoResumeError, NO_RESUME_MESSAGE, type EngineApi, type RadarCategory, type RadarData, type RadarJob, type RadarScore } from '../../contracts';
@@ -169,7 +169,7 @@ describe('收进来', () => {
     expect(detail().querySelector('[role=alert]')?.textContent).toContain(NO_RESUME_MESSAGE);
   });
 
-  it('早就在侧边栏收过同一个网址的：直接显示已收进来', async () => {
+  it('早就在网页上收过同一个网址的：直接显示已收进来', async () => {
     await render();
     await click('收进来');
     const [existing] = await readJobs();

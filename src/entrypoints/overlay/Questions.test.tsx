@@ -8,7 +8,7 @@ import { eng } from '../../../tests/fixtures/personas/eng';
 import type { AnswerAsk, EngineApi, FocusedField, Job, JobPageRead, OpenAnswer, PageQuestion } from '../../contracts';
 import { readJobs, updateJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { runAnswer } from '../../storage/answer-run';
-import type { PanelConnection } from '../sidepanel/connection';
+import type { PanelConnection } from './connection';
 import { Overlay } from './Overlay';
 
 const WHY = '为什么想加入我们'; const PROJECT = '讲一个你做过的项目';

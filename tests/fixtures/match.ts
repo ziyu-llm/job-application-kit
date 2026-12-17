@@ -1,4 +1,4 @@
-import type { MatchSummary } from '../../contracts';
+import type { MatchSummary } from '../../src/contracts';
 
 export function matchFixture(overrides: Partial<MatchSummary> = {}): MatchSummary {
   return {

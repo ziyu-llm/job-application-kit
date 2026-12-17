@@ -1,5 +1,5 @@
 // 阶段 ③ 拿到面试：收面经、面试准备包（第 4 轮，2026-11-23 产品负责人点头）。见 docs/product.md 第 5 节。
-// 这里放数据格式、模型输出格式、「出题 / 写回答」的规则原文，以及侧边栏和管理页共用的写法。
+// 这里放数据格式、模型输出格式、「出题 / 写回答」的规则原文，以及管理页共用的写法。
 // 红线（AGENTS.md）：每道题都要有依据；参考回答里关于用户的话要求模型不编造、标出处，写完不再检查（ADR 0007）。
 import { textLang } from './lang';
 import type { JsonSchema, Lang } from './common';
@@ -31,7 +31,7 @@ const squash = (text: string) => text.normalize('NFKC').replace(/\s+/gu, '');
 type NoteState = Pick<Job, 'id' | 'interviewNotes' | 'group' | 'stage' | 'progress' | 'endReason' | 'groupChangedAt'>;
 
 /**
- * 收一篇面经（侧边栏选中文字、管理页粘贴，都调这个）。返回新的 job，不改原对象。
+ * 收一篇面经（管理页粘贴时调这个）。返回新的 job，不改原对象。
  * - 文字去掉首尾空白；空的、太长的、超过篇数的、已经收过的（不看空白和全半角，互相包含也算），抛出给用户看的中文错误。
  * - url 只收 http / https，其他的丢掉（不报错）。
  * - 收了面经，岗位自动进「面试中」（已结束的不动）。

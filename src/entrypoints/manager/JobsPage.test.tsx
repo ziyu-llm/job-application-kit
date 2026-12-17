@@ -9,7 +9,7 @@ import { resumeFileKey, sourceId, type EngineApi, type Job } from '../../contrac
 import { readJobs, readResumeFile, readTodos, saveResumeFile, updateJobs, writeJobs, writeProfile, writeSettings } from '../../storage';
 import { readApplyTabs } from '../../storage/apply-tabs';
 import { eng } from '../../../tests/fixtures/personas/eng';
-import { matchFixture } from '../sidepanel/match.test-fixtures';
+import { matchFixture } from '../../../tests/fixtures/match';
 import { App } from './App';
 
 let host: HTMLDivElement; let root: Root;

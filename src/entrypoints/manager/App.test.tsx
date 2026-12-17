@@ -5,8 +5,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { FORM_GROUPS, infoKeys, POLITICAL_OPTIONS } from './FormInfoPanel';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { jobFromSelection } from '../sidepanel/model';
-import { matchFixture } from '../sidepanel/match.test-fixtures';
+import { matchFixture } from '../../../tests/fixtures/match';
 import { App } from './App';
 import { readJobs, readProfile, writeProfile, writeJobs, readSettings, readTheme, writeSettings, writeTheme } from '../../storage';
 import { algo } from '../../../tests/fixtures/personas/algo';
@@ -102,7 +101,7 @@ describe('管理页交互', () => {
   it('目录按定好的顺序，只呈现选中的一个面板', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map((field, index) => ({ ...field, confirmed: index > 1 })), formInfo: { gender: '女', hukou: '上海' } });
     await writeSettings({ apiKey: 'fixture-state' });
-    const job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: 'https://example.com', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'nav', '2026-11-21T00:00:00Z');
+    const job: Job = { id: 'nav', company: '', role: '', lang: 'zh', jd: { id: 'jd:nav', kind: 'jd', lang: 'zh', text: '岗位', url: 'https://example.com' }, interviewNotes: [], stage: 'collected', createdAt: '2026-11-21T00:00:00Z' };
     await writeJobs([job]); await mount();
     const nav = host.querySelector('nav')!;
     expect([...nav.querySelectorAll('.it')].map(item => item.textContent)).toEqual(['看板', '新岗位', '我的投递', '我的资料', '面试准备', '设置', '浅色模式']);

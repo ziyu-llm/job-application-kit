@@ -5,17 +5,6 @@ export function newestJobsFirst(jobs: Job[]): Job[] {
   return [...jobs].sort((a, b) => time(b) - time(a));
 }
 
-/** 忽略 JD 排版空白和全半角差异；URL 必须完全相同。空选区不参与查重。 */
-export function findDuplicateJob(jobs: Job[], jd: { url?: string; text: string }): Job | undefined {
-  const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/gu, '');
-  const text = normalize(jd.text);
-  if (!text || !jd.url) return undefined;
-  return jobs.find(job => {
-    const previous = normalize(job.jd.text);
-    return job.jd.url === jd.url && !!previous && (previous.includes(text) || text.includes(previous));
-  });
-}
-
 /** 只用来记来源的参数：同一个岗位从不同地方点进来，网址就差在这些 */
 const TRACKING = /^(?:utm_\w+|gh_src|source|src|ref|referrer|refId|trackingId|trk|spm|from|lever-source|share\w*)$/i;
 /** 网址去掉来源参数和开头的语言（Workday 的 /en-US/）。# 后面只有像 #/job/123 这样当网址用的才留（Moka 的岗位编号就在那里） */

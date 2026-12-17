@@ -13,7 +13,7 @@ export interface FillRecord { url: string; state: FillState }
 export interface FillMemory { read(): Promise<FillRecord | null>; write(record: FillRecord): Promise<void> }
 export const INTERRUPTED = '点击重试，接着填写';
 
-/** 自动填写这一页：准备填 → 正在填 → 填完，能停、能接着填。翻到下一页自己回到准备填。侧边栏和浮窗共用 */
+/** 自动填写这一页：准备填 → 正在填 → 填完，能停、能接着填。翻到下一页自己回到准备填。*/
 export function useAutofill({ connection, tabId, url, lang, job, look, memory }: { connection: PanelConnection; tabId?: number; url: string; lang: Lang; job?: Job; /** 刚看到的网页，见 form-watch.ts */ look: FormLook | null; memory?: FillMemory }) {
   const [state, setState] = useState<FillState>({ phase: 'ready' });
   const [restored, setRestored] = useState(!memory);

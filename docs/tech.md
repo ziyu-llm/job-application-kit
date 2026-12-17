@@ -2,6 +2,7 @@
 
 > 定稿日期：2026-11-18，2026-12-08 按 v0.1 结束时的状态整理（去掉 v0.1 多 agent 分工那套，加了「开发环境」一节）。产品需求以 `docs/product.md` 为准，本文只写怎么实现。
 > 2026-12-10 按 v0.2 拷问结论更新：加第 8 节「岗位雷达」，第 ② 层改成只怀疑，补已知风险。
+> 2026-12-17：v0.3 去掉侧边栏，只留浮窗和主页面（代码里叫 manager）；目录、权限、自动填写的文件位置跟着改。
 > 来源标注：【官方】官方文档、仓库或 npm，2026-11-18 查询；【推断】根据文档推出来的，还没实测。
 
 ## 1. 技术栈
@@ -9,14 +10,14 @@
 | 层 | 选择 | 版本 / 依据 |
 |---|---|---|
 | 语言 | TypeScript | 模块之间的交接单写成类型，格式不对的话，编译时就会报错 |
-| 插件框架 | WXT + `@wxt-dev/module-react` | 0.21.5（2026-10-26）。侧边栏、React、Vitest 都有官方文档【官方：wxt.dev】。Plasmo 自 2025-05 起停更，不用 |
+| 插件框架 | WXT + `@wxt-dev/module-react` | 0.21.5（2026-10-26）。React、Vitest 都有官方文档【官方：wxt.dev】。Plasmo 自 2025-05 起停更，不用 |
 | 界面 | React | WXT 官方支持 |
 | 单元测试 | Vitest + WXT 的 `WxtVitest()` 和 fakeBrowser | Vitest 5.1.1【官方：wxt.dev/guide/essentials/unit-testing】 |
 | 读 Word | mammoth | 1.13.0，浏览器里能传入 arrayBuffer【官方：README】 |
 | 读 PDF | pdfjs-dist | 6.5.438。worker 必须打包进插件，不能从 CDN 加载，因为 MV3 的 CSP 不允许【推断：Chrome CSP 文档】 |
 | 调用 Claude | `@anthropic-ai/sdk`，开启 `dangerouslyAllowBrowser: true` | 官方 README 说明浏览器里默认禁用，原因是会暴露 key。本插件只有用户自己用、key 也是用户自己的，所以可以接受；**如果以后要给别人用，必须改成服务端代理** |
 | 模型 | `claude-opus-5-5`，`thinking: {type: "adaptive"}`，`output_config.effort: "high"` | 写在 `src/config/model.ts` 一处。Opus 5.5 不能关闭 thinking，effort 的默认值是 medium，所以要显式设置 |
-| 侧边栏 | `chrome.sidePanel` | Chrome 114 及以上，需要 `sidePanel` 权限【官方】 |
+| 浮窗 | 放进网页的 iframe，装插件自己的页面 | 用 `scripting` 放外壳，点图标靠 `action.onClicked`，不要额外权限。理由见 ADR 0009；v0.2 的侧边栏（`chrome.sidePanel`）在 v0.3 去掉，`sidePanel` 权限一起去掉 |
 
 ## 2. 目录
 
@@ -29,13 +30,13 @@ src/
   storage/          ← 本地存储
   radar/            ← 岗位雷达：请求招聘接口、本地规则、查完怎么存、清单怎么列（v0.2，见第 8 节）
   overlay/          ← 浮窗的外壳、位置、后台开关和口令
-  styles/theme.css  ← 侧边栏和管理页共用的样式
+  styles/intoai.css ← 主页面和浮窗共用的颜色、字体（深色、浅色两套）
+  ui/               ← 主页面和浮窗共用的小部件（图标、弹窗、提示条、主题）
   entrypoints/
-    sidepanel/      ← 侧边栏
-    overlay/        ← 浮窗里的页面（v0.3，ADR 0009）
+    overlay/        ← 浮窗里的页面，和连网页、自动填写、看表单变化的代码（v0.3，ADR 0009）
     overlay-host.ts ← 放进网页的浮窗外壳
-    background.ts   ← 后台：点图标、浮窗开关、查询新岗位
-    manager/        ← 管理页（新标签页）
+    background.ts   ← 后台：点图标开关浮窗、后台生成、查询新岗位
+    manager/        ← 主页面（新标签页，代码里叫 manager）
     content.ts      ← 注入网页的脚本
   page/             ← 选中文字、记录点中的输入框、填入、识别网页语言
 tests/
@@ -80,9 +81,9 @@ interface CompanyPack {
 
 **v0.2 参考回答多版（任务单 14）**：写回答那次调用给每道题输出几版回答（出题那次不改），存进 `InterviewQuestion.versions`，每版 = 用的经历（一句 fact，必须引用用户资料）+ 这版的回答思路（按句标出处）+ 这版的参考回答。句子 id 是 `prep:<题号>:v<第几版>:<e | o序号 | a序号>`，几版之间不重复。旧准备包没有 `versions`，读的时候用 `answerVersions()` 把 `outline` + `answer` 当成一版，存着的数据不改（ADR 0005）。
 
-插件内部的消息（content script 和侧边栏之间）也定义在 `contracts/messages.ts` 里，例如 `SELECTION_CAPTURED`、`FIELD_FOCUSED`、`FILL_FIELD`、`PAGE_LANG`。
+插件内部的消息（content script 和浮窗之间）也定义在 `contracts/messages.ts` 里，例如 `SELECTION_CAPTURED`、`FIELD_FOCUSED`、`FILL_FIELD`、`PAGE_LANG`。
 
-**已经开着的网页也要读得到（2026-12-11）**：Chrome 只给「装好、更新、重新加载插件之后」打开的网页自动放读取脚本（content script），在那之前就开着的网页里没有，侧边栏问了没人答。所以侧边栏问不到时，用 `scripting.executeScript` 把同一份脚本补放进去再问一次（`sidepanel/connection.ts`），用户不用刷新网页。为此 manifest 加了 `scripting` 权限，`host_permissions` 改成 `<all_urls>`；脚本本来就对 `<all_urls>` 生效，能访问的网站没有变多。只在侧边栏开着、看到这个网页时补放，不会一装好就往所有标签页里放。
+**已经开着的网页也要读得到（2026-12-11）**：Chrome 只给「装好、更新、重新加载插件之后」打开的网页自动放读取脚本（content script），在那之前就开着的网页里没有，浮窗问了没人答。所以问不到时，用 `scripting.executeScript` 把同一份脚本补放进去再问一次（`entrypoints/overlay/connection.ts`），用户不用刷新网页。为此 manifest 加了 `scripting` 权限，`host_permissions` 改成 `<all_urls>`；脚本本来就对 `<all_urls>` 生效，能访问的网站没有变多。只在浮窗开着、看到这个网页时补放，不会一装好就往所有标签页里放。
 
 **旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
 
@@ -93,7 +94,7 @@ interface CompanyPack {
 
 **在纸上改简历**（v0.3 任务单 18）：规则都在 `contracts/paper.ts`，不碰界面；`manager/useDraft.ts` 管自动保存、撤销和两个页面合并，`PaperSheet.tsx` 是纸面，`SuggestionCard.tsx` 是建议卡片和虚线。
 - `Job.resumeDraft` 是草稿（纸上的每一行有固定的 `id`，建议对到行上）；第一次改动时才存，重新生成时删掉。`Job.finalResume` 是定稿，`fileId` 和 `Job.resumeFile.id` 相同才算数，用 `finalOf(job)` 判断。
-- 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，旧侧边栏还在读；填网申只看定稿。
+- 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，岗位详情还在读；填网申只看定稿。
 - **比较存回来的对象用 `stableText`**：`chrome.storage` 会把对象里的格子重新排序，直接比 `JSON.stringify` 会误以为别的页面改过。组件测试里的假存储不会重排，只有真插件里看得出来。
 - 照定稿填网申（任务单 19）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写和点框填都先过它。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
 - 照原简历的写法（2026-12-17）：`composeResume` 先用 `styleOf` 从导入原文和各格的 `quote` 读出分隔符（`between`：同一行里两格之间、不含字母数字和括号、最多 3 个字）、课程的叫法（`labelBefore`）、获奖是不是带叫法写成一行、跟在哪一条后面。按段取一次，手动加的条目也照用。经历标题行的分隔符存在行的 `sep`（专业、学位之间的在 `join`）；并进别段的获奖行带 `of: 'award'`、`label`、`sep`，照定稿填网申时（`finalFields`）靠它们拆回一项一项。标题行写成字一律用 `entryText`（发给模型的简历、纸面找句子、PDF 都一样）。句首加粗的小标题只在排版时用 `leadOf` 判断，PDF（`resume.typ` 的 `row`）和纸面（`PaperSheet` 的 `<b>`）共用。
@@ -118,9 +119,9 @@ interface CompanyPack {
 
 **网页对话框抢焦点（v0.3）**：有的组件库一发现光标离开对话框就抢回来，浮窗里打不了字。网页那边看不出鼠标在不在浮窗上（`:hover` 一直是否），所以浮窗用 `OVERLAY_HOVER` 告诉外壳，外壳这时拦下对话框里的 `blur`、`focusout`。
 
-**自动填写（v0.3）**：浮窗（过渡期也可以是侧边栏）指挥，网页只干活。填到哪一步按标签页记在 `storage.session`（`storage/fill-tabs.ts`），浮窗重新加载后接得上。`sidepanel/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
-- **上传简历**（2026-12-13）：文件内容按 id 单独存（`local:resumeFile:<id>`，base64），资料和岗位里只记文件名，因为侧边栏每秒都要读一遍资料。换掉、删掉时在 `storage/index.ts` 里一起清。上传框多半是藏起来的，标题也常常只写「Attach」，所以从它往外一层层找最近的文字（`resumeSlot`）。怎样算传上了：文件名显示出来，或文件留在框里。Greenhouse 上传时会先把框换成进度条，框没了不等于传完。Ashby 一选好就显示文件名，之后上传失败我们看不出来。
-- **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`sidepanel/form-watch.ts` 在侧边栏开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
+**自动填写（v0.3）**：浮窗指挥，网页只干活。填到哪一步按标签页记在 `storage.session`（`storage/fill-tabs.ts`），浮窗重新加载后接得上。`entrypoints/overlay/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
+- **上传简历**（2026-12-13）：文件内容按 id 单独存（`local:resumeFile:<id>`，base64），资料和岗位里只记文件名，因为浮窗每秒都要读一遍资料。换掉、删掉时在 `storage/index.ts` 里一起清。上传框多半是藏起来的，标题也常常只写「Attach」，所以从它往外一层层找最近的文字（`resumeSlot`）。怎样算传上了：文件名显示出来，或文件留在框里。Greenhouse 上传时会先把框换成进度条，框没了不等于传完。Ashby 一选好就显示文件名，之后上传失败我们看不出来。
+- **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`entrypoints/overlay/form-watch.ts` 在浮窗开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
 - **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
 - **城市下拉框会有重名**：Greenhouse 搜 Shanghai 会同时出中国的和美国北卡的。中国大城市只在中国的选项里找；资料写了州、省、国家的要都对得上；还是不唯一就留空。选项显示「Loading」时最多等 8 秒。
@@ -161,7 +162,7 @@ interface CompanyPack {
 
 **各模块自己的测试**：写在模块旁边（`*.test.ts`），用 Vitest。engine 的测试用假的模型响应，不调用真实 API。
 
-**手动验收清单**：Playwright 不支持测侧边栏【官方：playwright issue #26693，2026-10-31 以 not_planned 关闭】。所以侧边栏和点框填的部分，由产品负责人按清单在真实网页上验收。每一版都有自己的清单（v0.1 是 `docs/acceptance/v0.1/round-1~4.md`，v0.2 起在 `docs/acceptance/v0.2/README.md`），结果填回清单最后一列。
+**手动验收清单**：真网页上的结果（取岗位描述对不对、填得对不对）要人看过才算，由产品负责人按清单在真实网页上验收。浮窗是网页里的 iframe，`npm run try-overlay`、`try-fill` 这些脚本能在真插件里自动点（v0.2 的侧边栏 Playwright 测不了，所以以前更依赖手动清单）。每一版都有自己的清单（v0.1 是 `docs/acceptance/v0.1/round-1~4.md`，v0.2 起在 `docs/acceptance/v0.2/README.md`），结果填回清单最后一列。
 
 ## 6. 协作方式
 
@@ -178,9 +179,10 @@ interface CompanyPack {
 | `npm run check` | 类型检查 + 全部测试 + 打包。推送前的 hook 会跑它 |
 | `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
-| `npm run shot -- manager.html#jobs sidepanel.html@400` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
+| `npm run shot -- manager.html#jobs` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
 | `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题和点框填框（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
 | `npm run try-tailor` / `try-final` / `try-profile` / `try-pdf` | 在真插件里走一遍改简历 / 照定稿填网申 / 我的资料 / 简历排 PDF，断网，不花钱，逐条写过不过。除了 `try-pdf` 都能加 `--light` 看浅色 |
+| `npm run try-upgrade` | 从 v0.2 覆盖升级：装 `.output/job-application-kit-0.2.0-chrome`、灌虚构数据，原地换成新版（和点 ↻ 一样），核对数据没变、权限、点图标开浮窗。要关掉沙箱 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份。加 `--final`：每个网址带一份改过的定稿，看是不是照定稿填 |
 | `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
@@ -188,9 +190,8 @@ interface CompanyPack {
 `npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面两个脚本的输出。
 
 **踩过的坑**：
-- **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/theme.css` 用 `body { font: inherit }` 盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
+- **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/intoai.css` 给 body 写了字号和字体，盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
 - **截图要用 Chrome for Testing**：品牌版 Chrome 不认 `--load-extension`。用 Playwright 缓存里的那份（`~/Library/Caches/ms-playwright/chromium-*`）。在 Claude Code 里跑要关掉沙箱，否则 `chrome.storage` 不返回、页面停在「正在读取…」。
-- **侧边栏没法自动测**：Playwright 不支持侧边栏（见第 5 节）。`npm run shot` 把 `sidepanel.html` 当普通标签页打开来截，样子能看，但拿不到「当前标签页」，和网页有关的部分要靠手动清单。
 - **真插件测试里点一下会开新标签页的按钮**：原来那页会到后台，后面再怎么点都没反应，「点了没用」这类检查会假通过。点完要关掉新标签页、切回来。
 - **调试连接要复用**：轮询时每次都新连一次，攒上千个以后 Chrome 会慢到像卡死。
 - **新 worktree**：每个 worktree 单独 `npm install`（会生成 `.wxt/`，没有它类型检查和测试都会失败）；`node_modules` 不要做成指向别处的软链接（Vite 会拒绝加载仓库外的文件）；`.env` 不会跟过去，要真调模型时另外放。
@@ -200,8 +201,8 @@ interface CompanyPack {
 
 产品上怎么用见 `docs/product.md` 第 6 节。下面是 2026-12-10 用一次性脚本实测三家公开接口得到的情况（脚本和数据在本机 `private/prototypes/radar/`，不进仓库）。
 
-**插件里能直接请求 NVIDIA、Intel（2026-12-10 实测，任务单 07）**：在真插件（Chrome for Testing 加载打包后的插件）的管理页里直接 `fetch` 两家的 Workday 接口，全部返回 200 和正常的 JSON，没有跨域报错，也不用登录或 cookie。做法：
-- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从管理页（插件自己的页面）发请求。任务单 08 又加了 `https://jobs.apple.com/*`（Apple 招聘页），用户看到的提示同下。没加这两项时跨域请求会不会被拦，没试（省请求次数）。2026-12-11 起这三项合并成 `<all_urls>`（原因见第 3 节末尾）。
+**插件里能直接请求 NVIDIA、Intel（2026-12-10 实测，任务单 07）**：在真插件（Chrome for Testing 加载打包后的插件）的主页面里直接 `fetch` 两家的 Workday 接口，全部返回 200 和正常的 JSON，没有跨域报错，也不用登录或 cookie。做法：
+- manifest 加 `host_permissions`：`https://nvidia.wd5.myworkdayjobs.com/*`、`https://intel.wd1.myworkdayjobs.com/*`，从主页面（插件自己的页面）发请求。任务单 08 又加了 `https://jobs.apple.com/*`（Apple 招聘页），用户看到的提示同下。没加这两项时跨域请求会不会被拦，没试（省请求次数）。2026-12-11 起这三项合并成 `<all_urls>`（原因见第 3 节末尾）。
 - 用户看到的提示：
   - 官方文档写了：在 `host_permissions` 和 `content_scripts.matches` 里加或改网址规则会触发权限提示；更新时加了会触发提示的权限，插件会先被停用，用户同意后才重新启用；要看提示，文档给的办法是打包成 .crx 拖进 `chrome://extensions`，或用 Extension Update Testing Tool【官方：developer.chrome.com/docs/extensions/develop/concepts/permission-warnings、/declare-permissions，2026-12-10 查询】。
   - 实测：加了这两项以后，在 `chrome://extensions` 详情页看到的网站访问权限是「Allow on all sites」（插件本来就有一个对所有网站生效的网页脚本，`content_scripts` 的 `<all_urls>`），没有单独列出这两个网址。
@@ -252,10 +253,10 @@ interface CompanyPack {
 
 **收进来、不感兴趣**（任务单 10）：
 - 收没收过不另外记：「我的投递」里有岗位的 `jd.url` 和雷达岗位的网址一样（不看 `?`、`#` 后面的）就算收过（`collectedFrom`）。在「我的投递」里删掉以后又能收。
-- 收进来的岗位描述用雷达存的全文，语言按全文判断（`textLang`）。先存岗位再调 `buildMatch`（`useRadarCollect`），状态放在管理页最外层，切到别的页面不会断；关掉标签页会断，岗位留着，没有匹配度。
+- 收进来的岗位描述用雷达存的全文，语言按全文判断（`textLang`）。先存岗位再调 `buildMatch`（`useRadarCollect`），状态放在主页面最外层，切到别的页面不会断；关掉标签页会断，岗位留着，没有匹配度。
 - 「不感兴趣」存在 `RadarData.dismissed`（岗位 id），进备份；岗位过了 14 天也不删这条，重新发布也不再出现。点过的不拉全文、不打分。
-- 雷达数据的写入都走 `updateRadar` 排队：查询、打分边跑边存，用户同时点「不感兴趣」或改设置时不会互相盖掉。排队用浏览器自带的跨页面锁（`src/storage/lock.ts`，`navigator.locks`）：侧边栏和每个管理页各跑各的代码，只在自己页面里排队挡不住别的页面。岗位的写入（`updateJobs`、`addJob`）同样。
-- 查询和打分从头到尾占着一把锁（`tryRadarRun`）：两个管理页不能同时查，查询时也不能导入带雷达数据的备份。
+- 雷达数据的写入都走 `updateRadar` 排队：查询、打分边跑边存，用户同时点「不感兴趣」或改设置时不会互相盖掉。排队用浏览器自带的跨页面锁（`src/storage/lock.ts`，`navigator.locks`）：浮窗、后台和每个主页面各跑各的代码，只在自己页面里排队挡不住别的页面。岗位的写入（`updateJobs`、`addJob`）同样。
+- 查询和打分从头到尾占着一把锁（`tryRadarRun`）：两个主页面不能同时查，查询时也不能导入带雷达数据的备份。
 - 拉全文只请求这家招聘网站自己的地址（`detailUrlOf`）；翻到页数上限还没翻完 14 天时，界面说明只查到一部分，上次查到的留着。
 
 **成本估算**（任务单 09；2026-12-11 起界面上不写价钱，这里留着给开发时算钱用）：一次调用的钱 = 0.03 美元（固定部分：提示词、评分尺、简历）+ 每个岗位 0.012 美元（岗位描述、输出、思考）。10 个一批估 0.15 美元，单个估 0.042 美元。两个数是下面 11 次实测按 Opus 5.5 价格（输入 4 美元 / 百万 token、输出 20 美元 / 百万 token）拟合的：

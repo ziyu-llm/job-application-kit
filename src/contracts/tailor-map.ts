@@ -1,14 +1,10 @@
 // 第 3 轮补（2026-11-22 产品负责人定）：改简历页要像原型那样把简历排成一张纸（按经历分段、学校名大字、日期靠右），
 // 不能把简历原文一行行贴出来。改动清单里的 before 是整份简历文字（tailoringBase）的子串，排版用的是拆出来的字段，
 // 这个文件负责把每条改动对到具体字段上，并给出「教育经历，北岭大学，硕士」这样的位置说明。
-// 侧边栏和管理页都用这里的函数，两边说法一致。
+// 改简历页和填网申都用这里的函数，说法一致。
 import type { Lang } from './common';
 import type { TailoringChange } from './job';
 import type { FieldSection, Profile, ProfileField } from './profile';
-
-export const FIELD_SECTION_LABELS: Record<FieldSection, string> = {
-  basic: '基本信息', intro: '个人简介', education: '教育经历', experience: '实习经历', project: '项目经历', skill: '专业技能', award: '证书和获奖', language: '语言', link: '链接',
-};
 
 /** 一条改动落在哪个字段上。start / end 是在 field.value 里的位置（左闭右开），已经去掉了行首的「- 」「• 」 */
 export interface ChangeSpot {
@@ -260,34 +256,6 @@ function foldedIndex(f: Folded, pos: number): number {
     if (f.at[mid]! < pos) lo = mid + 1; else hi = mid;
   }
   return lo;
-}
-
-/**
- * 位置说明，例如「教育经历，北岭大学，硕士」「实习经历，青禾数据」「专业技能」。
- * 经历的名字取同一段里的 school + degree / company / name，用简历那种语言的原文。
- */
-export function changeSpotLabel(profile: Pick<Profile, 'fields'>, lang: Lang, spot: Pick<ChangeSpot, 'section' | 'index'>): string {
-  const value = (key: string) => profile.fields.find((f) => f.section === spot.section && f.index === spot.index && f.key === key && (f.lang === lang || f.lang === 'shared'))?.value ?? '';
-  const name = spot.section === 'education' ? [value('school'), value('degree')].filter(Boolean).join('，')
-    : spot.section === 'experience' ? value('company')
-    : spot.section === 'project' ? value('name')
-    : '';
-  return [FIELD_SECTION_LABELS[spot.section], name].filter(Boolean).join('，');
-}
-
-/**
- * 一条改动在简历上的位置说明，侧边栏和管理页都用这一个函数。
- * 落在字段上的同 changeSpotLabel；落在行上的：「教育经历这一段的标题」「实习经历，青禾数据 之后的一行」「简历开头」。
- * 简历上找不到这条改动时返回 null。
- */
-export function changeLocationLabel(profile: Pick<Profile, 'fields'>, lang: Lang, map: ChangeMap, changeId: string): string | null {
-  const spot = map.spots[changeId];
-  if (spot) return changeSpotLabel(profile, lang, spot);
-  const place = map.lines.find((line) => line.spots.some((item) => item.changeId === changeId))?.place;
-  if (!place) return null;
-  if (place.kind === 'heading') return `${FIELD_SECTION_LABELS[place.section]}这一段的标题`;
-  if (place.kind === 'after') return `${changeSpotLabel(profile, lang, place)} 之后的一行`;
-  return '简历开头';
 }
 
 /**

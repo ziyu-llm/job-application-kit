@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { NoResumeError, type EngineApi, type Job } from '../contracts';
-import { matchFixture } from '../entrypoints/sidepanel/match.test-fixtures';
+import { matchFixture } from '../../tests/fixtures/match';
 import { readJobs, updateJobs, writeJobs, writeSettings } from './index';
 import { readMatchRuns, recoverMatch, runMatch } from './match-run';
 

@@ -3,7 +3,6 @@ import {
   addEntry, addPaperLine, applyLang, carryOver, finalOf, makeBackup, parseBackup, planAutofill, profileForFill, rebuildDraft, removePaperLine, resumeFileFor, setPaperText, staleContact, startDraft, decideOnPaper, mergeDraft, legacyView, printable, composedText, paperBasis, stableText, withDraft,
   type FormSection, type Job, type Lang, type PaperDoc, type Profile, type ResumeDraft, type ScannedField,
 } from '../../src/contracts';
-import { jobFromSelection } from '../../src/entrypoints/sidepanel/model';
 import { algo } from '../fixtures/personas/algo';
 import { data } from '../fixtures/personas/data';
 import { eng } from '../fixtures/personas/eng';
@@ -11,7 +10,7 @@ import { pivot } from '../fixtures/personas/pivot';
 
 const none: Profile = { resumes: {}, fields: [], thoughts: [], deepNotes: [] };
 const SECTIONS = ['education', 'experience', 'project', 'skill', 'award'];
-const base: Job = jobFromSelection({ type: 'SELECTION_CAPTURED', text: '岗位', url: '', pageTitle: '', lang: { lang: 'zh', confidence: 'high' } }, 'zh', 'p', '2026-12-16');
+const base: Job = { id: 'p', company: '', role: '', lang: 'zh', jd: { id: 'jd:p', kind: 'jd', lang: 'zh', text: '岗位', url: '' }, interviewNotes: [], stage: 'collected', createdAt: '2026-12-16' };
 const final = (doc: PaperDoc, basis = 'x', more: Partial<Job> = {}): Job => ({ ...base, resumeFile: { id: 'final', name: '定稿.pdf', type: 'application/pdf' }, finalResume: { doc, basis, fileId: 'final', savedAt: '' }, ...more });
 /** 一格一格列出来，空白和行首的圆点不算 */
 const values = (profile: Profile, lang: Lang) => profile.fields.filter((f) => SECTIONS.includes(f.section) && (f.lang === lang || f.lang === 'shared') && f.value.trim())

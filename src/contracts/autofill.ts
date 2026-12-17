@@ -696,5 +696,5 @@ function topEducation(ctx: Ctx): number | null {
   return !ranked.length || (ranked[1] && ranked[1].rank === ranked[0]!.rank) ? null : ranked[0]!.i;
 }
 
-/** 侧边栏显示「正在填哪一格」 */
+/** 浮窗显示「正在填哪一格」 */
 export const autofillLabel = (f: AutoFill) => (f.append ? `${fillTargetLabel(f.target)} · ${f.value}` : fillTargetLabel(f.target));

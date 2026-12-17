@@ -7,7 +7,7 @@ import { readRadarProgress, watchRadarProgress } from '../../storage/radar-run';
 import { CompanyLogo } from '../../ui/CompanyLogo';
 import { openApplyPage } from '../manager/openApply';
 import { fixFor } from '../manager/problem';
-import { useToday } from '../sidepanel/useToday';
+import { useToday } from '../../ui/useToday';
 import type { OpenMain } from './Overlay';
 import { useStored } from './useStored';
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/sidepanel/autofill';
+import { runAutofill } from '../entrypoints/overlay/autofill';
 import { createAutofill } from './autofill';
 
 const en = { ...pivot, resumes: { ...pivot.resumes, en: { ...pivot.resumes.en!, file: { id: 'f1', name: 'Resume_Xu.pdf', type: 'application/pdf' } } } };
@@ -32,7 +32,7 @@ it('网站收下后把框清空、只留文件名（Workday）：再点一次不
   const sent = vi.fn();
   document.getElementById('r')!.addEventListener('change', (e) => { sent(); const input = e.target as HTMLInputElement; input.files = [] as never; setTimeout(() => { document.getElementById('list')!.innerHTML = '<b>Resume_Xu.pdf</b>'; }, 100); });
   expect((await run()).filled).toBe(1);
-  // 换一份网页脚本再来（侧边栏重开、插件补放脚本）也认得出传过了
+  // 换一份网页脚本再来（浮窗重开、插件补放脚本）也认得出传过了
   expect((await run()).filled).toBe(0); expect(sent).toHaveBeenCalledOnce();
 });
 

@@ -85,8 +85,8 @@ export interface FormWatch {
 export interface SeenMemory { read(): Promise<string | null>; write(url: string): Promise<void> }
 const NOTHING: FormWatch = { look: null, onForm: false, settling: false, checked: false, seen: false };
 /**
- * 侧边栏开着时一直看当前网页。不能只在网址变了才看：Workday 这类网站翻页时网址不变，
- * 有的表点了按钮才出现。侧边栏关上或被挡住就不看。
+ * 浮窗开着时一直看当前网页。不能只在网址变了才看：Workday 这类网站翻页时网址不变，
+ * 有的表点了按钮才出现。浮窗关上就不看。
  */
 export function useFormWatch(connection: Watched, tabId: number | undefined, url: string, lang: Lang, job?: Job, memory?: SeenMemory): FormWatch {
   const [watch, setWatch] = useState<FormWatch>(NOTHING);
