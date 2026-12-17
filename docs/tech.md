@@ -91,6 +91,12 @@ interface CompanyPack {
 - `contracts/resume-doc.ts`：条目拼成简历只有 `composeResume` 一份拼法。判断有没有简历可用 `hasResume`，取文字用 `resumeText`，不要直接读 `resumes[lang].text`。改动清单对照哪份文字用 `tailoringBase`，显示出处用 `citationSources`。
 - 两个页面各加一条会撞同一个位置，合并时由 `separateEntries` 排开，另一页再存时 `followMoves` 跟上新位置。
 
+**简历排成 PDF**（v0.3 任务单 17，ADR 0011）：`src/resume-pdf/`。`createResumePrinter().print(composeResume(profile, lang))` 返回 PDF，或者印不出的字。真正干活的是后台线程 `entrypoints/resume-pdf-worker.ts`，第一次用到才读编译器和字体。版式在 `resume.typ`，内容从 JSON 传进去，只当文字印。
+- 改了版式或字体：`npx vitest run tests/acceptance/resume-pdf.test.ts`（每个字读回来、不重叠、不出界），再 `npm run try-pdf`（真插件、断网、计时、量安装包）。
+- **升级编译器**：改 `package.json` 里 `@myriaddreamin/typst-ts-web-compiler` 的版本（写死，不带 `^`）。插件不允许 `new Function`，打包时由 `scripts/typst/compiler.mjs` 换掉两处；写法对不上会打包失败，照新版代码核对 `SWAPS` 和 `FIXED` 再改。然后跑上面两条，并拿 PDF 和旧的对一眼，新版本的断行可能不同。
+- **重新裁字体**：`scripts/typst/subset-fonts.py`，开头写了从哪下载、怎么跑。它同时更新 `glyphs.json`（印得出哪些字）。不要多留排版功能：字形超过 32767 个后，有些字画面正常、读出来是空的。
+- 编译器不清缓存，每排一次多占约 1 MB，所以排满 200 次换一个后台线程。
+
 **生成方式**：engine 用 structured outputs（`output_config.format`），强制模型输出 `SourcedSentence[]`。**不使用** Claude 自带的 Citations 功能，因为官方资料写明它和 `output_config.format` 不能同时使用（会返回 400）。出处由我们自己的代码去原文里找：改简历页只显示找得到的（见 ADR 0006、0007）。
 
 **一键收岗位（v0.3）**：`page/jd.ts` 取岗位描述（`GET_JOB_PAGE`）。先把看得见的文字摊成一行行，找到既有「做什么」又有「要求什么」的最小一块，再往外带上同一个岗位的其他段落；网页写给搜索引擎的岗位数据（`JobPosting`）用来核对全不全，和网页对不上就不用。查重在 `storage/jobs.ts` 的 `collectedOn`。真网页用 `npm run try-job` 试，新网站取错了先看它打出来的「没取进来的长句」。

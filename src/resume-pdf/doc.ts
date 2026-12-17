@@ -1,0 +1,64 @@
+// 拼好的简历（contracts/resume-doc.ts）→ 排版模板要的数据；找出印不出来的字。
+import type { ComposedResume } from '../contracts';
+import RANGES from './glyphs.json';
+
+interface Text { text: string[]; url: string | null }
+export interface TypstDoc {
+  lang: string; name: string; heading: string[]; contact: Text[];
+  sections: { title: string; items: ({ kind: 'entry'; org: string[]; role: string[]; date: string } | ({ kind: 'bullet' | 'text' } & Text))[] }[];
+}
+
+/** 看不见的字符（零宽空格、方向控制符等）排不出来，也不该出现在简历里 */
+const INVISIBLE = /[\p{Cc}\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]/gu;
+const clean = (text: string) => text.replace(/[\t\r\n]+/g, ' ').replace(INVISIBLE, '');
+
+/** 这么长还没有空格的英文、网址，允许从中间换行 */
+const LONG = /[^\s\u2E80-\u9FFF\uF900-\uFFEF]{40,}/gu;
+function pieces(text: string): string[] {
+  const out: string[] = []; let from = 0;
+  for (const match of text.matchAll(LONG)) {
+    const chars = [...match[0]];
+    out.push(text.slice(from, match.index) + chars[0], ...chars.slice(1));
+    from = match.index + match[0].length;
+  }
+  const rest = text.slice(from);
+  if (!out.length) return rest ? [rest] : [];
+  out[out.length - 1] += rest;
+  return out;
+}
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const URL_ONLY = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#]\S*)?$/i;
+/** 整段就是一个网址，或者里面有邮箱，点得开 */
+function linkTo(text: string): string | null {
+  const email = text.match(EMAIL)?.[0];
+  if (email && !text.includes('/')) return `mailto:${email}`;
+  return URL_ONLY.test(text) && /[a-z]/i.test(text) ? (/^https?:/i.test(text) ? text : `https://${text}`) : null;
+}
+
+export function typstDoc(resume: ComposedResume): TypstDoc {
+  const put = (text: string) => pieces(clean(text));
+  return {
+    lang: resume.lang, name: clean(resume.name), heading: put(resume.name),
+    contact: resume.contact.map((text) => ({ text: put(text), url: linkTo(clean(text)) })),
+    sections: resume.sections.map(({ title, items }) => ({
+      title,
+      items: items.map((item) => (item.kind === 'entry'
+        ? { kind: item.kind, org: put(item.org), role: put(item.role), date: clean(item.date) }
+        : { kind: item.kind, text: put(item.text), url: item.kind === 'text' ? linkTo(clean(item.text)) : null })),
+    })),
+  };
+}
+
+const canPrint = (code: number) => {
+  for (let i = 0; i < RANGES.length; i += 2) if (code >= RANGES[i]! && code < RANGES[i]! + RANGES[i + 1]!) return true;
+  return false;
+};
+/** 字库里没有的字，按出现的先后，每个只列一次。表情符号按整个列，不拆开 */
+export function missingGlyphs(resume: ComposedResume): string[] {
+  const all = [resume.name, ...resume.contact, ...resume.sections.flatMap((s) => [s.title, ...s.items.flatMap((i) => (i.kind === 'entry' ? [i.org, i.role, i.date] : [i.text]))])].join('\n');
+  const out = new Set<string>();
+  for (const { segment } of new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(all)) {
+    if ([...segment.replace(/[\t\r\n]+/g, '').replace(INVISIBLE, '')].some((char) => !canPrint(char.codePointAt(0)!))) out.add(segment);
+  }
+  return [...out];
+}
