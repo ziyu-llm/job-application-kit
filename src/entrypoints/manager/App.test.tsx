@@ -970,7 +970,7 @@ describe('我的资料', () => {
     ['教育经历', '添加教育经历', [['学校', '澄溪大学'], ['开始时间', '2025.09']], '学校', '南汀大学'],
     ['实习 / 工作经历', '添加实习或工作', [['公司', '雾岭数据'], ['工作内容', '写脚本\n写报告']], '公司', '雾岭科技'],
     ['项目经历', '添加项目', [['项目名称', '抽样工具'], ['项目链接', 'https://p.example.com']], '项目名称', '抽样脚本'],
-    ['证书和获奖', '添加证书或奖项', [['名称', '优秀助教']], '名称', '优秀学生'],
+    ['证书和获奖', '添加证书或获奖', [['名称', '优秀助教']], '名称', '优秀学生'],
     ['语言', '添加语言', [['语言', '英语'], ['成绩', '雅思 7.5']], '语言', '日语'],
     ['链接', '添加链接', [['名称', 'GitHub'], ['网址', 'github.com/x']], '名称', '博客'],
     ['开放题', '添加开放题', [['答案', '虚构的回答']], '答案', '改过的回答'],
@@ -1000,14 +1000,15 @@ describe('我的资料', () => {
   it('个人简介、基本信息：两种语言各一份姓名，电话邮箱共用', async () => {
     await writeProfile(eng); await mount(); await open('修改基本信息'); await typed('电话', '136-0000-0000'); await typed('姓名', '周小屿'); await save();
     await open('添加个人简介'); await typed('个人简介', '虚构的一句话'); await save(); expect(card('个人简介').textContent).toContain('虚构的一句话');
+    await open('删除个人简介'); await settle(); expect(card('个人简介').textContent).not.toContain('虚构的一句话'); await click('撤销'); await settle(); expect(card('个人简介').textContent).toContain('虚构的一句话');
     await clickElement('.seg [href="#resume/en"]');
     expect(card('基本信息').textContent).toContain('Yu Zhou'); expect(card('基本信息').textContent).toContain('136-0000-0000'); expect(card('基本信息').textContent).not.toContain('周小屿');
     expect(card('个人简介').textContent).not.toContain('虚构的一句话'); expect(card('深度履历')).toBeNull(); expect(card('开放题').textContent).not.toContain(eng.thoughts.find(t => t.lang === 'zh')!.text);
   });
   it('填了一半按 Esc 先问；没填过直接关；点外面不关', async () => {
-    await mount(); await open('添加证书或奖项'); const esc = () => act(async () => { dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await mount(); await open('添加证书或获奖'); const esc = () => act(async () => { dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })); });
     await esc(); expect(dialog()).toBeNull();
-    await open('添加证书或奖项'); await typed('名称', '优秀助教');
+    await open('添加证书或获奖'); await typed('名称', '优秀助教');
     await act(async () => { const at = { bubbles: true, clientX: -5, clientY: -5 }; dialog()!.dispatchEvent(new MouseEvent('mousedown', at)); dialog()!.dispatchEvent(new MouseEvent('click', at)); }); expect(dialog()).not.toBeNull();
     await esc(); expect(dialog()!.textContent).toContain('有内容尚未保存'); await click('继续填写'); expect(host.querySelector<HTMLInputElement>('[aria-label="名称"]')!.value).toBe('优秀助教');
     // 连按两次，浏览器直接关：重新打开，填的还在
@@ -1092,7 +1093,12 @@ describe('我的资料', () => {
     await writeProfile(eng); await key(); await mount(); const name = eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!; const found = [{ ...name, value: '新名字', quote: '新名字' }];
     vi.mocked(engine.splitFields).mockResolvedValue(found); await swap();
     expect(dialog()!.textContent).toContain('1 处不同'); await click('取消'); expect(await readProfile()).toEqual(eng);
-    await swap(); expect(button('用新的').getAttribute('aria-pressed')).toBe('true'); await click('更新资料'); await settle();
+    await swap(); expect(button('用新的').getAttribute('aria-pressed')).toBe('true');
+    // Esc 先问；没存成说原因，弹窗留着再点一次，不重新识别
+    await act(async () => { dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })); }); expect(dialog()!.textContent).toContain('放弃后需重新识别'); await click('继续核对');
+    const calls = vi.mocked(engine.splitFields).mock.calls.length; const broken = vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('磁盘满了'));
+    await click('更新资料'); await settle(); broken.mockRestore(); expect(dialog()!.querySelector('.fail')?.textContent).toBeTruthy(); expect((await readProfile()).fields).toEqual(eng.fields);
+    await click('更新资料'); await settle(); expect(engine.splitFields).toHaveBeenCalledTimes(calls);
     const saved = await readProfile(); expect(saved.fields.find(f => f.id === name.id)!.value).toBe('新名字'); expect(saved.fields).toHaveLength(eng.fields.length); expect(saved.resumes.zh).toMatchObject({ text: next.text, file: { name: 'fixture.pdf' } });
     vi.mocked(engine.splitFields).mockImplementation(async () => [eng.fields[0]!]);
   });

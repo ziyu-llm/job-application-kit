@@ -44,7 +44,7 @@ export function typstDoc(resume: ComposedResume): TypstDoc {
       title,
       items: items.map((item) => (item.kind === 'entry'
         ? { kind: item.kind, org: put(item.org), role: put(item.role), date: clean(item.date) }
-        : { kind: item.kind, text: put(item.text), url: item.kind === 'text' ? linkTo(clean(item.text)) : null })),
+        : { kind: item.kind, text: put(item.text), url: item.kind === 'text' && /@|\/|^www\./i.test(item.text) ? linkTo(clean(item.text)) : null })),
     })),
   };
 }

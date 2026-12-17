@@ -1,7 +1,4 @@
 /* 我的资料。数值照原型 resume-studio 的 studio.css 抄 */
-.sheet { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 24px; }
-.cv .state { display: grid; justify-items: start; gap: 8px; margin-bottom: 18px; padding: 14px 16px; border-radius: 8px; background: var(--card2); }
-.cv .state .btn { background: #fff; }
 .cv .raw { white-space: pre-wrap; }
 .dlg pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 13.5px; }
 
@@ -16,6 +13,7 @@
 .sh h3 { margin: 0; font-size: 17px; }
 .sh .sub { flex: 1; }
 .sh .cb { margin-left: auto; }
+.sh .cb + .cb { margin-left: 0; }
 .who b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.01em; padding-right: 40px; overflow-wrap: anywhere; }
 .who .cb { position: absolute; top: 18px; right: 18px; }
 .who p { display: flex; align-items: center; gap: 10px; margin-top: 9px; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
@@ -93,6 +91,8 @@
 .dlg.review { width: 600px; max-height: calc(100vh - 60px); padding: 0; overflow: hidden; }
 .dlg.review[open] { display: flex; flex-direction: column; }
 .dlg.review > h3 { padding: 22px 26px 0; }
+.dlg.review > .fail { padding: 0 26px 12px; }
+.dlg.review .ask { margin-right: auto; font-size: 13.5px; color: var(--wt); }
 .dlg.review > .acts { margin: 0; padding: 14px 26px; border-top: 1px solid var(--line); }
 .dfs { overflow: auto; padding: 0 26px 10px; }
 .df { display: flex; align-items: flex-start; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 13.5px; }

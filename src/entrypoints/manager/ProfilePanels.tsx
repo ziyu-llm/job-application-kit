@@ -1,6 +1,6 @@
 // 我的资料里的弹窗：每一类一份表单，填完点保存才存
 import { useState, type ReactNode } from 'react';
-import { addEntry, LANGUAGE_LEVEL_OPTIONS, normalizeProfile, saveEntry, THOUGHT_TOPICS, type DeepNote, type Entry, type FieldSection, type FormInfo, type FormInfoKey, type Lang, type Profile, type ProfileThought, type ThoughtTopic } from '../../contracts';
+import { addEntry, LANGUAGE_LEVEL_OPTIONS, normalizeProfile, saveEntry, THOUGHT_TOPICS, type DeepNote, type Entry, type FieldSection, type FormInfo, type FormInfoKey, type Lang, type Profile, type ProfileThought, type ThoughtTopic, isSharedField } from '../../contracts';
 import { FormDialog } from '../../ui/FormDialog';
 import { Icon } from '../../ui/Icon';
 import { FormInfoFields } from './FormInfoPanel';
@@ -15,9 +15,9 @@ export const SECTIONS: Record<EntrySection, { title: string; add: string; fields
   experience: { title: '实习 / 工作经历', add: '添加实习或工作', fields: [{ key: 'company', label: '公司', required: true }, { key: 'title', label: '职位' },
     { key: 'start', label: '开始时间', hint: '例如 2026.06', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.09，或至今', month: true }, { key: 'description', label: '工作内容', long: true, hint: '每行一句' }] },
   project: { title: '项目经历', add: '添加项目', fields: [{ key: 'name', label: '项目名称', required: true }, { key: 'role', label: '项目性质', hint: '例如 个人项目' },
-    { key: 'start', label: '开始时间', hint: '例如 2026.03', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.05，或至今', month: true }, { key: 'link', label: '项目链接', wide: true, hint: '中英文简历共用' }, { key: 'description', label: '项目内容', long: true, hint: '每行一句' }] },
+    { key: 'start', label: '开始时间', hint: '例如 2026.03', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.05，或至今', month: true }, { key: 'link', label: '项目链接', wide: true, hint: 'https://' }, { key: 'description', label: '项目内容', long: true, hint: '每行一句' }] },
   skill: { title: '技能', add: '添加技能', fields: [{ key: 'skills', label: '技能', long: true, hint: '一行一类，例如 编程语言：Python、SQL' }] },
-  award: { title: '证书和获奖', add: '添加证书或奖项', fields: [{ key: 'award', label: '名称', required: true, wide: true }, { key: 'issuer', label: '颁发单位' }, { key: 'date', label: '获得时间', hint: '例如 2026.06' }] },
+  award: { title: '证书和获奖', add: '添加证书或获奖', fields: [{ key: 'award', label: '名称', required: true, wide: true }, { key: 'issuer', label: '颁发单位' }, { key: 'date', label: '获得时间', hint: '例如 2026.06' }] },
   language: { title: '语言', add: '添加语言', fields: [{ key: 'name', label: '语言', hint: '例如 英语', required: true }, { key: 'level', label: '掌握程度', hint: '例如 熟练', options: LANGUAGE_LEVEL_OPTIONS }, { key: 'score', label: '成绩', wide: true, hint: '例如 雅思 7.5' }] },
   link: { title: '链接', add: '添加链接', fields: [{ key: 'name', label: '名称', hint: '例如 GitHub', options: ['GitHub', 'LinkedIn', '个人网站'] }, { key: 'url', label: '网址', hint: 'https://', required: true }] },
 };
@@ -25,7 +25,7 @@ export const fieldLabel = (section: FieldSection, key: string): string =>
   section === 'basic' ? ({ name: '姓名', city: '所在城市', phone: '电话', email: '邮箱' } as Record<string, string>)[key] ?? key : SECTIONS[section].fields.find(field => field.key === key)?.label ?? key;
 
 export type Save = (change: (latest: Profile) => Profile) => Promise<boolean>;
-/** 正在填的是哪一张表。lines：从「未识别的内容」里加进来的那几行，存好后从那里去掉 */
+/** 正在填的是哪一张表。line：从「未识别的内容」里加进来的那一行，存好后从那里去掉 */
 export type Editing =
   | { kind: 'entry'; section: EntrySection; entry?: Entry; /** 先填好的内容 */ draft?: Record<string, string>; line?: string }
   | { kind: 'basic' } | { kind: 'info' } | { kind: 'thought'; thought?: ProfileThought } | { kind: 'deep'; note?: DeepNote };
@@ -81,13 +81,13 @@ function BasicDialog({ lang, profile, save, onSaved, onClose }: Props) {
   // 姓名按语言各一份，电话邮箱共用：一格一格存，免得「没有这一条」时整条重加
   const onSave = async () => { const ok = !Object.keys(edits).length || await save(latest => saveBasic(latest, lang, trimmed(edits))); if (ok) onSaved(); return ok; };
   return <FormDialog title="基本信息" dirty={Object.keys(edits).length > 0} onSave={onSave} onClose={onClose}>
-    {BASIC.map((one, index) => <Field key={one.key} spec={one.key === 'phone' || one.key === 'email' ? { ...one, hint: '中英文资料共用' } : one} value={values[one.key]!} focus={index === 0} onChange={text => setValues(now => ({ ...now, [one.key]: text }))} />)}
+    {BASIC.map((one, index) => <Field key={one.key} spec={isSharedField('basic', one.key) ? { ...one, hint: '中英文资料共用' } : one} value={values[one.key]!} focus={index === 0} onChange={text => setValues(now => ({ ...now, [one.key]: text }))} />)}
   </FormDialog>;
 }
-export function saveBasic(profile: Profile, lang: Lang, values: Record<string, string>): Profile {
+function saveBasic(profile: Profile, lang: Lang, values: Record<string, string>): Profile {
   const now = normalizeProfile(profile); let { fields } = now;
   for (const [key, value] of Object.entries(values)) {
-    const own = key === 'phone' || key === 'email' ? 'shared' : lang; const id = `${own}.basic.0.${key}`;
+    const own = isSharedField('basic', key) ? 'shared' : lang; const id = `${own}.basic.0.${key}`;
     const there = fields.find(field => field.section === 'basic' && field.key === key && field.lang === own);
     fields = !value ? fields.filter(field => field !== there) : there ? fields.map(field => field === there ? { ...field, value, userEdited: true } : field)
       : [...fields, { id, section: 'basic', index: 0, key, value, lang: own, quote: '', userEdited: true }];

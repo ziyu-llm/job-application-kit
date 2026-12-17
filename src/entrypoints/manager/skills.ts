@@ -40,9 +40,12 @@ export function removeSkill(value: string, item: SkillItem): string {
 /** 加在最后一行后面；最后一行是整句话就另起一行。已经有的不重复加 */
 export function addSkills(value: string, typed: string, lang: 'zh' | 'en'): string {
   const groups = skillGroups(value); const there = new Set(groups.flatMap((g) => g.items.map((i) => i.text.toLowerCase())));
-  const more = skillGroups(typed).flatMap((g) => g.items.map((i) => i.text)).filter((t) => { const k = t.toLowerCase(); if (there.has(k)) return false; there.add(k); return true; });
-  if (!more.length) return value;
   const sep = lang === 'zh' ? '、' : ', '; const last = groups.at(-1);
+  const fresh = skillGroups(typed).map((g) => ({ label: g.label, items: g.items.map((i) => i.text).filter((t) => { const k = t.toLowerCase(); if (there.has(k)) return false; there.add(k); return true; }) })).filter((g) => g.items.length);
+  // 写了分类的（工具：Git）自己一行
+  if (fresh.some((g) => g.label)) return [value.trimEnd(), ...fresh.map((g) => g.label + (/[a-z]:$/i.test(g.label) ? ' ' : '') + g.items.join(sep))].filter(Boolean).join('\n');
+  const more = fresh.flatMap((g) => g.items);
+  if (!more.length) return value;
   if (!last) return more.join(sep);
   const sentence = last.items.length === 1 && last.items[0]!.text.length > 24;
   return `${value.trimEnd()}${sentence ? '\n' : sep}${more.join(sep)}`;

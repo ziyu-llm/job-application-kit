@@ -44,7 +44,7 @@ export function ResumeFileCard({ profile, lang, progress, problem, actions, onCh
     {resume && dialog === 'text' && <Dialog title="核对简历原文" wide outsideCloses onClose={() => setDialog(undefined)}><pre>{resume.text}</pre></Dialog>}
     {dialog === 'paste' && <FormDialog title={`粘贴${language}简历`} submit="开始识别" dirty={!!pasted.trim()} disabled={!pasted.trim()} onClose={() => setDialog(undefined)} onSave={async () => { actions.paste(pasted); setPasted(''); return true; }}>
       <label className="fd w2"><span>简历全文</span><textarea aria-label={`粘贴${language}原文`} autoFocus rows={12} value={pasted} onChange={event => setPasted(event.target.value)} /></label></FormDialog>}
-    {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">删除后无法恢复。手动添加的内容、电话、邮箱和链接不受影响。</p>
+    {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">删除后无法恢复。手动添加或修改过的条目会整条保留，电话、邮箱和链接不受影响。</p>
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn big2" onClick={() => remove(true)}>文件和识别出的内容</button><button type="button" className="btn pri big2" onClick={() => remove(false)}>仅删除文件</button></div></Dialog>}
   </section>;
 }
@@ -72,16 +72,19 @@ export function UnrecognizedCard({ profile, lang, lines, onAdd, onIgnore }: { pr
 }
 
 const CHOICES: Record<Difference['kind'], [use: string, keep: string]> = { new: ['添加', '不添加'], changed: ['用新的', '保留现有'], missing: ['删除', '保留现有'] };
-export function ReviewDialog({ review, onConfirm, onCancel }: { review: ResumeReview; onConfirm: (picks: Record<string, boolean>) => Promise<void>; onCancel: () => void }) {
+export function ReviewDialog({ review, onConfirm, onCancel }: { review: ResumeReview; onConfirm: (picks: Record<string, boolean>) => Promise<string | null>; onCancel: () => void }) {
   const { differences } = review;
   const [picks, setPicks] = useState(() => Object.fromEntries(differences.map(one => [one.id, one.use])));
-  const [saving, setSaving] = useState(false);
-  return <Dialog title={`新简历与现有资料有 ${differences.length} 处不同`} className="review" onClose={onCancel}>
+  const [saving, setSaving] = useState(false); const [asking, setAsking] = useState(false); const [error, setError] = useState('');
+  async function confirm() { setSaving(true); setError(''); const problem = await onConfirm(picks); setSaving(false); if (problem) setError(problem); }
+  return <Dialog title={`新简历与现有资料有 ${differences.length} 处不同`} className="review" onClose={() => setAsking(true)}>
     <div className="dfs">{differences.map(one => { const label = one.key ? fieldLabel(one.section, one.key) : one.section === 'basic' ? '' : SECTIONS[one.section].title; const name = [one.title, label].filter((part, index, all) => part && all.indexOf(part) === index).join('，');
       return <div className="df" key={one.id} role="group" aria-label={name}><div><b>{name}</b>
         {one.kind === 'changed' && <><p><span>现有</span>{one.now || '未填写'}</p><p><span>新简历</span>{one.next}</p></>}
         {one.kind === 'new' && <p><span>新增</span>{one.next}</p>}{one.kind === 'missing' && <p><span>新简历中没有</span>{one.now}</p>}</div>
         <div className="seg">{CHOICES[one.kind].map((text, index) => <button type="button" key={text} aria-pressed={picks[one.id] === (index === 0)} onClick={() => setPicks(now => ({ ...now, [one.id]: index === 0 }))}>{text}</button>)}</div></div>; })}</div>
-    <div className="acts"><button type="button" className="btn big2" onClick={onCancel}>{review.first ? '全部保留现有' : '取消'}</button><button type="button" className="btn pri big2" disabled={saving} onClick={() => { setSaving(true); void onConfirm(picks); }}>更新资料</button></div>
+    {error && <p role="alert" className="fail">{error}</p>}
+    <div className="acts">{asking ? <><span className="ask" role="alert">资料尚未更新，放弃后需重新识别</span><button type="button" className="btn big2" onClick={onCancel}>放弃</button><button type="button" className="btn pri big2" autoFocus onClick={() => setAsking(false)}>继续核对</button></>
+      : <><button type="button" className="btn big2" onClick={onCancel}>{review.first ? '全部保留现有' : '取消'}</button><button type="button" className="btn pri big2" disabled={saving} onClick={() => void confirm()}>更新资料</button></>}</div>
   </Dialog>;
 }

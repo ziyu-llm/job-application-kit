@@ -70,7 +70,7 @@ describe('读回来逐字一样', () => {
   });
 
   it('邮箱、网址点得开', async () => {
-    const got = await read(typeset(typstDoc(resume('zh', { contact: ['电话：136-0000-8192', '邮箱：a.b@example.com', '苏州', 'github.com/ruolan-example'], sections: [{ section: 'project', title: '项目经历', items: [{ kind: 'text', text: 'https://p.example.com/x?a=1', fieldIds: [] }, { kind: 'text', text: 'Node.js、Vue.js', fieldIds: [] }] }] }))));
+    const got = await read(typeset(typstDoc(resume('zh', { contact: ['电话：136-0000-8192', '邮箱：a.b@example.com', '苏州', 'github.com/ruolan-example'], sections: [{ section: 'project', title: '项目经历', items: [{ kind: 'text', text: 'https://p.example.com/x?a=1', fieldIds: [] }, { kind: 'text', text: 'Node.js、Vue.js', fieldIds: [] }, { kind: 'text', text: 'Node.js', fieldIds: [] }] }] }))));
     expect([...new Set(got.links)]).toEqual(['mailto:a.b@example.com', 'https://github.com/ruolan-example', 'https://p.example.com/x?a=1']);
   });
 

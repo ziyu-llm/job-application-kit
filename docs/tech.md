@@ -87,7 +87,7 @@ interface CompanyPack {
 **旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
 
 **简历以条目为准**（v0.3 任务单 15，ADR 0010）：资料还是扁平的 `profile.fields`，`section` + `index` 相同的是一条；手动加的一条另有 `entry` 编号。
-- `contracts/entries.ts`：`readProfile()` 用 `normalizeProfile` 把旧的几项读成条目；填网申、旧界面用 `legacyView` 换算回原来的几项（只能读，不能存），改这几项用 `setLegacyValue`。
+- `contracts/entries.ts`：`readProfile()` 用 `normalizeProfile` 把旧的几项读成条目；填网申、旧界面用 `legacyView` 换算回原来的几项（只能读，不能存），改一条用 `saveEntry`，导入和更换简历用 `manager/resume-merge.ts`。
 - `contracts/resume-doc.ts`：条目拼成简历只有 `composeResume` 一份拼法。判断有没有简历可用 `hasResume`，取文字用 `resumeText`，不要直接读 `resumes[lang].text`。改动清单对照哪份文字用 `tailoringBase`，显示出处用 `citationSources`。
 - 两个页面各加一条会撞同一个位置，合并时由 `separateEntries` 排开，另一页再存时 `followMoves` 跟上新位置。
 

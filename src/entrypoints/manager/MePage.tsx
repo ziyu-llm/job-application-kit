@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   countByUnit, descriptionLines, entryToRemove, FORM_INFO_LABELS, linkKind, normalizeProfile, notRecognized, ownEntries, putBackFields, thoughtLabel, unrecognizedLines,
-  type DeepNote, type Entry, type Lang, type ManagerRoute, type Profile,
+  type DeepNote, type Entry, type Lang, type ManagerRoute, type Profile, LINK_NAMES,
 } from '../../contracts';
 import { Icon, type IconName } from '../../ui/Icon';
 import { infoKeys } from './FormInfoPanel';
@@ -26,7 +26,7 @@ interface Props {
   progress: string | null;
   problem?: ResumeProblem;
   review?: ResumeReview;
-  onReview: (picks: Record<string, boolean>) => Promise<void>;
+  onReview: (picks: Record<string, boolean>) => Promise<string | null>;
   onReviewCancel: () => void;
   actions: ResumeActions;
   /** 删掉的内容带「撤销」。restore 把删掉的放回当时本机的资料里 */
@@ -40,7 +40,7 @@ const CARDS: readonly { id: CardId; title: string }[] = [
 ];
 const SPOT: Partial<Record<ManagerRoute['page'], CardId>> = { form: 'info', thoughts: 'thoughts', deep: 'deep' };
 const jump = (id: CardId) => document.getElementById(`me-${id}`)?.scrollIntoView?.({ block: 'start' });
-const KIND_NAMES = { github: 'GitHub', linkedin: 'LinkedIn', website: '个人网站', other: '链接' };
+const KIND_NAMES = { ...LINK_NAMES, other: '链接' };
 /** 放回原来的位置；已经有了就不重复放 */
 const putBack = <T extends { id: string }>(list: readonly T[], item: T, index: number) => list.some(other => other.id === item.id) ? [...list] : list.toSpliced(index, 0, item);
 
@@ -66,7 +66,7 @@ export function MePage({ route, lang, profile: saved, save: saveNow, link, navig
     const n = id === 'skill' ? skills.flatMap(field => skillGroups(field.value).flatMap(group => group.items)).length : id === 'thoughts' ? thoughts.length : id === 'deep' ? profile.deepNotes.length : entries(id).length;
     return n ? String(n) : '';
   };
-  const saved_ = (id: string) => setFlash({ id, at: Date.now() });
+  const flashCard = (id: string) => setFlash({ id, at: Date.now() });
   const open = (next: Editing) => setEditing(next);
   const close = () => setEditing(undefined);
 
@@ -95,8 +95,8 @@ export function MePage({ route, lang, profile: saved, save: saveNow, link, navig
   }
 
   const tab = (label: string, to: Lang) => <a {...link({ page: 'resume', lang: to })} aria-current={lang === to ? 'page' : undefined}>{label}</a>;
-  const card = (id: string, title: string, add: Editing | undefined, addLabel: string, body: ReactNode, icon: IconName = 'plus') => <section className={`tile${flash?.id === id ? ' flash' : ''}`} id={`me-${id}`} aria-label={title} key={flash?.id === id ? `${id}.${flash.at}` : id}>
-    <div className="sh"><h3>{title}</h3>{body && add && <RoundButton icon={icon} label={addLabel} onClick={() => open(add)} />}</div>
+  const card = (id: string, title: string, add: Editing | undefined, addLabel: string, body: ReactNode, icon: IconName = 'plus', more?: ReactNode) => <section className={`tile${flash?.id === id ? ' flash' : ''}`} id={`me-${id}`} aria-label={title} key={flash?.id === id ? `${id}.${flash.at}` : id}>
+    <div className="sh"><h3>{title}</h3>{body && add && <RoundButton icon={icon} label={addLabel} onClick={() => open(add)} />}{body && more}</div>
     {body || (add && <button type="button" className="addr" onClick={() => open(add)}><Icon name="plus" />{addLabel}</button>)}</section>;
   const entryCard = (section: Exclude<EntrySection, 'intro' | 'skill'>) => {
     const list = entries(section); const spec = SECTIONS[section];
@@ -119,7 +119,7 @@ export function MePage({ route, lang, profile: saved, save: saveNow, link, navig
       <div className="cards">
         <ResumeFileCard key={lang} profile={profile} lang={lang} progress={progress} problem={problem} actions={actions} onChange={next => void saveNow(() => next)} navigate={navigate} />
         <UnrecognizedCard profile={profile} lang={lang} lines={lines} onAdd={open} onIgnore={gone => void ignore(gone)} />
-        {card('intro', '个人简介', { kind: 'entry', section: 'intro', entry: intro }, summary ? '修改个人简介' : '添加个人简介', summary && <p className="tx">{summary}</p>, 'pen')}
+        {card('intro', '个人简介', { kind: 'entry', section: 'intro', entry: intro }, summary ? '修改个人简介' : '添加个人简介', summary && <p className="tx">{summary}</p>, 'pen', intro && <RoundButton icon="del" label="删除个人简介" onClick={() => void removeEntry(intro, '个人简介')} />)}
         {entryCard('education')}{entryCard('experience')}{entryCard('project')}
         {card('skill', '技能', skills.length ? { kind: 'entry', section: 'skill', entry: entries('skill')[0] } : undefined, '修改技能', <Skills lang={lang} fields={skills} onRemove={editSkills}
           onAdd={text => save(latest => { const now = latest.fields.find(field => field.id === skills[0]?.id); return now ? { ...latest, fields: latest.fields.map(field => field === now ? { ...field, value: addSkills(field.value, text, lang), userEdited: true } : field) } : addFirstSkill(latest, lang, text); })} />, 'pen')}
@@ -131,7 +131,7 @@ export function MePage({ route, lang, profile: saved, save: saveNow, link, navig
         {lang === 'zh' && card('deep', '深度履历', { kind: 'deep' }, '添加一段深度履历', profile.deepNotes.length > 0 && profile.deepNotes.map(note => { const name = note.title || '未命名的经历';
           return <Item key={note.id} icon="deep" name={name} time={note.period} sub={[note.org, note.techStack.join('、')].filter(Boolean).join('，')} body={<NoteBody note={note} />} onEdit={() => open({ kind: 'deep', note })} onRemove={() => void removeItem('deepNotes', note, name)} />; }))}
       </div></div></fieldset>
-    {editing && <ProfileDialog editing={editing} lang={lang} profile={profile} save={save} onClose={close} onSaved={() => saved_(editing.kind === 'entry' ? editing.section : editing.kind === 'thought' ? 'thoughts' : editing.kind)} />}
+    {editing && <ProfileDialog editing={editing} lang={lang} profile={profile} save={save} onClose={close} onSaved={() => flashCard(editing.kind === 'entry' ? editing.section : editing.kind === 'thought' ? 'thoughts' : editing.kind)} />}
     {review && review.lang === lang && <ReviewDialog review={review} onConfirm={onReview} onCancel={onReviewCancel} />}
   </section>;
 }

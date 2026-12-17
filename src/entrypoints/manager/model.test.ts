@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { pivot } from '../../../tests/fixtures/personas/pivot';
-import { addEntry, entriesIn, entryToRemove, inOrder, monthNumber, ownEntries, profileToSources, putBackFields, resumeText, saveEntry, type Lang, type Profile, type ProfileField } from '../../contracts';
-import { deleteResume } from './model';
+import { addEntry, entriesIn, entryToRemove, inOrder, monthNumber, ownEntries, profileToSources, putBackFields, resumeText, saveEntry, type Lang, type Profile, type ProfileField, type ResumeDoc } from '../../contracts';
+import { deleteResume, sameResumeText } from './model';
 import { compareResume, mergeResume } from './resume-merge';
 import { addSkills, removeSkill, skillGroups } from './skills';
 
@@ -119,4 +119,59 @@ it.each(['zh', 'en'] as const)('删除 %s 简历：只删文件时内容都在�
   const file = deleteResume(p, lang, false); expect(file.resumes[lang]).toBeUndefined(); expect(file.fields).toEqual(p.fields);
   const all = deleteResume(p, lang, true); expect(all.resumes[lang]).toBeUndefined();
   expect(all.fields).toEqual(p.fields.filter(f => f.lang !== lang || f.entry)); expect(all.thoughts).toEqual(eng.thoughts); expect(all.deepNotes).toEqual(eng.deepNotes);
+});
+
+describe('手动写的不丢、不重复（任务单 16 审查）', () => {
+  const none: Profile = { resumes: {}, fields: [], thoughts: [], deepNotes: [] };
+  const doc = (text: string): ResumeDoc => ({ lang: 'zh', text, origin: 'paste', warnings: [], importedAt: text });
+  const f = (section: ProfileField['section'], index: number, values: Record<string, string>, lang: ProfileField['lang'] = 'zh'): ProfileField[] =>
+    Object.entries(values).map(([key, value]) => ({ id: `${lang}.${section}.${index}.${key}`, section, index, key, value, quote: value, lang }));
+  const text = (fields: ProfileField[]) => doc(fields.map(x => x.value).join('\n'));
+  const load = (fields: ProfileField[], saved = none) => mergeResume(saved, text(fields), fields);
+  const defaults = (p: Profile, fields: ProfileField[]) => mergeResume(p, text(fields), fields, Object.fromEntries(compareResume(p, text(fields), fields).map(d => [d.id, d.use])));
+  const all = (p: Profile, section: ProfileField['section'], key: string) => ownEntries(p.fields, section, 'zh').map(e => e.fields.find(x => x.key === key)?.value);
+  const job = { company: '云帆智能', title: '算法实习生', start: '2025.07', end: '2025.10' };
+
+  it('手打的技能：导入、更换都在；选用新的也不丢手打的', () => {
+    const p = load(f('skill', 0, { skills: 'Python、SQL' }), addEntry(none, 'skill', 'zh', { skills: '剪辑、摄影' }));
+    const next = f('skill', 0, { skills: 'Python、SQL、Go' });
+    expect(all(defaults(p, next), 'skill', 'skills')[0]).toContain('摄影');
+    const [asked] = compareResume(p, text(next), next); const used = mergeResume(p, text(next), next, { [asked!.id]: true });
+    expect(all(used, 'skill', 'skills')[0]).toBe('Python、SQL、Go\n剪辑、摄影');
+  });
+  it('连内容一起删：手动加过、改过的条目整条留着', () => {
+    let p = addEntry(none, 'experience', 'zh', { company: '云帆智能', description: '自己写的一句' });
+    p = load([...f('experience', 0, job), ...f('experience', 1, { company: '雾岭数据', start: '2024.01' })], p);
+    const left = deleteResume(p, 'zh', true); expect(all(left, 'experience', 'company')).toEqual(['云帆智能']); expect(all(left, 'experience', 'description')).toEqual(['自己写的一句']); expect(all(left, 'experience', 'title')).toEqual(['算法实习生']);
+  });
+  it.each([
+    ['另一份工作', { ...job, title: '产品经理', start: '2026.07', end: '2026.10' }, 2], ['同一职位第二次去', { ...job, start: '2026.07', end: '2026.10' }, 2],
+    ['只改了开始时间', { ...job, start: '2025.06' }, 1], ['只改了职位', { ...job, title: '算法工程实习生' }, 1],
+  ])('更换，同一家公司：%s', (_name, changed, count) => {
+    const next = defaults(load(f('experience', 0, job)), f('experience', 0, changed)); expect(all(next, 'experience', 'company')).toHaveLength(count);
+    expect(all(next, 'experience', 'start')).toContain(changed.start); if (count === 2) expect(all(next, 'experience', 'start')).toContain('2025.07');
+  });
+  it('2025.7 和 2025.07 是同一个月：不重复，也不问', () => {
+    const p = addEntry(none, 'experience', 'zh', { ...job, start: '2025.7' }); const found = f('experience', 0, job);
+    expect(compareResume(p, text(found), found)).toEqual([]); expect(all(load(found, p), 'experience', 'company')).toHaveLength(1);
+  });
+  it('只删文件后再传改过时间的一份：问，不多出一条', () => {
+    const p = deleteResume(load(f('experience', 0, job)), 'zh', false); const found = f('experience', 0, { ...job, start: '2025.06' });
+    expect(compareResume(p, text(found), found).map(d => [d.key, d.use])).toEqual([['start', false]]); expect(all(load(found, p), 'experience', 'company')).toHaveLength(1);
+  });
+  it('改过描述，新简历把原来那句写短了：列出来', () => {
+    const p = load(f('experience', 0, { ...job, description: '搭建评测流程，并写了周报' })); const edited = saveEntry(p, ownEntries(p.fields, 'experience', 'zh')[0]!, 'zh', { description: '我改的' });
+    const found = f('experience', 0, { ...job, description: '搭建评测流程' });
+    expect(compareResume(edited, text(found), found)).toMatchObject([{ key: 'description', now: '我改的', next: '搭建评测流程', use: false }]);
+  });
+  it('新简历里没有了城市、链接、项目链接：列出来，默认留着', () => {
+    const name = [...f('basic', 0, { name: '许若澜' }), ...f('project', 0, { name: '抽样工具' })];
+    const p = load([...name, ...f('basic', 0, { city: '苏州' }), ...f('link', 0, { url: 'github.com/x' }, 'shared'), ...f('project', 0, { link: 'p.example.com' }, 'shared')]);
+    expect(compareResume(p, text(name), name).map(d => [d.kind, d.now, d.use])).toEqual([['missing', '苏州', false], ['missing', 'p.example.com', false], ['missing', 'github.com/x', false]]);
+  });
+  it('文字一样：顺序不同算一样；数字、说法换了位置不算', () => {
+    expect(sameResumeText('甲公司 2024.10\n负责评测', '负责评测\n甲公司\n2024.10')).toBe(true);
+    expect(sameResumeText('GPA 3.86 2024.10', 'GPA 3.68 2024.01')).toBe(false); expect(sameResumeText('负责甲，参与乙', '参与甲，负责乙')).toBe(false);
+  });
+  it('加技能时写了分类，分类留着', () => expect(addSkills('Python', '工具：Git、python', 'zh')).toBe('Python\n工具：Git'));
 });

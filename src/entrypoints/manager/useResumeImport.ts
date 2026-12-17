@@ -98,12 +98,12 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
       const now = await readProfile(); const resume = now.resumes[lang]; if (!resume) return;
       await (notRecognized(now, lang) ? fill(resume) : compare(resume));
     }),
-    /** 用户选完了 */
-    confirm: async (picks: Record<string, boolean>) => {
-      const now = review; if (!now || working.current) return;
+    /** 用户选完了。没存成返回原因，弹窗留着能再试，识别不用重来 */
+    confirm: async (picks: Record<string, boolean>): Promise<string | null> => {
+      const now = review; if (!now || working.current) return null;
       working.current = true;
-      try { if (await apply(now, picks)) { setReview(undefined); setNotice('资料已更新。'); } }
-      catch (problem) { setReview(undefined); setProblems(all => ({ ...all, [now.lang]: { text: errorText(problem) } })); }
+      try { if (!await apply(now, picks)) return '保存失败，请重试。'; setReview(undefined); setNotice('资料已更新。'); return null; }
+      catch (problem) { return errorText(problem); }
       finally { working.current = false; }
     },
     cancel: () => setReview(undefined),

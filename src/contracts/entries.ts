@@ -17,7 +17,7 @@ export function linkKind(name: string, url: string): LinkKind {
   if (/github(?!\.io)/i.test(url)) return 'github';
   return PLATFORMS.test(url) ? 'other' : 'website';
 }
-const LINK_NAMES: Record<Exclude<LinkKind, 'other'>, string> = { github: 'GitHub', linkedin: 'LinkedIn', website: '个人网站' };
+export const LINK_NAMES: Record<Exclude<LinkKind, 'other'>, string> = { github: 'GitHub', linkedin: 'LinkedIn', website: '个人网站' };
 /** 比较两个网址是不是同一个 */
 export const bareUrl = (url: string) => url.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
 
@@ -37,7 +37,7 @@ export function entriesIn(fields: readonly ProfileField[], section: FieldSection
 const nextIndex = (fields: readonly ProfileField[], section: FieldSection, lang: ProfileField['lang']) =>
   Math.max(-1, ...fields.filter((f) => f.section === section && (f.lang === lang || f.lang === 'shared' || lang === 'shared')).map((f) => f.index)) + 1;
 
-const newTag = () => crypto.randomUUID().slice(0, 8);
+export const newTag = () => crypto.randomUUID().slice(0, 8);
 /** 用户手动加一条。放在这一类最后；entry 是这一条自己的编号，两个页面同时各加一条也分得开 */
 export function addEntry(profile: Profile, section: FieldSection, lang: Lang, values: Record<string, string>): Profile {
   const now = normalizeProfile(profile); const entry = newTag();
@@ -100,6 +100,8 @@ export function monthNumber(text: string): number {
   const name = MONTHS.findIndex((m) => new RegExp(`\\b${m}`, 'i').test(text)) + 1;
   return Number(year[0]) * 100 + (name || Number(/^\D{1,3}(\d{1,2})(?!\d)/.exec(text.slice(year.index + 4))?.[1] ?? 0));
 }
+/** 「2025.7」和「2025.07」是同一个时间 */
+export const sameTime = (a: string, b: string) => sameWords(a, b) || (monthNumber(a) % 100 > 0 && monthNumber(a) === monthNumber(b));
 /**
  * 经历的显示顺序：简历里原来的先后不动；后来加的（有自己编号的）按开始时间插进去，新的在前；没写时间的，手动加的放最后，简历里来的跟在它前一条后面。
  */
@@ -249,7 +251,7 @@ export function isSameEntry(mine: Entry, found: Entry): boolean {
   }
   if (mine.section === 'language') return valueOf(mine, 'name') ? agree(both('name')) : !MOTHER_TONGUE.test(valueOf(found, 'name'));
   const [name, detail] = SAME_BY[mine.section]!; const [a, b] = both(name); const start = both('start');
-  return sameWords(a, b) && (start[0] && start[1] ? sameWords(...start) : agree(both(detail)));
+  return sameWords(a, b) && (start[0] && start[1] ? sameTime(...start) : agree(both(detail)));
 }
 // ---------- 有没有可用的简历 ----------
 
