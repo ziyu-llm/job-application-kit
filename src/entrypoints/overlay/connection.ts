@@ -16,6 +16,8 @@ export interface PanelConnection {
   /** 标签页切换、导航、当前页主动发 PAGE_LANG 时，重新读取当前网页语言。 */
   subscribe(onPageChange: () => void): () => void;
 }
+/** 插件重新加载以后，旧浮窗里 browser.* 一调就同步抛错（Extension context invalidated），会记进插件的 Errors 页 */
+export function safely(call: () => Promise<unknown>): void { try { void call().catch(() => {}); } catch { /* 插件已经重新加载，这个浮窗马上会被收掉 */ } }
 /** 网页打开多久还没加载完，就不再等（毫秒） */
 const SETTLE_FOR = 3_000;
 const injecting = new Map<number, Promise<unknown>>();

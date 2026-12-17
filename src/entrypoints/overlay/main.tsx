@@ -14,4 +14,8 @@ if (hello?.ok) {
   const root = document.getElementById('root')!;
   createRoot(root).render(<Overlay tabId={hello.tabId} />);
   guardClicks(root);
+  // 插件重新加载以后这一页就失效了；网页那边的外壳要等计时器（后台标签页里一分钟一次）才收掉它。
+  // 鼠标一移进来、一按键就叫外壳马上看一次（外壳自己判断插件还在不在，网页冒充这句也没用）
+  const stale = () => { try { return !browser.runtime?.id; } catch { return true; } };
+  for (const type of ['pointerover', 'pointerdown', 'keydown', 'focus'] as const) window.addEventListener(type, () => { if (stale()) window.parent.postMessage({ intoai: 'recheck' }, '*'); }, true);
 }

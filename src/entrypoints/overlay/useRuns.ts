@@ -21,7 +21,7 @@ export function useRuns(read: () => Promise<Runs>, watch: (changed: () => void) 
       const failed = () => { setAsked(null); setLost(id); };
       setAsked(id); setLost(null);
       clearTimeout(giveUp.current); giveUp.current = setTimeout(failed, 5000);
-      browser.runtime.sendMessage(message).catch(failed);
+      try { browser.runtime.sendMessage(message).catch(failed); } catch { failed(); }
     },
   };
 }

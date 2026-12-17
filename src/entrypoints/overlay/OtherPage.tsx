@@ -9,6 +9,7 @@ import { openApplyPage } from '../manager/openApply';
 import { fixFor } from '../manager/problem';
 import { useToday } from '../../ui/useToday';
 import type { OpenMain } from './Overlay';
+import { safely } from './connection';
 import { useStored } from './useStored';
 
 /** 最近更新、待办各列几个 */
@@ -43,7 +44,7 @@ function Feed({ openMain }: { openMain: OpenMain }) {
   if (!radar.value || !jobs.value || todos.value === undefined || !run.value) return <Loading />;
 
   const companies = RADAR_COMPANIES.filter(company => !radar.value!.off?.includes(company));
-  const check = () => { setAsked(true); void browser.runtime.sendMessage({ type: 'RADAR_CHECK' } satisfies OverlayMessage); };
+  const check = () => { setAsked(true); safely(() => browser.runtime.sendMessage({ type: 'RADAR_CHECK' } satisfies OverlayMessage)); };
   const rows = latestRows(radar.value, today);
   const error = run.value.error && <Trouble text={run.value.error} openMain={openMain} />;
 

@@ -271,7 +271,12 @@ async function fill() {
   tab = await openForm(); await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); check('没点提交', await tab.ev('window.submitted') === undefined);
   // 更新插件：旧浮窗收掉；同一个网页不刷新，再点图标照样能用
   // 用 runtime.reload() 的话，这个测试用的 Chrome 会把插件整个卸掉
-  await chrome.raw('Extensions.loadUnpacked', { path: join(chrome.work, 'ext') }); check('更新插件：旧浮窗自己收掉', !!await gone(tab)); await sleep(1500);
+  const shell = await tab.ev("(() => { const r = document.querySelector('intoai-overlay').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 60 }; })()");
+  await chrome.raw('Extensions.loadUnpacked', { path: join(chrome.work, 'ext') }); await sleep(200);
+  // 后台标签页里 2 秒一次的检查会被放慢到一分钟一次：鼠标一移进旧浮窗就得收掉，不然点上去会在插件的 Errors 页记一条「Extension context invalidated」
+  await tab.mouse('mouseMoved', 5, 5, 0); await tab.mouse('mouseMoved', shell.x, shell.y, 0); await sleep(300);
+  check('更新插件：鼠标一移进旧浮窗马上收掉，不等计时器', !await tab.ev("!!document.querySelector('intoai-overlay')"));
+  check('　　旧浮窗自己收掉', !!await gone(tab)); await sleep(1500);
   await front(tab); await tab.ev("document.getElementById('next').click()");
   const again = await until(async () => { await icon(tab); return shows(tab, '自动填写这一页', 4000); }, 12000);
   check('　　早先打开的网页不刷新，再点图标能用', !!again, await says(tab)); await click(tab, '自动填写这一页');

@@ -153,8 +153,13 @@ export function createHost(runtime: HostRuntime, repairs: number[] = []): Overla
     for (const type of ['blur', 'focusout'] as const) window.addEventListener(type, leaving, true);
     const unlisten = runtime.listen(listen);
     // 插件更新、重新加载以后，开着的浮窗已经失效，收掉
-    const pulse = setInterval(() => { if (!runtime.alive()) destroy(); }, 2000);
-    stops = [() => guard.disconnect(), () => page.disconnect(), () => window.removeEventListener('resize', place), () => window.removeEventListener('pageshow', back), () => window.removeEventListener('pointermove', onPage, true), () => window.removeEventListener('focusin', entering, true), () => { for (const type of ['blur', 'focusout'] as const) window.removeEventListener(type, leaving, true); }, unlisten, () => clearInterval(pulse)];
+    const recheck = () => { if (!runtime.alive()) destroy(); };
+    const pulse = setInterval(recheck, 2000);
+    // 后台标签页里计时器会被 Chrome 放慢到一分钟一次：切回这个标签页、浮窗那一页发现自己失效时马上再看一次，失效的浮窗点不到
+    // 鼠标在浮窗上时网页收不到事件，由浮窗那一页用 postMessage 叫一声
+    const nudged = (event: MessageEvent) => { if (event.source === frame?.contentWindow && (event.data as { intoai?: string } | null)?.intoai === 'recheck') recheck(); };
+    window.addEventListener('message', nudged); document.addEventListener('visibilitychange', recheck);
+    stops = [() => window.removeEventListener('message', nudged), () => document.removeEventListener('visibilitychange', recheck), () => guard.disconnect(), () => page.disconnect(), () => window.removeEventListener('resize', place), () => window.removeEventListener('pageshow', back), () => window.removeEventListener('pointermove', onPage, true), () => window.removeEventListener('focusin', entering, true), () => { for (const type of ['blur', 'focusout'] as const) window.removeEventListener(type, leaving, true); }, unlisten, () => clearInterval(pulse)];
   }
 
   return { open, isOpen: () => !!el?.isConnected, destroy, repairs };

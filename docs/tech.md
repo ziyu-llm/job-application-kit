@@ -85,6 +85,8 @@ interface CompanyPack {
 
 **已经开着的网页也要读得到（2026-12-11）**：Chrome 只给「装好、更新、重新加载插件之后」打开的网页自动放读取脚本（content script），在那之前就开着的网页里没有，浮窗问了没人答。所以问不到时，用 `scripting.executeScript` 把同一份脚本补放进去再问一次（`entrypoints/overlay/connection.ts`），用户不用刷新网页。为此 manifest 加了 `scripting` 权限，`host_permissions` 改成 `<all_urls>`；脚本本来就对 `<all_urls>` 生效，能访问的网站没有变多。只在浮窗开着、看到这个网页时补放，不会一装好就往所有标签页里放。
 
+**插件重新加载后旧浮窗要马上收掉（2026-12-17）**：网页里的外壳每 2 秒看一次插件还在不在，可后台标签页的计时器会被 Chrome 放慢到一分钟一次，切回来时旧浮窗还在，一点就在 Errors 页记一条 `Extension context invalidated`。所以外壳在切回标签页（`visibilitychange`）时也看一次；鼠标在浮窗上时网页收不到事件，由浮窗那一页发现自己失效后 `postMessage` 叫外壳看一次（外壳自己判断，网页冒充没用）。浮窗里直接调 `browser.*` 的按钮走 `safely`。`npm run try-overlay` 有这一条。
+
 **旧脚本停下时不能碰 `browser.runtime`（2026-12-11）**：在 `chrome://extensions` 点刷新后，网页里旧脚本的 `chrome.runtime` 会变成 `undefined`；补放的新脚本一启动就通知旧的停下，旧的这时再去 `removeListener` 就报错，记进插件的 Errors 页。所以旧脚本停下后靠 `ctx.isInvalid` 不做事，不去注销。测这类问题要用 `chrome.developerPrivate.reload`（和点刷新一样）并读 `getExtensionInfo().runtimeErrors`；DevTools 的 `Extensions.loadUnpacked` 重载后 `runtime` 还在，测不出来。
 
 **条目**（v0.3 任务单 15，ADR 0010；简历的部分被 ADR 0012 替换）：资料还是扁平的 `profile.fields`，`section` + `index` 相同的是一条；手动加的一条另有 `entry` 编号。

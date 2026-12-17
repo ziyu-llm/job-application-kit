@@ -5,7 +5,7 @@ import { looksLikeJobUrl } from '../../page/job-page';
 import { useTheme } from '../../ui/theme';
 import { readJobs, watchJobs } from '../../storage';
 import { seenFormSlot } from '../../storage/fill-tabs';
-import { pageConnection, type PanelConnection } from './connection';
+import { pageConnection, safely, type PanelConnection } from './connection';
 import { useFormWatch } from './form-watch';
 import { collectedOn, sameJd } from '../../storage/jobs';
 import { FillPage } from './FillPage';
@@ -21,7 +21,7 @@ import './overlay.css';
 export type OpenMain = (route: ManagerRoute) => { href: string; onClick: (event: MouseEvent) => void };
 export const mainUrl = (route: ManagerRoute) => browser.runtime.getURL('/manager.html') + managerHash(route);
 /** 主页面一律开在新标签页，正在看的网页不动 */
-const openMain: OpenMain = route => ({ href: mainUrl(route), onClick: event => { event.preventDefault(); void browser.tabs.create({ url: mainUrl(route) }); } });
+const openMain: OpenMain = route => ({ href: mainUrl(route), onClick: event => { event.preventDefault(); safely(() => browser.tabs.create({ url: mainUrl(route) })); } });
 
 /** 内容跟着网页变：网申页给自动填写，岗位页给一键收岗位和匹配度，其他网页给新岗位和待办 */
 function Content({ tabId, connection }: { tabId: number; connection: PanelConnection }) {
@@ -56,7 +56,7 @@ export function Overlay({ tabId, connection = pageConnection }: { tabId: number;
   const header = useRef<HTMLElement>(null); const body = useRef<HTMLDivElement>(null); const inner = useRef<HTMLDivElement>(null); const footer = useRef<HTMLElement>(null);
   /** 浏览器放大了几倍 */
   const zoom = useRef(1);
-  const tell = (message: OverlayMessage) => void browser.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => {});
+  const tell = (message: OverlayMessage) => safely(() => browser.tabs.sendMessage(tabId, message, { frameId: 0 }));
 
   useEffect(() => tell({ type: 'OVERLAY_THEME', theme }), [theme]);
   useEffect(() => {
@@ -110,7 +110,7 @@ export function Overlay({ tabId, connection = pageConnection }: { tabId: number;
   }
 
   return <aside className="pop" aria-label="IntoAI">
-    <header ref={header} onPointerDown={drag}><b>IntoAI</b><button type="button" className="ib" data-always aria-label="关闭" title="关闭" onClick={() => void browser.runtime.sendMessage({ type: 'OVERLAY_CLOSE' } satisfies OverlayMessage)}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></header>
+    <header ref={header} onPointerDown={drag}><b>IntoAI</b><button type="button" className="ib" data-always aria-label="关闭" title="关闭" onClick={() => safely(() => browser.runtime.sendMessage({ type: 'OVERLAY_CLOSE' } satisfies OverlayMessage))}><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></header>
     <div className="popb" ref={body}><div ref={inner}>
       {blocked && <p role="alert" className="warn blocked">浮窗被网页内容遮挡，暂时无法操作。</p>}
       <Content tabId={tabId} connection={connection} />
