@@ -4,6 +4,7 @@ import { algo } from '../../tests/fixtures/personas/algo';
 import { eng } from '../../tests/fixtures/personas/eng';
 import { data } from '../../tests/fixtures/personas/data';
 import { createEngine } from './index';
+import { NO_DIGITS_WARNING, pdfWarnings } from './resume';
 
 // Node has no Web Worker: let PDF.js use its real parser in its Node fallback.
 // Production still uses Vite's emitted worker URL from resume.ts.
@@ -66,6 +67,12 @@ describe('extractResumeText：真实虚构简历文件，不调用模型', () =>
     });
     expect(result.text).toContain('青禾数据');
     expect(result.text).not.toMatch(/[\u2e80-\u2fdf]/u);
+  });
+
+  it('PDF 里一个数字都读不出来（字体没带对照表，日期只剩「. - .」）时提醒换 Word，不去猜', () => {
+    expect(pdfWarnings('陈一\n北辰大学\n硕士，主修软件工程\n.-.\n- 共有  个注册学生')).toContain(NO_DIGITS_WARNING);
+    expect(pdfWarnings('陈一\n北辰大学 2024.09 - 2026.06')).not.toContain(NO_DIGITS_WARNING);
+    expect(pdfWarnings('Chen Yi\nNorth Star University ２０２４')).not.toContain(NO_DIGITS_WARNING);
   });
 
   it('扫描件返回可读的错误', async () => {

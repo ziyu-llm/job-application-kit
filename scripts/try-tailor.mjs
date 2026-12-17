@@ -24,6 +24,7 @@ const work = mkdtempSync(join(tmpdir(), 'intoai-tailor-')); const entry = join(w
 writeFileSync(entry, `import { composeResume } from '${root}/src/contracts'; import { pivot as data } from '${root}/tests/fixtures/personas/pivot';
 const lines = composeResume(data, 'zh').sections.flatMap(s => s.items).filter(i => i.kind === 'bullet').map(i => i.text);
 export { data as profile, lines }; export const en = composeResume(data, 'en').sections.flatMap(s => s.items).filter(i => i.kind === 'bullet').map(i => i.text);
+export { layoutDraft, layoutDraftZh } from '${root}/tests/fixtures/layout-draft';
 export const zhOnly = { ...data, resumes: { zh: data.resumes.zh }, fields: data.fields.filter(f => f.lang !== 'en') };`);
 const bundle = await build({ root, configFile: false, logLevel: 'error', build: { write: false, lib: { entry, formats: ['es'] } } });
 const seedFile = join(work, 'seed.mjs'); writeFileSync(seedFile, [bundle].flat()[0].output[0].code); const seed = await import(seedFile);
@@ -32,7 +33,7 @@ const [a, b, c] = seed.lines; const last = seed.lines.at(-1);
 const changes = [change(0, a, `新写法：${a}`, { suggestions: ['抽检的样本量。'] }), change(1, b, null), change(2, last, `改后：${last}`)];
 const tailoring = (list = changes, lang = 'zh') => ({ lang, createdAt: '2026-12-16T10:00:00Z', resumeImportedAt: '', perChange: true, basis: 'entries', changes: list });
 const job = (id, more = {}) => ({ id, company: '栖桐科技', role: 'AI 应用开发工程师', lang: 'zh', stage: 'applying', createdAt: '2026-12-10T00:00:00Z', jd: { id: `jd:${id}`, kind: 'jd', lang: 'zh', text: '负责大模型应用的效果评测。' }, interviewNotes: [], ...more });
-const jobs = [job('main', { tailoring: tailoring() }), job('blank'), job('en', { lang: 'en' }), job('en2', { lang: 'en' }), job('none', { tailoring: tailoring([]) }), job('old', { tailoring: tailoring([...changes, change(3, '早就删掉的一句', 'x')]) })];
+const jobs = [job('main', { tailoring: tailoring() }), job('blank'), job('en', { lang: 'en' }), job('en2', { lang: 'en' }), job('none', { tailoring: tailoring([]) }), job('layout', { lang: 'en', resumeDraft: seed.layoutDraft }), job('layoutzh', { resumeDraft: seed.layoutDraftZh }), job('old', { tailoring: tailoring([...changes, change(3, '早就删掉的一句', 'x')]) })];
 
 const chrome = await launch(join(root, '.output/chrome-mv3'), { theme: light ? 'light' : 'dark', profile: seed.profile, packs: jobs, settings: { apiKey: ['sk-ant-', 'x'.repeat(24)].join('') } }, { size: '1440,900', hosts: 'MAP * ~NOTFOUND' });
 try {
@@ -80,6 +81,19 @@ try {
     const paperHs = (got.length - 2) / 2; const pair = [...got.slice(0, 2 + titles.length), ...got.slice(2 + paperHs, 2 + paperHs + titles.length)];
     const off = want.map((w, i) => Math.abs(w.y - pair[i].y)); const left = Math.abs(want[2].x - pair[2].x);
     check(`${name}：纸面和 PDF 版式一样（姓名、联系方式、各段标题和标题下第一行的位置差 ≤ 1pt，左边距差 ≤ 0.5pt）`, titles.length > 1 && Math.max(...off) <= 1 && left <= 0.5, `PDF 第一页 ${titles.length} 个标题，位置差最多 ${Math.max(...off).toFixed(2)}pt，左边距差 ${left.toFixed(2)}pt${Math.max(...off) > 1 ? `；PDF ${want.map(g => g.y.toFixed(1))} 纸面 ${pair.map(g => g.y.toFixed(1))}` : ''}`);
+  };
+  // 经历标题行每一格（左边一两行，右边时间、地点）：PDF 里同样的字，基线差不超过 1pt；左边的左端、右边的右端差不超过 0.5pt
+  const sameHeads = async (name, bytes) => {
+    const pdf = await (await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).getPage(1); const H = pdf.view[3];
+    const items = (await pdf.getTextContent()).items.filter(i => i.str.trim()).map(i => ({ str: i.str.trim(), y: H - i.transform[5], x: i.transform[4], right: i.transform[4] + i.width }));
+    const cells = await page.ev("(() => { const a = document.querySelector('.a4').getBoundingClientRect(); const k = a.width / 595.28; return [...document.querySelectorAll('.a4 .r.en .e')].filter(e => e.textContent.trim()).map(e => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0'; e.prepend(m); const b = m.getBoundingClientRect(); m.remove(); const r = e.getBoundingClientRect(); return { text: e.textContent.trim(), right: !!e.closest('.rt'), y: (b.bottom - a.top) / k, x: (r.left - a.left) / k, end: (r.right - a.left) / k }; }); })()");
+    const bad = []; let n = 0;
+    for (const c of cells) {
+      const hit = items.find(i => i.str.startsWith(c.text) || c.text.startsWith(i.str)); if (!hit) { bad.push(`PDF 里没有「${c.text}」`); continue; } n++;
+      const dx = c.right ? Math.abs(hit.right - c.end) : Math.abs(hit.x - c.x); const dy = Math.abs(hit.y - c.y);
+      if (dy > 1 || dx > 0.5) bad.push(`「${c.text}」上下差 ${dy.toFixed(2)}pt、${c.right ? '右端' : '左端'}差 ${dx.toFixed(2)}pt`);
+    }
+    check(`${name}：经历标题行每一格（职位、公司、时间、地点）纸面和 PDF 位置一样`, n > 0 && !bad.length, bad.length ? bad.join('；') : `量了 ${n} 格`);
   };
   const paperText = () => page.ev("[...document.querySelectorAll('.a4 h2 .e, .a4 .ct .e, .a4 h4, .a4 .r .e, .a4 .r .sp')].map(e => e.textContent).join('')").then(t => t.replace(/[\s|•]+/g, ''));
 
@@ -131,11 +145,19 @@ try {
   await until(() => calls > 0); await sleep(500); check('连点生成，只调用一次', calls === 1, `${calls} 次`); await page.shot('13-generating'); mode = 'fail'; release(); check('生成失败：说明原因', !!await until(async () => (await page.text()).includes('无法连接 Claude'), 60000)); await page.shot('14-failed');
   await page.go('none'); check('没有建议', (await page.text()).includes('暂无修改建议')); await page.shot('15-no-suggestions'); await page.go('old'); check('对不上的说几条', (await page.text()).includes('有 1 条建议与现在的资料不符')); await page.shot('16-hidden');
   await page.go('en'); await page.shot('17-en'); const en = await exported('导出 PDF'); writeFileSync(join(out, 'export.en.pdf'), en.bytes); check('英文：PDF 和纸面逐字一样', await read(en.bytes) === await paperText()); await sameLayout('英文', en.bytes);
-  // 英文项目的职位清空：鼠标移上去整段不跳（PDF 里没有这一行），点进这一段才提示
+  // 照原简历摆的标题行：职位在上、公司和地点在下，学校和地点一行、学位和时间一行
+  await page.go('layout'); await page.shot('17b-layout'); const lay = await exported('导出 PDF'); writeFileSync(join(out, 'export.layout.pdf'), lay.bytes);
+  check('照原简历摆：PDF 和纸面逐字一样', await read(lay.bytes) === await paperText()); await sameLayout('照原简历摆', lay.bytes); await sameHeads('照原简历摆', lay.bytes);
+  await page.go('layoutzh'); await page.shot('17c-layout-zh'); const layZh = await exported('导出 PDF'); writeFileSync(join(out, 'export.layout-zh.pdf'), layZh.bytes);
+  check('照原简历摆（中文）：PDF 和纸面逐字一样', await read(layZh.bytes) === await paperText()); await sameLayout('照原简历摆（中文）', layZh.bytes); await sameHeads('照原简历摆（中文）', layZh.bytes);
+  await page.go('en');
+  // 英文项目的职位清空：鼠标移上去整段不跳、不出提示（PDF 里没有这一格），点进这一段才出「职位或专业」的提示。
+  // 原简历名称和职位同一行，所以提示也在同一行，不多占一行
   await page.ev("(() => { const e = [...document.querySelectorAll('.a4 .r.en .role')].at(-1); e.focus(); getSelection().selectAllChildren(e); })()"); await page.key('Backspace'); await page.ev('document.activeElement.blur()'); await sleep(200);
   const row = "[...document.querySelectorAll('.a4 .r.en')].at(-1)"; const tall = () => page.ev(`${row}.getBoundingClientRect().height`); const bare = await tall(); const box = await page.ev(`(() => { const r = ${row}.getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()`);
-  await page.mouse('mouseMoved', box[0], box[1], 0); await sleep(150); const hovered = await tall(); await page.ev(`${row}.querySelector('.org').focus()`); await sleep(100); const editing = await tall();
-  check("英文职位空着：鼠标移上去不跳，点进这一段才提示", hovered === bare && editing > bare, `${bare} → ${hovered} → ${editing}`); await page.key('z', 4); await sleep(700);
+  await page.mouse('mouseMoved', box[0], box[1], 0); await sleep(150); const hovered = await tall(); const shown = () => page.ev(`${row}.querySelector('.role').getBoundingClientRect().width > 0`); const hoverShown = await shown();
+  await page.ev(`${row}.querySelector('.org').focus()`); await sleep(100); const editing = await tall(); const editShown = await shown();
+  check("英文职位空着：鼠标移上去不跳，点进这一段才提示", hovered === bare && !hoverShown && editShown && editing === bare, `${bare} → ${hovered} → ${editing}，提示 ${hoverShown} → ${editShown}`); await page.key('z', 4); await sleep(700);
 
   // ---- 只用键盘
   await page.go('old'); const reach = async (name) => { for (let n = 0; n < 160; n++) { if (await page.ev(`document.activeElement.textContent.trim() === ${JSON.stringify(name)} || document.activeElement.getAttribute('aria-label') === ${JSON.stringify(name)}`)) return true; await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); } return false; };

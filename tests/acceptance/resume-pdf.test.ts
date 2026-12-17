@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { patchedCompiler, WASM_PATH } from '../../scripts/typst/compiler.mjs';
-import { composeResume, type ComposedResume, type Lang } from '../../src/contracts';
+import { composeResume, entryRows, type ComposedResume, type Lang, type ResumeLine } from '../../src/contracts';
 import { createResumePrinter } from '../../src/resume-pdf';
 import { missingGlyphs, typstDoc, type TypstDoc } from '../../src/resume-pdf/doc';
 import { createTypesetter, type CompilerModule } from '../../src/resume-pdf/typeset';
@@ -37,7 +37,12 @@ async function read(pdf: Uint8Array) {
   return { pages: doc.numPages, items, links, text };
 }
 /** 简历上该印出来的字，按顺序。空白不比：PDF 里没有换行和空格的位置之分 */
-const wanted = (r: ComposedResume) => [r.name, r.contact.join('|'), ...r.sections.flatMap((s) => [s.title, ...s.items.map((i) => (i.kind === 'entry' ? i.org + (i.sep && i.org && i.role ? i.sep : '') + i.role + i.date : `${i.kind === 'bullet' ? '•' : ''}${i.text}`))])].join('');
+/** 印出来的字，按读的先后：经历标题行一行一行读（左边、右边，再第二行） */
+const headText = (i: ResumeLine & { kind: 'entry' }, lang: Lang) => {
+  const { first, second, split, right } = entryRows(i, lang); const side = (keys: readonly ('date' | 'place')[]) => keys.map((k) => i[k] ?? '').join('');
+  return split ? i[first] + side(right[0]) + i[second] + side(right[1]) : i[first] + (i.sep && i.org && i.role ? i.sep : '') + i[second] + side(right[0]);
+};
+const wanted = (r: ComposedResume) => [r.name, r.contact.join('|'), ...r.sections.flatMap((s) => [s.title, ...s.items.map((i) => (i.kind === 'entry' ? headText(i, r.lang) : `${i.kind === 'bullet' ? '•' : ''}${i.text}`))])].join('');
 /** 竖线是联系方式之间的分隔，换行的地方不印 */
 const squash = (text: string) => text.replace(/[\s|]+/g, '');
 /** 不出界、不重叠 */

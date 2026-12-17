@@ -10,6 +10,10 @@ import { reflowPdfPage } from './pdf-reflow';
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const PDF_WARNING = 'PDF 的文字顺序可能乱，请逐项核对';
+/** 有的 PDF 字体没带「这个字形是哪个字」的对照，数字读出来是空的（日期剩下「. - .」）。读不出来就不猜，提醒换一份 */
+export const NO_DIGITS_WARNING = '这份 PDF 里的数字读不出来（日期、电话、成绩都会是空的），建议上传 Word 或直接粘贴文字';
+/** 读 PDF 后给用户的提示 */
+export const pdfWarnings = (text: string): string[] => [PDF_WARNING, ...(/[0-9０-９]/u.test(text) ? [] : [NO_DIGITS_WARNING])];
 const SCANNED_ERROR = '这个文件里几乎没有文字，可能是扫描件，请上传 Word 或直接粘贴文字';
 const DOCX_STYLE_NOTICE = /^(?:Unrecognised (?:paragraph|run) style:|An unrecognised element was ignored:)/iu;
 
@@ -64,7 +68,7 @@ export const extractResumeText: EngineApi['extractResumeText'] = async ({ data, 
         .map(({ message }) => message));
     } else {
       text = (await extractPdf(data)).trim();
-      warnings.push(PDF_WARNING);
+      warnings.push(...pdfWarnings(text));
     }
   } catch {
     throw new Error('无法读取这个文件，请检查文件是否损坏或加密；也可以上传 Word 或直接粘贴文字');

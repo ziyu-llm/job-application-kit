@@ -35,10 +35,12 @@ export const FILL_HINTS: Partial<Record<FillTargetKey, readonly string[]>> = {
   'education.degree': ['学历', '学位', 'degree', 'degree type', 'level of education'],
   'education.major': ['专业', '专业名称', 'major', 'field of study', 'area of study', 'discipline', 'concentration'],
   'education.gpa': ['gpa', '绩点', '平均分', 'grade point average'],
+  'education.location': ['学校所在地', '学校所在城市', '就读城市', 'school location'],
   'education.courses': ['主修课程', '课程', 'courses', 'coursework', 'relevant coursework'],
   'experience.company': ['公司', '公司名称', '单位', '工作单位', '实习单位', '实习公司', 'employer', 'employer name', 'company', 'company name', 'organization', 'organisation'],
   'experience.title': ['职位', '职位名称', '岗位', '岗位名称', '职务', '担任职务', 'job title', 'position', 'position title', 'title'],
   'experience.description': ['工作内容', '工作描述', '实习内容', '实习描述', '工作职责', '职责', 'job description', 'responsibilities', 'duties', 'description', 'describe your role'],
+  'experience.location': ['工作地点', '实习地点', '工作城市', '实习城市', 'work location', 'job location'],
   'experience.start': START_WORDS,
   'experience.end': END_WORDS,
   'project.name': ['项目名称', '项目名', 'project name', 'project title'],
@@ -227,7 +229,7 @@ const SECTION_LABELS: Record<FieldSection, string> = {
 const KEY_LABELS: Record<string, string> = {
   name: '姓名', phone: '电话', phoneCode: '电话区号', phoneType: '电话类型', socialPlatform: '社交平台', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
   school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程', note: '补充说明',
-  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', issuer: '颁发单位', date: '获奖时间', current: '目前在职',
+  company: '公司', title: '职位', location: '地点', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', issuer: '颁发单位', date: '获奖时间', current: '目前在职',
 };
 
 /** 每个目标给用户看的中文名，例如「实习经历 · 职位」「英文名（First name）」 */

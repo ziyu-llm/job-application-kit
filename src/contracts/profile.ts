@@ -22,12 +22,12 @@ export interface ResumeDoc {
 /** award 是证书和获奖；link 中英文共用一份 */
 export type FieldSection = 'basic' | 'intro' | 'education' | 'experience' | 'project' | 'skill' | 'award' | 'language' | 'link';
 
-/** 每个 section 允许的字段 key。basic 的 github、website 是旧数据，读的时候搬进 link（normalizeProfile） */
+/** 每个 section 允许的字段 key。location 是这段经历所在的城市（2026-12-17 加，简历上印在时间那一行，照原文）。basic 的 github、website 是旧数据，读的时候搬进 link（normalizeProfile） */
 export const FIELD_KEYS = {
   basic: ['name', 'phone', 'email', 'city', 'github', 'website'],
   intro: ['summary'],
-  education: ['school', 'degree', 'major', 'start', 'end', 'gpa', 'courses', 'note'],
-  experience: ['company', 'title', 'start', 'end', 'description'],
+  education: ['school', 'degree', 'major', 'start', 'end', 'location', 'gpa', 'courses', 'note'],
+  experience: ['company', 'title', 'start', 'end', 'location', 'description'],
   project: ['name', 'role', 'start', 'end', 'description', 'link'],
   skill: ['skills'],
   award: ['award', 'issuer', 'date'],

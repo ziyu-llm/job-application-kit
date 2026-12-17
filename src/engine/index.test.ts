@@ -77,8 +77,9 @@ describe('splitFields', () => {
       { section: 'experience', index: 0, key: 'description', value: '完成数据清洗', quote: '远帆科技 - 完成数据清洗' },
       { section: 'experience', index: 1, key: 'description', value: '搭建统计看板', quote: '完成数据清洗' },
     ] });
+    // 第二句模型给错了位置被丢掉，它紧跟在这段经历下面，又补回来（attachLeftovers）
     expect(await engine.splitFields(resume)).toMatchObject([
-      { value: '- 完成数据清洗', quote: '远帆科技\n- 完成数据清洗' },
+      { value: '- 完成数据清洗\n- 搭建统计看板', quote: '远帆科技\n- 完成数据清洗\n- 搭建统计看板' },
     ]);
   });
 

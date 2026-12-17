@@ -147,8 +147,8 @@ const Lines = ({ text }: { text: string }) => { const lines = descriptionLines(t
 function look(entry: Entry): { time?: string; sub?: string; body?: ReactNode } {
   const time = [part(entry, 'start'), part(entry, 'end')].filter(Boolean).join(' – '); const join = (...keys: string[]) => keys.map(key => part(entry, key)).filter(Boolean).join('，');
   switch (entry.section) {
-    case 'education': return { time, sub: [join('major', 'degree'), part(entry, 'gpa') && `绩点 ${part(entry, 'gpa')}`].filter(Boolean).join('，'), body: <>{part(entry, 'courses') && <p className="tx">主修课程：{part(entry, 'courses')}</p>}<Lines text={part(entry, 'note')} /></> };
-    case 'experience': return { time, sub: part(entry, 'title'), body: <Lines text={part(entry, 'description')} /> };
+    case 'education': return { time, sub: [join('major', 'degree'), part(entry, 'location'), part(entry, 'gpa') && `绩点 ${part(entry, 'gpa')}`].filter(Boolean).join('，'), body: <>{part(entry, 'courses') && <p className="tx">主修课程：{part(entry, 'courses')}</p>}<Lines text={part(entry, 'note')} /></> };
+    case 'experience': return { time, sub: join('title', 'location'), body: <Lines text={part(entry, 'description')} /> };
     case 'project': return { time, sub: part(entry, 'role'), body: <>{part(entry, 'link') && <Url text={part(entry, 'link')} />}<Lines text={part(entry, 'description')} /></> };
     case 'award': return { time: part(entry, 'date'), sub: part(entry, 'issuer') };
     case 'language': return { sub: join('level', 'score') };

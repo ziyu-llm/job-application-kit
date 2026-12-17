@@ -38,7 +38,8 @@ const copy = <T>(value: T): T => structuredClone(value);
 /** 会印在简历上的内容的指纹。只用来比变没变。各段按平常的先后算：只是改成照原文的先后排，不算资料变了 */
 export function paperBasis(profile: Profile, lang: Lang): string {
   const resume = composeResume(profile, lang); let hash = 5381;
-  const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+  // 段标题照原简历的叫法（2026-12-17），只是写法，不算资料变了
+  const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section)).map((s) => ({ ...s, title: s.section }));
   for (const char of composedText({ ...resume, sections })) hash = (Math.imul(hash, 33) ^ char.codePointAt(0)!) >>> 0;
   return hash.toString(36);
 }
@@ -53,10 +54,13 @@ const same = (a: unknown, b: unknown) => a === b || stableText(a) === stableText
 const allLines = (doc: PaperDoc) => doc.sections.flatMap((s) => s.items);
 const sectionOf = (doc: PaperDoc, id: string) => doc.sections.find((s) => s.items.some((x) => x.id === id));
 
+/** 经历标题行上能改的几格 */
+const ENTRY_FIELDS = ['org', 'role', 'date', 'place'] as const;
 /** 经历的标题行整行改：公司或时间没动的话，中间就是职位 */
 function nextEntry(line: PaperLine & { kind: 'entry' }, before: string, after: string): PaperLine | null {
-  for (const key of ['org', 'role', 'date'] as const) if (line[key].includes(before)) return { ...line, [key]: line[key].replace(before, () => after) };
-  const whole = lineOf(line); if (!whole.includes(before)) return null;
+  for (const key of ENTRY_FIELDS) if ((line[key] ?? '').includes(before)) return { ...line, [key]: line[key]!.replace(before, () => after) };
+  // 下面按「名称 职位 时间」拆，职位在前或者带地点的不拆
+  const whole = lineOf(line); if (!whole.includes(before) || line.layout?.first === 'role' || line.place) return null;
   const target = whole.replace(before, () => after).trim();
   if (!target.startsWith(line.org) || !target.endsWith(line.date)) return null;
   const role = target.slice(line.org.length, line.date ? -line.date.length : undefined).trim();
@@ -125,7 +129,7 @@ export function decideOnPaper(draft: ResumeDraft, id: string, use: boolean): Res
     const now = was[n]; const before = mark.lines[n];
     if (n > 0 || !now || !before || same(now, before)) return line;
     // 这一行已经变过（手动改过，或者先采用了同一行的另一条）：只换这条建议动的那一小段
-    if (line.kind === 'entry' && now.kind === 'entry' && before.kind === 'entry') return { ...now, ...Object.fromEntries((['org', 'role', 'date'] as const).filter((k) => line[k] !== before[k]).map((k) => [k, line[k]])) };
+    if (line.kind === 'entry' && now.kind === 'entry' && before.kind === 'entry') return { ...now, ...Object.fromEntries(ENTRY_FIELDS.filter((k) => line[k] !== before[k]).map((k) => [k, line[k]])) };
     if (line.kind === 'entry' || now.kind === 'entry' || before.kind === 'entry') return line;
     return mark.part && now.text.includes(mark.part.from) ? { ...now, text: now.text.replace(mark.part.from, () => mark.part!.to) } : line;
   });
@@ -157,7 +161,7 @@ export const lastCut = (draft: ResumeDraft): string | undefined => Object.entrie
 
 // ---------- 在纸上改 ----------
 
-export type PaperField = 'text' | 'org' | 'role' | 'date';
+export type PaperField = 'text' | (typeof ENTRY_FIELDS)[number];
 /** 光标在哪一格：姓名、一项联系方式，或者某一行 */
 export interface PaperSpot { id: string; field: PaperField }
 export const NAME = 'name';
@@ -261,8 +265,8 @@ export function carryOver(base: ResumeDraft, mine: ResumeDraft, fresh: ResumeDra
 export function printable(doc: PaperDoc): ComposedResume {
   const t = (text: string) => text.replace(/\s+/g, ' ').trim();
   return { lang: doc.lang, name: t(doc.name), contact: doc.contact.map((c) => t(c.text)).filter(Boolean),
-    sections: doc.sections.map(({ section, title, items }) => ({ section, title, items: items.map(({ id: _, ...x }) => (x.kind === 'entry' ? { ...x, org: t(x.org), role: t(x.role), date: t(x.date) } : { ...x, text: t(x.text) }))
-      .filter((x) => (x.kind === 'entry' ? x.org || x.role || x.date : x.text)) })).filter((s) => s.items.length) };
+    sections: doc.sections.map(({ section, title, items }) => ({ section, title, items: items.map(({ id: _, ...x }) => (x.kind === 'entry' ? { ...x, org: t(x.org), role: t(x.role), date: t(x.date), ...(x.place !== undefined ? { place: t(x.place) } : {}) } : { ...x, text: t(x.text) }))
+      .filter((x) => (x.kind === 'entry' ? x.org || x.role || x.date || x.place : x.text)) })).filter((s) => s.items.length) };
 }
 export const samePaper = (a: PaperDoc, b: PaperDoc): boolean => a.lang === b.lang && composedText(printable(a)) === composedText(printable(b));
 /** 「许若澜_澄溪科技.pdf」：文件名里不能用的符号去掉 */

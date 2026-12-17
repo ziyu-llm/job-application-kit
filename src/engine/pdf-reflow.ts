@@ -93,6 +93,15 @@ function measureRightEdge(lines: readonly Line[]): number | undefined {
   return rightmost - secondRightmost <= RIGHT_EDGE_CLUSTER_PT ? rightmost : undefined;
 }
 
+/**
+ * 下一行开头那个词（中文是一个字）大约多宽：按这一行的宽度和字数平均。
+ * 左对齐、右边参差的段落，上一行右边剩的地方放不下这个词，才是排版时自动折的行（2026-12-17，公开简历的简介被切成好几段）。
+ */
+function firstWordWidth(line: Line): number {
+  const text = line.text.trim(); const word = /^\p{Script=Han}|^[^\s\p{Script=Han}]+/u.exec(text)?.[0] ?? '';
+  return line.bounds && text ? ((line.bounds.right - line.bounds.left) * [...word].length) / [...text].length : 0;
+}
+
 function isContinuation(previous: Line, next: Line, rightEdge: RightEdge, bulletStart?: Line): boolean {
   const from = previous.bounds;
   const to = next.bounds;
@@ -114,7 +123,8 @@ function isContinuation(previous: Line, next: Line, rightEdge: RightEdge, bullet
   const rightGap = rightEdge.x - from.right;
   const reachesEdge = flushLeftDash
     ? Math.abs(rightGap) <= (rightEdge.measured ? 0.5 : 0.06) * body.size
-    : rightGap <= 2 * body.size && (!rightEdge.measured || rightGap >= -2 * body.size);
+    : (rightGap <= 2 * body.size && (!rightEdge.measured || rightGap >= -2 * body.size))
+      || (rightGap > 0 && rightGap < firstWordWidth(next) + 0.3 * body.size);
   return reachesEdge
     && leading >= 0.85 && leading <= 1.8
     && sizeRatio >= 0.9 && sizeRatio <= 1.1

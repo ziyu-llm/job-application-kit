@@ -11,9 +11,9 @@ interface FieldSpec { key: string; label: string; hint?: string; required?: bool
 export const SECTIONS: Record<EntrySection, { title: string; add: string; fields: readonly FieldSpec[] }> = {
   intro: { title: '个人简介', add: '添加个人简介', fields: [{ key: 'summary', label: '个人简介', long: true, hint: '选填，印在简历最前面' }] },
   education: { title: '教育经历', add: '添加教育经历', fields: [{ key: 'school', label: '学校', required: true }, { key: 'major', label: '专业' }, { key: 'degree', label: '学历', hint: '例如 硕士' }, { key: 'gpa', label: '绩点', hint: '例如 3.8/4.0' },
-    { key: 'start', label: '开始时间', hint: '例如 2025.09', month: true }, { key: 'end', label: '结束时间', hint: '例如 2027.06', month: true }, { key: 'courses', label: '主修课程', long: true }, { key: 'note', label: '补充说明', long: true, hint: '每行一句' }] },
+    { key: 'start', label: '开始时间', hint: '例如 2025.09', month: true }, { key: 'end', label: '结束时间', hint: '例如 2027.06', month: true }, { key: 'location', label: '地点', hint: '例如 北京' }, { key: 'courses', label: '主修课程', long: true }, { key: 'note', label: '补充说明', long: true, hint: '每行一句' }] },
   experience: { title: '实习 / 工作经历', add: '添加实习或工作', fields: [{ key: 'company', label: '公司', required: true }, { key: 'title', label: '职位' },
-    { key: 'start', label: '开始时间', hint: '例如 2026.06', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.09，或至今', month: true }, { key: 'description', label: '工作内容', long: true, hint: '每行一句' }] },
+    { key: 'start', label: '开始时间', hint: '例如 2026.06', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.09，或至今', month: true }, { key: 'location', label: '地点', hint: '例如 上海' }, { key: 'description', label: '工作内容', long: true, hint: '每行一句' }] },
   project: { title: '项目经历', add: '添加项目', fields: [{ key: 'name', label: '项目名称', required: true }, { key: 'role', label: '项目性质', hint: '例如 个人项目' },
     { key: 'start', label: '开始时间', hint: '例如 2026.03', month: true }, { key: 'end', label: '结束时间', hint: '例如 2026.05，或至今', month: true }, { key: 'link', label: '项目链接', wide: true, hint: 'https://' }, { key: 'description', label: '项目内容', long: true, hint: '每行一句' }] },
   skill: { title: '技能', add: '添加技能', fields: [{ key: 'skills', label: '技能', long: true, hint: '一行一类，例如 编程语言：Python、SQL' }] },

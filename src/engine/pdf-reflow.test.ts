@@ -112,3 +112,13 @@ it('冒号不在行首短标签后，仍按续行接回', () => {
   ], page);
   expect(text).toBe('Aggregated records and documented the complete data pipeline: ingestion, cleanup, and validation.');
 });
+
+it('左对齐、右边参差的段落：上一行剩的地方放不下下一行开头的词，就是自动折的行', () => {
+  const text = reflowPdfPage([
+    item('A curious statistics graduate who enjoys turning messy survey data into', 30, 100, 325),
+    item('clear charts. Keen to help a small team ship careful analysis.', 30, 85, 250),
+    item('Northfield University', 30, 70, 90),
+    item('Statistics', 30, 55, 45),
+  ], { left: 0, right: 400 });
+  expect(text).toBe('A curious statistics graduate who enjoys turning messy survey data into clear charts. Keen to help a small team ship careful analysis.\nNorthfield University\nStatistics');
+});

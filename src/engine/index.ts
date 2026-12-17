@@ -2,7 +2,7 @@ import {
   type EngineApi, type EngineOptions, type ProfileField, type MatchSummary,
   RESUME_FIELD_KEYS, isSharedField, fieldExtractionSchema, fieldId,
   matchOutputSchema, validateProfileField, validateSchema,
-  sortDimensions, validateDimensionScores, withoutBullet,
+  sortDimensions, validateDimensionScores, withoutBullet, attachLeftovers,
 } from '../contracts';
 import { containsQuote, fieldFoundInResume, findQuoteSpan } from '../honesty';
 import { extractResumeText } from './resume';
@@ -52,6 +52,8 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
           + 'basic、intro、skill 的 index 为 0，其余 section 按经历从 0 编号。同一经历的字段使用相同 index。'
           + 'description 要包含这一段经历标题行下面的每一行，包括「项目概览」「技术栈」等带标签的行。'
           + '保留原文换行，一行一条；行首有「- 」就照抄，普通段落不加。'
+          + '标题行下面的每一条要点都属于这一段，一条都不要漏，项目经历也一样。'
+          + 'education 和 experience 的 location 是这段经历所在的城市或地点（例如「上海」「Georgetown, TX」「上海（远程）」），和学校、公司写在一起的也拆出来；原文没写就不给。'
           + 'intro 的 summary 是个人简介、自我评价那一段。education 的 note 是这段教育下面绩点、课程以外的行，写法同 description。'
           + 'award 包括获奖和证书，每一项一条：award 是名称，issuer 是颁发单位，date 是获得时间，原文没分开写就整句放进 award。'
           + 'language 每种语言一条：name 是语言，level 是掌握程度，score 是考试成绩。'
@@ -82,7 +84,7 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
         ids.add(field.id);
         fields.push(field);
       }
-      return fields;
+      return attachLeftovers(resume.text, fields, resume.lang);
     },
     async buildMatch({ jd, profile }) {
       const { resumeLang, sources } = matchResume(profile, jd.lang);

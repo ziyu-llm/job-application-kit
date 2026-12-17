@@ -6,8 +6,8 @@ export const RESUME_SECTIONS = Object.keys(FIELD_SECTION_LABELS) as ProfileField
 export const LONG_FIELDS = new Set(['description', 'courses', 'skills', 'note', 'summary']);
 export const SECTION_FIELD_ROWS: Record<ProfileField['section'], readonly (readonly string[])[]> = {
   basic: [['name', 'city'], ['phone', 'email'], ['github', 'website']],
-  education: [['school', 'major'], ['degree', 'gpa'], ['start', 'end'], ['courses'], ['note']],
-  experience: [['company', 'title'], ['start', 'end'], ['description']],
+  education: [['school', 'major'], ['degree', 'gpa'], ['start', 'end', 'location'], ['courses'], ['note']],
+  experience: [['company', 'title'], ['start', 'end', 'location'], ['description']],
   project: [['name', 'role'], ['start', 'end'], ['link'], ['description']],
   skill: [['skills']], award: [['award']], intro: [['summary']], language: [['name', 'level'], ['score']], link: [['name', 'url']],
 };

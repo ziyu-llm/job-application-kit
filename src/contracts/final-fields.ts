@@ -67,7 +67,7 @@ const COURSES = /(?:^|\|\s*)(?!GPA)[^|:：]{1,20}?\s*[:：]\s*(.+)$/i; const COU
 
 /** 一段经历：标题行，和它下面的几行 */
 function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }, lines: readonly Exclude<ResumeLine, { kind: 'entry' }>[], was: Values, zh: boolean): Values {
-  const out: Values = splitDates(head.date, was); const rest: string[] = [];
+  const out: Values = { ...splitDates(head.date, was), ...(head.place && section !== 'project' ? { location: head.place } : {}) }; const rest: string[] = [];
   if (section === 'education') Object.assign(out, { school: head.org }, head.join ? splitPair(head.role, 'major', 'degree', spaced(head.join), was) : zh ? splitPair(head.role, 'major', 'degree', ' ', was) : splitPair(head.role, 'degree', 'major', ' in ', was));
   else if (section === 'experience') Object.assign(out, { company: head.org, title: head.role });
   else Object.assign(out, { name: head.org, role: head.role.replace(/^（(.*)）$/, '$1') });

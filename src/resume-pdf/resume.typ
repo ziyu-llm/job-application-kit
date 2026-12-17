@@ -36,17 +36,23 @@
     rows.map(row => row.join(bar)).join(linebreak())
   })) }
 })
-#let entry(e) = block(above: gap + 1pt, below: gap, sticky: true, width: 100%, grid(
-  columns: (1fr, auto), column-gutter: 1.2em,
-  {
-    // 名称和职位之间的分隔符照原简历（「|」「—」）。中文整行加粗；英文没有分隔符时职位在第二行、斜体
-    strong(put(e.org))
-    if e.sep != none { if zh { strong(e.sep + put(e.role)) } else { e.sep + put(e.role) } }
-    else if zh and e.role.len() > 0 { if e.org.len() > 0 and not e.role.first().starts-with("（") { h(0.9em) }; strong(put(e.role)) }
-    else if e.role.len() > 0 { if e.org.len() > 0 { linebreak() }; emph(put(e.role)) }
-  },
-  e.date,
-))
+// 经历标题行：左边第一格加粗；第二格同一行时中间放原简历的分隔符（「|」「—」），中文整行加粗；另起一行时英文斜体、中文不加粗。
+// 右边每行放时间、地点，靠右。哪格在前、放第几行照原简历（contracts 的 entryRows）
+#let entry(e) = block(above: gap + 1pt, below: gap, sticky: true, width: 100%, {
+  let first = {
+    strong(put(e.a))
+    if not e.split and e.b.len() > 0 {
+      if e.sep != none { if zh { strong(e.sep + put(e.b)) } else { e.sep + put(e.b) } }
+      else { if e.a.len() > 0 and not e.b.first().starts-with("（") { h(0.9em) }; if zh { strong(put(e.b)) } else { put(e.b) } }
+    }
+  }
+  let side(r) = r.join(h(1em))
+  let cells = (first, side(e.r1))
+  if e.split and (e.b.len() > 0 or e.r2.len() > 0) {
+    cells += (if e.b.len() > 0 { if zh { put(e.b) } else { emph(put(e.b)) } }, side(e.r2))
+  }
+  grid(columns: (1fr, auto), column-gutter: 1.2em, row-gutter: gap, align: (left, right), ..cells)
+})
 // 段标题下面的横线贴着标题，和下一行字隔开（2026-12-16：原来横线离下一行的字只有不到 1pt）
 #let rule = 1pt
 #for s in d.sections {
