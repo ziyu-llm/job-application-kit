@@ -5,6 +5,7 @@ import type { Lang } from './common';
 import { PREP_MARKS } from './interview';
 import { isHttpUrl, type Job } from './job';
 import { validateDimensionScores } from './match';
+import { legacyView, normalizeProfile } from './entries';
 import { RADAR_CATEGORIES } from './radar';
 import { FORM_INFO_KEYS, THOUGHT_TOPICS, type Profile } from './profile';
 import { resumeFileIds, resumeFileType, type ResumeFileData } from './resume-file';
@@ -51,14 +52,14 @@ export interface BackupSummary {
 
 /** 导入前给用户看的一句话用：这份数据里有多少东西 */
 export function backupSummary(data: Pick<StoredData, 'profile' | 'packs' | 'radar'>): BackupSummary {
-  const { profile, packs: jobs } = data;
+  const { packs: jobs } = data; const profile = normalizeProfile(data.profile); const formInfo = legacyView(profile).formInfo;
   return {
     jobs: jobs.length,
     resumes: (['zh', 'en'] as const).filter((lang) => !!profile.resumes[lang]),
     fields: profile.fields.length,
     thoughts: profile.thoughts.length,
     deepNotes: profile.deepNotes.length,
-    formInfo: FORM_INFO_KEYS.filter((key) => profile.formInfo?.[key]?.trim()).length,
+    formInfo: FORM_INFO_KEYS.filter((key) => formInfo?.[key]?.trim()).length,
     ...(data.radar ? { radar: { jobs: data.radar.jobs.length, dismissed: data.radar.dismissed?.length ?? 0, off: data.radar.off?.length ?? 0 } } : {}),
   };
 }
@@ -106,12 +107,13 @@ function profileProblem(v: unknown): string | null {
       return `${lang === 'zh' ? '中文' : '英文'}简历不完整`;
     }
     if (!optional(resume.file, fileOk)) return '简历文件的记录不完整';
+    if (!optional(resume.unrecognized, textsOk)) return `${lang === 'zh' ? '中文' : '英文'}简历不完整`;
   }
   for (const key of ['fields', 'thoughts', 'deepNotes'] as const) {
     if (!Array.isArray(v[key])) return `个人资料里的 ${key} 不是列表`;
   }
   const fields = v.fields as unknown[];
-  if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared'))) {
+  if (!fields.every((f) => isObject(f) && isText(f.id) && isText(f.section) && Number.isInteger(f.index) && isText(f.key) && isText(f.value) && isText(f.quote) && (isLang(f.lang) || f.lang === 'shared') && optional(f.entry, isText))) {
     return '有简历内容不完整';
   }
   if (!(v.thoughts as unknown[]).every((t) => isObject(t) && isText(t.id) && isLang(t.lang) && isText(t.text) && isText(t.title) && isText(t.topic) && Object.hasOwn(THOUGHT_TOPICS, t.topic))) return '有开放题不完整';
@@ -132,7 +134,7 @@ const optional = (v: unknown, ok: (value: unknown) => boolean): boolean => v ===
 const fileOk = (v: unknown): boolean => isObject(v) && isText(v.id) && /^[\w-]{1,64}$/.test(v.id) && isText(v.name) && v.type === resumeFileType(v.name);
 const textsOk = (v: unknown): boolean => Array.isArray(v) && v.every(isText);
 /** 改动清单和开放题：打开岗位就会读，坏一处那一页出不来。带 ? 的是后来加的，旧备份没有 */
-const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && Array.isArray(v.changes) && v.changes.every((c) =>
+const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && optional(v.basis, (basis) => basis === 'entries') && Array.isArray(v.changes) && v.changes.every((c) =>
   isObject(c) && isText(c.id) && isText(c.before) && isText(c.reason) && (c.after === null || sentenceOk(c.after)) && optional(c.suggestions, textsOk) && optional(c.userText, isText));
 const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isText(a.question) && isLang(a.lang) && sentencesOk(a.sentences)
   && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);

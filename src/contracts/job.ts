@@ -53,6 +53,8 @@ export interface TailoringResult {
    * 没有 = 2026-11-22 前生成的旧清单，按旧规则读（见 changeDecision）。
    */
   perChange?: true;
+  /** entries = 原句来自「我的资料」条目拼成的简历；没有 = 2026-12-16 前生成的，原句来自导入的原文（tailoringBase） */
+  basis?: 'entries';
 }
 
 /** 阶段 ②：一道开放题的回答 */

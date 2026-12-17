@@ -1,7 +1,7 @@
 // 后台生成的公共部分：谁在跑、出了什么错都记在 session 里，主页面和浮窗都看得到。
 // 关掉浮窗、网页跳走不影响后台；后台真被 Chrome 停掉时，锁会自动放开，读的时候就知道是断了（ADR 0009）。
 import { browser } from 'wxt/browser';
-import { STORAGE_KEYS, type Lang } from '../contracts';
+import { hasResume, LANGS, STORAGE_KEYS, type Lang } from '../contracts';
 import { readProfile, readSettings } from './index';
 import { tryLock } from './lock';
 
@@ -31,8 +31,8 @@ export function createRuns(name: string) {
       if (!entries.length) return runs;
       const held = entries.some(([, entry]) => !entry.problem) ? (await navigator.locks.query()).held ?? [] : [];
       // 缺的 key、简历补上以后，这条提醒就过时了
-      const [{ apiKey }, { resumes }] = await Promise.all([readSettings(), readProfile()]);
-      const fixed = ({ fix, lang }: RunProblem) => fix === 'key' ? !!apiKey : fix === 'resume' && (lang ? !!resumes[lang] : Object.values(resumes).some(Boolean));
+      const [{ apiKey }, profile] = await Promise.all([readSettings(), readProfile()]);
+      const fixed = ({ fix, lang }: RunProblem) => fix === 'key' ? !!apiKey : fix === 'resume' && (lang ? [lang] : LANGS).some(one => hasResume(profile, one));
       for (const [id, { problem }] of entries) {
         if (problem) { if (!fixed(problem)) runs.problems[id] = problem; }
         // 写着正在生成、锁却没人拿着：后台被停掉了，或者那个页面关了

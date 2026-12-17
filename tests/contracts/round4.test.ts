@@ -152,7 +152,7 @@ describe('面试准备要用的资料', () => {
     const got = interviewSources(onlyZh, 'en');
     expect(got.resumeLang).toBe('zh');
     expect(got.sources.some((s) => s.id === 'resume:zh')).toBe(true);
-    expect(() => interviewSources({ ...algo, resumes: {} }, 'zh')).toThrow(NoResumeError);
+    expect(() => interviewSources({ ...algo, resumes: {}, fields: [] }, 'zh')).toThrow(NoResumeError);
   });
 
   it('项目列表：实习用「公司 职位」，项目用项目名，按简历上的顺序', () => {

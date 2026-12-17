@@ -40,11 +40,12 @@ function compressingEngine(first: unknown, compressed: unknown) {
 }
 
 describe('buildTailoring', () => {
-  it('before 空白、全角写法不同也能定位，并保存精确的原文片段', async () => {
-    const before = schoolLine.replace(/ /g, '\t\n').replace(/2/g, '２');
+  it('before 空白、全角写法不同也能定位，并保存精确的片段；在条目拼成的简历里找', async () => {
+    const schoolLine = '专业技能\nPython、PyTorch、Hugging Face Transformers';
+    const before = schoolLine.replace(/ /g, '\t\n').replace(/P/g, 'Ｐ');
     const { engine, model } = fakeEngine({ changes: [{ ...change, before, after: fact(school) }, change] });
     const result = await engine.buildTailoring(input);
-    expect(result.tailoring).toMatchObject({ lang: 'zh', resumeImportedAt: algo.resumes.zh!.importedAt });
+    expect(result.tailoring).toMatchObject({ lang: 'zh', resumeImportedAt: algo.resumes.zh!.importedAt, basis: 'entries' });
     expect(result.tailoring.changes).toEqual([
       { ...change, id: 'c1', before: schoolLine, after: { ...fact(school), placeholder: null, id: 'tailor:c1' } },
       { ...change, id: 'c2', after: { ...fact(), placeholder: null, id: 'tailor:c2' } },
@@ -276,7 +277,7 @@ describe.each(['buildTailoring', 'buildOpenAnswer'] as const)('%s 的共同边�
 
   it.each(['zh', 'en'] as const)('缺少 %s 简历时不回退、不调用模型', async (lang) => {
     const profile = structuredClone(algo);
-    delete profile.resumes[lang];
+    delete profile.resumes[lang]; profile.fields = profile.fields.filter((field) => field.lang !== lang);
     const { engine, model } = fakeEngine(generation);
     await expect(engine[method]({ ...answerInput, lang, profile })).rejects.toBeInstanceOf(MissingResumeError);
     expect(model).not.toHaveBeenCalled();

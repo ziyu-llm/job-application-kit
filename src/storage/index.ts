@@ -2,14 +2,15 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, recordProgress, todosOn, type TodoState, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
+import { emptyRadar, normalizeProfile, recordProgress, todosOn, type TodoState, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
   const stored = (await storage.getItem<Profile>(STORAGE_KEYS.profile)) ?? emptyProfile();
   // 忽略旧版 UI 元数据，不迁移 token；下次保存自然清除旧键。
   const { _uiFieldEdits: _legacy, ...profile } = stored as Profile & { _uiFieldEdits?: unknown };
-  return profile;
+  // GitHub、LinkedIn、语言成绩这些旧的几项读成条目，存着的不动；下次保存才按新样子存（ADR 0005、0010）
+  return normalizeProfile(profile);
 }
 export async function writeProfile(profile: Profile): Promise<void> {
   await storage.setItem(STORAGE_KEYS.profile, profile);

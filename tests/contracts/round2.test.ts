@@ -39,7 +39,7 @@ describe('网申常用资料', () => {
   it('填了的项按两种语言各出一条 profile_field，空的不出', () => {
     const sources = profileToSources({ ...base, formInfo: { hukou: '上海市', gender: '  ', linkedin: 'https://linkedin.com/in/x' } });
     expect(sources.map((s) => s.id).sort()).toEqual([
-      'field:form.hukou:en', 'field:form.hukou:zh', 'field:form.linkedin:en', 'field:form.linkedin:zh',
+      'field:form.hukou:en', 'field:form.hukou:zh', 'field:shared.link.0.url:en', 'field:shared.link.0.url:zh',
     ]);
     expect(sources.every((s) => s.kind === 'profile_field')).toBe(true);
   });

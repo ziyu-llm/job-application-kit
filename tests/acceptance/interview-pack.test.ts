@@ -221,7 +221,10 @@ describe('追问链：项目和出处都要对得上', () => {
   ];
 
   it('留下 2 条；项目标题用资料里的，不用模型给的；丢掉的不计入 dropped', async () => {
-    const { interviewPack, dropped } = await run({ questions: jdQuestions(1), drillDowns }).result;
+    // 出处是条目拼成的简历：这段实习的描述要在条目里
+    const description = profile.resumes.zh!.text.split('\n').find((line) => line.includes('1.2 万条客服对话样本'))!;
+    const full = { ...profile, fields: [...profile.fields.filter((f) => f.id !== 'zh.experience.0.description'), { id: 'zh.experience.0.description', section: 'experience' as const, index: 0, key: 'description', value: description, quote: description, lang: 'zh' as const }] };
+    const { interviewPack, dropped } = await run({ questions: jdQuestions(1), drillDowns }, { profile: full }).result;
     expect(interviewPack.drillDowns).toEqual([
       { projectId: 'experience.0', projectTitle: '星图科技 NLP 算法实习生', basis: { sourceId: 'resume:zh', quote: '清洗并去重 1.2 万条客服对话样本' }, chain },
       { projectId: 'project.1', projectTitle: 'LoRA 微调法律文本摘要模型', basis: { sourceId: 'deep:lora-legal:i1', quote: '用 LoRA 微调 Qwen-7B' }, chain },
@@ -435,7 +438,7 @@ describe('语言和调用次数', () => {
 
 describe('出错和边界', () => {
   it('一份简历都没有：抛 NoResumeError，不调用模型', async () => {
-    const { result, model } = run({ questions: jdQuestions(1) }, { profile: { ...profile, resumes: {} } });
+    const { result, model } = run({ questions: jdQuestions(1) }, { profile: { ...profile, resumes: {}, fields: [] } });
     await expect(result).rejects.toBeInstanceOf(NoResumeError);
     expect(model).not.toHaveBeenCalled();
   });

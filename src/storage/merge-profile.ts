@@ -1,4 +1,4 @@
-import type { DeepNote, Profile } from '../contracts';
+import { separateEntries, type DeepNote, type Profile, type ProfileField } from '../contracts';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -33,6 +33,17 @@ function mergeList<T extends { id: string }>(base: readonly T[], mine: readonly 
 const mergeNote = (base: DeepNote | undefined, mine: DeepNote, latest: DeepNote): DeepNote =>
   (base ? { ...mergeRecord(base, mine, latest), items: mergeList(base.items, mine.items, latest.items) } : mine);
 
+/** 手动加的一条在本机被挪过位置（separateEntries）、这一页没挪：先跟上新位置，不然同一条会拆成两处 */
+function followMoves(base: Profile, mine: Profile, latest: Profile): [ProfileField[], ProfileField[]] {
+  const place = (fields: ProfileField[], f: ProfileField) => fields.find(one => one.entry === f.entry && one.section === f.section)?.index;
+  const follow = (fields: ProfileField[]) => fields.map(f => {
+    if (!f.entry || place(base.fields, f) !== place(mine.fields, f)) return f;
+    const index = place(latest.fields, f);
+    return index === undefined || index === f.index ? f : { ...f, index };
+  });
+  return [follow(base.fields), follow(mine.fields)];
+}
+
 /**
  * 两个管理页同时改资料：base = 这一页上次和本机一样时的资料，mine = 这一页改完的，latest = 本机现在的。
  * 只把这一页改过的地方放到本机现在的资料上；同一项两边都改了，以后存的为准。一份简历、一项内容都不拆开拼。
@@ -40,10 +51,11 @@ const mergeNote = (base: DeepNote | undefined, mine: DeepNote, latest: DeepNote)
 export function mergeProfile(base: Profile, mine: Profile, latest: Profile): Profile {
   const { formInfo: _info, ...rest } = mergeRecord(base, mine, latest);
   const formInfo = mine.formInfo || latest.formInfo ? mergeRecord(base.formInfo ?? {}, mine.formInfo ?? {}, latest.formInfo ?? {}) : undefined;
+  const [baseFields, mineFields] = followMoves(base, mine, latest);
   return {
     ...rest,
     resumes: mergeRecord(base.resumes, mine.resumes, latest.resumes),
-    fields: mergeList(base.fields, mine.fields, latest.fields),
+    fields: separateEntries(mergeList(baseFields, mineFields, latest.fields)),
     thoughts: mergeList(base.thoughts, mine.thoughts, latest.thoughts),
     deepNotes: mergeList(base.deepNotes, mine.deepNotes, latest.deepNotes, mergeNote),
     ...(formInfo ? { formInfo } : {}),

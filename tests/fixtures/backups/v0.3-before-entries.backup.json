@@ -1,0 +1,2261 @@
+{
+  "app": "job-application-kit",
+  "version": 1,
+  "exportedAt": "2026-12-17T01:15:37.362Z",
+  "data": {
+    "profile": {
+      "resumes": {
+        "zh": {
+          "lang": "zh",
+          "text": "许若澜\n电话：136-0000-8192 ｜ 邮箱：ruolan.xu@example.com ｜ 苏州\n\n教育背景\n澄溪大学 数据科学 硕士 2025.09 – 2027.06\nGPA 3.85/4.0 ｜ 主修课程：统计学习、实验设计与因果推断、自然语言处理导论\n南汀财经大学 经济统计学 本科 2021.09 – 2025.06\n\n实习经历\nThornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09\n- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度\n沐川咨询 研究助理（暑期） 2024.07 – 2024.09\n- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据\n\n项目经历\n政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今\n- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62\n问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05\n- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词\n\n专业技能\nPython、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验\n\n获奖情况\n2026 年澄溪大学数据科学学院优秀助教",
+          "origin": "paste",
+          "warnings": [],
+          "importedAt": "2026-12-01T00:00:00.000Z"
+        },
+        "en": {
+          "lang": "en",
+          "text": "Ruolan Xu\nPhone: +86 136-0000-8192 | Email: ruolan.xu@example.com | Suzhou\n\nEDUCATION\nChengxi University, M.S. in Data Science, Sep 2025 – Jun 2027\nGPA 3.85/4.0 | Courses: Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP\nNanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025\n\nEXPERIENCE\nThornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026\n- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team\nMuchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024\n- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households\n\nPROJECTS\nAnswer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present\n- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)\nSurvey Answer Auto-Tagger (personal project), Mar 2026 – May 2026\n- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt\n\nSKILLS\nPython, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing\n\nAWARDS\nOutstanding Teaching Assistant, School of Data Science, Chengxi University, 2026",
+          "origin": "paste",
+          "warnings": [],
+          "importedAt": "2026-12-01T00:00:00.000Z"
+        }
+      },
+      "fields": [
+        {
+          "id": "zh.basic.0.name",
+          "section": "basic",
+          "index": 0,
+          "key": "name",
+          "value": "许若澜",
+          "lang": "zh",
+          "quote": "许若澜"
+        },
+        {
+          "id": "zh.basic.0.city",
+          "section": "basic",
+          "index": 0,
+          "key": "city",
+          "value": "苏州",
+          "lang": "zh",
+          "quote": "邮箱：ruolan.xu@example.com ｜ 苏州"
+        },
+        {
+          "id": "shared.basic.0.phone",
+          "section": "basic",
+          "index": 0,
+          "key": "phone",
+          "value": "136-0000-8192",
+          "lang": "shared",
+          "quote": "电话：136-0000-8192"
+        },
+        {
+          "id": "shared.basic.0.email",
+          "section": "basic",
+          "index": 0,
+          "key": "email",
+          "value": "ruolan.xu@example.com",
+          "lang": "shared",
+          "quote": "邮箱：ruolan.xu@example.com"
+        },
+        {
+          "id": "shared.basic.0.github",
+          "section": "basic",
+          "index": 0,
+          "key": "github",
+          "value": "github.com/ruolan-example",
+          "lang": "shared",
+          "quote": ""
+        },
+        {
+          "id": "shared.basic.0.website",
+          "section": "basic",
+          "index": 0,
+          "key": "website",
+          "value": "https://ruolan.example.com",
+          "lang": "shared",
+          "quote": ""
+        },
+        {
+          "id": "zh.education.0.school",
+          "section": "education",
+          "index": 0,
+          "key": "school",
+          "value": "澄溪大学",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.major",
+          "section": "education",
+          "index": 0,
+          "key": "major",
+          "value": "数据科学",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.degree",
+          "section": "education",
+          "index": 0,
+          "key": "degree",
+          "value": "硕士",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.start",
+          "section": "education",
+          "index": 0,
+          "key": "start",
+          "value": "2025.09",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.end",
+          "section": "education",
+          "index": 0,
+          "key": "end",
+          "value": "2027.06",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.gpa",
+          "section": "education",
+          "index": 0,
+          "key": "gpa",
+          "value": "3.85/4.0",
+          "lang": "zh",
+          "quote": "GPA 3.85/4.0"
+        },
+        {
+          "id": "zh.education.1.school",
+          "section": "education",
+          "index": 1,
+          "key": "school",
+          "value": "南汀财经大学",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.major",
+          "section": "education",
+          "index": 1,
+          "key": "major",
+          "value": "经济统计学",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.degree",
+          "section": "education",
+          "index": 1,
+          "key": "degree",
+          "value": "本科",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.experience.0.company",
+          "section": "experience",
+          "index": 0,
+          "key": "company",
+          "value": "Thornbury Insights（上海办公室）",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.title",
+          "section": "experience",
+          "index": 0,
+          "key": "title",
+          "value": "数据科学实习生",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.start",
+          "section": "experience",
+          "index": 0,
+          "key": "start",
+          "value": "2026.06",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.end",
+          "section": "experience",
+          "index": 0,
+          "key": "end",
+          "value": "2026.09",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.1.company",
+          "section": "experience",
+          "index": 1,
+          "key": "company",
+          "value": "沐川咨询",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.title",
+          "section": "experience",
+          "index": 1,
+          "key": "title",
+          "value": "研究助理（暑期）",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.project.0.name",
+          "section": "project",
+          "index": 0,
+          "key": "name",
+          "value": "政务问答机器人回答质量评测",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.1.name",
+          "section": "project",
+          "index": 1,
+          "key": "name",
+          "value": "问卷开放题自动归类小工具",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.education.0.courses",
+          "section": "education",
+          "index": 0,
+          "key": "courses",
+          "value": "统计学习、实验设计与因果推断、自然语言处理导论",
+          "lang": "zh",
+          "quote": "主修课程：统计学习、实验设计与因果推断、自然语言处理导论"
+        },
+        {
+          "id": "zh.education.1.start",
+          "section": "education",
+          "index": 1,
+          "key": "start",
+          "value": "2021.09",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.end",
+          "section": "education",
+          "index": 1,
+          "key": "end",
+          "value": "2025.06",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.experience.0.description",
+          "section": "experience",
+          "index": 0,
+          "key": "description",
+          "value": "- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度",
+          "lang": "zh",
+          "quote": "- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度"
+        },
+        {
+          "id": "zh.experience.1.start",
+          "section": "experience",
+          "index": 1,
+          "key": "start",
+          "value": "2024.07",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.end",
+          "section": "experience",
+          "index": 1,
+          "key": "end",
+          "value": "2024.09",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.description",
+          "section": "experience",
+          "index": 1,
+          "key": "description",
+          "value": "- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据",
+          "lang": "zh",
+          "quote": "- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据"
+        },
+        {
+          "id": "zh.project.0.role",
+          "section": "project",
+          "index": 0,
+          "key": "role",
+          "value": "我负责抽样方案和人工评分一致性分析",
+          "lang": "zh",
+          "quote": "我负责抽样方案和人工评分一致性分析"
+        },
+        {
+          "id": "zh.project.0.start",
+          "section": "project",
+          "index": 0,
+          "key": "start",
+          "value": "2026.09",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.0.end",
+          "section": "project",
+          "index": 0,
+          "key": "end",
+          "value": "至今",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.0.description",
+          "section": "project",
+          "index": 0,
+          "key": "description",
+          "value": "- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62",
+          "lang": "zh",
+          "quote": "- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62"
+        },
+        {
+          "id": "zh.project.1.role",
+          "section": "project",
+          "index": 1,
+          "key": "role",
+          "value": "个人项目",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.start",
+          "section": "project",
+          "index": 1,
+          "key": "start",
+          "value": "2026.03",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.end",
+          "section": "project",
+          "index": 1,
+          "key": "end",
+          "value": "2026.05",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.description",
+          "section": "project",
+          "index": 1,
+          "key": "description",
+          "value": "- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词",
+          "lang": "zh",
+          "quote": "- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词"
+        },
+        {
+          "id": "zh.skill.0.skills",
+          "section": "skill",
+          "index": 0,
+          "key": "skills",
+          "value": "Python、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验",
+          "lang": "zh",
+          "quote": "Python、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验"
+        },
+        {
+          "id": "zh.award.0.award",
+          "section": "award",
+          "index": 0,
+          "key": "award",
+          "value": "2026 年澄溪大学数据科学学院优秀助教",
+          "lang": "zh",
+          "quote": "2026 年澄溪大学数据科学学院优秀助教"
+        },
+        {
+          "id": "en.basic.0.name",
+          "section": "basic",
+          "index": 0,
+          "key": "name",
+          "value": "Ruolan Xu",
+          "lang": "en",
+          "quote": "Ruolan Xu"
+        },
+        {
+          "id": "en.basic.0.city",
+          "section": "basic",
+          "index": 0,
+          "key": "city",
+          "value": "Suzhou",
+          "lang": "en",
+          "quote": "Email: ruolan.xu@example.com | Suzhou"
+        },
+        {
+          "id": "en.education.0.school",
+          "section": "education",
+          "index": 0,
+          "key": "school",
+          "value": "Chengxi University",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.degree",
+          "section": "education",
+          "index": 0,
+          "key": "degree",
+          "value": "M.S.",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.major",
+          "section": "education",
+          "index": 0,
+          "key": "major",
+          "value": "Data Science",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.1.school",
+          "section": "education",
+          "index": 1,
+          "key": "school",
+          "value": "Nanting University of Finance and Economics",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.experience.0.company",
+          "section": "experience",
+          "index": 0,
+          "key": "company",
+          "value": "Thornbury Insights (Shanghai office)",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.title",
+          "section": "experience",
+          "index": 0,
+          "key": "title",
+          "value": "Data Science Intern",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.1.company",
+          "section": "experience",
+          "index": 1,
+          "key": "company",
+          "value": "Muchuan Consulting",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.project.0.name",
+          "section": "project",
+          "index": 0,
+          "key": "name",
+          "value": "Answer Quality Evaluation for a Government Q&A Chatbot",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.1.name",
+          "section": "project",
+          "index": 1,
+          "key": "name",
+          "value": "Survey Answer Auto-Tagger",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.education.0.start",
+          "section": "education",
+          "index": 0,
+          "key": "start",
+          "value": "Sep 2025",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.end",
+          "section": "education",
+          "index": 0,
+          "key": "end",
+          "value": "Jun 2027",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.gpa",
+          "section": "education",
+          "index": 0,
+          "key": "gpa",
+          "value": "3.85/4.0",
+          "lang": "en",
+          "quote": "GPA 3.85/4.0"
+        },
+        {
+          "id": "en.education.0.courses",
+          "section": "education",
+          "index": 0,
+          "key": "courses",
+          "value": "Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP",
+          "lang": "en",
+          "quote": "Courses: Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP"
+        },
+        {
+          "id": "en.education.1.degree",
+          "section": "education",
+          "index": 1,
+          "key": "degree",
+          "value": "B.Econ.",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.major",
+          "section": "education",
+          "index": 1,
+          "key": "major",
+          "value": "Economic Statistics",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.start",
+          "section": "education",
+          "index": 1,
+          "key": "start",
+          "value": "Sep 2021",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.end",
+          "section": "education",
+          "index": 1,
+          "key": "end",
+          "value": "Jun 2025",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.experience.0.start",
+          "section": "experience",
+          "index": 0,
+          "key": "start",
+          "value": "Jun 2026",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.end",
+          "section": "experience",
+          "index": 0,
+          "key": "end",
+          "value": "Sep 2026",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.description",
+          "section": "experience",
+          "index": 0,
+          "key": "description",
+          "value": "- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team",
+          "lang": "en",
+          "quote": "- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team"
+        },
+        {
+          "id": "en.experience.1.title",
+          "section": "experience",
+          "index": 1,
+          "key": "title",
+          "value": "Research Assistant (summer)",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.start",
+          "section": "experience",
+          "index": 1,
+          "key": "start",
+          "value": "Jul 2024",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.end",
+          "section": "experience",
+          "index": 1,
+          "key": "end",
+          "value": "Sep 2024",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.description",
+          "section": "experience",
+          "index": 1,
+          "key": "description",
+          "value": "- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households",
+          "lang": "en",
+          "quote": "- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households"
+        },
+        {
+          "id": "en.project.0.role",
+          "section": "project",
+          "index": 0,
+          "key": "role",
+          "value": "I owned the sampling plan and the inter-rater agreement analysis",
+          "lang": "en",
+          "quote": "I owned the sampling plan and the inter-rater agreement analysis"
+        },
+        {
+          "id": "en.project.0.start",
+          "section": "project",
+          "index": 0,
+          "key": "start",
+          "value": "Sep 2026",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.0.end",
+          "section": "project",
+          "index": 0,
+          "key": "end",
+          "value": "Present",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.0.description",
+          "section": "project",
+          "index": 0,
+          "key": "description",
+          "value": "- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)",
+          "lang": "en",
+          "quote": "- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)"
+        },
+        {
+          "id": "en.project.1.role",
+          "section": "project",
+          "index": 1,
+          "key": "role",
+          "value": "personal project",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.start",
+          "section": "project",
+          "index": 1,
+          "key": "start",
+          "value": "Mar 2026",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.end",
+          "section": "project",
+          "index": 1,
+          "key": "end",
+          "value": "May 2026",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.description",
+          "section": "project",
+          "index": 1,
+          "key": "description",
+          "value": "- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt",
+          "lang": "en",
+          "quote": "- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt"
+        },
+        {
+          "id": "en.skill.0.skills",
+          "section": "skill",
+          "index": 0,
+          "key": "skills",
+          "value": "Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing",
+          "lang": "en",
+          "quote": "Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing"
+        },
+        {
+          "id": "en.award.0.award",
+          "section": "award",
+          "index": 0,
+          "key": "award",
+          "value": "Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026",
+          "lang": "en",
+          "quote": "Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026"
+        }
+      ],
+      "thoughts": [
+        {
+          "id": "pivot-why-ai-zh",
+          "lang": "zh",
+          "topic": "why_ai",
+          "title": "为什么做 AI",
+          "text": "实习时给几千条问卷回答归类，规则怎么补都漏一截，换成句向量以后一下子顺了很多。那次之后我想知道这些模型到底在什么时候靠得住、什么时候会骗人。"
+        },
+        {
+          "id": "pivot-why-ai-en",
+          "lang": "en",
+          "topic": "why_ai",
+          "title": "Why AI",
+          "text": "During my internship I sorted thousands of survey answers. Keyword rules always missed a chunk, and switching to sentence embeddings fixed most of it at once. Since then I have wanted to know when these models can be trusted and when they quietly get things wrong."
+        },
+        {
+          "id": "pivot-career-zh",
+          "lang": "zh",
+          "topic": "career_direction",
+          "title": "职业方向",
+          "text": "想做大模型的评测和数据分析：设计评测题、判断评委打分靠不靠得住、把结论讲给产品同事听。统计背景在这里最用得上。"
+        },
+        {
+          "id": "pivot-career-en",
+          "lang": "en",
+          "topic": "career_direction",
+          "title": "Career direction",
+          "text": "I want to work on evaluating LLM products: writing test sets, checking whether automated judges agree with people, and explaining the results to product teams. That is where my statistics training helps most."
+        },
+        {
+          "id": "pivot-strength-zh",
+          "lang": "zh",
+          "topic": "strength",
+          "title": "我的长处",
+          "text": "习惯先问「这个数字是怎么来的」。做毕业设计时我先算了人工评分之间的一致性，才去比大模型评委，不然比出来的差距说明不了什么。"
+        }
+      ],
+      "deepNotes": [
+        {
+          "id": "thornbury",
+          "title": "Thornbury Insights 数据科学实习",
+          "org": "Thornbury Insights（上海办公室）",
+          "period": "2026.06 – 2026.09",
+          "techStack": [
+            "Python",
+            "sentence-transformers",
+            "scikit-learn",
+            "Superset"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "问卷开放题归类流程是我从头搭的。一开始只用关键词规则，人工抽检只有 71% 对得上；我加了句向量和逻辑回归，规则只管几个固定说法，抽检一致率到了 84%。剩下错的大多是一句话里说了两件事。"
+            },
+            {
+              "id": "i2",
+              "ownership": "participated",
+              "text": "门店促销效果评估是项目经理牵头的，我参与了建模：挑了没做促销的门店当对照组，用双重差分估计周销量的变化。最后的结论和给客户的报告是经理写的。"
+            },
+            {
+              "id": "i3",
+              "ownership": "mine",
+              "text": "项目周报看板是我用 Superset 搭的，只在项目组内部用，大概 6 个人每周看一次。"
+            },
+            {
+              "id": "i4",
+              "ownership": "team",
+              "text": "客户那边的问卷是另一个小组设计和发放的，我们组拿到的是已经收回来的数据。"
+            }
+          ]
+        },
+        {
+          "id": "gov-qa-eval",
+          "title": "政务问答机器人回答质量评测（毕业设计）",
+          "org": "澄溪大学",
+          "period": "2026.09 – 至今",
+          "techStack": [
+            "Python",
+            "pandas",
+            "大模型 API"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "team",
+              "text": "4 人小组一起做，题库 600 道是大家分头从公开的办事指南里出的，每人负责一类事项。"
+            },
+            {
+              "id": "i2",
+              "ownership": "mine",
+              "text": "抽样方案是我定的：按事项类别分层抽题，保证冷门事项也有足够的题。人工评分一致性也是我算的，三位同学两两之间的一致性先过关，才拿来和大模型评委比。"
+            },
+            {
+              "id": "i3",
+              "ownership": "mine",
+              "text": "大模型评委和人工评分的 Cohen's kappa 是 0.62。差距主要在「回答对但没给办理地址」这类题上，人工会扣分，大模型评委常常不扣。"
+            },
+            {
+              "id": "i4",
+              "ownership": "participated",
+              "text": "评测结果的网页展示由另一位同学主做，我参与了定展示哪些指标。"
+            }
+          ]
+        },
+        {
+          "id": "survey-tagger",
+          "title": "问卷开放题自动归类小工具",
+          "period": "2026.03 – 2026.05",
+          "techStack": [
+            "Streamlit",
+            "Python",
+            "大模型 API"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "个人项目，一个人写的。上传一份问卷回答，调大模型 API 给每条打主题标签；每次随机抽 200 条自己复核，错的记下来改提示词。用的人主要是我自己和两个做社会调查的同学。"
+            }
+          ]
+        },
+        {
+          "id": "muchuan",
+          "title": "沐川咨询暑期研究助理",
+          "org": "沐川咨询",
+          "period": "2024.07 – 2024.09",
+          "techStack": [
+            "Stata"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "3 轮入户调查数据是我用 Stata 清洗和合并的，主要麻烦是每一轮的家庭编号规则不一样，最后整理出大约 4800 户的面板数据。"
+            }
+          ]
+        }
+      ],
+      "formInfo": {
+        "firstName": "Ruolan",
+        "lastName": "Xu",
+        "gender": "女",
+        "birthDate": "2002-08-16",
+        "politicalStatus": "共青团员",
+        "ethnicity": "汉族",
+        "nativePlace": "江苏南通",
+        "hukou": "江苏省苏州市",
+        "country": "中国大陆",
+        "province": "江苏",
+        "address": "Room 101, 1 Example Road",
+        "postalCode": "215000",
+        "expectedCity": "上海、苏州",
+        "expectedSalary": "面议",
+        "availableFrom": "2027-07",
+        "internDaysPerWeek": "4 天",
+        "expectedRole": "产品、技术",
+        "acceptTransfer": "接受",
+        "relocate": "愿意",
+        "usWorkAuth": "没有",
+        "usSponsorship": "需要",
+        "language": "英语",
+        "languageLevel": "熟练（C1）",
+        "languageScores": "雅思 7.5，CET-6 602",
+        "gradeRank": "前 15%（9/61）",
+        "emergencyContactName": "许某（父亲）",
+        "emergencyContactPhone": "136-0000-4410",
+        "linkedin": "https://linkedin.example.com/in/ruolan-xu"
+      }
+    },
+    "packs": [
+      {
+        "id": "seed-1",
+        "company": "砚湖智能",
+        "role": "大模型算法工程师（自然语言方向）",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-1",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "栖桐科技（虚构公司）· AI 应用开发工程师（2027 届校招）\n\n团队介绍\n我们给中小商家做智能客服和店铺助手，每天有几十万次对话经过我们的系统。\n\n岗位描述\n1. 商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能；\n2. 搭建商家知识库问答：整理商家上传的商品说明和售后规则，设计文档的分块策略和检索流程；\n3. 每周翻一遍答错的对话，分清是检索没找到还是提示词没写好，再动手改；\n4. 维护后端服务，关注接口延迟和调用成本。\n\n岗位要求\n1. 计算机或相关专业本科及以上，2027 年毕业；\n2. Python、Go、Java 里至少有一门写得顺手，写出来的服务别人接手也看得懂；\n3. 接过至少一家模型厂商的接口，踩过输出格式不稳、上下文超长这类坑；\n4. 自己动手搭过检索增强生成的小系统，课程作业也算；\n5. 能把技术方案讲给不懂技术的店铺运营听，也愿意听他们吐槽。\n\n加分项\n1. 调过向量数据库的索引参数，知道召回率和速度之间怎么取舍；\n2. GitHub 上有你自己维护的仓库，或者写过别人看得懂的技术文章。",
+          "url": "https://jobs.example.com/qitong/ai-app-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-12-09T01:15:37.356Z",
+        "group": "todo",
+        "groupChangedAt": "2026-12-09T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-08T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-1",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 88
+            },
+            {
+              "dimension": "experience",
+              "score": 74
+            },
+            {
+              "dimension": "education",
+              "score": 86
+            },
+            {
+              "dimension": "domain",
+              "score": 80
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-2",
+        "company": "栖桐科技",
+        "role": "AI 应用开发工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-2",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "砚湖智能（虚构公司）· 大模型算法工程师（自然语言方向，校招）\n\n团队在做什么\n我们给基层医生做用药问答助手：查药品说明书、提示配伍禁忌、回答医生的追问。\n\n你会做的事\n1. 训练和评估医疗文本相关的模型，包括问题分类、实体抽取和长文档问答；\n2. 开源基座模型碰到医疗问题常常答偏，你要用 LoRA、RLHF 等方法把它调回来，再自己出评测题检验；\n3. 药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；\n4. 跟进论文和开源进展，把有用的方法做成能复现的实验。\n\n我们希望你\n1. 计算机、人工智能、生物医学工程等相关专业硕士及以上；\n2. 能讲清楚分词、注意力机制、评测指标这些基本功，复现过近两年的论文；\n3. 日常用 Python 和 PyTorch 写代码，HuggingFace 上的模型和数据集用得熟；\n4. 自己微调过大模型（课程项目也算），说得出当时数据怎么备、怎么判断变好了。\n\n加分项\n1. 从零搭过一个知识图谱，或做过从文本里抽实体和关系的项目；\n2. 有一作或共同一作的 NLP 论文，投稿中的也可以聊；\n3. 对医疗健康领域有兴趣。",
+          "url": "https://jobs.example.com/yanhu/llm-algorithm-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-12-11T01:15:37.356Z",
+        "group": "todo",
+        "groupChangedAt": "2026-12-11T01:15:37.356Z",
+        "tailoring": {
+          "lang": "zh",
+          "resumeImportedAt": "2026-12-01T00:00:00.000Z",
+          "createdAt": "2026-12-16T01:15:37.356Z",
+          "perChange": true,
+          "changes": [
+            {
+              "id": "seed-change-0",
+              "before": "电话：136-0000-8192 ｜ 邮箱：ruolan.xu@example.com ｜ 苏州",
+              "reason": "岗位描述提到这一项，改后把做法写在前面。",
+              "after": {
+                "id": "tailor:seed-change-0",
+                "text": "电话：136-0000-8192 ｜ 邮箱：ruolan.xu@example.com ｜ 苏州",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "电话：136-0000-8192 ｜ 邮箱：ruolan.xu@example.com ｜ 苏州"
+                  }
+                ],
+                "placeholder": null
+              }
+            },
+            {
+              "id": "seed-change-1",
+              "before": "澄溪大学 数据科学 硕士 2025.09 – 2027.06",
+              "reason": "岗位描述提到这一项，改后把做法写在前面。",
+              "after": {
+                "id": "tailor:seed-change-1",
+                "text": "澄溪大学 数据科学 硕士 2025.09 – 2027.06",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+                  }
+                ],
+                "placeholder": null
+              }
+            },
+            {
+              "id": "seed-change-2",
+              "before": "GPA 3.85/4.0 ｜ 主修课程：统计学习、实验设计与因果推断、自然语言处理导论",
+              "reason": "岗位描述提到这一项，改后把做法写在前面。",
+              "after": {
+                "id": "tailor:seed-change-2",
+                "text": "GPA 3.85/4.0 ｜ 主修课程：统计学习、实验设计与因果推断、自然语言处理导论",
+                "kind": "fact",
+                "citations": [
+                  {
+                    "sourceId": "resume:zh",
+                    "quote": "GPA 3.85/4.0 ｜ 主修课程：统计学习、实验设计与因果推断、自然语言处理导论"
+                  }
+                ],
+                "placeholder": null
+              }
+            }
+          ]
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-2",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 82
+            },
+            {
+              "dimension": "experience",
+              "score": 68
+            },
+            {
+              "dimension": "education",
+              "score": 80
+            },
+            {
+              "dimension": "domain",
+              "score": 74
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-3",
+        "company": "Brindlemoor Learning",
+        "role": "Data Scientist, Learner Analytics",
+        "lang": "en",
+        "jd": {
+          "id": "jd:seed-3",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "蓬山数据（虚构公司）· 大模型数据工程师（校招）\n\n关于这个岗位\n蓬山数据给几家做教育和办公软件的客户训练专用大模型。模型好不好，很大程度看喂进去的数据，这个岗位就是管数据的：从客户给的原始文件开始，到最后进训练的那一份为止。\n\n主要职责\n1. 写处理脚本：重复的删掉，乱码和广告滤掉，手机号、身份证号抹掉，再按任务配好比例；\n2. 模型哪类题总答错，你就去找或造这类数据，赶在下一轮训练前补上；\n3. 为图文混排的教材和试卷数据设计标注规范，管理外包标注的质量抽检；\n4. 写数据质量报表，让团队每周都能看到各个数据集的规模、分布和问题。\n\n任职要求\n1. 本科及以上，专业不限，统计、数学、计算机背景更容易上手；\n2. SQL 和 Python 日常在写，处理过单表上千万行的数据，Spark 或 Hive 至少用过一个；\n3. 知道什么时候该攒一批再算、什么时候要来一条算一条（也就是流批处理），拿 Flink 写过实时任务的优先；\n4. 明白模型训练的不同阶段对数据的要求不一样，比如对齐阶段要成对的好坏回答；\n5. 细心，愿意花时间一条条看数据，发现问题会追到底。\n\n加分项\n1. 用模型批量造过训练数据，并且抽查过造出来的质量；\n2. 有标注项目管理经验。",
+          "url": "https://jobs.example.com/pengshan/llm-data-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "collected",
+        "createdAt": "2026-12-14T01:15:37.356Z",
+        "group": "todo",
+        "groupChangedAt": "2026-12-14T01:15:37.356Z",
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-3",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 77
+            },
+            {
+              "dimension": "experience",
+              "score": 63
+            },
+            {
+              "dimension": "education",
+              "score": 75
+            },
+            {
+              "dimension": "domain",
+              "score": 69
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-4",
+        "company": "云杉机器人",
+        "role": "感知算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-4",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Brindlemoor Learning (fictional company) - Data Scientist, Learner Analytics (New Grad)\n\nAbout the team\nBrindlemoor builds a language-learning app used by students in more than 20 countries. Learner Analytics helps product teams understand which features actually help people keep learning.\n\nWhat you'll do\n- Product managers bring you questions like \"why do new learners stop after the first week?\"; you work out which data could answer them and come back with something they can act on.\n- Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.\n- Own the weekly retention and lesson-completion numbers, including the dashboard where the team checks them.\n- Dig into event logs for anything surprising, and say so plainly when the logs cannot settle a question.\n- Sit in on design reviews and write short notes that a designer with no statistics background can follow.\n\nWhat we're looking for\n- Finishing a bachelor's or master's in a quantitative subject, graduating in 2026 or 2027.\n- Solid grounding in statistics: hypothesis testing, confidence intervals and regression.\n- Comfortable using SQL and Python (pandas) for analysis.\n- Some hands-on experience with experiments, from a course project, internship or research.\n\nNice to have\n- Experience with causal inference methods beyond simple A/B tests.\n- Experience with Tableau or a similar dashboard tool.",
+          "url": "https://jobs.example.com/brindlemoor/data-scientist-learner-analytics"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-12-15T01:15:37.356Z",
+        "group": "todo",
+        "groupChangedAt": "2026-12-15T01:15:37.356Z",
+        "progress": {
+          "resume": "done"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-4",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 54
+            },
+            {
+              "dimension": "experience",
+              "score": 40
+            },
+            {
+              "dimension": "education",
+              "score": 52
+            },
+            {
+              "dimension": "domain",
+              "score": 46
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-5",
+        "company": "霁川科技",
+        "role": "多模态算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-5",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Kestrelwick Compute (fictional company) - Distributed Training Systems Engineer, New Grad 2027\n\nAbout the role\nKestrelwick runs a GPU cloud for research labs. Our systems team makes large training jobs start faster, run faster and survive hardware failures.\n\nWhat you'll do\n- When a 64-GPU job runs slower than expected, find out whether it is waiting on math, memory or the network.\n- Teach our in-house AI compiler to schedule gradient exchange while the GPUs are still busy with the next layer.\n- Maintain our patched build of the NCCL communication library and pick which collectives get tuned next.\n- Make long runs survive a dead node: save state often enough, and restart on fewer machines without losing a day of training.\n- Write clear design notes and share benchmark results with research users.\n\nWhat you'll need\n- Graduating in 2026 or 2027 with a bachelor's or master's degree, ideally in computer engineering or something close.\n- Comfortable in C++ and Python; you have written at least one CUDA kernel yourself and measured whether it was faster.\n- You have trained or served models with PyTorch or JAX, and have at least read the source of an inference engine like vLLM.\n- Can explain on a whiteboard how a model gets split across GPUs: by batch, by layer, or inside a single matrix multiply.\n- You have written code that calls NCCL or MPI collectives (all-reduce, all-gather) across several GPUs.\n\nNice to have\n- You have tried Triton for a custom kernel.\n- Familiarity with RDMA networking or cluster schedulers such as Slurm or Kubernetes.",
+          "url": "https://jobs.example.com/kestrelwick/distributed-training-systems-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "collected",
+        "createdAt": "2026-12-17T01:15:37.356Z",
+        "group": "todo",
+        "groupChangedAt": "2026-12-17T01:15:37.356Z"
+      },
+      {
+        "id": "seed-6",
+        "company": "北渚智能",
+        "role": "大模型应用工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-6",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "栖桐科技（虚构公司）· AI 应用开发工程师（2027 届校招）\n\n团队介绍\n我们给中小商家做智能客服和店铺助手，每天有几十万次对话经过我们的系统。\n\n岗位描述\n1. 商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能；\n2. 搭建商家知识库问答：整理商家上传的商品说明和售后规则，设计文档的分块策略和检索流程；\n3. 每周翻一遍答错的对话，分清是检索没找到还是提示词没写好，再动手改；\n4. 维护后端服务，关注接口延迟和调用成本。\n\n岗位要求\n1. 计算机或相关专业本科及以上，2027 年毕业；\n2. Python、Go、Java 里至少有一门写得顺手，写出来的服务别人接手也看得懂；\n3. 接过至少一家模型厂商的接口，踩过输出格式不稳、上下文超长这类坑；\n4. 自己动手搭过检索增强生成的小系统，课程作业也算；\n5. 能把技术方案讲给不懂技术的店铺运营听，也愿意听他们吐槽。\n\n加分项\n1. 调过向量数据库的索引参数，知道召回率和速度之间怎么取舍；\n2. GitHub 上有你自己维护的仓库，或者写过别人看得懂的技术文章。",
+          "url": "https://jobs.example.com/qitong/ai-app-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-12-05T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-12-15T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-14T01:15:37.356Z",
+          "formDoneAt": "2026-12-15T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-6",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 85
+            },
+            {
+              "dimension": "experience",
+              "score": 71
+            },
+            {
+              "dimension": "education",
+              "score": 83
+            },
+            {
+              "dimension": "domain",
+              "score": 77
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-7",
+        "company": "临溪数据",
+        "role": "推荐算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-7",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "砚湖智能（虚构公司）· 大模型算法工程师（自然语言方向，校招）\n\n团队在做什么\n我们给基层医生做用药问答助手：查药品说明书、提示配伍禁忌、回答医生的追问。\n\n你会做的事\n1. 训练和评估医疗文本相关的模型，包括问题分类、实体抽取和长文档问答；\n2. 开源基座模型碰到医疗问题常常答偏，你要用 LoRA、RLHF 等方法把它调回来，再自己出评测题检验；\n3. 药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；\n4. 跟进论文和开源进展，把有用的方法做成能复现的实验。\n\n我们希望你\n1. 计算机、人工智能、生物医学工程等相关专业硕士及以上；\n2. 能讲清楚分词、注意力机制、评测指标这些基本功，复现过近两年的论文；\n3. 日常用 Python 和 PyTorch 写代码，HuggingFace 上的模型和数据集用得熟；\n4. 自己微调过大模型（课程项目也算），说得出当时数据怎么备、怎么判断变好了。\n\n加分项\n1. 从零搭过一个知识图谱，或做过从文本里抽实体和关系的项目；\n2. 有一作或共同一作的 NLP 论文，投稿中的也可以聊；\n3. 对医疗健康领域有兴趣。",
+          "url": "https://jobs.example.com/yanhu/llm-algorithm-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-28T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-12-13T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-12T01:15:37.356Z",
+          "formDoneAt": "2026-12-13T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-7",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 80
+            },
+            {
+              "dimension": "experience",
+              "score": 66
+            },
+            {
+              "dimension": "education",
+              "score": 78
+            },
+            {
+              "dimension": "domain",
+              "score": 72
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-8",
+        "company": "檀溪网络",
+        "role": "数据挖掘工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-8",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "蓬山数据（虚构公司）· 大模型数据工程师（校招）\n\n关于这个岗位\n蓬山数据给几家做教育和办公软件的客户训练专用大模型。模型好不好，很大程度看喂进去的数据，这个岗位就是管数据的：从客户给的原始文件开始，到最后进训练的那一份为止。\n\n主要职责\n1. 写处理脚本：重复的删掉，乱码和广告滤掉，手机号、身份证号抹掉，再按任务配好比例；\n2. 模型哪类题总答错，你就去找或造这类数据，赶在下一轮训练前补上；\n3. 为图文混排的教材和试卷数据设计标注规范，管理外包标注的质量抽检；\n4. 写数据质量报表，让团队每周都能看到各个数据集的规模、分布和问题。\n\n任职要求\n1. 本科及以上，专业不限，统计、数学、计算机背景更容易上手；\n2. SQL 和 Python 日常在写，处理过单表上千万行的数据，Spark 或 Hive 至少用过一个；\n3. 知道什么时候该攒一批再算、什么时候要来一条算一条（也就是流批处理），拿 Flink 写过实时任务的优先；\n4. 明白模型训练的不同阶段对数据的要求不一样，比如对齐阶段要成对的好坏回答；\n5. 细心，愿意花时间一条条看数据，发现问题会追到底。\n\n加分项\n1. 用模型批量造过训练数据，并且抽查过造出来的质量；\n2. 有标注项目管理经验。",
+          "url": "https://jobs.example.com/pengshan/llm-data-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-21T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-12-11T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-10T01:15:37.356Z",
+          "formDoneAt": "2026-12-11T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-8",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 72
+            },
+            {
+              "dimension": "experience",
+              "score": 58
+            },
+            {
+              "dimension": "education",
+              "score": 70
+            },
+            {
+              "dimension": "domain",
+              "score": 64
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-9",
+        "company": "Halden Robotics",
+        "role": "Machine Learning Engineer, Perception",
+        "lang": "en",
+        "jd": {
+          "id": "jd:seed-9",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Brindlemoor Learning (fictional company) - Data Scientist, Learner Analytics (New Grad)\n\nAbout the team\nBrindlemoor builds a language-learning app used by students in more than 20 countries. Learner Analytics helps product teams understand which features actually help people keep learning.\n\nWhat you'll do\n- Product managers bring you questions like \"why do new learners stop after the first week?\"; you work out which data could answer them and come back with something they can act on.\n- Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.\n- Own the weekly retention and lesson-completion numbers, including the dashboard where the team checks them.\n- Dig into event logs for anything surprising, and say so plainly when the logs cannot settle a question.\n- Sit in on design reviews and write short notes that a designer with no statistics background can follow.\n\nWhat we're looking for\n- Finishing a bachelor's or master's in a quantitative subject, graduating in 2026 or 2027.\n- Solid grounding in statistics: hypothesis testing, confidence intervals and regression.\n- Comfortable using SQL and Python (pandas) for analysis.\n- Some hands-on experience with experiments, from a course project, internship or research.\n\nNice to have\n- Experience with causal inference methods beyond simple A/B tests.\n- Experience with Tableau or a similar dashboard tool.",
+          "url": "https://jobs.example.com/brindlemoor/data-scientist-learner-analytics"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-28T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-12-04T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-03T01:15:37.356Z",
+          "formDoneAt": "2026-12-04T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-9",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 79
+            },
+            {
+              "dimension": "experience",
+              "score": 65
+            },
+            {
+              "dimension": "education",
+              "score": 77
+            },
+            {
+              "dimension": "domain",
+              "score": 71
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-10",
+        "company": "青柠数科",
+        "role": "算法工程师（风控方向）",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-10",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Kestrelwick Compute (fictional company) - Distributed Training Systems Engineer, New Grad 2027\n\nAbout the role\nKestrelwick runs a GPU cloud for research labs. Our systems team makes large training jobs start faster, run faster and survive hardware failures.\n\nWhat you'll do\n- When a 64-GPU job runs slower than expected, find out whether it is waiting on math, memory or the network.\n- Teach our in-house AI compiler to schedule gradient exchange while the GPUs are still busy with the next layer.\n- Maintain our patched build of the NCCL communication library and pick which collectives get tuned next.\n- Make long runs survive a dead node: save state often enough, and restart on fewer machines without losing a day of training.\n- Write clear design notes and share benchmark results with research users.\n\nWhat you'll need\n- Graduating in 2026 or 2027 with a bachelor's or master's degree, ideally in computer engineering or something close.\n- Comfortable in C++ and Python; you have written at least one CUDA kernel yourself and measured whether it was faster.\n- You have trained or served models with PyTorch or JAX, and have at least read the source of an inference engine like vLLM.\n- Can explain on a whiteboard how a model gets split across GPUs: by batch, by layer, or inside a single matrix multiply.\n- You have written code that calls NCCL or MPI collectives (all-reduce, all-gather) across several GPUs.\n\nNice to have\n- You have tried Triton for a custom kernel.\n- Familiarity with RDMA networking or cluster schedulers such as Slurm or Kubernetes.",
+          "url": "https://jobs.example.com/kestrelwick/distributed-training-systems-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-20T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-12-01T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-11-30T01:15:37.356Z",
+          "formDoneAt": "2026-12-01T01:15:37.356Z"
+        }
+      },
+      {
+        "id": "seed-11",
+        "company": "松果智联",
+        "role": "语音算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-11",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "栖桐科技（虚构公司）· AI 应用开发工程师（2027 届校招）\n\n团队介绍\n我们给中小商家做智能客服和店铺助手，每天有几十万次对话经过我们的系统。\n\n岗位描述\n1. 商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能；\n2. 搭建商家知识库问答：整理商家上传的商品说明和售后规则，设计文档的分块策略和检索流程；\n3. 每周翻一遍答错的对话，分清是检索没找到还是提示词没写好，再动手改；\n4. 维护后端服务，关注接口延迟和调用成本。\n\n岗位要求\n1. 计算机或相关专业本科及以上，2027 年毕业；\n2. Python、Go、Java 里至少有一门写得顺手，写出来的服务别人接手也看得懂；\n3. 接过至少一家模型厂商的接口，踩过输出格式不稳、上下文超长这类坑；\n4. 自己动手搭过检索增强生成的小系统，课程作业也算；\n5. 能把技术方案讲给不懂技术的店铺运营听，也愿意听他们吐槽。\n\n加分项\n1. 调过向量数据库的索引参数，知道召回率和速度之间怎么取舍；\n2. GitHub 上有你自己维护的仓库，或者写过别人看得懂的技术文章。",
+          "url": "https://jobs.example.com/qitong/ai-app-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-08T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-11-24T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-11-23T01:15:37.356Z",
+          "formDoneAt": "2026-11-24T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-11",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 67
+            },
+            {
+              "dimension": "experience",
+              "score": 53
+            },
+            {
+              "dimension": "education",
+              "score": 65
+            },
+            {
+              "dimension": "domain",
+              "score": 59
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-12",
+        "company": "渡鸦科技",
+        "role": "搜索算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-12",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "砚湖智能（虚构公司）· 大模型算法工程师（自然语言方向，校招）\n\n团队在做什么\n我们给基层医生做用药问答助手：查药品说明书、提示配伍禁忌、回答医生的追问。\n\n你会做的事\n1. 训练和评估医疗文本相关的模型，包括问题分类、实体抽取和长文档问答；\n2. 开源基座模型碰到医疗问题常常答偏，你要用 LoRA、RLHF 等方法把它调回来，再自己出评测题检验；\n3. 药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；\n4. 跟进论文和开源进展，把有用的方法做成能复现的实验。\n\n我们希望你\n1. 计算机、人工智能、生物医学工程等相关专业硕士及以上；\n2. 能讲清楚分词、注意力机制、评测指标这些基本功，复现过近两年的论文；\n3. 日常用 Python 和 PyTorch 写代码，HuggingFace 上的模型和数据集用得熟；\n4. 自己微调过大模型（课程项目也算），说得出当时数据怎么备、怎么判断变好了。\n\n加分项\n1. 从零搭过一个知识图谱，或做过从文本里抽实体和关系的项目；\n2. 有一作或共同一作的 NLP 论文，投稿中的也可以聊；\n3. 对医疗健康领域有兴趣。",
+          "url": "https://jobs.example.com/yanhu/llm-algorithm-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-10-30T01:15:37.356Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-11-20T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-11-19T01:15:37.356Z",
+          "formDoneAt": "2026-11-20T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-12",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 78
+            },
+            {
+              "dimension": "experience",
+              "score": 64
+            },
+            {
+              "dimension": "education",
+              "score": 76
+            },
+            {
+              "dimension": "domain",
+              "score": 70
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-13",
+        "company": "知微科技",
+        "role": "自然语言处理工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-13",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "蓬山数据（虚构公司）· 大模型数据工程师（校招）\n\n关于这个岗位\n蓬山数据给几家做教育和办公软件的客户训练专用大模型。模型好不好，很大程度看喂进去的数据，这个岗位就是管数据的：从客户给的原始文件开始，到最后进训练的那一份为止。\n\n主要职责\n1. 写处理脚本：重复的删掉，乱码和广告滤掉，手机号、身份证号抹掉，再按任务配好比例；\n2. 模型哪类题总答错，你就去找或造这类数据，赶在下一轮训练前补上；\n3. 为图文混排的教材和试卷数据设计标注规范，管理外包标注的质量抽检；\n4. 写数据质量报表，让团队每周都能看到各个数据集的规模、分布和问题。\n\n任职要求\n1. 本科及以上，专业不限，统计、数学、计算机背景更容易上手；\n2. SQL 和 Python 日常在写，处理过单表上千万行的数据，Spark 或 Hive 至少用过一个；\n3. 知道什么时候该攒一批再算、什么时候要来一条算一条（也就是流批处理），拿 Flink 写过实时任务的优先；\n4. 明白模型训练的不同阶段对数据的要求不一样，比如对齐阶段要成对的好坏回答；\n5. 细心，愿意花时间一条条看数据，发现问题会追到底。\n\n加分项\n1. 用模型批量造过训练数据，并且抽查过造出来的质量；\n2. 有标注项目管理经验。",
+          "url": "https://jobs.example.com/pengshan/llm-data-engineer"
+        },
+        "interviewNotes": [
+          {
+            "id": "interview:seed-13:0",
+            "kind": "interview_note",
+            "lang": "zh",
+            "text": "虚构面经第 1 篇：问了项目里检索模块怎么评测。"
+          },
+          {
+            "id": "interview:seed-13:1",
+            "kind": "interview_note",
+            "lang": "zh",
+            "text": "虚构面经第 2 篇：问了项目里检索模块怎么评测。"
+          },
+          {
+            "id": "interview:seed-13:2",
+            "kind": "interview_note",
+            "lang": "zh",
+            "text": "虚构面经第 3 篇：问了项目里检索模块怎么评测。"
+          }
+        ],
+        "stage": "interviewing",
+        "createdAt": "2026-12-05T01:15:37.356Z",
+        "group": "interviewing",
+        "groupChangedAt": "2026-12-12T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-11T01:15:37.356Z",
+          "formDoneAt": "2026-12-12T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-13",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 90
+            },
+            {
+              "dimension": "experience",
+              "score": 76
+            },
+            {
+              "dimension": "education",
+              "score": 88
+            },
+            {
+              "dimension": "domain",
+              "score": 82
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-14",
+        "company": "Orrin Systems",
+        "role": "Software Engineer, ML Infrastructure",
+        "lang": "en",
+        "jd": {
+          "id": "jd:seed-14",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Brindlemoor Learning (fictional company) - Data Scientist, Learner Analytics (New Grad)\n\nAbout the team\nBrindlemoor builds a language-learning app used by students in more than 20 countries. Learner Analytics helps product teams understand which features actually help people keep learning.\n\nWhat you'll do\n- Product managers bring you questions like \"why do new learners stop after the first week?\"; you work out which data could answer them and come back with something they can act on.\n- Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.\n- Own the weekly retention and lesson-completion numbers, including the dashboard where the team checks them.\n- Dig into event logs for anything surprising, and say so plainly when the logs cannot settle a question.\n- Sit in on design reviews and write short notes that a designer with no statistics background can follow.\n\nWhat we're looking for\n- Finishing a bachelor's or master's in a quantitative subject, graduating in 2026 or 2027.\n- Solid grounding in statistics: hypothesis testing, confidence intervals and regression.\n- Comfortable using SQL and Python (pandas) for analysis.\n- Some hands-on experience with experiments, from a course project, internship or research.\n\nNice to have\n- Experience with causal inference methods beyond simple A/B tests.\n- Experience with Tableau or a similar dashboard tool.",
+          "url": "https://jobs.example.com/brindlemoor/data-scientist-learner-analytics"
+        },
+        "interviewNotes": [],
+        "stage": "interviewing",
+        "createdAt": "2026-12-04T01:15:37.356Z",
+        "group": "interviewing",
+        "groupChangedAt": "2026-12-16T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-15T01:15:37.356Z",
+          "formDoneAt": "2026-12-16T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-14",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 83
+            },
+            {
+              "dimension": "experience",
+              "score": 69
+            },
+            {
+              "dimension": "education",
+              "score": 81
+            },
+            {
+              "dimension": "domain",
+              "score": 75
+            }
+          ],
+          "overview": "整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。",
+          "strengths": [
+            "做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。",
+            "熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。",
+            "硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。"
+          ],
+          "gaps": [
+            "没有多机多卡训练的经历，岗位把这一项写成了优先条件。",
+            "项目用户量较小，缺少处理高并发请求的例子。",
+            "没有发表过论文，和同类候选人相比少一项证明。"
+          ],
+          "advice": "建议投递。简历里把问答系统项目放到最前面，写清楚评测方法和上线后的效果，面试前补一遍分布式训练的基础。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-15",
+        "company": "青禾互动",
+        "role": "机器学习工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-15",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Kestrelwick Compute (fictional company) - Distributed Training Systems Engineer, New Grad 2027\n\nAbout the role\nKestrelwick runs a GPU cloud for research labs. Our systems team makes large training jobs start faster, run faster and survive hardware failures.\n\nWhat you'll do\n- When a 64-GPU job runs slower than expected, find out whether it is waiting on math, memory or the network.\n- Teach our in-house AI compiler to schedule gradient exchange while the GPUs are still busy with the next layer.\n- Maintain our patched build of the NCCL communication library and pick which collectives get tuned next.\n- Make long runs survive a dead node: save state often enough, and restart on fewer machines without losing a day of training.\n- Write clear design notes and share benchmark results with research users.\n\nWhat you'll need\n- Graduating in 2026 or 2027 with a bachelor's or master's degree, ideally in computer engineering or something close.\n- Comfortable in C++ and Python; you have written at least one CUDA kernel yourself and measured whether it was faster.\n- You have trained or served models with PyTorch or JAX, and have at least read the source of an inference engine like vLLM.\n- Can explain on a whiteboard how a model gets split across GPUs: by batch, by layer, or inside a single matrix multiply.\n- You have written code that calls NCCL or MPI collectives (all-reduce, all-gather) across several GPUs.\n\nNice to have\n- You have tried Triton for a custom kernel.\n- Familiarity with RDMA networking or cluster schedulers such as Slurm or Kubernetes.",
+          "url": "https://jobs.example.com/kestrelwick/distributed-training-systems-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-18T01:15:37.356Z",
+        "group": "ended",
+        "endReason": "rejected",
+        "groupChangedAt": "2026-12-05T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-04T01:15:37.356Z",
+          "formDoneAt": "2026-12-05T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-15",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 64
+            },
+            {
+              "dimension": "experience",
+              "score": 50
+            },
+            {
+              "dimension": "education",
+              "score": 62
+            },
+            {
+              "dimension": "domain",
+              "score": 56
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-16",
+        "company": "远帆教育",
+        "role": "数据分析师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-16",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "栖桐科技（虚构公司）· AI 应用开发工程师（2027 届校招）\n\n团队介绍\n我们给中小商家做智能客服和店铺助手，每天有几十万次对话经过我们的系统。\n\n岗位描述\n1. 商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能；\n2. 搭建商家知识库问答：整理商家上传的商品说明和售后规则，设计文档的分块策略和检索流程；\n3. 每周翻一遍答错的对话，分清是检索没找到还是提示词没写好，再动手改；\n4. 维护后端服务，关注接口延迟和调用成本。\n\n岗位要求\n1. 计算机或相关专业本科及以上，2027 年毕业；\n2. Python、Go、Java 里至少有一门写得顺手，写出来的服务别人接手也看得懂；\n3. 接过至少一家模型厂商的接口，踩过输出格式不稳、上下文超长这类坑；\n4. 自己动手搭过检索增强生成的小系统，课程作业也算；\n5. 能把技术方案讲给不懂技术的店铺运营听，也愿意听他们吐槽。\n\n加分项\n1. 调过向量数据库的索引参数，知道召回率和速度之间怎么取舍；\n2. GitHub 上有你自己维护的仓库，或者写过别人看得懂的技术文章。",
+          "url": "https://jobs.example.com/qitong/ai-app-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-05T01:15:37.356Z",
+        "group": "ended",
+        "endReason": "withdrawn",
+        "groupChangedAt": "2026-11-27T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-11-26T01:15:37.356Z",
+          "formDoneAt": "2026-11-27T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-16",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 61
+            },
+            {
+              "dimension": "experience",
+              "score": 47
+            },
+            {
+              "dimension": "education",
+              "score": 59
+            },
+            {
+              "dimension": "domain",
+              "score": 53
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      },
+      {
+        "id": "seed-17",
+        "company": "望舒医疗",
+        "role": "医学影像算法工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:seed-17",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "砚湖智能（虚构公司）· 大模型算法工程师（自然语言方向，校招）\n\n团队在做什么\n我们给基层医生做用药问答助手：查药品说明书、提示配伍禁忌、回答医生的追问。\n\n你会做的事\n1. 训练和评估医疗文本相关的模型，包括问题分类、实体抽取和长文档问答；\n2. 开源基座模型碰到医疗问题常常答偏，你要用 LoRA、RLHF 等方法把它调回来，再自己出评测题检验；\n3. 药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；\n4. 跟进论文和开源进展，把有用的方法做成能复现的实验。\n\n我们希望你\n1. 计算机、人工智能、生物医学工程等相关专业硕士及以上；\n2. 能讲清楚分词、注意力机制、评测指标这些基本功，复现过近两年的论文；\n3. 日常用 Python 和 PyTorch 写代码，HuggingFace 上的模型和数据集用得熟；\n4. 自己微调过大模型（课程项目也算），说得出当时数据怎么备、怎么判断变好了。\n\n加分项\n1. 从零搭过一个知识图谱，或做过从文本里抽实体和关系的项目；\n2. 有一作或共同一作的 NLP 论文，投稿中的也可以聊；\n3. 对医疗健康领域有兴趣。",
+          "url": "https://jobs.example.com/yanhu/llm-algorithm-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-12-06T01:15:37.356Z",
+        "group": "ended",
+        "endReason": "offer",
+        "groupChangedAt": "2026-12-14T01:15:37.356Z",
+        "progress": {
+          "resume": "done",
+          "applyOpenedAt": "2026-12-13T01:15:37.356Z",
+          "formDoneAt": "2026-12-14T01:15:37.356Z"
+        },
+        "match": {
+          "version": 2,
+          "jdSourceId": "jd:seed-17",
+          "lang": "zh",
+          "resumeLang": "zh",
+          "createdAt": "2026-11-20T00:00:00Z",
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 68
+            },
+            {
+              "dimension": "experience",
+              "score": 54
+            },
+            {
+              "dimension": "education",
+              "score": 66
+            },
+            {
+              "dimension": "domain",
+              "score": 60
+            }
+          ],
+          "overview": "学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。",
+          "strengths": [
+            "Python 和常用机器学习工具用得熟，能较快上手基础工作。",
+            "有完整的数据清洗和模型评测经验，可以迁移到这个岗位。"
+          ],
+          "gaps": [
+            "没有做过同类型的项目，岗位写明需要相关实习经历。",
+            "对所在行业的业务和常用指标了解较少。",
+            "岗位要求的部署工具只在课程里接触过。"
+          ],
+          "advice": "可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。",
+          "langRequirement": null
+        }
+      }
+    ],
+    "settings": {
+      "apiKey": null
+    },
+    "radar": {
+      "jobs": [
+        {
+          "id": "NVIDIA:seed-0",
+          "company": "NVIDIA",
+          "title": "Deep Learning Software Engineer",
+          "location": "China, Shanghai",
+          "postedOn": "2026-12-16",
+          "url": "https://example.com/radar/0",
+          "detailUrl": "https://example.com/radar/0"
+        },
+        {
+          "id": "Intel:seed-1",
+          "company": "Intel",
+          "title": "AI Software Solutions Engineer",
+          "location": "PRC, Beijing",
+          "postedOn": "2026-12-16",
+          "url": "https://example.com/radar/1",
+          "detailUrl": "https://example.com/radar/1"
+        },
+        {
+          "id": "Apple:seed-2",
+          "company": "Apple",
+          "title": "Machine Learning Engineer, Siri",
+          "location": "上海",
+          "postedOn": "2026-12-16",
+          "url": "https://example.com/radar/2",
+          "detailUrl": "https://example.com/radar/2"
+        },
+        {
+          "id": "NVIDIA:seed-3",
+          "company": "NVIDIA",
+          "title": "Applied Research Engineer, Generative AI",
+          "location": "China, Beijing",
+          "postedOn": "2026-12-14",
+          "url": "https://example.com/radar/3",
+          "detailUrl": "https://example.com/radar/3"
+        },
+        {
+          "id": "Apple:seed-4",
+          "company": "Apple",
+          "title": "Machine Learning Engineer, Search",
+          "location": "北京",
+          "postedOn": "2026-12-13",
+          "url": "https://example.com/radar/4",
+          "detailUrl": "https://example.com/radar/4"
+        },
+        {
+          "id": "NVIDIA:seed-5",
+          "company": "NVIDIA",
+          "title": "Solutions Architect, AI Enterprise",
+          "location": "China, Shenzhen",
+          "postedOn": "2026-12-11",
+          "url": "https://example.com/radar/5",
+          "detailUrl": "https://example.com/radar/5"
+        },
+        {
+          "id": "Intel:seed-6",
+          "company": "Intel",
+          "title": "AI Product Manager, Developer Tools",
+          "location": "PRC, Shanghai",
+          "postedOn": "2026-12-10",
+          "url": "https://example.com/radar/6",
+          "detailUrl": "https://example.com/radar/6"
+        },
+        {
+          "id": "Intel:seed-7",
+          "company": "Intel",
+          "title": "Data Scientist, Supply Analytics",
+          "location": "PRC, Chengdu",
+          "postedOn": "2026-12-02",
+          "url": "https://example.com/radar/7",
+          "detailUrl": "https://example.com/radar/7"
+        }
+      ],
+      "seen": {
+        "NVIDIA:seed-0": "2026-12-16",
+        "Intel:seed-1": "2026-12-16",
+        "Apple:seed-2": "2026-12-16",
+        "NVIDIA:seed-3": "2026-12-14",
+        "Apple:seed-4": "2026-12-13",
+        "NVIDIA:seed-5": "2026-12-11",
+        "Intel:seed-6": "2026-12-10",
+        "Intel:seed-7": "2026-12-02"
+      },
+      "details": {
+        "NVIDIA:seed-0": "负责深度学习推理框架的开发和性能优化。面向应届硕士，要求熟悉 PyTorch 和 C++，有模型部署经验更好。",
+        "Intel:seed-1": "帮企业客户把 AI 模型部署到英特尔平台上，写示例代码和技术文档。要求会 Python，了解主流深度学习框架。",
+        "Apple:seed-2": "参与语音助手的语言理解模型研发。要求机器学习基础扎实，有自然语言处理项目经历。",
+        "NVIDIA:seed-3": "把生成式模型的研究成果做成能用的工具。要求有大模型相关的项目，能读论文、能写工程代码。",
+        "Apple:seed-4": "负责搜索排序模型的训练和评测。要求了解信息检索的基本方法，有评测经验。",
+        "NVIDIA:seed-5": "给企业客户设计 AI 方案并支持落地。要求技术面广，表达清楚，能出差。",
+        "Intel:seed-6": "负责开发者工具的需求和路线。要求懂 AI 开发流程，能和工程团队配合。",
+        "Intel:seed-7": "用数据分析支持供应链决策。要求会 SQL 和 Python，有统计基础。"
+      },
+      "scores": {
+        "NVIDIA:seed-0": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 92
+            },
+            {
+              "dimension": "experience",
+              "score": 78
+            },
+            {
+              "dimension": "education",
+              "score": 90
+            },
+            {
+              "dimension": "domain",
+              "score": 84
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "要求的深度学习框架和模型部署经验，简历里的两段项目都对得上。",
+          "summary": "负责深度学习推理框架的开发和性能优化。面向应届硕士，要求熟悉 PyTorch 和 C++，有模型部署经验更好。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "Intel:seed-1": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 84
+            },
+            {
+              "dimension": "experience",
+              "score": 70
+            },
+            {
+              "dimension": "education",
+              "score": 82
+            },
+            {
+              "dimension": "domain",
+              "score": 76
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "技能基本对得上，但岗位偏向帮客户落地，简历里没有对接客户的经历。",
+          "summary": "帮企业客户把 AI 模型部署到英特尔平台上，写示例代码和技术文档。要求会 Python，了解主流深度学习框架。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "Apple:seed-2": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 77
+            },
+            {
+              "dimension": "experience",
+              "score": 63
+            },
+            {
+              "dimension": "education",
+              "score": 75
+            },
+            {
+              "dimension": "domain",
+              "score": 69
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "语音和对话方向的经历偏少，学历和基础技能符合。",
+          "summary": "参与语音助手的语言理解模型研发。要求机器学习基础扎实，有自然语言处理项目经历。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "NVIDIA:seed-3": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 89
+            },
+            {
+              "dimension": "experience",
+              "score": 75
+            },
+            {
+              "dimension": "education",
+              "score": 87
+            },
+            {
+              "dimension": "domain",
+              "score": 81
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "检索增强的项目和实习都和这个岗位的方向一致。",
+          "summary": "把生成式模型的研究成果做成能用的工具。要求有大模型相关的项目，能读论文、能写工程代码。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "Apple:seed-4": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 86
+            },
+            {
+              "dimension": "experience",
+              "score": 72
+            },
+            {
+              "dimension": "education",
+              "score": 84
+            },
+            {
+              "dimension": "domain",
+              "score": 78
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "实习做的就是检索模块，和搜索方向接近。",
+          "summary": "负责搜索排序模型的训练和评测。要求了解信息检索的基本方法，有评测经验。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "NVIDIA:seed-5": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 80
+            },
+            {
+              "dimension": "experience",
+              "score": 66
+            },
+            {
+              "dimension": "education",
+              "score": 78
+            },
+            {
+              "dimension": "domain",
+              "score": 72
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "other",
+          "reason": "需要常和客户沟通方案，这方面简历里没写。",
+          "summary": "给企业客户设计 AI 方案并支持落地。要求技术面广，表达清楚，能出差。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "Intel:seed-6": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 78
+            },
+            {
+              "dimension": "experience",
+              "score": 64
+            },
+            {
+              "dimension": "education",
+              "score": 76
+            },
+            {
+              "dimension": "domain",
+              "score": 70
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "product",
+          "reason": "是产品岗，简历以算法和开发经历为主。",
+          "summary": "负责开发者工具的需求和路线。要求懂 AI 开发流程，能和工程团队配合。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        },
+        "Intel:seed-7": {
+          "dimensions": [
+            {
+              "dimension": "skills",
+              "score": 67
+            },
+            {
+              "dimension": "experience",
+              "score": 53
+            },
+            {
+              "dimension": "education",
+              "score": 65
+            },
+            {
+              "dimension": "domain",
+              "score": 59
+            }
+          ],
+          "aiRelated": true,
+          "newGradOk": true,
+          "category": "tech",
+          "reason": "是数据分析方向，只有一段数据开发实习相关。",
+          "summary": "用数据分析支持供应链决策。要求会 SQL 和 Python，有统计基础。",
+          "scoredAt": "2026-12-17T01:15:37.356Z"
+        }
+      },
+      "lastCheck": {
+        "at": "2026-12-17T01:15:37.356Z",
+        "companies": [
+          {
+            "company": "NVIDIA",
+            "status": "ok",
+            "found": 3
+          },
+          {
+            "company": "Intel",
+            "status": "ok",
+            "found": 3
+          },
+          {
+            "company": "Apple",
+            "status": "ok",
+            "found": 2
+          }
+        ]
+      }
+    },
+    "todos": {
+      "day": "2026-12-16",
+      "done": [],
+      "skipped": [],
+      "order": [
+        "job:seed-1",
+        "job:seed-2",
+        "job:seed-3",
+        "manual:seed"
+      ],
+      "manual": [
+        {
+          "id": "job:seed-1",
+          "text": "砚湖智能",
+          "jobId": "seed-1"
+        },
+        {
+          "id": "job:seed-2",
+          "text": "栖桐科技",
+          "jobId": "seed-2"
+        },
+        {
+          "id": "job:seed-3",
+          "text": "Brindlemoor Learning",
+          "jobId": "seed-3"
+        },
+        {
+          "id": "manual:seed",
+          "text": "给推荐人回信"
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,9 @@ import type { JsonSchema, Lang } from './common';
 import { generatedSentenceSchema, HONESTY_RULES, SUGGESTION_RULE, suggestionsSchema } from './apply';
 import { isHttpUrl, type Job } from './job';
 import { isMatchV2, NoResumeError } from './match';
-import { profileToSources, type Profile } from './profile';
+import { hasResume } from './entries';
+import type { Profile } from './profile';
+import { profileToSources } from './resume-doc';
 import { advanceGroup } from './progress';
 import { citationSchema, type Citation, type SentenceKind, type Source, type SourcedSentence, sourceId, wholePlaceholder } from './source';
 
@@ -218,7 +220,7 @@ export function interviewLang(job: Pick<Job, 'lang' | 'tailoring'>): Lang {
  */
 export function interviewSources(profile: Profile, lang: Lang): { resumeLang: Lang; sources: Source[] } {
   const other: Lang = lang === 'zh' ? 'en' : 'zh';
-  const resumeLang = profile.resumes[lang] ? lang : profile.resumes[other] ? other : null;
+  const resumeLang = hasResume(profile, lang) ? lang : hasResume(profile, other) ? other : null;
   if (!resumeLang) throw new NoResumeError();
   const sources = profileToSources(profile).filter((source) => source.kind === 'deep_notes' || source.lang === resumeLang);
   return { resumeLang, sources };

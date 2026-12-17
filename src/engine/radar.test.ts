@@ -51,13 +51,13 @@ describe('scoreRadarBatch', () => {
     await first.engine.scoreRadarBatch({ jobs: zh, profile: pivot });
     expect(JSON.parse(first.model.mock.calls[0]![0].prompt).resumeLang).toBe('zh');
     const second = engineWith({ jobs: [item('a'), item('b')] });
-    await second.engine.scoreRadarBatch({ jobs: zh, profile: { ...pivot, resumes: { en: pivot.resumes.en } } });
+    await second.engine.scoreRadarBatch({ jobs: zh, profile: { ...pivot, resumes: { en: pivot.resumes.en }, fields: pivot.fields.filter((field) => field.lang !== 'zh') } });
     expect(JSON.parse(second.model.mock.calls[0]![0].prompt).resumeLang).toBe('en');
   });
 
   it('一份简历都没有：抛 NoResumeError，不调用模型', async () => {
     const { engine, model } = engineWith({ jobs: [item('x')] });
-    await expect(engine.scoreRadarBatch({ jobs: [input('x')], profile: { ...pivot, resumes: {} } })).rejects.toBeInstanceOf(NoResumeError);
+    await expect(engine.scoreRadarBatch({ jobs: [input('x')], profile: { ...pivot, resumes: {}, fields: [] } })).rejects.toBeInstanceOf(NoResumeError);
     expect(model).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   CHANGE_DECISION_LABELS, changeDecision, changeLocationLabel, changeHasBlank, decidedChangeText, decidedResumeText,
-  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, profileToSources, sectionHeadings,
+  decisionCounts, fieldSegments, isMatchV2, lowExperienceMessage, lowExperienceScore, mapChangesToFields, MissingResumeError, PLACEHOLDER_PATTERN, citationSources, hasResume, tailoringBase, sectionHeadings,
   setChangeDecision, tailoringStale, visibleChanges, withApplyStarted, withResumeStep, withoutBullet,
   type ChangeDecision, type ChangeLine, type ChangeSpot, type Job, type Lang, type ManagerRoute, type Profile, type Source, type SourceKind, type TailoringChange,
 } from '../../contracts';
@@ -43,20 +43,22 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   const lang = preferredLang ?? (result?.error ? result.args?.[0] : undefined) ?? tailoring?.lang ?? job.lang;
   const resumeLang = tailoring?.lang ?? lang;
   const resume = profile.resumes[resumeLang];
-  const text = resume?.text ?? '';
+  const ready = hasResume(profile, resumeLang);
+  const base = tailoringBase(profile, resumeLang, tailoring);
+  const text = base.text;
   const list = tailoring ? visibleChanges(tailoring, text) : [];
   const selected = list.find(change => change.id === activeId) ?? list[0];
   const position = selected ? list.indexOf(selected) : 0;
-  const stale = tailoring && tailoringStale(tailoring, resume);
+  const stale = tailoring && (tailoringStale(tailoring, resume) || list.length < tailoring.changes.length);
   const counts = decisionCounts(job, text);
   const blankCount = list.filter(change => changeHasBlank(job, change)).length;
   const lowScore = isMatchV2(job.match) ? lowExperienceScore(job.match) : null;
   const jobId = job.id;
   const back = () => navigate({ page: 'job', jobId });
   const entries = resumeEntries(profile, resumeLang);
-  const changeMap = mapChangesToFields(profile, resumeLang, list);
+  const changeMap = mapChangesToFields(base.profile, resumeLang, list);
   /** 每一段用简历原文里写的标题；原文里找不到的段退回统一叫法（任务单 06） */
-  const headings = sectionHeadings(profile, resumeLang);
+  const headings = sectionHeadings(base.profile, resumeLang);
   const byField = new Map<string, ChangeSpot[]>();
   for (const spot of Object.values(changeMap.spots)) {
     const fieldSpots = byField.get(spot.fieldId) ?? [];
@@ -64,7 +66,8 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
     byField.set(spot.fieldId, fieldSpots);
   }
   const changeIndex = new Map(list.map((change, index) => [change.id, index]));
-  const sources = new Map([...profileToSources(profile), job.jd, ...job.interviewNotes].map(source => [source.id, source]));
+  const sources = citationSources(profile);
+  for (const source of [job.jd, ...job.interviewNotes]) sources.set(source.id, source);
 
   useEffect(() => {
     void updateJobs([jobId], withApplyStarted).catch(() => setError('投递进度保存失败，请重新打开此页面。'));
@@ -135,7 +138,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
   }
   function copy() {
     return run(async () => {
-      if (!resume || !tailoring) return;
+      if (!ready || !tailoring) return;
       await navigator.clipboard.writeText(decidedResumeText(text, { ...job, tailoring: { ...tailoring, changes: list } }));
       notify('已复制改后全文');
     });
@@ -150,7 +153,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
     <button type="button" className="lnk back" onClick={back}>‹ 返回岗位</button>
     <header className="top"><h1>改简历</h1><span className="sub">{companyName(job)}，{roleName(job)}{tailoring && `，共 ${list.length} 处修改建议`}</span>
       {tailoring && <div className="rt"><span className="sub counts">采用 {counts.accepted}，不采用 {counts.rejected}，未决定 {counts.undecided}</span>
-        <button type="button" className="btn big2" disabled={busy || !resume} onClick={copy}>复制改后全文</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => finish('done')}>完成修改</button></div>}
+        <button type="button" className="btn big2" disabled={busy || !ready} onClick={copy}>复制改后全文</button><button type="button" className="btn pri big2" disabled={busy} onClick={() => finish('done')}>完成修改</button></div>}
     </header>
     {error && <p role="alert" className="fail tipline">{error}</p>}
     {lowScore !== null && !tailoring && <p className="warn tipline">{lowExperienceMessage(lowScore)}</p>}
@@ -160,7 +163,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
       <button type="button" className="btn" disabled={generating} onClick={() => counts.accepted + counts.rejected ? setRedo(true) : generate(resumeLang)}>{generating ? '正在生成…' : '重新生成'}</button></div>}
     <div className="grid">
       <article className="cv resume-sheet revision-sheet" aria-label="简历原文与修订">
-        {resume ? <>
+        {ready ? <>
           {renderLines(changeMap.lines.filter(line => line.place.kind === 'top'))}
           <ResumeSections entries={entries} renderHeading={section => {
             const lines = changeMap.lines.filter(line => line.place.kind === 'heading' && line.place.section === section);
@@ -184,7 +187,7 @@ export function TailorPage({ job, profile, tailoring: generator, navigate, notif
         </section> : <>
           {(problem || waiting) && <section className="tile">{problem}{waiting}{problem && <div className="acts"><button type="button" className="btn" disabled={generating} onClick={() => generate()}>重试</button></div>}</section>}
           {selected ? <RevisionDecision key={`${tailoring.createdAt}:${selected.id}`} job={job} change={selected} index={position} count={list.length} busy={busy || generating}
-            location={changeLocationLabel(profile, resumeLang, changeMap, selected.id)}
+            location={changeLocationLabel(base.profile, resumeLang, changeMap, selected.id)}
             sources={sources}
             onPrevious={position > 0 ? () => select(list[position - 1]!, true) : undefined}
             onNext={position + 1 < list.length ? () => select(list[position + 1]!, true) : undefined}

@@ -1,6 +1,6 @@
 // 我的资料：中文简历、英文简历、个人资料三个分页（v0.3 任务单 06）。旧网址 #form、#thoughts、#deep 打开个人资料并滚到对应那一块
 import { useEffect, type ReactNode } from 'react';
-import { FORM_INFO_KEYS, type Lang, type ManagerRoute, type Profile } from '../../contracts';
+import { FORM_INFO_KEYS, legacyView, MOVED_FORM_KEYS, normalizeProfile, setLegacyValue, type FormInfo, type Lang, type ManagerRoute, type Profile } from '../../contracts';
 import { FormInfoPanel } from './FormInfoPanel';
 import { DeepNotesPanel, ThoughtsPanel } from './ProfilePanels';
 import { Problem } from './problem';
@@ -40,7 +40,14 @@ export function MePage({ route, lang, profile, onChange, link, busy, onRemoved, 
 
 function Info({ profile, onChange, link, onRemoved }: Pick<Props, 'profile' | 'onChange' | 'link' | 'onRemoved'>) {
   const total = FORM_INFO_KEYS.length;
-  const filled = FORM_INFO_KEYS.filter(key => profile.formInfo?.[key]?.trim()).length;
+  const info = legacyView(profile).formInfo ?? {};
+  const filled = FORM_INFO_KEYS.filter(key => info[key]?.trim()).length;
+  /** 外语、LinkedIn 存在条目里，改了哪项写哪项 */
+  function edit(next: FormInfo) {
+    let out = normalizeProfile(profile); const rest = { ...next };
+    for (const key of MOVED_FORM_KEYS) { delete rest[key]; if ((next[key] ?? '') !== (info[key] ?? '')) out = setLegacyValue(out, `form.${key}`, next[key] ?? ''); }
+    onChange({ ...out, formInfo: rest });
+  }
   return <div className="doc">
     <aside className="toc" aria-label="填写进度">
       <a {...link({ page: 'form' })}>网申常用资料<span className="n">{filled} / {total} 项</span></a>
@@ -50,7 +57,7 @@ function Info({ profile, onChange, link, onRemoved }: Pick<Props, 'profile' | 'o
       {filled < total ? <button type="button" className="lnk" onClick={() => document.querySelector<HTMLElement>('#me-form .nil')?.focus()}>{total - filled} 项未填写</button> : <p className="sub">已全部填写</p>}
     </aside>
     <div className="docb">
-      <FormInfoPanel value={profile.formInfo} onChange={formInfo => onChange({ ...profile, formInfo })} />
+      <FormInfoPanel value={info} onChange={edit} />
       <ThoughtsPanel profile={profile} onChange={onChange} onRemoved={onRemoved} />
       <DeepNotesPanel profile={profile} onChange={onChange} onRemoved={onRemoved} />
     </div></div>;

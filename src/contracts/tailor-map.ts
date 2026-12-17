@@ -7,7 +7,7 @@ import type { TailoringChange } from './job';
 import type { FieldSection, Profile, ProfileField } from './profile';
 
 export const FIELD_SECTION_LABELS: Record<FieldSection, string> = {
-  basic: '基本信息', education: '教育经历', experience: '实习经历', project: '项目经历', skill: '专业技能', award: '获奖情况',
+  basic: '基本信息', intro: '个人简介', education: '教育经历', experience: '实习经历', project: '项目经历', skill: '专业技能', award: '证书和获奖', language: '语言', link: '链接',
 };
 
 /** 一条改动落在哪个字段上。start / end 是在 field.value 里的位置（左闭右开），已经去掉了行首的「- 」「• 」 */
@@ -99,7 +99,7 @@ function occurrences(text: string, part: string): number[] {
  * 查编造时本来就不看空白所以能通过，但逐字对位就对不上，改动全掉进「其它改动」。
  */
 interface Folded { s: string; at: number[] }
-function fold(text: string): Folded {
+export function foldText(text: string): Folded {
   let s = '';
   const at: number[] = [];
   let i = 0;
@@ -122,7 +122,7 @@ function unfold(src: string, f: Folded, s: number, e: number): [number, number] 
  * 字段的 value 在（压缩后的）简历原文里的所有位置 [开始, 结束, 所在 quote 的开始]：先找 quote，再在 quote 里找 value；quote 里没有就直接找 value。
  * quote 的开始用来判断标题：「SKILLS」下一行是「Languages: Python, SQL」、字段只取了「Python, SQL」时，中间的「Languages:」属于这个字段的原文片段，不算隔着别的内容。
  */
-function valueSpans(text: string, quote: string, value: string): [number, number, number][] {
+export function valueSpans(text: string, quote: string, value: string): [number, number, number][] {
   if (!value) return [];
   const inQuote = quote ? quote.indexOf(value) : -1;
   return inQuote >= 0
@@ -144,13 +144,13 @@ function valueSpans(text: string, quote: string, value: string): [number, number
  * - 原文和字段里都找不到的进 unplaced，不猜。
  */
 export function mapChangesToFields(profile: Pick<Profile, 'resumes' | 'fields'>, lang: Lang, changes: readonly Pick<TailoringChange, 'id' | 'before'>[]): ChangeMap {
-  const text = fold(profile.resumes[lang]?.text ?? '');
-  const fields = profile.fields.filter((f) => f.lang === lang || f.lang === 'shared').map((field) => ({ field, value: fold(field.value) }));
-  const spans = fields.flatMap(({ field, value }) => valueSpans(text.s, fold(field.quote ?? '').s, value.s).map(([s, e, q]) => ({ field, value, s, e, q })));
+  const text = foldText(profile.resumes[lang]?.text ?? '');
+  const fields = profile.fields.filter((f) => f.lang === lang || f.lang === 'shared').map((field) => ({ field, value: foldText(field.value) }));
+  const spans = fields.flatMap(({ field, value }) => valueSpans(text.s, foldText(field.quote ?? '').s, value.s).map(([s, e, q]) => ({ field, value, s, e, q })));
   const map: ChangeMap = { spots: {}, lines: [], unplaced: [] };
   const loose: { id: string; a: number; b: number }[] = [];
   for (const change of changes) {
-    const core = fold(withoutBullet(change.before).trim()).s;
+    const core = foldText(withoutBullet(change.before).trim()).s;
     let best: { field: ProfileField; value: Folded; from: number } | undefined;
     let bestLen = Infinity;
     for (const at of core ? occurrences(text.s, core) : []) {
@@ -227,9 +227,9 @@ export function sectionHeadings(profile: Pick<Profile, 'resumes' | 'fields'>, la
   const raw = profile.resumes[lang]?.text ?? '';
   const out: Partial<Record<FieldSection, string>> = {};
   if (!raw) return out;
-  const text = fold(raw);
+  const text = foldText(raw);
   const fields = profile.fields.filter((f) => f.lang === lang || f.lang === 'shared');
-  const spans = fields.flatMap((field) => valueSpans(text.s, fold(field.quote ?? '').s, fold(field.value).s).map(([s, e, q]) => ({ field, s, e, q })));
+  const spans = fields.flatMap((field) => valueSpans(text.s, foldText(field.quote ?? '').s, foldText(field.value).s).map(([s, e, q]) => ({ field, s, e, q })));
   const seen = new Map<string, number>();
   for (const span of spans) seen.set(span.field.id, (seen.get(span.field.id) ?? 0) + 1);
   const anchors = spans.filter((span) => seen.get(span.field.id) === 1);

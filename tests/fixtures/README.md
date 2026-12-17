@@ -14,6 +14,7 @@
 | `jds/jd-0*.json` | 5 份虚构岗位描述（2026-12-10 任务单 03 换掉了原来从公开招聘页复制的真实岗位描述）：公司、职责、要求都是编的，链接是 `jobs.example.com` 的假链接。保留了原来的用途：jd-01 中文工程（AI 应用）、jd-02 中文算法（NLP，写了 LoRA、RLHF、HuggingFace、知识图谱）、jd-03 中文数据（写了 Flink、流批处理）、jd-04 英文数据科学（A/B tests）、jd-05 英文工程（C++、CUDA、JAX、vLLM、NCCL，所有虚构简历都没有）。都没写要哪种语言的简历。 |
 | `interview-notes.ts` | 虚构面经 |
 | `backups/v0.1.backup.json` | v0.1 格式的备份（虚构的 4 个岗位：已投递、第 3 轮前的旧数据、面试中带准备包、已结束），给 `tests/contracts/v01-backup.test.ts` 确认旧备份照样能导入。2026-12-10 用 `v0.1` 标签的代码（`git archive v0.1`）跑一个生成脚本导出，不要手改；格式以后变了也不重新生成，它就是用来守住旧格式的 |
+| `backups/v0.2.backup.json`、`backups/v0.3-before-entries.backup.json` | v0.2 收尾时（`1d4dd56`）和资料改成条目之前（`9d4dd10`）的备份，给 `tests/contracts/entries.test.ts` 用。2026-12-16 用 `git archive` 取出当时的代码跑 `scripts/shot/make-seed.ts` 导出，人物是 `pivot`，另加了 GitHub、个人网站两项。不要手改，也不重新生成 |
 | `radar/workday.ts` | Workday 招聘接口（NVIDIA、Intel 都用）回复的样子，给岗位雷达的测试用（`src/radar/workday.test.ts`）。字段名、facet 结构、「Posted N Days Ago」写法照 2026-12-10 在插件里实测的回复；岗位名、岗位号、facet id、数量全是编的。接口回复里本来就没有招聘人等个人信息 |
 | `radar/apple.ts` | Apple 招聘页（`jobs.apple.com/zh-cn/search`）的样子，给岗位雷达的测试用（`src/radar/apple.test.ts`、`run.test.ts`，任务单 08）。网页里嵌 JSON 的写法、字段名、团队代码（学生岗 `STDNT`）、GMT 发布时间照 2026-12-10 实测的网页；岗位名、岗位号、摘要全是编的。「CN-高级经理」「CN-经理」「CN-Store Leader」是 Apple 零售店真实用的通用岗位名（不是个人信息），用来测管理层规则 |
 | `load.ts` | 读取以上数据的辅助函数 |

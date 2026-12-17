@@ -1,11 +1,21 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { SHARED_FIELD_KEYS, fieldId, type Lang, type ManagerRoute, type Profile, type ProfileField } from '../../contracts';
+import { entriesIn, fieldId, isSharedField, legacyView, linkKind, type Lang, type ManagerRoute, type Profile, type ProfileField } from '../../contracts';
 import { Dialog } from '../../ui/Dialog';
 import { Problem } from './problem';
 import { deleteResume, fieldProblems, fieldLabels } from './model';
 import { LONG_FIELDS, ResumeEntryContent, ResumeSections, SECTION_FIELD_ROWS, resumeEntries, type ResumeEntry } from './ResumePaper';
 
-const fieldName = (section: ProfileField['section'], key: string) => section === 'project' && key === 'name' ? '项目名称' : fieldLabels[key] ?? key;
+const NAMES: Partial<Record<string, string>> = { 'project.name': '项目名称', 'language.name': '语言', 'link.name': '名称', 'award.date': '获得时间' };
+const fieldName = (section: ProfileField['section'], key: string) => NAMES[`${section}.${key}`] ?? fieldLabels[key] ?? key;
+/** GitHub、个人网站照旧放在基本信息里；LinkedIn 在「网申常用资料」里改。别的链接单独一段 */
+function paperView(saved: Profile): Profile {
+  const view = legacyView(saved); const seen = new Set<string>(); const hidden = new Set<number>();
+  for (const { index, fields } of entriesIn(view.fields, 'link')) {
+    const of = (key: string) => fields.find(field => field.key === key)?.value ?? ''; const kind = linkKind(of('name'), of('url'));
+    if (kind !== 'other' && !seen.has(kind)) { seen.add(kind); hidden.add(index); }
+  }
+  return { ...view, fields: view.fields.filter(field => field.section !== 'link' || !hidden.has(field.index)) };
+}
 const missingKeys = (entry: ResumeEntry) => SECTION_FIELD_ROWS[entry.section].flat().filter(key => !entry.fields.some(field => field.key === key && field.value.trim()));
 
 interface Props {
@@ -28,7 +38,8 @@ interface Props {
 /** 导入那一天，写成 12-02 */
 const shortDay = (at: string) => { const day = new Date(at); return Number.isNaN(day.getTime()) ? '' : `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} 导入，`; };
 
-export function ResumePanel({ profile, lang, progress, splitError, navigate, onChange, onField, onUpload, changed, onReread, onKeep, onPaste, onSplit }: Props) {
+export function ResumePanel({ profile: saved, lang, progress, splitError, navigate, onChange, onField, onUpload, changed, onReread, onKeep, onPaste, onSplit }: Props) {
+  const profile = paperView(saved);
   const picker = useRef<HTMLInputElement>(null);
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState('');
@@ -88,7 +99,7 @@ export function ResumePanel({ profile, lang, progress, splitError, navigate, onC
     {resume && dialog === 'retry' && <Dialog title="重新识别简历" onClose={() => setDialog(undefined)}><p className="sub">识别完成后，{edited} 处手动修改将被替换，无法恢复。</p>
       <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={split}>确认重新识别</button></div></Dialog>}
     {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">将同时删除简历文件和识别出的{language}内容，包括手动修改过的。删除后无法恢复。</p>
-      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => { setDialog(undefined); setSelected(undefined); onChange(deleteResume(profile, lang)); }}>确认删除</button></div></Dialog>}
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => { setDialog(undefined); setSelected(undefined); onChange(deleteResume(saved, lang)); }}>确认删除</button></div></Dialog>}
   </section>;
 }
 
@@ -96,15 +107,18 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
   entry: ResumeEntry; profile: Profile; lang: Lang; extraKey?: string; onField: Props['onField']; onDone: () => void;
 }) {
   const [focusedId, setFocusedId] = useState<string>();
-  const extraLang = extraKey && SHARED_FIELD_KEYS.includes(extraKey) ? 'shared' : lang;
+  const extraLang = extraKey && isSharedField(entry.section, extraKey) ? 'shared' : lang;
+  /** 手动加的一条：补的空项也算在这一条里 */
+  const tag = entry.fields.find(field => field.entry)?.entry;
   const extraField: ProfileField | undefined = extraKey && !entry.fields.some(field => field.key === extraKey)
-    ? { id: fieldId(extraLang, entry.section, entry.index, extraKey), lang: extraLang, section: entry.section, index: entry.index, key: extraKey, value: '', quote: '' } : undefined;
+    ? { ...(tag ? { id: `${extraLang}.${entry.section}.${tag}.${extraKey}`, entry: tag } : { id: fieldId(extraLang, entry.section, entry.index, extraKey) }), lang: extraLang, section: entry.section, index: entry.index, key: extraKey, value: '', quote: '' } : undefined;
   const fields = extraField ? [...entry.fields, extraField] : entry.fields;
   const isAward = entry.section === 'award';
   const rows = isAward ? fields.map(field => [field])
     : SECTION_FIELD_ROWS[entry.section].map(keys => keys.flatMap(key => fields.filter(field => field.key === key)));
   const focused = fields.find(field => field.id === focusedId);
-  const labelFor = (field: ProfileField) => isAward ? `奖项 ${fields.indexOf(field) + 1}` : fieldName(field.section, field.key);
+  const awards = fields.filter(field => field.key === 'award');
+  const labelFor = (field: ProfileField) => isAward && field.key === 'award' ? `奖项 ${awards.indexOf(field) + 1}` : fieldName(field.section, field.key);
   const sharedLabels = fields.filter(field => field.lang === 'shared').map(labelFor);
 
   return <div className="detail resume-editor" aria-label="当前段落内容">
@@ -116,7 +130,7 @@ function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
         onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onField(field, { value: event.target.value }),
       };
       return <div key={field.id} className={`field-card fd${row.length === 1 ? ' wide' : ''}`}>
-        {!isAward && <label htmlFor={control.id}>{labelFor(field)}</label>}
+        {field.key !== 'award' && <label htmlFor={control.id}>{labelFor(field)}</label>}
         {LONG_FIELDS.has(field.key) ? <textarea {...control} rows={Math.min(6, field.value.split('\n').length + 1)} /> : <input {...control} />}
         {field.userEdited && <small>已手动修改</small>}
         {problems.map(problem => <p className="fail" key={problem}>{problem}</p>)}

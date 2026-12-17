@@ -1,8 +1,10 @@
 // 能填进一个框的内容：全部资料、每一条的说明
-import { FORM_INFO_KEYS, FORM_INFO_LABELS, fillTargetLabel, openAnswerBlocked, openAnswerText, thoughtCandidate, type FillCandidate, type FillTargetKey, type Job, type Lang, type Profile } from '../../contracts';
+import { legacyView, FORM_INFO_KEYS, FORM_INFO_LABELS, fillTargetLabel, openAnswerBlocked, openAnswerText, thoughtCandidate, type FillCandidate, type FillTargetKey, type Job, type Lang, type Profile } from '../../contracts';
 
 /** 「在全部资料中查找」的范围 */
-export function allFillCandidates(profile: Profile, lang: Lang, job?: Job): FillCandidate[] {
+export function allFillCandidates(saved: Profile, lang: Lang, job?: Job): FillCandidate[] {
+  const view = legacyView(saved, lang);
+  const profile = { ...view, fields: view.fields.filter(f => f.section !== 'link' && f.section !== 'language') };
   const candidates: FillCandidate[] = [
     ...profile.fields.filter(f => f.value.trim()).map(f => ({ label: `${fillTargetLabel(`${f.section}.${f.key}` as FillTargetKey)} · 第 ${f.index + 1} 条`, value: f.value, from: 'field' as const, refId: f.id, blocked: false, ...(f.lang !== lang && f.lang !== 'shared' ? { otherLang: f.lang } : {}) })),
     ...FORM_INFO_KEYS.flatMap(key => { const value = profile.formInfo?.[key]?.trim(); return value ? [{ label: FORM_INFO_LABELS[key].label, value, from: 'form' as const, refId: key, blocked: false }] : []; }),

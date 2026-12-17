@@ -1,0 +1,965 @@
+{
+  "app": "job-application-kit",
+  "version": 1,
+  "exportedAt": "2026-12-01T00:00:00.000Z",
+  "data": {
+    "profile": {
+      "resumes": {
+        "zh": {
+          "lang": "zh",
+          "text": "许若澜\n电话：136-0000-8192 ｜ 邮箱：ruolan.xu@example.com ｜ 苏州\n\n教育背景\n澄溪大学 数据科学 硕士 2025.09 – 2027.06\nGPA 3.85/4.0 ｜ 主修课程：统计学习、实验设计与因果推断、自然语言处理导论\n南汀财经大学 经济统计学 本科 2021.09 – 2025.06\n\n实习经历\nThornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09\n- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度\n沐川咨询 研究助理（暑期） 2024.07 – 2024.09\n- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据\n\n项目经历\n政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今\n- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62\n问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05\n- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词\n\n专业技能\nPython、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验\n\n获奖情况\n2026 年澄溪大学数据科学学院优秀助教",
+          "origin": "paste",
+          "warnings": [],
+          "importedAt": "2026-12-01T00:00:00.000Z"
+        },
+        "en": {
+          "lang": "en",
+          "text": "Ruolan Xu\nPhone: +86 136-0000-8192 | Email: ruolan.xu@example.com | Suzhou\n\nEDUCATION\nChengxi University, M.S. in Data Science, Sep 2025 – Jun 2027\nGPA 3.85/4.0 | Courses: Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP\nNanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025\n\nEXPERIENCE\nThornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026\n- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team\nMuchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024\n- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households\n\nPROJECTS\nAnswer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present\n- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)\nSurvey Answer Auto-Tagger (personal project), Mar 2026 – May 2026\n- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt\n\nSKILLS\nPython, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing\n\nAWARDS\nOutstanding Teaching Assistant, School of Data Science, Chengxi University, 2026",
+          "origin": "paste",
+          "warnings": [],
+          "importedAt": "2026-12-01T00:00:00.000Z"
+        }
+      },
+      "fields": [
+        {
+          "id": "zh.basic.0.name",
+          "section": "basic",
+          "index": 0,
+          "key": "name",
+          "value": "许若澜",
+          "lang": "zh",
+          "quote": "许若澜"
+        },
+        {
+          "id": "zh.basic.0.city",
+          "section": "basic",
+          "index": 0,
+          "key": "city",
+          "value": "苏州",
+          "lang": "zh",
+          "quote": "邮箱：ruolan.xu@example.com ｜ 苏州"
+        },
+        {
+          "id": "shared.basic.0.phone",
+          "section": "basic",
+          "index": 0,
+          "key": "phone",
+          "value": "136-0000-8192",
+          "lang": "shared",
+          "quote": "电话：136-0000-8192"
+        },
+        {
+          "id": "shared.basic.0.email",
+          "section": "basic",
+          "index": 0,
+          "key": "email",
+          "value": "ruolan.xu@example.com",
+          "lang": "shared",
+          "quote": "邮箱：ruolan.xu@example.com"
+        },
+        {
+          "id": "shared.basic.0.github",
+          "section": "basic",
+          "index": 0,
+          "key": "github",
+          "value": "github.com/ruolan-example",
+          "lang": "shared",
+          "quote": ""
+        },
+        {
+          "id": "shared.basic.0.website",
+          "section": "basic",
+          "index": 0,
+          "key": "website",
+          "value": "https://ruolan.example.com",
+          "lang": "shared",
+          "quote": ""
+        },
+        {
+          "id": "zh.education.0.school",
+          "section": "education",
+          "index": 0,
+          "key": "school",
+          "value": "澄溪大学",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.major",
+          "section": "education",
+          "index": 0,
+          "key": "major",
+          "value": "数据科学",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.degree",
+          "section": "education",
+          "index": 0,
+          "key": "degree",
+          "value": "硕士",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.start",
+          "section": "education",
+          "index": 0,
+          "key": "start",
+          "value": "2025.09",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.end",
+          "section": "education",
+          "index": 0,
+          "key": "end",
+          "value": "2027.06",
+          "lang": "zh",
+          "quote": "澄溪大学 数据科学 硕士 2025.09 – 2027.06"
+        },
+        {
+          "id": "zh.education.0.gpa",
+          "section": "education",
+          "index": 0,
+          "key": "gpa",
+          "value": "3.85/4.0",
+          "lang": "zh",
+          "quote": "GPA 3.85/4.0"
+        },
+        {
+          "id": "zh.education.1.school",
+          "section": "education",
+          "index": 1,
+          "key": "school",
+          "value": "南汀财经大学",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.major",
+          "section": "education",
+          "index": 1,
+          "key": "major",
+          "value": "经济统计学",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.degree",
+          "section": "education",
+          "index": 1,
+          "key": "degree",
+          "value": "本科",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.experience.0.company",
+          "section": "experience",
+          "index": 0,
+          "key": "company",
+          "value": "Thornbury Insights（上海办公室）",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.title",
+          "section": "experience",
+          "index": 0,
+          "key": "title",
+          "value": "数据科学实习生",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.start",
+          "section": "experience",
+          "index": 0,
+          "key": "start",
+          "value": "2026.06",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.0.end",
+          "section": "experience",
+          "index": 0,
+          "key": "end",
+          "value": "2026.09",
+          "lang": "zh",
+          "quote": "Thornbury Insights（上海办公室） 数据科学实习生 2026.06 – 2026.09"
+        },
+        {
+          "id": "zh.experience.1.company",
+          "section": "experience",
+          "index": 1,
+          "key": "company",
+          "value": "沐川咨询",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.title",
+          "section": "experience",
+          "index": 1,
+          "key": "title",
+          "value": "研究助理（暑期）",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.project.0.name",
+          "section": "project",
+          "index": 0,
+          "key": "name",
+          "value": "政务问答机器人回答质量评测",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.1.name",
+          "section": "project",
+          "index": 1,
+          "key": "name",
+          "value": "问卷开放题自动归类小工具",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.education.0.courses",
+          "section": "education",
+          "index": 0,
+          "key": "courses",
+          "value": "统计学习、实验设计与因果推断、自然语言处理导论",
+          "lang": "zh",
+          "quote": "主修课程：统计学习、实验设计与因果推断、自然语言处理导论"
+        },
+        {
+          "id": "zh.education.1.start",
+          "section": "education",
+          "index": 1,
+          "key": "start",
+          "value": "2021.09",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.education.1.end",
+          "section": "education",
+          "index": 1,
+          "key": "end",
+          "value": "2025.06",
+          "lang": "zh",
+          "quote": "南汀财经大学 经济统计学 本科 2021.09 – 2025.06"
+        },
+        {
+          "id": "zh.experience.0.description",
+          "section": "experience",
+          "index": 0,
+          "key": "description",
+          "value": "- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度",
+          "lang": "zh",
+          "quote": "- 为客户问卷的开放式回答搭建主题归类流程：先用关键词规则打底，再用 sentence-transformers 句向量加逻辑回归，人工抽检一致率从 71% 提高到 84%\n- 参与零售客户的门店促销效果评估，用双重差分法估计促销对周销量的影响\n- 用 Superset 搭建项目周报看板，供项目组 6 位同事每周查看交付进度"
+        },
+        {
+          "id": "zh.experience.1.start",
+          "section": "experience",
+          "index": 1,
+          "key": "start",
+          "value": "2024.07",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.end",
+          "section": "experience",
+          "index": 1,
+          "key": "end",
+          "value": "2024.09",
+          "lang": "zh",
+          "quote": "沐川咨询 研究助理（暑期） 2024.07 – 2024.09"
+        },
+        {
+          "id": "zh.experience.1.description",
+          "section": "experience",
+          "index": 1,
+          "key": "description",
+          "value": "- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据",
+          "lang": "zh",
+          "quote": "- 用 Stata 清洗和合并 3 轮入户调查数据，整理出约 4800 户的面板数据"
+        },
+        {
+          "id": "zh.project.0.role",
+          "section": "project",
+          "index": 0,
+          "key": "role",
+          "value": "我负责抽样方案和人工评分一致性分析",
+          "lang": "zh",
+          "quote": "我负责抽样方案和人工评分一致性分析"
+        },
+        {
+          "id": "zh.project.0.start",
+          "section": "project",
+          "index": 0,
+          "key": "start",
+          "value": "2026.09",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.0.end",
+          "section": "project",
+          "index": 0,
+          "key": "end",
+          "value": "至今",
+          "lang": "zh",
+          "quote": "政务问答机器人回答质量评测（硕士毕业设计，4 人小组） 2026.09 – 至今"
+        },
+        {
+          "id": "zh.project.0.description",
+          "section": "project",
+          "index": 0,
+          "key": "description",
+          "value": "- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62",
+          "lang": "zh",
+          "quote": "- 小组为一个中文政务问答机器人设计评测方案，题库共 600 道\n- 我负责抽样方案和人工评分一致性分析，并比较用大模型当评委和人工评分的差异，两者的 Cohen's kappa 为 0.62"
+        },
+        {
+          "id": "zh.project.1.role",
+          "section": "project",
+          "index": 1,
+          "key": "role",
+          "value": "个人项目",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.start",
+          "section": "project",
+          "index": 1,
+          "key": "start",
+          "value": "2026.03",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.end",
+          "section": "project",
+          "index": 1,
+          "key": "end",
+          "value": "2026.05",
+          "lang": "zh",
+          "quote": "问卷开放题自动归类小工具（个人项目） 2026.03 – 2026.05"
+        },
+        {
+          "id": "zh.project.1.description",
+          "section": "project",
+          "index": 1,
+          "key": "description",
+          "value": "- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词",
+          "lang": "zh",
+          "quote": "- 用 Streamlit 写的网页小工具，调用大模型 API 给每条开放题回答打主题标签\n- 每次随机抽 200 条人工复核，打错的标签记下来，用来改提示词"
+        },
+        {
+          "id": "zh.skill.0.skills",
+          "section": "skill",
+          "index": 0,
+          "key": "skills",
+          "value": "Python、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验",
+          "lang": "zh",
+          "quote": "Python、SQL、pandas、scikit-learn、sentence-transformers、PyTorch（入门）、Stata、Superset、Streamlit、双重差分、假设检验"
+        },
+        {
+          "id": "zh.award.0.award",
+          "section": "award",
+          "index": 0,
+          "key": "award",
+          "value": "2026 年澄溪大学数据科学学院优秀助教",
+          "lang": "zh",
+          "quote": "2026 年澄溪大学数据科学学院优秀助教"
+        },
+        {
+          "id": "en.basic.0.name",
+          "section": "basic",
+          "index": 0,
+          "key": "name",
+          "value": "Ruolan Xu",
+          "lang": "en",
+          "quote": "Ruolan Xu"
+        },
+        {
+          "id": "en.basic.0.city",
+          "section": "basic",
+          "index": 0,
+          "key": "city",
+          "value": "Suzhou",
+          "lang": "en",
+          "quote": "Email: ruolan.xu@example.com | Suzhou"
+        },
+        {
+          "id": "en.education.0.school",
+          "section": "education",
+          "index": 0,
+          "key": "school",
+          "value": "Chengxi University",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.degree",
+          "section": "education",
+          "index": 0,
+          "key": "degree",
+          "value": "M.S.",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.major",
+          "section": "education",
+          "index": 0,
+          "key": "major",
+          "value": "Data Science",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.1.school",
+          "section": "education",
+          "index": 1,
+          "key": "school",
+          "value": "Nanting University of Finance and Economics",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.experience.0.company",
+          "section": "experience",
+          "index": 0,
+          "key": "company",
+          "value": "Thornbury Insights (Shanghai office)",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.title",
+          "section": "experience",
+          "index": 0,
+          "key": "title",
+          "value": "Data Science Intern",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.1.company",
+          "section": "experience",
+          "index": 1,
+          "key": "company",
+          "value": "Muchuan Consulting",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.project.0.name",
+          "section": "project",
+          "index": 0,
+          "key": "name",
+          "value": "Answer Quality Evaluation for a Government Q&A Chatbot",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.1.name",
+          "section": "project",
+          "index": 1,
+          "key": "name",
+          "value": "Survey Answer Auto-Tagger",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.education.0.start",
+          "section": "education",
+          "index": 0,
+          "key": "start",
+          "value": "Sep 2025",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.end",
+          "section": "education",
+          "index": 0,
+          "key": "end",
+          "value": "Jun 2027",
+          "lang": "en",
+          "quote": "Chengxi University, M.S. in Data Science, Sep 2025 – Jun 2027"
+        },
+        {
+          "id": "en.education.0.gpa",
+          "section": "education",
+          "index": 0,
+          "key": "gpa",
+          "value": "3.85/4.0",
+          "lang": "en",
+          "quote": "GPA 3.85/4.0"
+        },
+        {
+          "id": "en.education.0.courses",
+          "section": "education",
+          "index": 0,
+          "key": "courses",
+          "value": "Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP",
+          "lang": "en",
+          "quote": "Courses: Statistical Learning, Experimental Design and Causal Inference, Introduction to NLP"
+        },
+        {
+          "id": "en.education.1.degree",
+          "section": "education",
+          "index": 1,
+          "key": "degree",
+          "value": "B.Econ.",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.major",
+          "section": "education",
+          "index": 1,
+          "key": "major",
+          "value": "Economic Statistics",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.start",
+          "section": "education",
+          "index": 1,
+          "key": "start",
+          "value": "Sep 2021",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.education.1.end",
+          "section": "education",
+          "index": 1,
+          "key": "end",
+          "value": "Jun 2025",
+          "lang": "en",
+          "quote": "Nanting University of Finance and Economics, B.Econ. in Economic Statistics, Sep 2021 – Jun 2025"
+        },
+        {
+          "id": "en.experience.0.start",
+          "section": "experience",
+          "index": 0,
+          "key": "start",
+          "value": "Jun 2026",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.end",
+          "section": "experience",
+          "index": 0,
+          "key": "end",
+          "value": "Sep 2026",
+          "lang": "en",
+          "quote": "Thornbury Insights (Shanghai office), Data Science Intern, Jun 2026 – Sep 2026"
+        },
+        {
+          "id": "en.experience.0.description",
+          "section": "experience",
+          "index": 0,
+          "key": "description",
+          "value": "- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team",
+          "lang": "en",
+          "quote": "- Built a pipeline that sorts open-ended survey answers into themes: keyword rules as a first pass, then sentence-transformers embeddings with logistic regression; agreement with manual spot checks rose from 71% to 84%\n- Contributed to a promotion impact study for a retail client, estimating the effect on weekly store sales with difference-in-differences\n- Set up a Superset dashboard for weekly project reports, checked by the 6 people on the project team"
+        },
+        {
+          "id": "en.experience.1.title",
+          "section": "experience",
+          "index": 1,
+          "key": "title",
+          "value": "Research Assistant (summer)",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.start",
+          "section": "experience",
+          "index": 1,
+          "key": "start",
+          "value": "Jul 2024",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.end",
+          "section": "experience",
+          "index": 1,
+          "key": "end",
+          "value": "Sep 2024",
+          "lang": "en",
+          "quote": "Muchuan Consulting, Research Assistant (summer), Jul 2024 – Sep 2024"
+        },
+        {
+          "id": "en.experience.1.description",
+          "section": "experience",
+          "index": 1,
+          "key": "description",
+          "value": "- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households",
+          "lang": "en",
+          "quote": "- Cleaned and merged 3 waves of household survey data in Stata into a panel of about 4,800 households"
+        },
+        {
+          "id": "en.project.0.role",
+          "section": "project",
+          "index": 0,
+          "key": "role",
+          "value": "I owned the sampling plan and the inter-rater agreement analysis",
+          "lang": "en",
+          "quote": "I owned the sampling plan and the inter-rater agreement analysis"
+        },
+        {
+          "id": "en.project.0.start",
+          "section": "project",
+          "index": 0,
+          "key": "start",
+          "value": "Sep 2026",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.0.end",
+          "section": "project",
+          "index": 0,
+          "key": "end",
+          "value": "Present",
+          "lang": "en",
+          "quote": "Answer Quality Evaluation for a Government Q&A Chatbot (master's capstone, team of 4), Sep 2026 – Present"
+        },
+        {
+          "id": "en.project.0.description",
+          "section": "project",
+          "index": 0,
+          "key": "description",
+          "value": "- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)",
+          "lang": "en",
+          "quote": "- Our team designed an evaluation plan for a Chinese government-services chatbot, with a question bank of 600 items\n- I owned the sampling plan and the inter-rater agreement analysis, and compared LLM-as-judge scores with human ratings (Cohen's kappa 0.62)"
+        },
+        {
+          "id": "en.project.1.role",
+          "section": "project",
+          "index": 1,
+          "key": "role",
+          "value": "personal project",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.start",
+          "section": "project",
+          "index": 1,
+          "key": "start",
+          "value": "Mar 2026",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.end",
+          "section": "project",
+          "index": 1,
+          "key": "end",
+          "value": "May 2026",
+          "lang": "en",
+          "quote": "Survey Answer Auto-Tagger (personal project), Mar 2026 – May 2026"
+        },
+        {
+          "id": "en.project.1.description",
+          "section": "project",
+          "index": 1,
+          "key": "description",
+          "value": "- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt",
+          "lang": "en",
+          "quote": "- A small Streamlit web tool that calls an LLM API to tag each open-ended survey answer with a theme\n- Every run, 200 answers are sampled for manual review; wrong tags are logged and used to revise the prompt"
+        },
+        {
+          "id": "en.skill.0.skills",
+          "section": "skill",
+          "index": 0,
+          "key": "skills",
+          "value": "Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing",
+          "lang": "en",
+          "quote": "Python, SQL, pandas, scikit-learn, sentence-transformers, PyTorch (beginner), Stata, Superset, Streamlit, Difference-in-Differences, Hypothesis Testing"
+        },
+        {
+          "id": "en.award.0.award",
+          "section": "award",
+          "index": 0,
+          "key": "award",
+          "value": "Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026",
+          "lang": "en",
+          "quote": "Outstanding Teaching Assistant, School of Data Science, Chengxi University, 2026"
+        }
+      ],
+      "thoughts": [
+        {
+          "id": "pivot-why-ai-zh",
+          "lang": "zh",
+          "topic": "why_ai",
+          "title": "为什么做 AI",
+          "text": "实习时给几千条问卷回答归类，规则怎么补都漏一截，换成句向量以后一下子顺了很多。那次之后我想知道这些模型到底在什么时候靠得住、什么时候会骗人。"
+        },
+        {
+          "id": "pivot-why-ai-en",
+          "lang": "en",
+          "topic": "why_ai",
+          "title": "Why AI",
+          "text": "During my internship I sorted thousands of survey answers. Keyword rules always missed a chunk, and switching to sentence embeddings fixed most of it at once. Since then I have wanted to know when these models can be trusted and when they quietly get things wrong."
+        },
+        {
+          "id": "pivot-career-zh",
+          "lang": "zh",
+          "topic": "career_direction",
+          "title": "职业方向",
+          "text": "想做大模型的评测和数据分析：设计评测题、判断评委打分靠不靠得住、把结论讲给产品同事听。统计背景在这里最用得上。"
+        },
+        {
+          "id": "pivot-career-en",
+          "lang": "en",
+          "topic": "career_direction",
+          "title": "Career direction",
+          "text": "I want to work on evaluating LLM products: writing test sets, checking whether automated judges agree with people, and explaining the results to product teams. That is where my statistics training helps most."
+        },
+        {
+          "id": "pivot-strength-zh",
+          "lang": "zh",
+          "topic": "strength",
+          "title": "我的长处",
+          "text": "习惯先问「这个数字是怎么来的」。做毕业设计时我先算了人工评分之间的一致性，才去比大模型评委，不然比出来的差距说明不了什么。"
+        }
+      ],
+      "deepNotes": [
+        {
+          "id": "thornbury",
+          "title": "Thornbury Insights 数据科学实习",
+          "org": "Thornbury Insights（上海办公室）",
+          "period": "2026.06 – 2026.09",
+          "techStack": [
+            "Python",
+            "sentence-transformers",
+            "scikit-learn",
+            "Superset"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "问卷开放题归类流程是我从头搭的。一开始只用关键词规则，人工抽检只有 71% 对得上；我加了句向量和逻辑回归，规则只管几个固定说法，抽检一致率到了 84%。剩下错的大多是一句话里说了两件事。"
+            },
+            {
+              "id": "i2",
+              "ownership": "participated",
+              "text": "门店促销效果评估是项目经理牵头的，我参与了建模：挑了没做促销的门店当对照组，用双重差分估计周销量的变化。最后的结论和给客户的报告是经理写的。"
+            },
+            {
+              "id": "i3",
+              "ownership": "mine",
+              "text": "项目周报看板是我用 Superset 搭的，只在项目组内部用，大概 6 个人每周看一次。"
+            },
+            {
+              "id": "i4",
+              "ownership": "team",
+              "text": "客户那边的问卷是另一个小组设计和发放的，我们组拿到的是已经收回来的数据。"
+            }
+          ]
+        },
+        {
+          "id": "gov-qa-eval",
+          "title": "政务问答机器人回答质量评测（毕业设计）",
+          "org": "澄溪大学",
+          "period": "2026.09 – 至今",
+          "techStack": [
+            "Python",
+            "pandas",
+            "大模型 API"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "team",
+              "text": "4 人小组一起做，题库 600 道是大家分头从公开的办事指南里出的，每人负责一类事项。"
+            },
+            {
+              "id": "i2",
+              "ownership": "mine",
+              "text": "抽样方案是我定的：按事项类别分层抽题，保证冷门事项也有足够的题。人工评分一致性也是我算的，三位同学两两之间的一致性先过关，才拿来和大模型评委比。"
+            },
+            {
+              "id": "i3",
+              "ownership": "mine",
+              "text": "大模型评委和人工评分的 Cohen's kappa 是 0.62。差距主要在「回答对但没给办理地址」这类题上，人工会扣分，大模型评委常常不扣。"
+            },
+            {
+              "id": "i4",
+              "ownership": "participated",
+              "text": "评测结果的网页展示由另一位同学主做，我参与了定展示哪些指标。"
+            }
+          ]
+        },
+        {
+          "id": "survey-tagger",
+          "title": "问卷开放题自动归类小工具",
+          "period": "2026.03 – 2026.05",
+          "techStack": [
+            "Streamlit",
+            "Python",
+            "大模型 API"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "个人项目，一个人写的。上传一份问卷回答，调大模型 API 给每条打主题标签；每次随机抽 200 条自己复核，错的记下来改提示词。用的人主要是我自己和两个做社会调查的同学。"
+            }
+          ]
+        },
+        {
+          "id": "muchuan",
+          "title": "沐川咨询暑期研究助理",
+          "org": "沐川咨询",
+          "period": "2024.07 – 2024.09",
+          "techStack": [
+            "Stata"
+          ],
+          "items": [
+            {
+              "id": "i1",
+              "ownership": "mine",
+              "text": "3 轮入户调查数据是我用 Stata 清洗和合并的，主要麻烦是每一轮的家庭编号规则不一样，最后整理出大约 4800 户的面板数据。"
+            }
+          ]
+        }
+      ],
+      "formInfo": {
+        "firstName": "Ruolan",
+        "lastName": "Xu",
+        "gender": "女",
+        "birthDate": "2002-08",
+        "politicalStatus": "共青团员",
+        "ethnicity": "汉族",
+        "nativePlace": "江苏南通",
+        "hukou": "江苏省苏州市",
+        "expectedCity": "上海、苏州",
+        "expectedSalary": "面议",
+        "availableFrom": "2027-07",
+        "internDaysPerWeek": "4 天",
+        "languageScores": "雅思 7.5，CET-6 602",
+        "gradeRank": "前 15%（9/61）",
+        "emergencyContactName": "许某（父亲）",
+        "emergencyContactPhone": "136-0000-4410",
+        "linkedin": "https://linkedin.example.com/in/ruolan-xu"
+      }
+    },
+    "packs": [
+      {
+        "id": "seed-jd-01",
+        "company": "栖桐科技",
+        "role": "AI 应用开发工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:jd-01",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "栖桐科技（虚构公司）· AI 应用开发工程师（2027 届校招）\n\n团队介绍\n我们给中小商家做智能客服和店铺助手，每天有几十万次对话经过我们的系统。\n\n岗位描述\n1. 商家提一个需求，你从拆需求、定方案、写代码，一直跟到上线后看数据改版本；做出来的是商家每天打开就用的大模型功能；\n2. 搭建商家知识库问答：整理商家上传的商品说明和售后规则，设计文档的分块策略和检索流程；\n3. 每周翻一遍答错的对话，分清是检索没找到还是提示词没写好，再动手改；\n4. 维护后端服务，关注接口延迟和调用成本。\n\n岗位要求\n1. 计算机或相关专业本科及以上，2027 年毕业；\n2. Python、Go、Java 里至少有一门写得顺手，写出来的服务别人接手也看得懂；\n3. 接过至少一家模型厂商的接口，踩过输出格式不稳、上下文超长这类坑；\n4. 自己动手搭过检索增强生成的小系统，课程作业也算；\n5. 能把技术方案讲给不懂技术的店铺运营听，也愿意听他们吐槽。\n\n加分项\n1. 调过向量数据库的索引参数，知道召回率和速度之间怎么取舍；\n2. GitHub 上有你自己维护的仓库，或者写过别人看得懂的技术文章。",
+          "url": "https://jobs.example.com/qitong/ai-app-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "collected",
+        "createdAt": "2026-11-10T09:00:00.000Z",
+        "group": "todo",
+        "groupChangedAt": "2026-11-10T10:00:00.000Z"
+      },
+      {
+        "id": "seed-jd-02",
+        "company": "砚湖智能",
+        "role": "大模型算法工程师（自然语言方向）",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:jd-02",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "砚湖智能（虚构公司）· 大模型算法工程师（自然语言方向，校招）\n\n团队在做什么\n我们给基层医生做用药问答助手：查药品说明书、提示配伍禁忌、回答医生的追问。\n\n你会做的事\n1. 训练和评估医疗文本相关的模型，包括问题分类、实体抽取和长文档问答；\n2. 开源基座模型碰到医疗问题常常答偏，你要用 LoRA、RLHF 等方法把它调回来，再自己出评测题检验；\n3. 药品说明书和诊疗指南里的内容，先存进知识图谱，回答时让大模型去查，少答错药名和剂量；\n4. 跟进论文和开源进展，把有用的方法做成能复现的实验。\n\n我们希望你\n1. 计算机、人工智能、生物医学工程等相关专业硕士及以上；\n2. 能讲清楚分词、注意力机制、评测指标这些基本功，复现过近两年的论文；\n3. 日常用 Python 和 PyTorch 写代码，HuggingFace 上的模型和数据集用得熟；\n4. 自己微调过大模型（课程项目也算），说得出当时数据怎么备、怎么判断变好了。\n\n加分项\n1. 从零搭过一个知识图谱，或做过从文本里抽实体和关系的项目；\n2. 有一作或共同一作的 NLP 论文，投稿中的也可以聊；\n3. 对医疗健康领域有兴趣。",
+          "url": "https://jobs.example.com/yanhu/llm-algorithm-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "collected",
+        "createdAt": "2026-11-11T09:00:00.000Z",
+        "group": "todo",
+        "groupChangedAt": "2026-11-11T10:00:00.000Z"
+      },
+      {
+        "id": "seed-jd-03",
+        "company": "蓬山数据",
+        "role": "大模型数据工程师",
+        "lang": "zh",
+        "jd": {
+          "id": "jd:jd-03",
+          "kind": "jd",
+          "lang": "zh",
+          "text": "蓬山数据（虚构公司）· 大模型数据工程师（校招）\n\n关于这个岗位\n蓬山数据给几家做教育和办公软件的客户训练专用大模型。模型好不好，很大程度看喂进去的数据，这个岗位就是管数据的：从客户给的原始文件开始，到最后进训练的那一份为止。\n\n主要职责\n1. 写处理脚本：重复的删掉，乱码和广告滤掉，手机号、身份证号抹掉，再按任务配好比例；\n2. 模型哪类题总答错，你就去找或造这类数据，赶在下一轮训练前补上；\n3. 为图文混排的教材和试卷数据设计标注规范，管理外包标注的质量抽检；\n4. 写数据质量报表，让团队每周都能看到各个数据集的规模、分布和问题。\n\n任职要求\n1. 本科及以上，专业不限，统计、数学、计算机背景更容易上手；\n2. SQL 和 Python 日常在写，处理过单表上千万行的数据，Spark 或 Hive 至少用过一个；\n3. 知道什么时候该攒一批再算、什么时候要来一条算一条（也就是流批处理），拿 Flink 写过实时任务的优先；\n4. 明白模型训练的不同阶段对数据的要求不一样，比如对齐阶段要成对的好坏回答；\n5. 细心，愿意花时间一条条看数据，发现问题会追到底。\n\n加分项\n1. 用模型批量造过训练数据，并且抽查过造出来的质量；\n2. 有标注项目管理经验。",
+          "url": "https://jobs.example.com/pengshan/llm-data-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-12T09:00:00.000Z",
+        "group": "submitted",
+        "groupChangedAt": "2026-11-12T10:00:00.000Z"
+      },
+      {
+        "id": "seed-jd-04",
+        "company": "Brindlemoor Learning",
+        "role": "Data Scientist, Learner Analytics (New Grad)",
+        "lang": "en",
+        "jd": {
+          "id": "jd:jd-04",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Brindlemoor Learning (fictional company) - Data Scientist, Learner Analytics (New Grad)\n\nAbout the team\nBrindlemoor builds a language-learning app used by students in more than 20 countries. Learner Analytics helps product teams understand which features actually help people keep learning.\n\nWhat you'll do\n- Product managers bring you questions like \"why do new learners stop after the first week?\"; you work out which data could answer them and come back with something they can act on.\n- Most product changes go out as A/B tests first: you set up the test, read the results and tell the team whether the change is worth shipping.\n- Own the weekly retention and lesson-completion numbers, including the dashboard where the team checks them.\n- Dig into event logs for anything surprising, and say so plainly when the logs cannot settle a question.\n- Sit in on design reviews and write short notes that a designer with no statistics background can follow.\n\nWhat we're looking for\n- Finishing a bachelor's or master's in a quantitative subject, graduating in 2026 or 2027.\n- Solid grounding in statistics: hypothesis testing, confidence intervals and regression.\n- Comfortable using SQL and Python (pandas) for analysis.\n- Some hands-on experience with experiments, from a course project, internship or research.\n\nNice to have\n- Experience with causal inference methods beyond simple A/B tests.\n- Experience with Tableau or a similar dashboard tool.",
+          "url": "https://jobs.example.com/brindlemoor/data-scientist-learner-analytics"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-13T09:00:00.000Z",
+        "group": "interviewing",
+        "groupChangedAt": "2026-11-13T10:00:00.000Z"
+      },
+      {
+        "id": "seed-jd-05",
+        "company": "Kestrelwick Compute",
+        "role": "Distributed Training Systems Engineer, New Grad 2027",
+        "lang": "en",
+        "jd": {
+          "id": "jd:jd-05",
+          "kind": "jd",
+          "lang": "en",
+          "text": "Kestrelwick Compute (fictional company) - Distributed Training Systems Engineer, New Grad 2027\n\nAbout the role\nKestrelwick runs a GPU cloud for research labs. Our systems team makes large training jobs start faster, run faster and survive hardware failures.\n\nWhat you'll do\n- When a 64-GPU job runs slower than expected, find out whether it is waiting on math, memory or the network.\n- Teach our in-house AI compiler to schedule gradient exchange while the GPUs are still busy with the next layer.\n- Maintain our patched build of the NCCL communication library and pick which collectives get tuned next.\n- Make long runs survive a dead node: save state often enough, and restart on fewer machines without losing a day of training.\n- Write clear design notes and share benchmark results with research users.\n\nWhat you'll need\n- Graduating in 2026 or 2027 with a bachelor's or master's degree, ideally in computer engineering or something close.\n- Comfortable in C++ and Python; you have written at least one CUDA kernel yourself and measured whether it was faster.\n- You have trained or served models with PyTorch or JAX, and have at least read the source of an inference engine like vLLM.\n- Can explain on a whiteboard how a model gets split across GPUs: by batch, by layer, or inside a single matrix multiply.\n- You have written code that calls NCCL or MPI collectives (all-reduce, all-gather) across several GPUs.\n\nNice to have\n- You have tried Triton for a custom kernel.\n- Familiarity with RDMA networking or cluster schedulers such as Slurm or Kubernetes.",
+          "url": "https://jobs.example.com/kestrelwick/distributed-training-systems-engineer"
+        },
+        "interviewNotes": [],
+        "stage": "applying",
+        "createdAt": "2026-11-14T09:00:00.000Z",
+        "group": "ended",
+        "endReason": "rejected",
+        "groupChangedAt": "2026-11-14T10:00:00.000Z"
+      }
+    ],
+    "settings": {
+      "apiKey": null
+    }
+  }
+}

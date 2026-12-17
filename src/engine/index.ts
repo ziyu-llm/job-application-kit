@@ -1,6 +1,6 @@
 import {
   type EngineApi, type EngineOptions, type ProfileField, type MatchSummary,
-  FIELD_KEYS, SHARED_FIELD_KEYS, fieldExtractionSchema, fieldId,
+  RESUME_FIELD_KEYS, isSharedField, fieldExtractionSchema, fieldId,
   matchOutputSchema, validateProfileField, validateSchema,
   sortDimensions, validateDimensionScores, withoutBullet,
 } from '../contracts';
@@ -49,10 +49,15 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
     async splitFields(resume) {
       const output = await structuredOutput(model, {
         system: HONEST_SYSTEM + '从简历拆出字段。value 和 quote 都逐字复制原文，quote 必须包含 value。'
-          + 'basic 和 skill 的 index 为 0，其余 section 按经历从 0 编号。同一经历的字段使用相同 index。'
+          + 'basic、intro、skill 的 index 为 0，其余 section 按经历从 0 编号。同一经历的字段使用相同 index。'
           + 'description 要包含这一段经历标题行下面的每一行，包括「项目概览」「技术栈」等带标签的行。'
-          + '保留原文换行，一行一条；行首有「- 」就照抄，普通段落不加。',
-        prompt: JSON.stringify({ lang: resume.lang, allowedKeys: FIELD_KEYS, resume: resume.text }),
+          + '保留原文换行，一行一条；行首有「- 」就照抄，普通段落不加。'
+          + 'intro 的 summary 是个人简介、自我评价那一段。education 的 note 是这段教育下面绩点、课程以外的行，写法同 description。'
+          + 'award 包括获奖和证书，每一项一条：award 是名称，issuer 是颁发单位，date 是获得时间，原文没分开写就整句放进 award。'
+          + 'language 每种语言一条：name 是语言，level 是掌握程度，score 是考试成绩。'
+          + 'link 每个网址一条：url 是网址，原文写了名称（例如 GitHub、个人网站）才给 name；项目自己的网址放进 project 的 link。'
+          + '简历里每一行内容都要放进合适的字段，不要漏；没有合适字段的不要硬放：校园活动、社团、志愿服务不是实习或工作，不放进 experience。',
+        prompt: JSON.stringify({ lang: resume.lang, allowedKeys: RESUME_FIELD_KEYS, resume: resume.text }),
         schema: fieldExtractionSchema,
       });
       if (!output || typeof output !== 'object' || !('fields' in output) || !Array.isArray(output.fields)) {
@@ -63,11 +68,11 @@ export function createEngine(opts: EngineOptions, deps: EngineDependencies = {})
       for (const candidate of output.fields) {
         if (validateSchema(fieldExtractionSchema.properties.fields.items, candidate).length) continue;
         const raw = candidate as Omit<ProfileField, 'id' | 'lang' | 'confirmed'>;
-        const lang = SHARED_FIELD_KEYS.includes(raw.key) ? 'shared' : resume.lang;
+        const lang = isSharedField(raw.section, raw.key) ? 'shared' : resume.lang;
         const field: ProfileField = {
           ...raw, lang, id: fieldId(lang, raw.section, raw.index, raw.key),
         };
-        if (field.key === 'description') {
+        if (field.key === 'description' || field.key === 'note') {
           const original = originalDescription(resume.text, field);
           if (!original) continue;
           Object.assign(field, original);

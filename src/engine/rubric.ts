@@ -1,10 +1,10 @@
 // 匹配度和岗位雷达打分共用的部分（任务单 09）：挑哪种语言的简历、带哪些资料、评分尺怎么写进提示词。两边用同一把评分尺，分数才能比。
-import { MATCH_DIMENSIONS, MATCH_RUBRIC, NoResumeError, profileToSources, type Lang, type Profile, type Source } from '../contracts';
+import { MATCH_DIMENSIONS, MATCH_RUBRIC, NoResumeError, hasResume, profileToSources, type Lang, type Profile, type Source } from '../contracts';
 
 /** 优先用 lang 这种语言的简历，没有就用另一种；一份都没有抛 NoResumeError。资料只带这种语言的简历和网申字段 */
 export function matchResume(profile: Profile, lang: Lang): { resumeLang: Lang; sources: Source[] } {
   const otherLang = lang === 'zh' ? 'en' : 'zh';
-  const resumeLang = profile.resumes[lang] ? lang : profile.resumes[otherLang] ? otherLang : undefined;
+  const resumeLang = hasResume(profile, lang) ? lang : hasResume(profile, otherLang) ? otherLang : undefined;
   if (!resumeLang) throw new NoResumeError();
   const sources = profileToSources(profile).filter((source) => source.lang === resumeLang
     && (source.kind === 'resume' || source.kind === 'profile_field'));

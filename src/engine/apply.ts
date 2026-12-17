@@ -2,7 +2,7 @@ import {
   type EngineApi, type JsonSchema, type Lang, type Profile, type SourcedSentence, type TailoringChange, type OpenAnswer,
   HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
   generatedSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
-  profileToSources, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
+  hasResume, profileToSources, resumeText, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
 } from '../contracts';
 import { findQuoteSpan } from '../honesty';
 import { structuredOutput, type ModelCall } from './model';
@@ -11,11 +11,10 @@ import { structuredOutput, type ModelCall } from './model';
 export const trimmed = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean);
 
 function material(profile: Profile, lang: Lang) {
-  const resume = profile.resumes[lang];
-  if (!resume) throw new MissingResumeError(lang);
+  if (!hasResume(profile, lang)) throw new MissingResumeError(lang);
   const sources = profileToSources(profile).filter((source) => source.lang === lang
     && ['resume', 'profile_field', 'profile_thought'].includes(source.kind));
-  return { resume, sources };
+  return { resume: resumeText(profile, lang), sources };
 }
 
 /** 「可自行补充」只是建议：模型漏写或写坏了当没有，不能因此丢掉正文 */
@@ -66,19 +65,19 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
           continue;
         }
         const raw = candidate as { before: string; after: unknown; reason: string; suggestions: string[] };
-        const span = findQuoteSpan(resume.text, raw.before);
+        const span = findQuoteSpan(resume, raw.before);
         const id = `c${changes.length + 1}`;
         const after = raw.after === null ? null : sentence(raw.after, `tailor:${id}`);
         if (!span || (raw.after !== null && !after)) {
           dropped++;
           continue;
         }
-        changes.push({ id, before: resume.text.slice(span.start, span.end), after, reason: raw.reason, suggestions: raw.suggestions });
+        changes.push({ id, before: resume.slice(span.start, span.end), after, reason: raw.reason, suggestions: raw.suggestions });
       }
       // 模型给了改动、却一条都用不了：报错，不拿一份空清单换掉用户原来的
-      if (dropped > 0 && !changes.length) throw new Error('这次生成的改动都和简历原文对不上，没有保存，请重试');
+      if (dropped > 0 && !changes.length) throw new Error('这次生成的改动都和简历对不上，没有保存，请重试');
       return {
-        tailoring: { lang, resumeImportedAt: resume.importedAt, changes, createdAt: new Date().toISOString() },
+        tailoring: { lang, resumeImportedAt: profile.resumes[lang]?.importedAt ?? '', basis: 'entries', changes, createdAt: new Date().toISOString() },
         dropped,
       };
     },

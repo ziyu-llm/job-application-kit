@@ -1,5 +1,5 @@
 // 给一道开放题生成回答的整个过程，在后台跑。办法和匹配度一样，见 runs.ts
-import { MissingResumeError, openAnswerText, type AnswerAsk, type EngineApi, type Job, type OpenAnswer } from '../contracts';
+import { hasResume, MissingResumeError, openAnswerText, type AnswerAsk, type EngineApi, type Job, type OpenAnswer } from '../contracts';
 import { answerTo, hasOwnWriting, withOpenAnswer } from './answers';
 import { readJobs, readProfile, readSettings, updateJobs } from './index';
 import { withLock } from './lock';
@@ -24,7 +24,7 @@ export const runAnswer = (ask: AnswerAsk, engineFor: (apiKey: string) => EngineA
   if (keep(job)) return { text: '回答中有你修改过的内容，未重新生成。' };
   await begin();
   const [profile, { apiKey }] = await Promise.all([readProfile(), readSettings()]);
-  if (!profile.resumes[lang]) throw new MissingResumeError(lang);
+  if (!hasResume(profile, lang)) throw new MissingResumeError(lang);
   if (!apiKey) return { text: '生成回答需要 API key。', fix: 'key' };
   const result = await engineFor(apiKey).buildOpenAnswer({ jd: job.jd, profile, lang, question, limit: ask.limit });
   let found: 'gone' | 'kept' | 'saved' = 'gone';

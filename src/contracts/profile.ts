@@ -1,9 +1,9 @@
 // 用户资料：简历原文、网申字段、开放题、深度履历。见 docs/product.md 第 3 节。
 import { type JsonSchema, type Lang, type ValidationResult, result, validateSchema } from './common';
 import type { ResumeFile } from './resume-file';
-import { type Ownership, type Source, sourceId } from './source';
+import type { Ownership } from './source';
 
-/** 简历原文。所有出处的最终依据 */
+/** 导入的简历。2026-12-16 起只是条目的来源，留着核对；生成内容以「我的资料」的条目为准（ADR 0010） */
 export interface ResumeDoc {
   lang: Lang;
   /** 从 Word / PDF 提取，或用户粘贴的纯文本 */
@@ -15,22 +15,31 @@ export interface ResumeDoc {
   /** 提取时的提示，例如「PDF 可能是双栏，顺序请核对」 */
   warnings: string[];
   importedAt: string; // ISO 时间
+  /** 原文里没进任何条目的行，按原来的先后（unrecognizedLines）。没有这一项 = 任务单 15 以前识别的，没记过 */
+  unrecognized?: string[];
 }
 
-export type FieldSection = 'basic' | 'education' | 'experience' | 'project' | 'skill' | 'award';
+/** award 是证书和获奖；link 中英文共用一份 */
+export type FieldSection = 'basic' | 'intro' | 'education' | 'experience' | 'project' | 'skill' | 'award' | 'language' | 'link';
 
-/** 每个 section 允许的字段 key。拆字段时只能用这些 key */
+/** 每个 section 允许的字段 key。basic 的 github、website 是旧数据，读的时候搬进 link（normalizeProfile） */
 export const FIELD_KEYS = {
   basic: ['name', 'phone', 'email', 'city', 'github', 'website'],
-  education: ['school', 'degree', 'major', 'start', 'end', 'gpa', 'courses'],
+  intro: ['summary'],
+  education: ['school', 'degree', 'major', 'start', 'end', 'gpa', 'courses', 'note'],
   experience: ['company', 'title', 'start', 'end', 'description'],
   project: ['name', 'role', 'start', 'end', 'description', 'link'],
   skill: ['skills'],
-  award: ['award'],
+  award: ['award', 'issuer', 'date'],
+  language: ['name', 'level', 'score'],
+  link: ['name', 'url'],
 } as const satisfies Record<FieldSection, readonly string[]>;
+/** 识别简历时能用的 key */
+export const RESUME_FIELD_KEYS = { ...FIELD_KEYS, basic: ['name', 'phone', 'email', 'city'] } as const;
 
 /** 这些字段中英文共用一份（lang = 'shared'） */
 export const SHARED_FIELD_KEYS: readonly string[] = ['phone', 'email', 'github', 'website', 'link'];
+export const isSharedField = (section: FieldSection, key: string): boolean => section === 'link' || SHARED_FIELD_KEYS.includes(key);
 
 export interface ProfileField {
   /** 例如 `zh.education.0.school` */
@@ -55,6 +64,8 @@ export interface ProfileField {
    * 重新识别简历时不带这个标记。
    */
   userEdited?: boolean;
+  /** 手动加的一条才有：这一条自己的编号，同一条的几个字段一样（见 addEntry） */
+  entry?: string;
 }
 
 export function fieldId(lang: Lang | 'shared', section: FieldSection, index: number, key: string) {
@@ -195,48 +206,6 @@ export interface Profile {
   formInfo?: FormInfo;
 }
 
-/**
- * 把用户资料转成可引用的出处。所有模块都用这个函数，保证 sourceId 一致。
- * 所有字段都进入出处（不再需要确认）。shared 字段按两种语言各出一条。
- * 网申常用资料（formInfo）是用户本人填的，算 profile_field，按两种语言各出一条，id 形如 `field:form.hukou:zh`。
- */
-export function profileToSources(profile: Profile): Source[] {
-  const out: Source[] = [];
-  for (const lang of ['zh', 'en'] as const) {
-    const r = profile.resumes[lang];
-    if (r) out.push({ id: sourceId.resume(lang), kind: 'resume', lang, text: r.text });
-  }
-  for (const f of profile.fields) {
-    const langs: Lang[] = f.lang === 'shared' ? ['zh', 'en'] : [f.lang];
-    for (const lang of langs) {
-      const id = f.lang === 'shared' ? `${sourceId.profileField(f.id)}:${lang}` : sourceId.profileField(f.id);
-      out.push({ id, kind: 'profile_field', lang, text: f.value });
-    }
-  }
-  for (const key of FORM_INFO_KEYS) {
-    const value = profile.formInfo?.[key]?.trim();
-    if (!value) continue;
-    for (const lang of ['zh', 'en'] as const) {
-      out.push({ id: `${sourceId.profileField(formInfoFieldId(key))}:${lang}`, kind: 'profile_field', lang, text: value });
-    }
-  }
-  for (const t of profile.thoughts) {
-    out.push({ id: sourceId.profileThought(t.id), kind: 'profile_thought', lang: t.lang, text: t.text });
-  }
-  for (const n of profile.deepNotes) {
-    for (const item of n.items) {
-      out.push({
-        id: sourceId.deepNote(n.id, item.id),
-        kind: 'deep_notes',
-        lang: 'zh',
-        text: item.text,
-        ownership: item.ownership,
-      });
-    }
-  }
-  return out;
-}
-
 // ---------- engine 第 1 轮：拆字段的模型输出格式 ----------
 
 /** 交给 structured outputs 的 schema：模型从一份简历里拆出字段 */
@@ -248,7 +217,7 @@ export const fieldExtractionSchema = {
       items: {
         type: 'object',
         properties: {
-          section: { type: 'string', enum: ['basic', 'education', 'experience', 'project', 'skill', 'award'] },
+          section: { type: 'string', enum: ['basic', 'intro', 'education', 'experience', 'project', 'skill', 'award', 'language', 'link'] },
           index: { type: 'integer' },
           key: { type: 'string', description: '必须是该 section 允许的 key' },
           value: { type: 'string', description: '字段值，只能是简历原文里的文字，不改写' },
@@ -276,6 +245,7 @@ export function validateProfileField(value: unknown): ValidationResult {
       quote: { type: 'string' },
       confirmed: { type: 'boolean' },
       userEdited: { type: 'boolean' },
+      entry: { type: 'string' },
     },
     required: ['id', 'section', 'index', 'key', 'value', 'lang', 'quote'],
     additionalProperties: false,
@@ -286,8 +256,9 @@ export function validateProfileField(value: unknown): ValidationResult {
   const allowed = FIELD_KEYS[f.section] as readonly string[];
   if (!allowed.includes(f.key)) errors.push(`$.key: ${f.section} 下不允许 "${f.key}"`);
   if (f.index < 0) errors.push('$.index: 不能是负数');
-  if (SHARED_FIELD_KEYS.includes(f.key) !== (f.lang === 'shared')) {
-    errors.push(`$.lang: "${f.key}" ${SHARED_FIELD_KEYS.includes(f.key) ? '应为' : '不应为'} shared`);
+  const shared = isSharedField(f.section, f.key);
+  if (shared !== (f.lang === 'shared')) {
+    errors.push(`$.lang: "${f.key}" ${shared ? '应为' : '不应为'} shared`);
   }
   if (!f.value.trim()) errors.push('$.value: 不能为空');
   return result(errors);

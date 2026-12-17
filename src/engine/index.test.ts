@@ -112,7 +112,7 @@ describe('buildMatch v2', () => {
   it.each(['zh', 'en'] as const)('没有 %s 简历时回退另一语言，输出固定中文', async (lang) => {
     const selected = jdSource(loadJds().find((item) => item.lang === lang)!);
     const profile = structuredClone(algo);
-    delete profile.resumes[lang];
+    delete profile.resumes[lang]; profile.fields = profile.fields.filter((field) => field.lang !== lang);
     const otherLang = lang === 'zh' ? 'en' : 'zh';
     const { engine, model } = engineWith(match);
     const result = await engine.buildMatch({ jd: selected, profile });
@@ -124,9 +124,9 @@ describe('buildMatch v2', () => {
     expect(prompt.resumeLang).toBe(otherLang);
   });
 
-  it('没有简历时抛 NoResumeError，即使有确认字段也不调用模型', async () => {
+  it('没导入简历、也没填经历时抛 NoResumeError，只有姓名邮箱不算，不调用模型', async () => {
     const { engine, model } = engineWith(match);
-    const profile = { ...algo, resumes: {} };
+    const profile = { ...algo, resumes: {}, fields: algo.fields.filter((field) => field.section === 'basic') };
     await expect(engine.buildMatch({ jd, profile })).rejects.toBeInstanceOf(NoResumeError);
     await expect(engine.buildMatch({ jd, profile })).rejects.toThrow(NO_RESUME_MESSAGE);
     expect(model).not.toHaveBeenCalled();

@@ -1,6 +1,7 @@
 // 整页自动填写：看网页上扫出来的框，决定哪些拿得准、填什么。规则见 docs/product.md 第 5 节「自动填写」，理由见 ADR 0008。
 // 宁可少填，不可填错：标题必须整个对得上（不是「包含这个词」），对不上、对得上好几项的都不填。
 // 这里只做判断，不碰网页；扫描和写入在 src/page/autofill.ts。
+import { legacyView } from './entries';
 import type { Lang } from './common';
 import { FILL_HINTS, matchCandidateOption, parseYearMonth, datePartText, splitEnglishName, withTailoredText, fillTargetLabel, type DatePart, type FillCandidate, type FillTargetKey } from './fill';
 import type { Job } from './job';
@@ -421,11 +422,12 @@ function valueFor(target: FillTargetKey, entry: number | null, field: ScannedFie
     if (key === 'current') {
       return entry !== null && ongoing(ctx, section as EntrySection, entry) ? { target, value: '是' } : null;
     }
-    const found = usable(ctx.profile, ctx.lang, section, target === 'award.date' ? 'award' : key).filter((f) => entry === null || f.index === entry);
+    const own = usable(ctx.profile, ctx.lang, section, key).filter((f) => entry === null || f.index === entry);
+    const found = own.length || target !== 'award.date' ? own : usable(ctx.profile, ctx.lang, 'award', 'award').filter((f) => entry === null || f.index === entry);
     if (found.length !== 1) return null;
     const f = found[0]!;
     if (target === 'award.date') {
-      // 获奖时间只能从那句话里找：「2026 年优秀助教」只有年，就只填年
+      // 没单独存获奖时间，就从那句话里找：「2026 年优秀助教」只有年，就只填年
       const ym = parseYearMonth(f.value); if (!ym) return null;
       // 只问年份的组件，点开以后只有年份可选
       if (!part && ym.month === null) return field.tag === 'combobox' ? { target, value: String(ym.year) } : null;
@@ -479,7 +481,9 @@ export function blankRequired(scan: FormScan): string[] {
   return [...new Set(names)];
 }
 
-export function planAutofill(scan: FormScan, ctx: Ctx): AutofillPlan {
+export function planAutofill(scan: FormScan, input: Ctx): AutofillPlan {
+  // 链接、外语存在条目里，这里照原来的几项取
+  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
   // 工作和实习分两块的表：资料里的是实习，只填实习那块
   const all = [...scan.fields.map((f) => f.section), ...scan.adders.map((a) => a.section)];
   const split = all.includes('internship') && all.includes('experience');

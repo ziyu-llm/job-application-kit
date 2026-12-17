@@ -15,7 +15,7 @@ import {
   addInterviewNote, backupSummary, changeDecision, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
   managerHash, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
   setChangeDecision, sourceId, STORAGE_KEYS, summaryText,
-  type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult,
+  type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult, legacyView,
 } from '../../contracts';
 
 let host: HTMLDivElement;
@@ -99,7 +99,8 @@ describe('管理页交互', () => {
     expect((await readProfile()).formInfo).toEqual({ gender: '女' });
     await input(FORM_INFO_LABELS.linkedin.label, 'https://example.com/profile');
     await input(FORM_INFO_LABELS.gender.label, '');
-    expect((await readProfile()).formInfo).toEqual({ linkedin: 'https://example.com/profile' });
+    expect((await readProfile()).formInfo).toEqual({});
+    expect(legacyView(await readProfile()).formInfo).toEqual({ linkedin: 'https://example.com/profile' });
     expect(host.querySelector('.page')?.textContent).not.toContain('已保存');
     await act(async () => root.unmount()); root = createRoot(host); await mount('网申常用资料');
     const link = [...host.querySelectorAll('input')].find(i => i.placeholder === FORM_INFO_LABELS.linkedin.placeholder);
@@ -391,7 +392,7 @@ describe('管理页交互', () => {
     await click('＋ 个人网站');
     await input('个人网站', 'https://example.com/portfolio');
     expect(host.querySelector('.quote')?.textContent).toContain('由你手动填写');
-    expect((await readProfile()).fields.find(field => field.key === 'website')).toMatchObject({ value: 'https://example.com/portfolio', lang: 'shared', userEdited: true, quote: '' });
+    expect((await readProfile()).fields.find(field => field.section === 'link' && field.key === 'url')).toMatchObject({ value: 'https://example.com/portfolio', lang: 'shared', userEdited: true, quote: '' });
     await click('完成');
     expect(host.querySelector('.resume-sheet')?.textContent).toContain('已手动修改');
     await clickElement('.seg [href="#resume/en"]');
@@ -501,12 +502,12 @@ it.each([
   ['project', ['name', 'role', 'start', 'end', 'link', 'description']],
 ] as const)('%s 字段不随模型顺序变化，短字段成对且长字段在后', async (section, keys) => {
   const fields: ProfileField[] = [...keys].reverse().map(key => ({
-    id: `${section}.${key}`, section, index: 0, key, value: eng.fields[0]!.value,
+    id: `${section}.${key}`, section, index: 0, key, value: ['github', 'website'].includes(key) ? `https://${key}.example.com/zhou` : eng.fields[0]!.value,
     quote: eng.fields[0]!.quote, lang: ['phone', 'email', 'github', 'website', 'link'].includes(key) ? 'shared' : 'zh',
   }));
   await writeProfile({ ...eng, fields }); await mount(); await clickElement('.resume-read');
   const cards = [...host.querySelectorAll('.detail .field-card')];
-  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => `field-${section}.${key}`));
+  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => ['github', 'website'].includes(key) ? `field-shared.basic.0.${key}` : `field-${section}.${key}`));
   const longKeys = ['courses', 'description'];
   for (const [index, key] of keys.entries()) {
     const wide = longKeys.includes(key) || (section === 'project' && key === 'link');
@@ -526,10 +527,10 @@ it('多条获奖合在一项目录和一张卡，每条独立编辑保存并显�
   }));
   await writeProfile({ ...eng, fields: awards }); await mount();
   expect(host.querySelectorAll('.resume-read')).toHaveLength(1);
-  expect(host.querySelector('.resume-read')?.getAttribute('aria-label')).toBe('编辑获奖情况 · 3 条');
+  expect(host.querySelector('.resume-read')?.getAttribute('aria-label')).toBe('编辑证书和获奖 · 3 条');
   await clickElement('.resume-read');
   expect(host.querySelectorAll('.detail')).toHaveLength(1);
-  expect(host.querySelector('.detail h3')?.textContent).toBe('获奖情况 · 3 条');
+  expect(host.querySelector('.detail h3')?.textContent).toBe('证书和获奖 · 3 条');
   expect(host.querySelectorAll('.detail input')).toHaveLength(3);
   expect(host.querySelector('.detail textarea')).toBeNull();
   expect(host.querySelector('.detail .field-card label')).toBeNull();
@@ -553,12 +554,12 @@ it.each([
   ['project', ['name', 'start', 'end', 'link', 'description'], ['name', 'link', 'description']],
 ] as const)('%s 缺少配对字段时单项占整行，其余配对不串行', async (section, keys, fullWidth) => {
   const fields: ProfileField[] = [...keys].reverse().map(key => ({
-    id: `${section}.${key}`, section, index: 0, key, value: eng.fields[0]!.value,
+    id: `${section}.${key}`, section, index: 0, key, value: ['github', 'website'].includes(key) ? `https://${key}.example.com/zhou` : eng.fields[0]!.value,
     quote: eng.fields[0]!.quote, lang: ['phone', 'email', 'website', 'link'].includes(key) ? 'shared' : 'zh',
   }));
   await writeProfile({ ...eng, fields }); await mount(); await clickElement('.resume-read');
   const cards = [...host.querySelectorAll('.detail .field-card')];
-  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => `field-${section}.${key}`));
+  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => ['github', 'website'].includes(key) ? `field-shared.basic.0.${key}` : `field-${section}.${key}`));
   for (const [index, key] of keys.entries()) {
     expect(cards[index]?.classList.contains('wide')).toBe((fullWidth as readonly string[]).includes(key));
   }
@@ -972,7 +973,7 @@ describe('第 3 轮：管理页改简历', () => {
   });
 
   it('缺 key 或所选简历时不调用模型', async () => {
-    await writeProfile({ ...eng, resumes: { zh: eng.resumes.zh } });
+    await writeProfile({ ...eng, resumes: { zh: eng.resumes.zh }, fields: eng.fields.filter(field => field.lang !== 'en') });
     await writeJobs([jobFixture('missing')]); await hash('#tailor/missing'); await render();
     await click('生成修改建议');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('请先填写 API key');

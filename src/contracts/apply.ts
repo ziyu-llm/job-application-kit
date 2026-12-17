@@ -73,7 +73,7 @@ export const tailoringOutputSchema = {
       items: {
         type: 'object',
         properties: {
-          before: { type: 'string', description: '简历原文里要改的那一句或一行，逐字复制' },
+          before: { type: 'string', description: '简历里要改的那一句或一行，逐字复制' },
           after: {
             description: '改后的句子；建议整句删掉时输出 null',
             anyOf: [generatedSentenceSchema, { type: 'null' }],
@@ -123,7 +123,7 @@ export const SUGGESTION_RULE =
 
 export const TAILORING_RULES = [
   '任务：针对这个岗位，给用户的简历列出改动清单，用户会自己在 Word 里照着改。',
-  'before 必须是简历原文里的一句或一行，逐字复制，不要合并相隔很远的两段。',
+  'before 必须是简历（资料列表里 id 等于 resumeSourceId 的那一份）里的一句或一行，逐字复制，不要合并相隔很远的两段。',
   '改动以「让岗位最看重的经历更显眼」为目标：把相关的说法换成岗位描述的叫法（用户确实有的前提下）、把相关经历写得更具体、删掉和岗位无关又占地方的句子（after 为 null）。',
   '每条 reason 用中文说明为什么改，可以提到岗位描述里的要求，长短看情况，说清楚就行。',
   SUGGESTION_RULE,

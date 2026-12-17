@@ -73,7 +73,7 @@ it('生成中关掉再打开：还在生成，好了能看到，只调用一次�
 it('没有 key、没有简历：岗位照样收进来，各有下一步；补上以后能接着生成', async () => {
   await writeSettings({ apiKey: null }); await show(); await click('收进我的投递');
   expect(await readJobs()).toHaveLength(1); expect(body()).toContain('填写 API key'); expect(find('前往设置')).toBeTruthy();
-  await act(async () => { await writeProfile({ ...eng, resumes: {} }); await writeSettings({ apiKey: 'fixture-only' }); }); await wait();
+  await act(async () => { await writeProfile({ ...eng, resumes: {}, fields: [] }); await writeSettings({ apiKey: 'fixture-only' }); }); await wait();
   buildMatch.mockRejectedValueOnce(new NoResumeError()); await click('生成匹配度'); expect(body()).toContain('导入简历'); await click('去导入'); expect(created.mock.lastCall![0].url).toContain('#resume');
   await act(async () => { await writeProfile(eng); }); await wait(); await click('生成匹配度'); expect(host.querySelector('.pmt')).not.toBeNull();
 });

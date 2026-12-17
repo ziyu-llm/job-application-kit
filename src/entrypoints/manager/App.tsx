@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
+import { hasResume, setLegacyValue, managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
 import { readProfile, readRadar, readSettings, watchRadar } from '../../storage';
 import type { ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
@@ -153,8 +153,10 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     <Toasts toasts={toasts} onClose={closeToast} />
   </>;
   if (!profile) return shell(<p className={error ? 'fail' : 'sub'} role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p>);
-  const noResume = !profile.resumes.zh && !profile.resumes.en;
+  const noResume = !hasResume(profile, 'zh') && !hasResume(profile, 'en');
   function updateField(field: ProfileField, patch: Partial<ProfileField>) {
+    // GitHub、个人网站存在「链接」条目里，这一页照旧放在基本信息里改
+    if (field.section === 'basic' && (field.key === 'github' || field.key === 'website')) { if (patch.value !== undefined) void change(setLegacyValue(profile!, `basic.${field.key}`, patch.value)); return; }
     const nextField = { ...field, ...patch, ...(patch.value !== undefined ? { userEdited: true } : {}) };
     const fields = profile!.fields;
     if (fields.some(item => item.id === field.id)) change({ ...profile!, fields: fields.map(item => item.id === field.id ? nextField : item) });

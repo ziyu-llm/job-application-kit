@@ -39,7 +39,7 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     // 第一次导入这种语言：姓名、电话这些中英共用的，手动改过的留着
     const latest = await readProfile(); const next = replaceResume(latest, resume);
     const keep = latest.fields.filter(field => field.lang === 'shared' && field.userEdited);
-    if (await change({ ...next, fields: [...next.fields, ...keep] })) await splitResume(resume, keep);
+    if (await change({ ...next, fields: [...next.fields, ...keep.filter(one => !next.fields.some(field => field.id === one.id))] })) await splitResume(resume, keep);
   }
   /** 选了一份简历文件。第一次导入：识别内容、存成网申上传的文件，一次做完。换一份：只换文件，文字变了再问要不要重新识别 */
   async function pickResume(file: File) {

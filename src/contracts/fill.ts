@@ -4,6 +4,7 @@
 import type { Lang } from './common';
 import { type Job, type OpenAnswer, changeDecision, changeHasBlank, decidedChangeText, openAnswerBlocked, openAnswerText } from './job';
 import type { FocusedField } from './messages';
+import { legacyView } from './entries';
 import { FIELD_KEYS, FORM_INFO_KEYS, FORM_INFO_LABELS, THOUGHT_TOPICS, thoughtLabel, type FieldSection, type FormInfoKey, type Profile, type ProfileField, type ProfileThought, type ThoughtTopic } from './profile';
 
 /** 可以被推荐的资料：简历拆出来的字段（section.key），或网申常用资料（form.key） */
@@ -226,13 +227,13 @@ export function matchCandidateOption(options: readonly string[], c: Pick<FillCan
 }
 
 const SECTION_LABELS: Record<FieldSection, string> = {
-  basic: '基本信息', education: '教育经历', experience: '实习经历', project: '项目经历', skill: '技能', award: '获奖情况',
+  basic: '基本信息', education: '教育经历', experience: '实习经历', project: '项目经历', skill: '技能', award: '证书和获奖', intro: '个人简介', language: '语言', link: '链接',
 };
 
 const KEY_LABELS: Record<string, string> = {
   name: '姓名', phone: '电话', phoneCode: '电话区号', phoneType: '电话类型', socialPlatform: '社交平台', email: '邮箱', city: '所在城市', github: 'GitHub', website: '个人网站',
-  school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程',
-  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', date: '获奖时间', current: '目前在职',
+  school: '学校', degree: '学历', major: '专业', start: '开始时间', end: '结束时间', gpa: 'GPA', courses: '课程', note: '补充说明',
+  company: '公司', title: '职位', description: '描述', role: '角色', link: '链接', skills: '技能', award: '获奖', issuer: '颁发单位', date: '获奖时间', current: '目前在职',
 };
 
 /** 每个目标给用户看的中文名，例如「实习经历 · 职位」「英文名（First name）」 */
@@ -403,7 +404,8 @@ export function thoughtCandidate(thought: ProfileThought, lang: Lang): FillCandi
  * - 多行文本框（textarea / contenteditable）另外列出这家公司所有开放题回答，还有没补的【填：……】的标 blocked
  * 没命中任何资料时，返回的列表可能是空的；用 fillMissingMessage 告诉用户缺什么。
  */
-export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
+export function suggestFill(field: FocusedField, input: Ctx): FillCandidate[] {
+  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
   const { targets, part } = targetsFor(field);
   const out: FillCandidate[] = [
     ...matchThoughts(field, ctx),
@@ -427,7 +429,8 @@ export function suggestFill(field: FocusedField, ctx: Ctx): FillCandidate[] {
  * 认出了框要什么、但资料里一条都没有（两种语言都没有）时，给用户看的一句话；
  * 认出了且有资料，或根本没认出来，都返回 null（没认出来时侧边栏照旧说「没认出这个框要填什么」）。
  */
-export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null {
+export function fillMissingMessage(field: FocusedField, input: Ctx): string | null {
+  const ctx = { ...input, profile: legacyView(input.profile, input.lang) };
   const { targets, part } = targetsFor(field);
   if (!targets.length) {
     const topic = thoughtTopicsFor(field)[0];
@@ -441,9 +444,9 @@ export function fillMissingMessage(field: FocusedField, ctx: Ctx): string | null
   return `资料中没有「${what}」，可在主页面「${where}」中补充。`;
 }
 
-/** 所有资料 key，给「在全部资料里找」用 */
+/** 所有资料 key，给「在全部资料里找」用。外语、链接按原来的几项列（legacyView） */
 export const ALL_FILL_TARGETS: FillTargetKey[] = [
-  ...(Object.entries(FIELD_KEYS) as [FieldSection, readonly string[]][]).flatMap(([s, keys]) =>
+  ...(Object.entries(FIELD_KEYS) as [FieldSection, readonly string[]][]).filter(([s]) => s !== 'language' && s !== 'link').flatMap(([s, keys]) =>
     keys.map((k) => `${s}.${k}` as FillTargetKey),
   ),
   ...FORM_INFO_KEYS.map((k) => `form.${k}` as FillTargetKey),
