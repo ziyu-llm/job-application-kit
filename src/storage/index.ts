@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { storage } from 'wxt/utils/storage';
 import { withLock, tryLock } from './lock';
 import { mergeProfile } from './merge-profile';
-import { emptyRadar, normalizeProfile, recordProgress, todosOn, type TodoState, MAX_RESUME_FILE, resumeFileIds, resumeFileKey, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
+import { emptyRadar, normalizeProfile, recordProgress, todosOn, type TodoState, resumeFileIds, resumeFileKey, resumeFileProblem, resumeFileType, STORAGE_KEYS, type ResumeFile, type ResumeFileData, type Profile, type Job, type Lang, type RadarData, type Settings, type Theme } from '../contracts';
 
 export const emptyProfile = (): Profile => ({ resumes: {}, fields: [], thoughts: [], deepNotes: [] });
 export async function readProfile(): Promise<Profile> {
@@ -86,9 +86,8 @@ export const addJob = (job: Job, find: (existing: Job[]) => Job | undefined) => 
 });
 /** 存一份简历文件，返回写进资料或岗位里的那条记录。先存文件再改记录，记录里的 id 一定找得到文件 */
 export async function saveResumeFile(file: File): Promise<ResumeFile> {
-  const type = resumeFileType(file.name);
-  if (!type) throw new Error('请选择 PDF 或 Word 文件。');
-  if (file.size > MAX_RESUME_FILE) throw new Error('文件超过 10 MB，招聘网站一般不收，请压缩后再选。');
+  const problem = resumeFileProblem(file); if (problem) throw new Error(problem);
+  const type = resumeFileType(file.name)!;
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

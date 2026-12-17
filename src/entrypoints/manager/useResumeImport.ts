@@ -1,91 +1,112 @@
-import { notRecognized } from '../../contracts';
-// 导入简历、识别内容、换文件、重新识别。规则不在界面里改：识别靠 engine，替换靠 model.ts。
-import { useState } from 'react';
-import type { EngineApi, Lang, Profile, ProfileField, ResumeDoc } from '../../contracts';
+// 上传、粘贴、更换、重新识别简历。怎么并进资料见 resume-merge.ts；识别靠 engine。
+import { useRef, useState } from 'react';
+import { notRecognized, resumeFileProblem, type EngineApi, type Lang, type Profile, type ProfileField, type ResumeDoc } from '../../contracts';
 import { readProfile, saveResumeFile } from '../../storage';
-import { replaceFields, replaceResume, sameResumeText } from './model';
+import { sameResumeText } from './model';
+import { compareResume, countChanged, mergeResume, type Difference } from './resume-merge';
 
 export type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
 export const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。';
 
+/** 识别完、等用户逐条选的那一份 */
+export interface ResumeReview { lang: Lang; differences: Difference[]; /** 第一次导入：不冲突的已经填进去了 */ first: boolean; resume: ResumeDoc; found: ProfileField[]; picked?: File }
+/** 没成功的说明。picked：换上来的文件，可以只换文件、不动内容 */
+export interface ResumeProblem { text: string; picked?: File }
+
 export function useResumeImport({ lang, savedKey, engine, change, setPending, setNotice }: {
   lang: Lang; savedKey: string | null; engine: () => EngineApi; change: (next: Profile) => Promise<boolean>;
-  setPending: (work: PendingWork) => void; setNotice: (text: string) => void;
+  setPending: (work: PendingWork | null) => void; setNotice: (text: string) => void;
 }) {
-  const [splitErrors, setSplitErrors] = useState<Partial<Record<Lang, string>>>({});
-  /** 换上来的简历文字和原来不一样，等用户决定要不要重新识别 */
-  const [changedResume, setChangedResume] = useState<ResumeDoc>();
-  async function splitResume(resume: ResumeDoc, keep: readonly ProfileField[] = []) {
+  const [problems, setProblems] = useState<Partial<Record<Lang, ResumeProblem>>>({});
+  const [review, setReview] = useState<ResumeReview>();
+  /** 正在做一件：连点不重复识别，免得多花钱 */
+  const working = useRef(false);
+  async function only(work: () => Promise<void>) {
+    if (working.current) return;
+    working.current = true; setProblems(now => ({ ...now, [lang]: undefined })); setReview(undefined);
+    try { await work(); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem) } })); }
+    finally { working.current = false; setPending(null); }
+  }
+  async function recognize(resume: ResumeDoc) {
+    if (!savedKey) throw new Error('请先填写 API key。');
+    if (!resume.text.trim()) throw new Error('简历中没有文字，请换一份文件或粘贴文字。');
     setPending('splitting-resume');
-    setSplitErrors(errors => ({ ...errors, [resume.lang]: undefined }));
-    try {
-      if (!savedKey) throw new Error('请先填写 API key。');
-      if (!resume.text.trim()) throw new Error('请先导入简历原文。');
-      const fields = await engine().splitFields(resume);
-      const latest = await readProfile();
-      const original = latest.resumes[resume.lang];
-      if (original?.importedAt !== resume.importedAt || original.text !== resume.text) {
-        throw new Error('简历原文已更新，请刷新页面后重新识别简历。');
-      }
-      const next = replaceFields(latest, resume, fields, keep);
-      if (await change(next)) {
-        const count = next.fields.filter(field => field.lang === resume.lang || field.lang === 'shared').length;
-        setNotice(`已识别 ${count} 项内容，请逐项核对。`);
-      }
-    } catch (problem) {
-      setSplitErrors(errors => ({ ...errors, [resume.lang]: errorText(problem) }));
-    }
+    return engine().splitFields(resume);
   }
-  async function importResume(resume: ResumeDoc) {
-    // 第一次导入这种语言：姓名、电话这些中英共用的，手动改过的留着
-    const latest = await readProfile(); const next = replaceResume(latest, resume);
-    const keep = latest.fields.filter(field => field.lang === 'shared' && field.userEdited);
-    if (await change({ ...next, fields: [...next.fields, ...keep.filter(one => !next.fields.some(field => field.id === one.id))] })) await splitResume(resume, keep);
-  }
-  /** 选了一份简历文件。第一次导入：识别内容、存成网申上传的文件，一次做完。换一份：只换文件，文字变了再问要不要重新识别 */
-  async function pickResume(file: File) {
-    if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
-    const read = async () => engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
+  /** 第一次导入这种语言，或者上次没识别成：先存好原文和文件，再识别。没识别成，原文也在，能直接重试 */
+  async function fill(resume: ResumeDoc, unsaved = '') {
     const before = await readProfile();
-    // 还没识别出内容的，没有东西会被冲掉，和第一次导入一样
-    if (!before.resumes[lang] || notRecognized(before, lang)) {
+    if (!await change({ ...before, resumes: { ...before.resumes, [lang]: resume } })) return;
+    let count: number; let left: Difference[];
+    try {
+      const found = await recognize(resume);
+      const latest = await readProfile(); const now = latest.resumes[lang];
+      if (now?.importedAt !== resume.importedAt || now.text !== resume.text) throw new Error('简历已在别处更新，本次识别结果未使用。');
+      left = compareResume(latest, resume, found);
+      const next = mergeResume(latest, now, found); count = countChanged(latest, next);
+      if (!await change(next)) return;
+      if (left.length) setReview({ lang, differences: left, first: true, resume: now, found });
+    } catch (problem) { throw new Error([errorText(problem), unsaved].filter(Boolean).join(' ')); }
+    if (!left.length) setNotice(count ? `已从简历填入 ${count} 项内容，请核对。` : '简历中没有识别出可填入的内容。');
+    if (unsaved) throw new Error(unsaved);
+  }
+  /** 资料里已经有识别出来的内容：先比出不同，用户选完才动资料和文件 */
+  async function compare(resume: ResumeDoc, picked?: File) {
+    let found: ProfileField[];
+    try { found = await recognize(resume); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked } })); return; }
+    const differences = compareResume(await readProfile(), resume, found);
+    const next: ResumeReview = { lang, differences, first: false, resume, found, picked };
+    if (differences.length) setReview(next); else if (await apply(next, {})) setNotice(picked ? '简历已更换，内容与现有资料一致。' : '识别完成，内容与现有资料一致。');
+  }
+  async function apply({ resume, found, picked, first }: ResumeReview, picks: Record<string, boolean>): Promise<boolean> {
+    const file = picked ? await saveResumeFile(picked) : undefined;
+    const latest = await readProfile(); const now = latest.resumes[resume.lang];
+    if (!now || (!picked && now.text !== resume.text)) throw new Error('简历已在别处更新，本次识别结果未使用。');
+    const doc = file ? { ...resume, file } : { ...resume, file: now.file, fileName: now.fileName };
+    const next = mergeResume(latest, doc, found, picks, first);
+    return change(next);
+  }
+  const upload = (file: File) => only(async () => {
+    if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
+    setPending('reading-resume');
+    const before = await readProfile(); const first = !before.resumes[lang] || notRecognized(before, lang);
+    const tooBig = resumeFileProblem(file);
+    if (tooBig && !first) throw new Error(tooBig);
+    const read = async () => engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
+    if (first) {
       const resume = await read();
       // 存不下（太大）不挡着导入，导完再说明
-      let unsaved = '';
-      const kept = await saveResumeFile(file).catch(problem => { unsaved = errorText(problem); return undefined; });
-      await importResume({ ...resume, ...(kept ? { file: kept } : {}) });
-      if (unsaved) throw new Error(`简历内容已导入，文件未保存：${unsaved}`);
+      const kept = tooBig ? undefined : await saveResumeFile(file);
+      await fill({ ...resume, ...(kept ? { file: kept } : {}) }, tooBig ? `文件未保存，网申时无法自动上传：${tooBig}` : '');
       return;
     }
-    setChangedResume(undefined);
-    const kept = await saveResumeFile(file);
-    const keep = async (more: Partial<ResumeDoc> = {}) => {
-      const latest = await readProfile(); const resume = latest.resumes[lang];
-      return !!resume && await change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, ...more, file: kept } } });
-    };
-    let next: ResumeDoc;
-    try { next = await read(); } catch (problem) {
-      if (await keep()) throw new Error(`文件已更换，简历内容未更新：${errorText(problem)}`);
-      return;
-    }
-    const same = sameResumeText(before.resumes[lang].text, next.text);
-    if (!await keep(same ? { fileName: file.name } : {})) return;
-    if (same) setNotice('简历文件已保存，以后填网申时自动上传。');
-    else setChangedResume({ ...next, file: kept });
+    let resume: ResumeDoc;
+    try { resume = await read(); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked: file } })); return; }
+    if (sameResumeText(before.resumes[lang]!.text, resume.text)) { if (await swap(file)) setNotice('简历文件已更换，内容没有变化。'); return; }
+    await compare(resume, file);
+  });
+  /** 只换文件，资料不动 */
+  async function swap(file: File): Promise<boolean> {
+    const kept = await saveResumeFile(file); const latest = await readProfile(); const resume = latest.resumes[lang];
+    return !!resume && change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, file: kept, fileName: file.name } } });
   }
-  /** 先识别，成功了才换掉旧内容：识别失败时，手动改过的都还在 */
-  async function rereadResume() {
-    if (!changedResume) return;
-    if (!savedKey) throw new Error('请先填写 API key。');
-    const before = (await readProfile()).resumes[changedResume.lang];
-    const fields = await engine().splitFields(changedResume);
-    const latest = await readProfile(); const now = latest.resumes[changedResume.lang];
-    // 识别的几十秒里，别的页面可能导入了备份、换了或删了简历，不能盖掉
-    if (now?.importedAt !== before?.importedAt || now?.text !== before?.text) { setChangedResume(undefined); throw new Error('简历已在别处更新，本次识别结果未使用。'); }
-    if (!await change(replaceFields(replaceResume(latest, changedResume), changedResume, fields))) return;
-    setChangedResume(undefined); setSplitErrors(errors => ({ ...errors, [changedResume.lang]: undefined }));
-    setNotice('已按新简历更新内容，请逐项核对。');
-  }
-  const reset = () => { setSplitErrors({}); setChangedResume(undefined); };
-  return { splitErrors, changedResume, keepOld: () => setChangedResume(undefined), splitResume, importResume, pickResume, rereadResume, reset };
+  return {
+    problems, review, upload,
+    paste: (text: string) => only(() => fill({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() })),
+    swapOnly: (file: File) => only(async () => { if (await swap(file)) setNotice('简历文件已更换，资料没有改动。'); }),
+    reread: () => only(async () => {
+      const now = await readProfile(); const resume = now.resumes[lang]; if (!resume) return;
+      await (notRecognized(now, lang) ? fill(resume) : compare(resume));
+    }),
+    /** 用户选完了 */
+    confirm: async (picks: Record<string, boolean>) => {
+      const now = review; if (!now || working.current) return;
+      working.current = true;
+      try { if (await apply(now, picks)) { setReview(undefined); setNotice('资料已更新。'); } }
+      catch (problem) { setReview(undefined); setProblems(all => ({ ...all, [now.lang]: { text: errorText(problem) } })); }
+      finally { working.current = false; }
+    },
+    cancel: () => setReview(undefined),
+    reset: () => { setProblems({}); setReview(undefined); },
+  };
 }

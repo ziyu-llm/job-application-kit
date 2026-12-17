@@ -14,6 +14,10 @@ const TYPES: Record<string, string> = { pdf: 'application/pdf', docx: 'applicati
 const extension = (name: string) => name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? '';
 export const resumeFileType = (name: string): string | null => TYPES[extension(name)] ?? null;
 
+/** 这个文件存不存得下，存不下说明原因 */
+export const resumeFileProblem = (file: Pick<File, 'name' | 'size'>): string | null => !resumeFileType(file.name) ? '请选择 PDF 或 Word 文件。'
+  : file.size > MAX_RESUME_FILE ? '文件超过 10 MB，招聘网站一般不收，请压缩后再选。' : null;
+
 /** 资料和岗位里提到的所有文件 */
 export function resumeFileIds(profile: Profile | null, jobs: readonly Job[]): string[] {
   return [...Object.values(profile?.resumes ?? {}).map((r) => r?.file?.id), ...jobs.map((j) => j.resumeFile?.id)].filter((id): id is string => !!id);

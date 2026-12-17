@@ -37,15 +37,83 @@ export function entriesIn(fields: readonly ProfileField[], section: FieldSection
 const nextIndex = (fields: readonly ProfileField[], section: FieldSection, lang: ProfileField['lang']) =>
   Math.max(-1, ...fields.filter((f) => f.section === section && (f.lang === lang || f.lang === 'shared' || lang === 'shared')).map((f) => f.index)) + 1;
 
+const newTag = () => crypto.randomUUID().slice(0, 8);
 /** 用户手动加一条。放在这一类最后；entry 是这一条自己的编号，两个页面同时各加一条也分得开 */
 export function addEntry(profile: Profile, section: FieldSection, lang: Lang, values: Record<string, string>): Profile {
-  const now = normalizeProfile(profile); const entry = crypto.randomUUID().slice(0, 8);
+  const now = normalizeProfile(profile); const entry = newTag();
   const index = nextIndex(now.fields, section, lang);
   const added = Object.entries(values).filter(([, value]) => value.trim()).map(([key, value]): ProfileField => {
     const own = isSharedField(section, key) ? 'shared' : lang;
     return { id: `${own}.${section}.${entry}.${key}`, section, index, key, value, lang: own, quote: '', userEdited: true, entry };
   });
   return { ...now, fields: separateEntries([...now.fields, ...added]) };
+}
+
+const idsOf = (list: readonly ProfileField[]) => new Set(list.map((f) => f.id));
+/**
+ * 往一条里填几格：有的换掉，没有的加上；值是空的就去掉那一格。patch 里可以带 quote（来自简历的）。
+ * 项目链接中英共用、按位置认主人：没有自己编号的中文项目和英文项目排在同一个位置时，新链接会算到两边头上，所以先给这一条自己的编号。
+ */
+export function putFields(all: readonly ProfileField[], entry: Entry, lang: Lang, patch: readonly Pick<ProfileField, 'key' | 'value' | 'quote'>[], byUser: boolean): ProfileField[] {
+  const { section, index } = entry; const mine = idsOf(entry.fields);
+  let tag = entry.fields.find((f) => f.entry)?.entry; let fields = [...all];
+  const adds = patch.filter(({ key, value }) => value.trim() && !entry.fields.some((f) => f.key === key));
+  const shared = section !== 'link' && section !== 'basic' && adds.some(({ key }) => isSharedField(section, key));
+  if (shared && !tag && all.some((f) => f.section === section && f.index === index && !mine.has(f.id))) {
+    tag = newTag(); fields = fields.map((f) => (mine.has(f.id) ? { ...f, entry: tag } : f));
+  }
+  for (const { key, value, quote } of patch) {
+    const there = entry.fields.find((f) => f.key === key);
+    if (there && !value.trim()) fields = fields.filter((f) => f.id !== there.id);
+    else if (there) fields = fields.map((f) => { if (f.id !== there.id) return f; const { userEdited: _, ...rest } = f; return byUser ? { ...rest, value, userEdited: true } : { ...rest, value, quote }; });
+    else if (value.trim()) {
+      const own = isSharedField(section, key) ? 'shared' : lang;
+      fields.push({ id: `${own}.${section}.${tag ?? index}.${key}`, section, index, key, value, lang: own, quote: byUser ? '' : quote, ...(byUser ? { userEdited: true } : {}), ...(tag ? { entry: tag } : {}) });
+    }
+  }
+  return separateEntries(fields);
+}
+
+/** 用户在弹窗里改完一条。只改 values 里有的几格；这一条已经在别处删掉了，就当新加的 */
+export function saveEntry(profile: Profile, entry: Entry, lang: Lang, values: Record<string, string>): Profile {
+  const now = normalizeProfile(profile); const ids = idsOf(entry.fields);
+  const live = entriesIn(now.fields, entry.section).map((e) => ({ ...e, fields: e.fields.filter((f) => ids.has(f.id) || (f.entry && entry.fields.some((x) => x.entry === f.entry))) })).find((e) => e.fields.length);
+  if (!live) return addEntry(now, entry.section, lang, { ...Object.fromEntries(entry.fields.map((f) => [f.key, f.value])), ...values });
+  return { ...now, fields: putFields(now.fields, live, lang, Object.entries(values).map(([key, value]) => ({ key, value, quote: '' })), true) };
+}
+/** 删掉一条时要一起去掉的字段。两种语言共用的项目链接，另一种语言还在用就留着 */
+export function entryToRemove(profile: Profile, entry: Entry, lang: Lang): ProfileField[] {
+  const ids = idsOf(entry.fields);
+  const others = profile.fields.some((f) => f.section === entry.section && f.index === entry.index && !ids.has(f.id) && f.lang !== lang && f.lang !== 'shared');
+  return entry.fields.filter((f) => f.section === 'link' || f.lang === lang || f.entry || !others);
+}
+/** 撤销删除：放回原来的位置。已经在的不重复放 */
+export function putBackFields(profile: Profile, removed: readonly ProfileField[]): Profile {
+  const now = normalizeProfile(profile); const there = idsOf(now.fields);
+  return { ...now, fields: separateEntries([...now.fields, ...removed.filter((f) => !there.has(f.id))]) };
+}
+
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+/** 「2025.09」「2025 年 9 月」「Sep 2025」→ 202509；认不出来是 0 */
+export function monthNumber(text: string): number {
+  const year = /(?:19|20)\d{2}/.exec(text); if (!year) return 0;
+  const name = MONTHS.findIndex((m) => new RegExp(`\\b${m}`, 'i').test(text)) + 1;
+  return Number(year[0]) * 100 + (name || Number(/^\D{1,3}(\d{1,2})(?!\d)/.exec(text.slice(year.index + 4))?.[1] ?? 0));
+}
+/**
+ * 经历的显示顺序：简历里原来的先后不动；后来加的（有自己编号的）按开始时间插进去，新的在前；没写时间的，手动加的放最后，简历里来的跟在它前一条后面。
+ */
+export function inOrder(entries: readonly Entry[]): Entry[] {
+  const out = entries.filter((e) => !e.fields.some((f) => f.entry)); let before: Entry | undefined;
+  for (const entry of entries) {
+    if (!out.includes(entry)) {
+      const start = monthNumber(valueOf(entry, 'start'));
+      const at = start ? out.findIndex((e) => { const other = monthNumber(valueOf(e, 'start')); return other > 0 && other < start; }) : !entry.fields.some((f) => f.quote) ? -1 : before ? out.indexOf(before) + 1 : 0;
+      out.splice(at < 0 ? out.length : at, 0, entry);
+    }
+    before = entry;
+  }
+  return out;
 }
 
 /** 同一条手动条目的字段。项目链接中英共用，但只属于加它的那一条 */
@@ -128,9 +196,8 @@ function linkOf(fields: readonly ProfileField[], kind: LinkKind): Entry | undefi
   return all.find((e) => e.fields.some((f) => f.key === 'url' && f.userEdited)) ?? all[0];
 }
 const LEGACY_LINKS = { 'basic.github': 'github', 'basic.website': 'website', 'form.linkedin': 'linkedin' } as const;
-export type LegacyTarget = keyof typeof LEGACY_LINKS | `form.${keyof typeof FORM_LANGUAGE}`;
 
-/** 把条目里的链接、外语放回原来的几项，只给读的人用，不能存 */
+/** 把条目里的链接、外语放回原来的几项，给自动填写这些按原来几项取的地方用，不能存 */
 export function legacyView(profile: Profile, lang: Lang = 'zh'): Profile {
   const now = normalizeProfile(profile);
   const fields = [...now.fields]; const formInfo: FormInfo = { ...now.formInfo };
@@ -149,33 +216,11 @@ export function legacyView(profile: Profile, lang: Lang = 'zh'): Profile {
   return { ...now, fields, formInfo };
 }
 
-/** 在现在的界面上改原来的几项，写进对应的条目。清空时留着空的那一格：正在改字，格子不能消失 */
-export function setLegacyValue(profile: Profile, target: LegacyTarget, value: string): Profile {
-  const now = normalizeProfile(profile);
-  const put = (entry: Entry | undefined, section: FieldSection, lang: ProfileField['lang'], values: Record<string, string>): Profile => {
-    const index = entry?.index ?? nextIndex(now.fields, section, lang);
-    // 新的一条带自己的编号：两个页面各加一个链接，不会是同一个 id
-    const tag = entry ? entry.fields[0]?.entry : crypto.randomUUID().slice(0, 8);
-    let fields = now.fields;
-    for (const [key, text] of Object.entries(values)) {
-      const there = entry?.fields.find((f) => f.key === key);
-      fields = there ? fields.map((f) => (f.id === there.id ? { ...f, value: text, userEdited: true } : f))
-        : [...fields, { id: `${lang}.${section}.${tag ?? index}.${key}`, section, index, key, value: text, lang, quote: '', userEdited: true, ...(tag ? { entry: tag } : {}) }];
-    }
-    return { ...now, fields };
-  };
-  if (target in LEGACY_LINKS) {
-    const kind = LEGACY_LINKS[target as keyof typeof LEGACY_LINKS]; const entry = linkOf(now.fields, kind);
-    if (!entry && !value.trim()) return now;
-    return put(entry, 'link', 'shared', { ...(linkKind(valueOf(entry, 'name'), value) === kind && value.trim() ? {} : { name: valueOf(entry, 'name') || LINK_NAMES[kind] }), url: value });
-  }
-  const key = FORM_LANGUAGE[target.slice(5) as keyof typeof FORM_LANGUAGE];
-  const found = foreignLanguage(now.fields, 'zh');
-  if (!found && !value.trim()) return now;
-  return put(found?.entry, 'language', found?.lang ?? 'zh', { [key]: value });
-}
+// ---------- 手动加的、和简历里是同一条的 ----------
 
-// ---------- 重新识别时留下手动加的 ----------
+/** 只差标点、空格、大小写的算一样 */
+export const sameWords = (a: string, b: string) => letters(a) === letters(b);
+const letters = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]/gu, '');
 
 /** 整条都是用户自己加的（没有一格来自简历）。外语是在「网申常用资料」里填的，有一格是自己填的就整条留。基本信息不算：那几格各归各 */
 const isManual = (list: readonly ProfileField[]) => list[0]!.section !== 'basic'
@@ -190,10 +235,10 @@ export function manualFields(fields: readonly ProfileField[], also: readonly Pro
 const SAME_BY: Partial<Record<FieldSection, [name: string, detail: string]>> = { education: ['school', 'degree'], experience: ['company', 'title'], project: ['name', 'role'], award: ['award', 'date'] };
 /** GitHub 个人主页（不是某个仓库） */
 const isHome = (url: string) => bareUrl(url).split('/').length <= 2;
-/** 手动的 mine 和识别出来的 found 是不是同一条 */
-function isSame(mine: Entry, found: Entry): boolean {
+/** 资料里的 mine 和简历里识别出来的 found 是不是同一条 */
+export function isSameEntry(mine: Entry, found: Entry): boolean {
   const both = (key: string): [string, string] => [valueOf(mine, key), valueOf(found, key)];
-  const agree = ([a, b]: [string, string]) => !a || !b || a === b;
+  const agree = ([a, b]: [string, string]) => !a || !b || sameWords(a, b);
   if (mine.section === 'intro' || mine.section === 'skill') return true;
   if (mine.section === 'link') {
     const [a, b] = both('url'); const from = mine.fields.find((f) => f.key === 'url')?.quote ?? '';
@@ -204,30 +249,8 @@ function isSame(mine: Entry, found: Entry): boolean {
   }
   if (mine.section === 'language') return valueOf(mine, 'name') ? agree(both('name')) : !MOTHER_TONGUE.test(valueOf(found, 'name'));
   const [name, detail] = SAME_BY[mine.section]!; const [a, b] = both(name); const start = both('start');
-  return a === b && (start[0] && start[1] ? start[0] === start[1] : agree(both(detail)));
+  return sameWords(a, b) && (start[0] && start[1] ? sameWords(...start) : agree(both(detail)));
 }
-/** 识别出来的 + 手动加的：同一条只留手动的，位置不变；别的手动条目排在后面。fields 只放同一种语言和共用的 */
-export function withManual(found: readonly ProfileField[], manual: readonly ProfileField[]): ProfileField[] {
-  let out = [...found];
-  for (const section of new Set(manual.map((f) => f.section))) {
-    for (const entry of entriesIn(manual, section)) {
-      const same = entriesIn(out, section).filter((e) => e.fields.every((f) => !manual.includes(f)) && isSame(entry, e)).slice(0, section === 'language' && !valueOf(entry, 'name') ? 1 : undefined);
-      const drop = new Set(same.flatMap((e) => e.fields));
-      out = out.filter((f) => !drop.has(f));
-      // 外语只填了成绩：语言、掌握程度用简历里的
-      const more = section === 'language' ? (same[0]?.fields ?? []).filter((f) => !valueOf(entry, f.key)) : [];
-      const own = entry.fields.filter((f) => !more.some((x) => x.key === f.key)); const [first] = own;
-      const index = same[0]?.index ?? nextIndex(out, section, first!.lang); const tag = first!.entry;
-      for (const f of [...more, ...own]) {
-        const taken = out.some((x) => x.id === f.id) || more.includes(f);
-        const next = { ...f, index, ...(taken ? { id: `${f.lang}.${section}.${tag ?? index}.${f.key}` } : {}), ...(tag ? { entry: tag } : {}) };
-        out.push(next); manual = [...manual, next];
-      }
-    }
-  }
-  return separateEntries(out);
-}
-
 // ---------- 有没有可用的简历 ----------
 
 /** 只有语言、链接、姓名不算写了简历 */

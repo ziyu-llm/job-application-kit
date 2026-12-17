@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
-import { FORM_GROUPS, POLITICAL_OPTIONS } from './FormInfoPanel';
+import { FORM_GROUPS, infoKeys, POLITICAL_OPTIONS } from './FormInfoPanel';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { jobFromSelection } from '../sidepanel/model';
 import { matchFixture } from '../sidepanel/match.test-fixtures';
@@ -11,6 +11,7 @@ import { App } from './App';
 import { readJobs, readProfile, writeProfile, writeJobs, readSettings, readTheme, writeSettings, writeTheme } from '../../storage';
 import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
+import { pivot } from '../../../tests/fixtures/personas/pivot';
 import {
   addInterviewNote, backupSummary, changeDecision, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
   managerHash, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
@@ -54,17 +55,22 @@ async function input(label: string, value: string) {
     element.dispatchEvent(new Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
   });
 }
-/** 先点左边目录；个人资料里的几块再点分页和页内目录 */
+/** 点左边目录 */
 async function panel(label: string) {
   if (['API key', '备份'].includes(label)) { await act(async () => host.querySelector<HTMLElement>('.nav [aria-label="设置"]')!.click()); return; }
-  const hashes: Record<string, string> = { 网申常用资料: '#form', 开放题: '#thoughts', 深度履历: '#deep' };
-  await act(async () => host.querySelector<HTMLElement>(`.nav [aria-label="${label === '简历' || hashes[label] ? '我的资料' : label}"]`)!.click());
-  if (!hashes[label]) return;
-  await act(async () => host.querySelector<HTMLElement>('.me .seg [href="#form"]')!.click());
-  await act(async () => host.querySelector<HTMLElement>(`.toc [href="${hashes[label]}"]`)!.click());
+  await act(async () => host.querySelector<HTMLElement>(`.nav [aria-label="${label}"]`)!.click());
 }
 async function render() { await act(async () => { root.render(<App engineFactory={engineFactory} />); }); }
-async function mount(selected = '简历') { await render(); await panel(selected); }
+async function mount(selected = '我的资料') { await render(); await panel(selected); }
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 20)); });
+/** 我的资料里的一张卡片、卡片里的一条 */
+const card = (label: string) => host.querySelector<HTMLElement>(`.me section[aria-label="${label}"]`)!;
+const items = (label: string) => [...card(label).querySelectorAll('.it2')].map(item => item.getAttribute('aria-label'));
+const dialog = () => host.querySelector<HTMLDialogElement>('dialog');
+/** 点一下带图标的按钮，或者空卡片里的虚线框 */
+const open = (label: string) => act(async () => ([...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label || b.textContent === label) ?? (() => { throw new Error(`没有按钮：${label}`); })()).click());
+async function save() { await act(async () => { dialog()!.querySelector('form')!.requestSubmit(); }); await settle(); }
+async function paste(text: string, language = '中文') { await click('粘贴文字'); await input(`粘贴${language}原文`, text); await save(); }
 async function hash(value: string) {
   await act(async () => {
     window.history.replaceState(null, '', value);
@@ -80,32 +86,6 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
 describe('管理页交互', () => {
-  it('网申常用资料按交接单顺序显示，旧资料为空，输入自动保存，清空删除 key', async () => {
-    await writeProfile(eng); await mount('网申常用资料');
-    const section = host.querySelector('section[aria-label="网申常用资料"]')!;
-    const readLabels = [...section.querySelectorAll('.fd > span')];
-    expect(readLabels.map(label => label.textContent)).toEqual(FORM_INFO_KEYS.map(key => FORM_INFO_LABELS[key].label));
-    for (const group of FORM_GROUPS) {
-      const controls = [...section.querySelectorAll<HTMLInputElement>(`[aria-label="${group.title}"] :is(input,select)`)];
-      expect(controls.map(item => item.getAttribute('data-form-key'))).toEqual(group.keys);
-      expect(controls.every(item => item.value === '')).toBe(true);
-      expect(controls.filter(item => item.tagName === 'INPUT').map(item => item.placeholder)).toEqual(group.keys.filter(key => !['gender', 'politicalStatus', 'country', 'acceptTransfer', 'relocate', 'usWorkAuth', 'usSponsorship', 'languageLevel'].includes(key)).map(key => FORM_INFO_LABELS[key].placeholder || '未填写'));
-    }
-    await input(FORM_INFO_LABELS.firstName.label, 'Yu');
-    await input(FORM_INFO_LABELS.lastName.label, 'Zhou');
-    expect((await readProfile()).formInfo).toMatchObject({ firstName: 'Yu', lastName: 'Zhou' });
-    await input(FORM_INFO_LABELS.firstName.label, ''); await input(FORM_INFO_LABELS.lastName.label, '');
-    await input(FORM_INFO_LABELS.gender.label, '女');
-    expect((await readProfile()).formInfo).toEqual({ gender: '女' });
-    await input(FORM_INFO_LABELS.linkedin.label, 'https://example.com/profile');
-    await input(FORM_INFO_LABELS.gender.label, '');
-    expect((await readProfile()).formInfo).toEqual({});
-    expect(legacyView(await readProfile()).formInfo).toEqual({ linkedin: 'https://example.com/profile' });
-    expect(host.querySelector('.page')?.textContent).not.toContain('已保存');
-    await act(async () => root.unmount()); root = createRoot(host); await mount('网申常用资料');
-    const link = [...host.querySelectorAll('input')].find(i => i.placeholder === FORM_INFO_LABELS.linkedin.placeholder);
-    expect(link?.value).toBe('https://example.com/profile');
-  });
   it('检查 key 格式，保存后清空密码框并只展示掩码，重载也不回显', async () => {
     await mount('API key'); await click('保存 key');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('格式不正确');
@@ -119,223 +99,6 @@ describe('管理页交互', () => {
     expect(host.textContent).not.toContain(dummyKey);
     await click('更换 key'); expect((host.querySelector('input[type=password]') as HTMLInputElement).value).toBe('');
   });
-  it('粘贴后自动拆字段并可引用，编辑自动保存且不改旧 confirmed，重新识别简历清除手改标记', async () => {
-    await writeSettings({ apiKey: 'fixture-only' });
-    await mount(); await input('粘贴中文原文', eng.resumes.zh!.text);
-    await click('使用这份文字');
-    expect(engineFactory).toHaveBeenLastCalledWith({ apiKey: 'fixture-only' });
-    expect(engine.splitFields).toHaveBeenCalledOnce();
-    expect(engine.splitFields).toHaveBeenCalledWith(expect.objectContaining({ text: eng.resumes.zh!.text }));
-    expect(host.textContent).toContain('已识别 1 项内容，请逐项核对');
-    expect(host.querySelector('input[type=checkbox]')).toBeNull();
-    const originalConfirmed = (await readProfile()).fields[0]?.confirmed;
-    expect(profileToSources(await readProfile())).toContainEqual(expect.objectContaining({ text: eng.fields[0]!.value, kind: 'profile_field' }));
-    expect(host.querySelector('.resume-sheet input')).toBeNull();
-    await clickElement('.resume-read');
-    await input('姓名', '简历不存在的名字');
-    expect((await readProfile()).fields[0]).toMatchObject({ value: '简历不存在的名字', userEdited: true });
-    expect((await readProfile()).fields[0]?.confirmed).toBe(originalConfirmed);
-    expect(host.textContent).toContain('已手动修改');
-    expect(host.querySelector('.quote blockquote')?.textContent).toContain(eng.fields[0]!.quote);
-    expect(profileToSources(await readProfile())).toContainEqual(expect.objectContaining({ kind: 'profile_field', text: '简历不存在的名字' }));
-    await act(async () => root.unmount()); root = createRoot(host); await mount();
-    await clickElement('.resume-read');
-    expect(host.querySelector('input[type=checkbox]')).toBeNull();
-    expect(host.textContent).toContain('已手动修改');
-    await click('重新识别简历');
-    expect(host.querySelector('dialog')?.textContent).toContain('处手动修改将被替换');
-    await click('确认重新识别');
-    expect(host.textContent).not.toContain('已手动修改');
-    expect((await readProfile()).fields[0]?.userEdited).toBeUndefined();
-  });
-  it('旧 confirmed 不影响界面和引用，无勾选框或待确认样式', async () => {
-    await writeProfile({ ...eng, fields: [{ ...eng.fields[0]!, confirmed: false }] });
-    await mount();
-    expect(host.querySelector('input[type=checkbox]')).toBeNull();
-    expect(host.querySelector('.pending')).toBeNull();
-    expect(host.textContent).not.toContain('待确认');
-    expect(profileToSources(await readProfile())).toContainEqual(expect.objectContaining({ text: eng.fields[0]!.value }));
-    await clickElement('.resume-read');
-    await input('姓名', eng.fields[0]!.value + '（手改）');
-    expect((await readProfile()).fields[0]?.confirmed).toBe(false);
-    expect(host.textContent).toContain('已手动修改');
-  });
-  it('另一个管理页改了资料：这边跟着变，在这边再改也不会把那边的盖掉', async () => {
-    await writeProfile(eng); await mount(); await clickElement('.resume-read');
-    const elsewhere = { ...eng, thoughts: [...eng.thoughts, { id: 'elsewhere', lang: 'zh' as const, topic: 'strength' as const, title: '', text: '另一页写的虚构答案' }] };
-    await act(async () => { await writeProfile(elsewhere); });
-    await input('姓名', '虚构新名字');
-    const stored = await readProfile();
-    expect(stored.fields[0]?.value).toBe('虚构新名字');
-    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
-  });
-  it('两个管理页从同一份资料出发、这边还没收到通知就改：两处都留下；改回原样也算数', async () => {
-    await writeProfile(eng); await mount(); await clickElement('.resume-read');
-    const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local);
-    // 另一页抢在这一页前面存好，这一页的画面还是旧的
-    const elsewhere = { ...eng, thoughts: [...eng.thoughts, { id: 'elsewhere', lang: 'zh' as const, topic: 'strength' as const, title: '', text: '另一页写的虚构答案' }] };
-    const field = [...host.querySelectorAll('input')].find(el => el.getAttribute('aria-label') === '姓名')!;
-    await act(async () => {
-      const other = set({ profile: elsewhere });
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-      setter.call(field, '虚构新名字'); field.dispatchEvent(new Event('input', { bubbles: true }));
-      await other;
-    });
-    let stored = await readProfile();
-    expect(stored.fields[0]?.value).toBe('虚构新名字');
-    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
-    await input('姓名', eng.fields[0]!.value);
-    stored = await readProfile();
-    expect(stored.fields[0]?.value).toBe(eng.fields[0]!.value);
-    expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
-  });
-  it('未保存 key 时在导入前提醒，仍自动保存粘贴原文并显示导入时间', async () => {
-    await mount();
-    expect(host.querySelector('[aria-label="开始使用清单"]')?.textContent).toContain('填写 API key');
-    expect(engine.splitFields).not.toHaveBeenCalled();
-    expect([...host.querySelectorAll('button')].some(b => b.textContent === '保存资料')).toBe(false);
-    await input('粘贴中文原文', eng.resumes.zh!.text); await click('使用这份文字');
-    const stored = await readProfile();
-    expect(stored.resumes.zh?.text).toBe(eng.resumes.zh!.text);
-    expect(engine.splitFields).not.toHaveBeenCalled();
-    expect(host.querySelector('.resume-sheet [role=alert]')?.textContent).toContain('请先填写 API key');
-    expect(host.querySelector('.filec b')?.textContent).toBe('粘贴的文字');
-    expect(host.querySelector('.filec .sub')?.textContent).toMatch(/^\d\d-\d\d 导入，已识别 0 项内容$/);
-    expect(host.querySelector('.filec time')?.getAttribute('datetime')).toBe(stored.resumes.zh?.importedAt);
-  });
-  it('简历删除需确认，删除中文简历及中文字段，保留英文和 shared；换一份触发上传', async () => {
-    await writeProfile(eng); await mount();
-    const fileInput = host.querySelector('input[type=file]') as HTMLInputElement;
-    const picker = vi.spyOn(fileInput, 'click'); await click('选择简历文件'); expect(picker).toHaveBeenCalledOnce();
-    await click('删除简历');
-    expect(host.querySelector('dialog')?.textContent).toContain('将同时删除简历文件和识别出的中文内容');
-    await click('取消');
-    expect((await readProfile()).resumes.zh).toBeDefined();
-    await click('删除简历'); await click('确认删除');
-    const stored = await readProfile();
-    expect(stored.resumes.zh).toBeUndefined(); expect(stored.resumes.en).toEqual(eng.resumes.en);
-    expect(stored.fields).toEqual(eng.fields.filter(f => f.lang !== 'zh'));
-    expect(stored.fields.some(f => f.lang === 'shared')).toBe(true);
-    expect(host.querySelector('.drop')?.textContent).toContain('尚未导入中文简历');
-  });
-  it('开放题和深度履历的增删改、语言、归属保存后保留', async () => {
-    await mount('开放题'); await click('＋ 添加开放题');
-    expect(host.querySelector('[aria-label="题目"]')).toBeNull();
-    await input('语言', 'en'); await input('主题', 'other');
-    await input('题目', eng.thoughts[1]!.title); await input('答案', eng.thoughts[1]!.text);
-    await panel('深度履历'); await click('＋ 添加项目 / 实习');
-    await input('项目或实习名称', eng.deepNotes[0]!.title);
-    await input('技术栈（用逗号分隔）', ' Go, , Redis ， Docker , ');
-    await click('＋ 添加一条'); await input('贡献', 'team');
-    await input('细节', eng.deepNotes[0]!.items[0]!.text);
-    const profile = await readProfile();
-    expect(profile.thoughts[0]).toMatchObject({ lang: 'en', topic: 'other', title: eng.thoughts[1]!.title, text: eng.thoughts[1]!.text });
-    expect(profile.deepNotes[0]?.techStack).toEqual(['Go', 'Redis', 'Docker']);
-    expect(profile.deepNotes[0]?.items[0]).toMatchObject({ ownership: 'team', text: eng.deepNotes[0]!.items[0]!.text });
-    await clickElement('[aria-label="删除第 1 条"]'); await click('删除这段经历'); await panel('开放题'); await click('删除');
-    expect((await readProfile()).thoughts).toEqual([]); expect((await readProfile()).deepNotes).toEqual([]);
-  });
-
-  it('删掉的开放题、经历、细节都能撤销，放回原位；这中间别处加的也留着', async () => {
-    await writeProfile(eng); await mount('开放题');
-    await act(async () => host.querySelector<HTMLElement>('.qa .acts button')!.click());
-    expect((await readProfile()).thoughts).toHaveLength(eng.thoughts.length - 1);
-    const added = { id: 'elsewhere', lang: 'zh' as const, topic: 'strength' as const, title: '', text: '另一页写的虚构答案' };
-    await act(async () => { const now = await readProfile(); await writeProfile({ ...now, thoughts: [...now.thoughts, added] }); });
-    await click('撤销'); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect((await readProfile()).thoughts.map(t => t.id)).toEqual([...eng.thoughts.map(t => t.id), 'elsewhere']);
-    await act(async () => host.querySelector<HTMLElement>('.dp h3 button')!.click());
-    await clickElement('[aria-label="删除第 1 条"]'); await click('撤销'); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect((await readProfile()).deepNotes).toEqual(eng.deepNotes);
-    await click('删除这段经历'); await click('撤销'); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect((await readProfile()).deepNotes).toEqual(eng.deepNotes);
-  });
-  it('第一次导入的文件太大：内容照样导入，说清楚文件没保存', async () => {
-    await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
-    const upload = mockResumeFile('pdf');
-    Object.defineProperty(host.querySelector<HTMLInputElement>('input[type=file]')!.files![0]!, 'size', { value: 11 * 1024 * 1024 });
-    await upload(); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    expect((await readProfile()).resumes.zh?.text).toBe(eng.resumes.zh!.text);
-    expect((await readProfile()).resumes.zh?.file).toBeUndefined();
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('简历内容已导入，文件未保存：文件超过 10 MB');
-  });
-  it('上传后先读取并保存原文，再自动拆字段到简历纸；读取失败时保留上次资料', async () => {
-    await writeProfile({ ...eng, fields: eng.fields.filter(f => f.lang !== 'zh') }); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
-    const reading = Promise.withResolvers<ArrayBuffer>();
-    const splitting = Promise.withResolvers<ProfileField[]>();
-    const storedOnSplit = vi.fn();
-    vi.mocked(engine.splitFields).mockImplementationOnce(async () => {
-      storedOnSplit((await readProfile()).resumes.zh);
-      return splitting.promise;
-    });
-    const upload = mockResumeFile('pdf', () => reading.promise);
-    await upload();
-    expect(host.querySelector('.resume-pick')?.textContent).toBe('正在读取简历…');
-    expect(engine.splitFields).not.toHaveBeenCalled();
-    await act(async () => { reading.resolve(new ArrayBuffer(0)); });
-    expect(engineFactory).toHaveBeenLastCalledWith({ apiKey: 'fixture-upload-only' });
-    expect(engine.extractResumeText).toHaveBeenCalledWith({ data: expect.any(ArrayBuffer), fileName: 'fixture.pdf', lang: 'zh' });
-    const resume = expect.objectContaining({ text: eng.resumes.zh!.text, fileName: 'fixture.pdf', origin: 'pdf' });
-    expect(storedOnSplit).toHaveBeenCalledWith(resume);
-    expect(engine.splitFields).toHaveBeenCalledExactlyOnceWith(resume);
-    expect(host.querySelector('.resume-pick')?.textContent).toBe('正在识别简历…');
-    await act(async () => { splitting.resolve([eng.fields[0]!]); });
-    expect(host.querySelector('.resume-sheet .resume-read')?.textContent).toContain(eng.fields[0]!.value);
-    expect(host.textContent).toContain('已识别 1 项内容，请逐项核对');
-    expect((await readProfile()).fields.filter(f => f.lang === 'zh' || f.lang === 'shared')).toEqual([eng.fields[0]!]);
-    expect(host.querySelector('.filec .warn')?.textContent).toContain('PDF 的文字顺序可能乱');
-    await click('核对简历原文');
-    expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
-    vi.mocked(engine.extractResumeText).mockRejectedValueOnce(new Error('读取失败'));
-    await upload();
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('文件已更换，简历内容未更新：读取失败');
-    expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
-    expect(engine.splitFields).toHaveBeenCalledTimes(1);
-  });
-  it('换一份文字相同的简历：只换文件，不重新识别，改过的内容都在', async () => {
-    await writeProfile(eng); await mount(); await panel('简历');
-    const old = eng.resumes.zh!;
-    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').reverse().join(' \n') });
-    await mockResumeFile('pdf')(); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    const saved = await readProfile();
-    expect(saved.resumes.zh).toEqual({ ...old, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) });
-    expect(saved.fields).toEqual(eng.fields); expect(engine.splitFields).not.toHaveBeenCalled();
-    expect(host.querySelector('[aria-label="简历文件"]')!.textContent).toContain('fixture.pdf');
-  });
-  it('换一份文字不同的简历：先换好文件再问；先不用就不动内容；识别失败旧内容还在，成功才替换', async () => {
-    await writeProfile(eng); await writeSettings({ apiKey: 'fixture-upload-only' }); await mount(); await panel('简历');
-    const next = { ...eng.resumes.zh!, text: `${eng.resumes.zh!.text}\n新加的一段`, importedAt: '2026-12-13T00:00:00Z' };
-    const pick = async () => { vi.mocked(engine.extractResumeText).mockResolvedValueOnce(next); await mockResumeFile('pdf')(); await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
-    const ask = () => host.querySelector('[aria-label="简历内容有变化"]');
-    await pick(); expect(ask()).not.toBeNull(); expect((await readProfile()).resumes.zh!.file!.name).toBe('fixture.pdf');
-    await click('保留现有内容'); expect(ask()).toBeNull();
-    expect((await readProfile()).resumes.zh!.text).toBe(eng.resumes.zh!.text); expect(engine.splitFields).not.toHaveBeenCalled();
-    await pick(); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上'));
-    await click('重新识别'); expect((await readProfile()).fields).toEqual(eng.fields); expect(ask()).not.toBeNull();
-    vi.mocked(engine.splitFields).mockResolvedValueOnce([eng.fields[0]!]);
-    await click('重新识别'); await act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    const saved = await readProfile(); expect(ask()).toBeNull();
-    expect(saved.resumes.zh).toMatchObject({ text: next.text, file: { name: 'fixture.pdf' } });
-    expect(saved.fields.filter(f => f.lang === 'zh' || f.lang === 'shared')).toEqual([eng.fields[0]!]);
-  });
-  it('自动字段识别失败时保留已上传原文，在简历纸上显示原因并可直接重试', async () => {
-    await writeSettings({ apiKey: 'fixture-upload-only' }); await mount();
-    const resume = { ...eng.resumes.zh!, origin: 'docx' as const, fileName: 'fixture.docx' };
-    vi.mocked(engine.extractResumeText).mockResolvedValueOnce(resume);
-    vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('Claude 返回的简历内容格式不正确，请重试'));
-    await mockResumeFile('docx')();
-    expect((await readProfile()).resumes.zh).toEqual({ ...resume, file: expect.objectContaining({ name: 'fixture.docx' }) });
-    expect((await readProfile()).fields).toEqual([]);
-    expect(host.querySelector('.resume-sheet .raw')?.textContent).toBe(resume.text);
-    expect(host.querySelector('.resume-sheet [role=alert]')?.textContent).toBe('Claude 返回的简历内容格式不正确，请重试');
-    const retry = host.querySelector<HTMLButtonElement>('.resume-sheet button')!;
-    expect(retry.textContent).toBe('重新识别简历');
-    await act(async () => { retry.click(); });
-    expect(engine.extractResumeText).toHaveBeenCalledTimes(1);
-    expect(engine.splitFields).toHaveBeenCalledTimes(2);
-    expect(host.querySelector('.resume-sheet [role=alert]')).toBeNull();
-    expect(host.querySelector('.resume-sheet .resume-read')?.textContent).toContain(eng.fields[0]!.value);
-  });
   it('目录按定好的顺序，只呈现选中的一个面板', async () => {
     await writeProfile({ ...eng, fields: eng.fields.map((field, index) => ({ ...field, confirmed: index > 1 })), formInfo: { gender: '女', hukou: '上海' } });
     await writeSettings({ apiKey: 'fixture-state' });
@@ -344,11 +107,8 @@ describe('管理页交互', () => {
     const nav = host.querySelector('nav')!;
     expect([...nav.querySelectorAll('.it')].map(item => item.textContent)).toEqual(['看板', '新岗位', '我的投递', '我的资料', '面试准备', '设置', '浅色模式']);
     expect(nav.querySelector('[aria-current=page]')?.textContent).toBe('我的资料');
-    expect(host.querySelector('section[aria-label="简历"]')).not.toBeNull();
-    expect(host.querySelector('section[aria-label="开放题"]')).toBeNull();
-    await panel('开放题');
-    expect(host.querySelector('section[aria-label="简历"]')).toBeNull();
-    expect(host.querySelector('section[aria-label="开放题"]')).not.toBeNull();
+    expect([...host.querySelectorAll('.toc2 button')].map(item => item.firstChild?.textContent)).toEqual(['教育经历', '实习 / 工作经历', '项目经历', '技能', '证书和获奖', '语言', '链接', '网申常用资料', '开放题', '深度履历']);
+    expect(host.querySelector('.toc2')!.textContent).toContain('网申常用资料2 / 24');
     await panel('API key');
     expect(host.textContent).toContain('数据仅存本机，自动保存');
   });
@@ -361,209 +121,15 @@ describe('管理页交互', () => {
     await input('Claude API key', 'sk-ant-' + 'x'.repeat(24)); await click('保存 key');
     expect(host.querySelector('[aria-label="开始使用清单"]')).not.toBeNull();
     await click('导入');
-    await input('粘贴中文原文', eng.resumes.zh!.text); await click('使用这份文字');
+    await paste(eng.resumes.zh!.text);
     expect(host.querySelector('[aria-label="开始使用清单"]')).toBeNull();
     await panel('API key'); await click('删除 key');
     expect((await readSettings()).apiKey).toBeNull();
     expect(host.querySelector('input[type=password]')).not.toBeNull();
   });
 
-  it('中英文标签只显示各自字段，中英共用字段两边都有', async () => {
-    await writeProfile(eng); await mount();
-    const paper = () => host.querySelector('.resume-sheet')?.textContent;
-    expect(paper()).toContain('周屿'); expect(paper()).not.toContain('Yu Zhou');
-    expect(paper()).toContain('yu.zhou@example.com');
-    expect(paper()).not.toContain('中英共用');
-    await clickElement('.resume-read');
-    expect(host.querySelectorAll('.resume-shared-note')).toHaveLength(1);
-    expect(host.querySelector('.resume-shared-note')?.textContent).toBe('中英共用：邮箱');
-    await clickElement('.seg [href="#resume/en"]');
-    expect(paper()).toContain('Yu Zhou'); expect(paper()).not.toContain('周屿');
-    expect(paper()).toContain('yu.zhou@example.com');
-    expect(host.querySelector('.seg [aria-current=page]')?.textContent).toBe('英文简历');
-    await clickElement('.seg [href="#resume/zh"]');
-    expect(paper()).toContain('周屿');
-    expect(engine.splitFields).not.toHaveBeenCalled();
-  });
-
-  it('点虚线空项可在纸上补填，保存为本人提供的共用资料', async () => {
-    await writeProfile(eng); await mount();
-    expect(host.querySelector('.resume-sheet input')).toBeNull();
-    await click('＋ 个人网站');
-    await input('个人网站', 'https://example.com/portfolio');
-    expect(host.querySelector('.quote')?.textContent).toContain('由你手动填写');
-    expect((await readProfile()).fields.find(field => field.section === 'link' && field.key === 'url')).toMatchObject({ value: 'https://example.com/portfolio', lang: 'shared', userEdited: true, quote: '' });
-    await click('完成');
-    expect(host.querySelector('.resume-sheet')?.textContent).toContain('已手动修改');
-    await clickElement('.seg [href="#resume/en"]');
-    expect(host.querySelector('.resume-sheet')?.textContent).toContain('https://example.com/portfolio');
-  });
-
-  it('逐段选择教育经历，点进字段才显示该字段的原文出处', async () => {
-    const education = [
-      { id: 'zh.education.0.school', lang: 'zh' as const, section: 'education' as const, index: 0, key: 'school', value: '东川大学', quote: '东川大学 计算机科学与技术 硕士 2023.09 – 2026.06', confirmed: false },
-      { id: 'zh.education.0.degree', lang: 'zh' as const, section: 'education' as const, index: 0, key: 'degree', value: '硕士', quote: '东川大学 计算机科学与技术 硕士 2023.09 – 2026.06', confirmed: true },
-      { id: 'zh.education.1.school', lang: 'zh' as const, section: 'education' as const, index: 1, key: 'school', value: '东川大学', quote: '东川大学 软件工程 本科 2019.09 – 2023.06', confirmed: true },
-      { id: 'zh.education.1.degree', lang: 'zh' as const, section: 'education' as const, index: 1, key: 'degree', value: '本科', quote: '东川大学 软件工程 本科 2019.09 – 2023.06', confirmed: true },
-    ];
-    await writeProfile({ ...algo, fields: [algo.fields[0]!, ...education] }); await mount();
-    const entries = [...host.querySelectorAll<HTMLButtonElement>('.resume-read')];
-    expect(entries.map(button => button.getAttribute('aria-label'))).toEqual(['编辑林知夏', '编辑东川大学，硕士', '编辑东川大学，本科']);
-    expect(entries[1]?.textContent).not.toContain('待确认');
-    expect(host.querySelector('.detail')).toBeNull();
-    await act(async () => entries[1]!.click());
-    expect(host.querySelector('.detail')?.textContent).toContain('东川大学，硕士');
-    expect(host.querySelector('.detail [aria-label="姓名"]')).toBeNull();
-    expect(host.querySelector('.quote blockquote')).toBeNull();
-    const school = host.querySelector<HTMLInputElement>('.detail input[aria-label="学校"]')!;
-    await act(async () => school.focus());
-    expect(host.querySelector('.quote blockquote')?.textContent).toBe(education[0]!.quote);
-    await act(async () => entries[2]!.click());
-    expect(host.querySelector('.detail')?.textContent).toContain('东川大学，本科');
-    expect(host.querySelector('.quote blockquote')).toBeNull();
-    expect((host.querySelector('[aria-label="学历"]') as HTMLInputElement).value).toBe('本科');
-  });
-
-  it('常用资料的八个分组覆盖全部 28 个 key，每项只出现一次，政治面貌有五个选项', async () => {
-    const keys = FORM_GROUPS.flatMap(group => group.keys);
-    expect(keys).toEqual([...FORM_INFO_KEYS]);
-    expect(new Set(keys).size).toBe(28);
-    await mount('网申常用资料');
-    const section = host.querySelector('section[aria-label="网申常用资料"]')!;
-    expect([...section.querySelectorAll('[role=group]')].map(group => group.getAttribute('aria-label')))
-      .toEqual(['个人信息', '籍贯户口', '现居地址', '求职意向', '美国工作许可', '语言和成绩', '紧急联系人', '链接']);
-    expect(section.querySelectorAll('[data-form-key]')).toHaveLength(28);
-    const politics = section.querySelector<HTMLSelectElement>('[aria-label="政治面貌"]')!;
-    expect([...politics.options].filter(option => option.value).map(option => option.value)).toEqual([...POLITICAL_OPTIONS]);
-    expect(section.querySelector<HTMLInputElement>('[aria-label="出生日期"]')?.type).toBe('date');
-    await input('政治面貌', '中共预备党员');
-    expect((await readProfile()).formInfo?.politicalStatus).toBe('中共预备党员');
-    await input('政治面貌', '');
-    expect((await readProfile()).formInfo).not.toHaveProperty('politicalStatus');
-  });
-
-  it('历史下拉值显示为额外选项，改其他字段与重载时都不会丢失', async () => {
-    await writeProfile({ ...eng, formInfo: { gender: '暂不透露', politicalStatus: '民主党派成员' } });
-    await mount('网申常用资料');
-    const get = (label: string) => host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
-    expect(get('性别').value).toBe('暂不透露');
-    expect(get('政治面貌').selectedOptions[0]?.textContent).toBe('民主党派成员');
-    await input('籍贯', '浙江杭州');
-    expect((await readProfile()).formInfo).toMatchObject({ gender: '暂不透露', politicalStatus: '民主党派成员', nativePlace: '浙江杭州' });
-    await act(async () => root.unmount()); root = createRoot(host); await mount('网申常用资料');
-    expect(get('政治面貌').value).toBe('民主党派成员');
-    await input('性别', '女'); await input('政治面貌', '群众');
-    expect((await readProfile()).formInfo).toMatchObject({ gender: '女', politicalStatus: '群众' });
-  });
-
-  it('出生日期旧格式保持原值并提示，只有年月时提示补到哪一天，补全后变成日期框，清空后删除 key', async () => {
-    await writeProfile({ ...eng, formInfo: { birthDate: '2002年3月', availableFrom: '随时到岗' } });
-    await mount('网申常用资料');
-    expect(host.querySelector<HTMLInputElement>('[data-form-key=availableFrom]')?.value).toBe('随时到岗');
-    const birth = host.querySelector<HTMLInputElement>('input[aria-label="出生日期"]')!;
-    expect(birth.type).toBe('text'); expect(birth.value).toBe('2002年3月');
-    expect(birth.closest('label')?.textContent).toContain('请补到哪一天');
-    expect((await readProfile()).formInfo?.birthDate).toBe('2002年3月');
-    await input('民族', '汉族');
-    expect((await readProfile()).formInfo?.birthDate).toBe('2002年3月');
-    await input('出生日期', '2002-03');
-    expect(host.querySelector<HTMLInputElement>('input[aria-label="出生日期"]')?.type).toBe('text');
-    await input('出生日期', '2002-03-09');
-    expect(host.querySelector<HTMLInputElement>('input[aria-label="出生日期"]')?.type).toBe('date');
-    expect((await readProfile()).formInfo?.birthDate).toBe('2002-03-09');
-    await input('出生日期', '');
-    expect((await readProfile()).formInfo).not.toHaveProperty('birthDate');
-  });
-
-  it('开放题折叠显示，展开后编辑不自动收起；深度履历先看后改', async () => {
-    await writeProfile(eng); await mount('开放题');
-    const thought = host.querySelector<HTMLDetailsElement>('.qa')!;
-    expect(thought.open).toBe(false);
-    expect(thought.querySelector('summary')?.textContent).toContain(eng.thoughts[0]!.title);
-    await act(async () => { thought.open = true; thought.dispatchEvent(new Event('toggle')); });
-    await input('答案', '我想做把模型变成可靠产品的那一层。');
-    expect(thought.open).toBe(true);
-    await panel('深度履历');
-    const deep = host.querySelector<HTMLElement>('.dp')!;
-    expect(deep.querySelector('input')).toBeNull();
-    expect(deep.querySelectorAll('.ev')).toHaveLength(eng.deepNotes[0]!.items.length);
-    expect(deep.textContent).toContain('Go、MySQL、Redis、Docker');
-    await act(async () => deep.querySelector<HTMLElement>('h3 button')!.click());
-    expect(deep.querySelector<HTMLInputElement>('[aria-label="项目或实习名称"]')?.value).toBe(eng.deepNotes[0]!.title);
-  });
-
 });
 
-
-it.each([
-  ['basic', ['name', 'city', 'phone', 'email', 'github', 'website']],
-  ['education', ['school', 'major', 'degree', 'gpa', 'start', 'end', 'courses']],
-  ['experience', ['company', 'title', 'start', 'end', 'description']],
-  ['project', ['name', 'role', 'start', 'end', 'link', 'description']],
-] as const)('%s 字段不随模型顺序变化，短字段成对且长字段在后', async (section, keys) => {
-  const fields: ProfileField[] = [...keys].reverse().map(key => ({
-    id: `${section}.${key}`, section, index: 0, key, value: ['github', 'website'].includes(key) ? `https://${key}.example.com/zhou` : eng.fields[0]!.value,
-    quote: eng.fields[0]!.quote, lang: ['phone', 'email', 'github', 'website', 'link'].includes(key) ? 'shared' : 'zh',
-  }));
-  await writeProfile({ ...eng, fields }); await mount(); await clickElement('.resume-read');
-  const cards = [...host.querySelectorAll('.detail .field-card')];
-  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => ['github', 'website'].includes(key) ? `field-shared.basic.0.${key}` : `field-${section}.${key}`));
-  const longKeys = ['courses', 'description'];
-  for (const [index, key] of keys.entries()) {
-    const wide = longKeys.includes(key) || (section === 'project' && key === 'link');
-    expect(cards[index]?.classList.contains('wide')).toBe(wide);
-  }
-});
-
-it('只有一个短字段时占整行，不留半边空白', async () => {
-  await writeProfile({ ...eng, fields: [eng.fields[0]!] }); await mount(); await clickElement('.resume-read');
-  expect(host.querySelector('.detail .field-card')?.classList.contains('wide')).toBe(true);
-});
-
-it('多条获奖合在一项目录和一张卡，每条独立编辑保存并显示出处', async () => {
-  const awards: ProfileField[] = [0, 1, 2].map(index => ({
-    id: `award.${index}`, section: 'award', index, key: 'award', lang: 'zh',
-    value: eng.fields[0]!.value, quote: eng.fields[0]!.quote,
-  }));
-  await writeProfile({ ...eng, fields: awards }); await mount();
-  expect(host.querySelectorAll('.resume-read')).toHaveLength(1);
-  expect(host.querySelector('.resume-read')?.getAttribute('aria-label')).toBe('编辑证书和获奖 · 3 条');
-  await clickElement('.resume-read');
-  expect(host.querySelectorAll('.detail')).toHaveLength(1);
-  expect(host.querySelector('.detail h3')?.textContent).toBe('证书和获奖 · 3 条');
-  expect(host.querySelectorAll('.detail input')).toHaveLength(3);
-  expect(host.querySelector('.detail textarea')).toBeNull();
-  expect(host.querySelector('.detail .field-card label')).toBeNull();
-  expect([...host.querySelectorAll('.detail input')].map(field => field.getAttribute('aria-label'))).toEqual(['证书或奖项 1', '证书或奖项 2', '证书或奖项 3']);
-  expect([...host.querySelectorAll('.field-card')].every(card => card.classList.contains('wide'))).toBe(true);
-  const award = host.querySelector<HTMLInputElement>('.detail input')!;
-  await act(async () => {
-    award.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(award, '手改获奖');
-    award.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect((await readProfile()).fields.map(field => field.value)).toEqual(['手改获奖', awards[1]!.value, awards[2]!.value]);
-  expect(host.querySelector('.quote blockquote')?.textContent).toBe(awards[0]!.quote);
-});
-
-
-it.each([
-  ['basic', ['name', 'phone', 'email', 'website'], ['name', 'website']],
-  ['education', ['school', 'major', 'degree', 'start', 'end', 'courses'], ['degree', 'courses']],
-  ['experience', ['company', 'start', 'end', 'description'], ['company', 'description']],
-  ['project', ['name', 'start', 'end', 'link', 'description'], ['name', 'link', 'description']],
-] as const)('%s 缺少配对字段时单项占整行，其余配对不串行', async (section, keys, fullWidth) => {
-  const fields: ProfileField[] = [...keys].reverse().map(key => ({
-    id: `${section}.${key}`, section, index: 0, key, value: ['github', 'website'].includes(key) ? `https://${key}.example.com/zhou` : eng.fields[0]!.value,
-    quote: eng.fields[0]!.quote, lang: ['phone', 'email', 'website', 'link'].includes(key) ? 'shared' : 'zh',
-  }));
-  await writeProfile({ ...eng, fields }); await mount(); await clickElement('.resume-read');
-  const cards = [...host.querySelectorAll('.detail .field-card')];
-  expect(cards.map(card => card.querySelector('input,textarea')?.id)).toEqual(keys.map(key => ['github', 'website'].includes(key) ? `field-shared.basic.0.${key}` : `field-${section}.${key}`));
-  for (const [index, key] of keys.entries()) {
-    expect(cards[index]?.classList.contains('wide')).toBe((fullWidth as readonly string[]).includes(key));
-  }
-});
 
 function jobFixture(id: string, patch: Partial<Job> = {}): Job {
   return {
@@ -616,20 +182,6 @@ function profileWithProjectDescription(value: string): Profile {
   };
 }
 
-it.each([
-  { label: '有列表符号', withBullets: true, rows: [false, false, true, true] },
-  { label: '旧数据没有列表符号', withBullets: false, rows: [true, true, true, true] },
-])('项目描述分段保留原顺序和列表语义（$label）', async ({ withBullets, rows }) => {
-  const value = projectDescription.map((text, index) => withBullets && index > 1 ? '- ' + text : text).join('\n');
-  await writeProfile(profileWithProjectDescription(value)); await mount();
-  const lines = [...host.querySelectorAll('.resume-project .resume-paragraph, .resume-project [role=listitem]')];
-  expect(lines.map(line => line.textContent)).toEqual(projectDescription);
-  expect(lines.map(line => line.getAttribute('role') === 'listitem')).toEqual(rows);
-  expect(host.querySelector('.resume-project .resume-paragraph')?.closest('[role=list]') ?? null).toBeNull();
-  await clickElement('.resume-project .resume-read');
-  expect(host.querySelector<HTMLTextAreaElement>('.resume-project textarea')?.value).toBe(value);
-});
-
 describe('第 3 轮：我的投递', () => {
   it('首次读取 #jobs/ended 四列都在；hashchange 打开指定岗位详情或切回资料', async () => {
     await writeProfile(eng);
@@ -640,8 +192,8 @@ describe('第 3 轮：我的投递', () => {
     await hash('#job/end%20here');
     expect(host.querySelector('.det h2')?.textContent).toBe('结束岗位公司');
     expect(host.querySelector('.det .sub')?.textContent).toBe('已结束 · 拿到 offer');
-    await panel('网申常用资料');
-    expect(window.location.hash).toBe('#form');
+    await hash('#form');
+    expect(card('网申常用资料')).not.toBeNull();
     expect(host.querySelector('.det')).toBeNull();
     await hash('#does-not-exist');
     expect(host.querySelector('nav [aria-current=page]')?.textContent).toBe('看板');
@@ -651,7 +203,7 @@ describe('第 3 轮：我的投递', () => {
     ['', '看板', '[aria-label="看板"]'], ['#board', '看板', '[aria-label="看板"]'],
     ['#jobs', '我的投递', '[aria-label="我的投递"]'], ['#jobs/interviewing', '我的投递', '[aria-label="我的投递"]'],
     ['#radar', '新岗位', '[aria-label="新岗位"]'], ['#prep', '面试准备', '[aria-label="选择岗位"]'],
-    ['#resume', '我的资料', 'section[aria-label="简历"]'], ['#resume/en', '我的资料', 'section[aria-label="简历"]'],
+    ['#resume', '我的资料', '.seg [href="#resume/zh"][aria-current=page]'], ['#resume/en', '我的资料', '.seg [href="#resume/en"][aria-current=page]'],
     ['#form', '我的资料', 'section[aria-label="网申常用资料"]'], ['#thoughts', '我的资料', 'section[aria-label="开放题"]'], ['#deep', '我的资料', 'section[aria-label="深度履历"]'],
     ['#key', '设置', 'section[aria-label="API key"]'], ['#radar-settings', '设置', 'section[aria-label="新岗位来源"]'], ['#backup', '设置', 'section[aria-label="备份"]'],
   ])('旧网址 %s 打开对的页', async (url, section, selector) => {
@@ -796,13 +348,9 @@ describe('第 3 轮：管理页改简历', () => {
     await clickElement('.li li:nth-child(3) button');
     expect(topScroll).toHaveBeenCalledOnce();
     expect(host.querySelector('.location')?.textContent).toBe('简历开头');
-
-    await hash('#resume'); await clickElement('.seg [href="#resume/en"]');
-    expect(host.querySelector('.resume-sheet .resume-education > h2')?.textContent).toBe('教育经历');
-    expect(host.querySelector('.resume-sheet .revision-mark')).toBeNull();
   });
 
-  it('每段标题用简历原文写的（含没有改动的段）；原文没小标题的段退回统一叫法；「简历」页不变（任务单 06）', async () => {
+  it('每段标题用简历原文写的（含没有改动的段）；原文没小标题的段退回统一叫法', async () => {
     const text = ['孟遥', '求学经历', '溪川大学 软件工程 本科 2022.09 – 2026.06', '实践经历', '木棉科技 前端开发实习生 2025.06 – 2025.09',
       '- 把订单列表页从 jQuery 迁到 React', '雨棚计划 2025.03 – 2025.05', '- 给社区图书角做了借阅小程序'].join('\n');
     const fields = ([
@@ -815,8 +363,6 @@ describe('第 3 轮：管理页改简历', () => {
     const titles = () => [...host.querySelectorAll('.resume-sheet .resume-section > h2')].map(item => item.textContent);
     // 实践经历这段有改动，求学经历没有；项目那段原文没有小标题，退回统一叫法
     expect(titles()).toEqual(['求学经历', '实践经历', '项目经历']);
-    await hash('#resume'); await render();
-    expect(titles()).toEqual(['教育经历', '实习经历', '项目经历']);
   });
 
   it('没拆出字段时在纸首按原文顺序显示改动，找不到原文的改动不画', async () => {
@@ -1414,36 +960,168 @@ describe('面试准备页', () => {
   });
 });
 
-describe('识别简历时不丢东西', () => {
-  const field = (lang: 'zh' | 'en' | 'shared', key: string, value: string, extra: Partial<ProfileField> = {}): ProfileField =>
-    ({ id: `${lang}.basic.0.${key}`, lang, section: 'basic', index: 0, key, value, quote: value, ...extra });
+describe('我的资料', () => {
+  const key = () => writeSettings({ apiKey: 'fixture-only' });
+  const field = (lang: 'zh' | 'en' | 'shared', name: string, value: string, extra: Partial<ProfileField> = {}): ProfileField =>
+    ({ id: `${lang}.basic.0.${name}`, lang, section: 'basic', index: 0, key: name, value, quote: value, ...extra });
+  const typed = (label: string, value: string) => input(label, value);
 
-  it('识别到一半不能导入备份，识别完才行', async () => {
-    const split = Promise.withResolvers<ProfileField[]>();
-    vi.mocked(engine.splitFields).mockReturnValueOnce(split.promise);
-    await writeSettings({ apiKey: 'fixture-split' });
-    await writeProfile({ ...eng, fields: eng.fields.map(item => ({ ...item, userEdited: false })) });
-    await hash('#resume'); await render();
-    await click('重新识别简历');
-    await hash('#backup');
-    expect(button('选择备份文件').disabled).toBe(true);
-    expect(host.querySelector('[aria-label="备份"]')?.textContent).toContain('正在识别简历，完成后可导入');
-    await act(async () => split.resolve([]));
-    expect(button('选择备份文件').disabled).toBe(false);
+  it.each([
+    ['教育经历', '添加教育经历', [['学校', '澄溪大学'], ['开始时间', '2025.09']], '学校', '南汀大学'],
+    ['实习 / 工作经历', '添加实习或工作', [['公司', '雾岭数据'], ['工作内容', '写脚本\n写报告']], '公司', '雾岭科技'],
+    ['项目经历', '添加项目', [['项目名称', '抽样工具'], ['项目链接', 'https://p.example.com']], '项目名称', '抽样脚本'],
+    ['证书和获奖', '添加证书或奖项', [['名称', '优秀助教']], '名称', '优秀学生'],
+    ['语言', '添加语言', [['语言', '英语'], ['成绩', '雅思 7.5']], '语言', '日语'],
+    ['链接', '添加链接', [['名称', 'GitHub'], ['网址', 'github.com/x']], '名称', '博客'],
+    ['开放题', '添加开放题', [['答案', '虚构的回答']], '答案', '改过的回答'],
+    ['深度履历', '添加一段深度履历', [['项目或实习', '抽样工具'], ['技术栈', ' Go, , Redis ， Docker , '], ['细节', '写了脚本']], '项目或实习', '抽样脚本'],
+  ] as const)('%s：添加、修改、删除、撤销，刷新后还在', async (section, add, fill, label, changed) => {
+    await mount(); await open(add);
+    for (const [name, value] of fill) await typed(name, value);
+    expect((await readProfile()).fields).toEqual([]); // 没点保存不存
+    await save(); expect(dialog()).toBeNull(); expect(items(section)).toHaveLength(1);
+    for (const [, value] of fill.filter(([name]) => name !== '技术栈')) for (const line of value.split('\n')) expect(card(section).textContent).toContain(line);
+    const first = items(section)[0]!;
+    await open(`修改${first}`); await typed(label, changed); await save(); expect(card(section).textContent).toContain(changed);
+    await act(async () => root.unmount()); root = createRoot(host); await mount(); expect(card(section).textContent).toContain(changed);
+    const before = await readProfile();
+    if (section === '深度履历') expect(before.deepNotes[0]).toMatchObject({ techStack: ['Go', 'Redis', 'Docker'], items: [{ text: '写了脚本', ownership: 'mine' }] });
+    await open(`删除${items(section)[0]}`); await settle(); expect(items(section)).toEqual([]); expect(await readProfile()).not.toEqual(before);
+    await click('撤销'); await settle(); expect(await readProfile()).toEqual(before); expect(items(section)).toHaveLength(1);
+  });
+  it('技能：回车添加、点 × 删除、撤销；也能改整段', async () => {
+    await mount(); await typed('添加技能', 'Python，SQL');
+    await act(async () => host.querySelector('[aria-label="添加技能"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))); await settle();
+    const value = async () => (await readProfile()).fields.find(f => f.key === 'skills')?.value;
+    expect(await value()).toBe('Python、SQL'); await open('删除Python'); await settle(); expect(await value()).toBe('SQL');
+    await click('撤销'); await settle(); expect(await value()).toBe('Python、SQL');
+    await open('修改技能'); await typed('技能', '编程语言：Go'); await save(); expect(card('技能').querySelector('.cl')?.textContent).toBe('编程语言：');
+  });
+  it('个人简介、基本信息：两种语言各一份姓名，电话邮箱共用', async () => {
+    await writeProfile(eng); await mount(); await open('修改基本信息'); await typed('电话', '136-0000-0000'); await typed('姓名', '周小屿'); await save();
+    await open('添加个人简介'); await typed('个人简介', '虚构的一句话'); await save(); expect(card('个人简介').textContent).toContain('虚构的一句话');
+    await clickElement('.seg [href="#resume/en"]');
+    expect(card('基本信息').textContent).toContain('Yu Zhou'); expect(card('基本信息').textContent).toContain('136-0000-0000'); expect(card('基本信息').textContent).not.toContain('周小屿');
+    expect(card('个人简介').textContent).not.toContain('虚构的一句话'); expect(card('深度履历')).toBeNull(); expect(card('开放题').textContent).not.toContain(eng.thoughts.find(t => t.lang === 'zh')!.text);
+  });
+  it('填了一半按 Esc 先问；没填过直接关；点外面不关', async () => {
+    await mount(); await open('添加证书或奖项'); const esc = () => act(async () => { dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await esc(); expect(dialog()).toBeNull();
+    await open('添加证书或奖项'); await typed('名称', '优秀助教');
+    await act(async () => { const at = { bubbles: true, clientX: -5, clientY: -5 }; dialog()!.dispatchEvent(new MouseEvent('mousedown', at)); dialog()!.dispatchEvent(new MouseEvent('click', at)); }); expect(dialog()).not.toBeNull();
+    await esc(); expect(dialog()!.textContent).toContain('有内容尚未保存'); await click('继续填写'); expect(host.querySelector<HTMLInputElement>('[aria-label="名称"]')!.value).toBe('优秀助教');
+    // 连按两次，浏览器直接关：重新打开，填的还在
+    await act(async () => { dialog()!.close(); }); expect(dialog()!.open).toBe(true); expect(host.querySelector<HTMLInputElement>('[aria-label="名称"]')!.value).toBe('优秀助教');
+    await click('放弃修改'); expect(dialog()).toBeNull(); expect((await readProfile()).fields).toEqual([]);
+  });
+  it('弹窗开着时另一个页面改了资料：保存时两处都留下', async () => {
+    await writeProfile(eng); await mount(); await open('修改基本信息'); await typed('姓名', '虚构新名字');
+    await act(async () => { await writeProfile({ ...eng, thoughts: [...eng.thoughts, { id: 'elsewhere', lang: 'zh', topic: 'strength', title: '', text: '另一页写的虚构答案' }] }); });
+    await save(); const stored = await readProfile(); expect(stored.fields[0]).toMatchObject({ value: '虚构新名字', userEdited: true }); expect(stored.thoughts.map(t => t.id)).toContain('elsewhere');
   });
 
-  it('第一次导入英文简历：手动改过的共用电话留着，没改过的照新简历', async () => {
-    const text = eng.resumes.en!.text;
-    const email = text.match(/\S+@\S+/)![0];
-    vi.mocked(engine.splitFields).mockResolvedValueOnce([field('shared', 'email', email), field('shared', 'phone', email)]);
-    await writeSettings({ apiKey: 'fixture-split' });
-    await writeProfile({ ...eng, resumes: { zh: eng.resumes.zh }, fields: [field('shared', 'phone', '139-0000-0000', { userEdited: true }), field('shared', 'email', 'old@example.com')] });
-    await hash('#resume/en'); await render();
-    await input('粘贴英文原文', text); await click('使用这份文字');
-    const shared = (await readProfile()).fields.filter(item => item.lang === 'shared');
-    expect(Object.fromEntries(shared.map(item => [item.key, item.value]))).toEqual({ email, phone: '139-0000-0000' });
+  it('网申常用资料：28 项都能看能改，24 项在这里，外语和领英在语言、链接里；英文资料不显示中文网申才问的', async () => {
+    expect([...FORM_GROUPS.flatMap(g => g.keys), 'language', 'languageLevel', 'languageScores', 'linkedin'].sort()).toEqual([...FORM_INFO_KEYS].sort());
+    await mount(); await open('填写网申常用资料');
+    expect([...dialog()!.querySelectorAll('[data-form-key]')].map(i => i.getAttribute('data-form-key'))).toEqual(infoKeys('zh'));
+    expect([...host.querySelector<HTMLSelectElement>('[aria-label="政治面貌"]')!.options].map(o => o.value).filter(Boolean)).toEqual([...POLITICAL_OPTIONS]);
+    await typed('性别', '女'); await typed('户口所在地', '上海'); await save();
+    expect((await readProfile()).formInfo).toEqual({ gender: '女', hukou: '上海' });
+    await click('补充其余 22 项'); await typed('性别', ''); await save(); expect((await readProfile()).formInfo).toEqual({ hukou: '上海' });
+    await clickElement('.seg [href="#resume/en"]'); expect(card('网申常用资料').textContent).not.toContain('上海'); await open('填写网申常用资料');
+    for (const label of ['政治面貌', '民族', '籍贯', '户口所在地', '接受调剂']) expect(host.querySelector(`[aria-label="${label}"]`)).toBeNull();
+    await typed('性别', '女'); await save(); expect((await readProfile()).formInfo).toEqual({ hukou: '上海', gender: '女' });
+  });
+  it('历史下拉值、旧格式日期保持原样并提示，改别的项不会丢', async () => {
+    await writeProfile({ ...eng, formInfo: { politicalStatus: '民主党派成员', birthDate: '2002年3月', availableFrom: '随时到岗' } }); await mount(); await open('修改网申常用资料');
+    const birth = () => host.querySelector<HTMLInputElement>('[aria-label="出生日期"]')!;
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="政治面貌"]')!.selectedOptions[0]?.textContent).toBe('民主党派成员'); expect([birth().type, birth().value]).toEqual(['text', '2002年3月']);
+    expect(birth().closest('label')?.textContent).toContain('请补到哪一天'); await typed('出生日期', '2002-03'); expect(birth().type).toBe('text'); await typed('出生日期', '2002-03-09'); expect(birth().type).toBe('date');
+    await save(); expect((await readProfile()).formInfo).toEqual({ politicalStatus: '民主党派成员', birthDate: '2002-03-09', availableFrom: '随时到岗' });
+  });
+
+  it('没填 key：原文存下来，说明去哪填，仍能手动填', async () => {
+    await mount(); await paste(eng.resumes.zh!.text);
+    expect((await readProfile()).resumes.zh?.text).toBe(eng.resumes.zh!.text); expect(engine.splitFields).not.toHaveBeenCalled();
+    expect(card('简历文件').textContent).toContain('请先填写 API key'); expect(card('简历文件').textContent).toContain('前往设置');
+    await open('添加语言'); await typed('语言', '英语'); await save(); expect(items('语言')).toEqual(['英语']);
+  });
+  it('上传：先读取、存好原文再识别，显示进度；识别时不能改；填好说几项', async () => {
+    await key(); await mount();
+    const reading = Promise.withResolvers<ArrayBuffer>(); const splitting = Promise.withResolvers<ProfileField[]>(); const stored = vi.fn();
+    vi.mocked(engine.splitFields).mockImplementationOnce(async () => { stored((await readProfile()).resumes.zh); return splitting.promise; });
+    const upload = mockResumeFile('pdf', () => reading.promise); await upload(); expect(card('简历文件').textContent).toContain('正在读取简历');
+    await upload(); // 连点
+    await act(async () => { reading.resolve(new ArrayBuffer(0)); }); await settle();
+    expect(engine.extractResumeText).toHaveBeenCalledTimes(1); expect(stored).toHaveBeenCalledWith(expect.objectContaining({ text: eng.resumes.zh!.text, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) }));
+    expect(card('简历文件').textContent).toContain('正在识别简历'); expect(host.querySelector<HTMLFieldSetElement>('.me fieldset')!.disabled).toBe(true);
+    await hash('#backup'); expect(button('选择备份文件').disabled).toBe(true); expect(card('我的资料')).toBeNull(); await hash('#resume');
+    await act(async () => { splitting.resolve([eng.fields[0]!]); }); await settle();
+    expect(engine.splitFields).toHaveBeenCalledOnce(); expect(host.textContent).toContain('已从简历填入 1 项内容，请核对'); expect(card('基本信息').textContent).toContain(eng.fields[0]!.value);
+    expect(card('简历文件').textContent).toContain('PDF 的文字顺序可能乱'); await click('核对简历原文'); expect(host.querySelector('pre')?.textContent).toBe(eng.resumes.zh!.text);
+  });
+  it('扫描件、文件太大：说清楚原因，能换一份', async () => {
+    await key(); await mount(); vi.mocked(engine.extractResumeText).mockRejectedValueOnce(new Error('可能是扫描件'));
+    await mockResumeFile('pdf')(); await settle(); expect(card('简历文件').textContent).toContain('可能是扫描件'); expect((await readProfile()).resumes).toEqual({}); button('选择文件');
+    const upload = mockResumeFile('pdf'); Object.defineProperty(host.querySelector<HTMLInputElement>('input[type=file]')!.files![0]!, 'size', { value: 11 * 1024 * 1024 });
+    await upload(); await settle(); const { zh } = (await readProfile()).resumes; expect(zh?.text).toBe(eng.resumes.zh!.text); expect(zh?.file).toBeUndefined();
+    expect(card('简历文件').textContent).toContain('文件未保存，网申时无法自动上传：文件超过 10 MB'); expect(card('基本信息').textContent).toContain(eng.fields[0]!.value);
+  });
+  it('识别失败：原文保留，说明原因，能重试', async () => {
+    await key(); await mount(); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('返回的内容格式不正确'));
+    await mockResumeFile('docx')(); await settle(); expect(card('简历文件').textContent).toContain('简历原文已保留，内容识别失败'); expect(card('简历文件').textContent).toContain('返回的内容格式不正确');
+    await click('重新识别'); await settle(); expect(engine.extractResumeText).toHaveBeenCalledTimes(1); expect(engine.splitFields).toHaveBeenCalledTimes(2); expect(card('简历文件').querySelector('[role=alert]')).toBeNull(); expect(card('基本信息').textContent).toContain(eng.fields[0]!.value);
+  });
+  it('第一次导入和手动填的不一样：先填好不冲突的，再问；不选就留手动的', async () => {
+    const email = eng.resumes.en!.text.match(/\S+@\S+/)![0];
+    vi.mocked(engine.splitFields).mockResolvedValueOnce([field('shared', 'email', email), field('shared', 'phone', email), field('en', 'name', 'Yu Zhou')]);
+    await key(); await writeProfile({ ...eng, resumes: { zh: eng.resumes.zh }, fields: [field('shared', 'phone', '139-0000-0000', { userEdited: true, quote: '' })] });
+    await hash('#resume/en'); await render(); await paste(eng.resumes.en!.text, '英文');
+    const values = async () => Object.fromEntries((await readProfile()).fields.map(item => [item.key, item.value]));
+    expect(await values()).toEqual({ email, name: 'Yu Zhou', phone: '139-0000-0000' }); expect(dialog()!.textContent).toContain('1 处不同'); await click('更新资料'); await settle(); expect((await values()).phone).toBe('139-0000-0000'); expect(dialog()).toBeNull();
+  });
+
+  const next = { ...eng.resumes.zh!, text: `${eng.resumes.zh!.text}\n新名字`, importedAt: '2026-12-13T00:00:00Z' };
+  const swap = async () => { vi.mocked(engine.extractResumeText).mockResolvedValueOnce(next); await mockResumeFile('pdf')(); await settle(); };
+  it('更换：文字相同只换文件，不识别', async () => {
+    await writeProfile(eng); await key(); await mount(); const old = eng.resumes.zh!;
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').reverse().join(' \n') }); await mockResumeFile('pdf')(); await settle();
+    const saved = await readProfile(); expect(saved.resumes.zh).toEqual({ ...old, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) }); expect(saved.fields).toEqual(eng.fields); expect(engine.splitFields).not.toHaveBeenCalled();
+  });
+  it('更换：文字不同逐条问；取消什么都不动；选用新的才改', async () => {
+    await writeProfile(eng); await key(); await mount(); const name = eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!; const found = [{ ...name, value: '新名字', quote: '新名字' }];
+    vi.mocked(engine.splitFields).mockResolvedValue(found); await swap();
+    expect(dialog()!.textContent).toContain('1 处不同'); await click('取消'); expect(await readProfile()).toEqual(eng);
+    await swap(); expect(button('用新的').getAttribute('aria-pressed')).toBe('true'); await click('更新资料'); await settle();
+    const saved = await readProfile(); expect(saved.fields.find(f => f.id === name.id)!.value).toBe('新名字'); expect(saved.fields).toHaveLength(eng.fields.length); expect(saved.resumes.zh).toMatchObject({ text: next.text, file: { name: 'fixture.pdf' } });
+    vi.mocked(engine.splitFields).mockImplementation(async () => [eng.fields[0]!]);
+  });
+  it('更换时识别失败：资料和文件都不动，能只换文件', async () => {
+    await writeProfile(eng); await key(); await mount(); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上')); await swap();
+    expect(card('简历文件').textContent).toContain('连不上'); expect(await readProfile()).toEqual(eng);
+    await click('只更换文件，资料不变'); await settle(); const saved = await readProfile(); expect(saved.fields).toEqual(eng.fields); expect(saved.resumes.zh).toMatchObject({ text: eng.resumes.zh!.text, file: { name: 'fixture.pdf' } });
+  });
+  it('删除简历：问清楚删什么；只删文件时内容都在', async () => {
+    await writeProfile(eng); await mount(); await click('删除简历'); await click('取消'); expect((await readProfile()).resumes.zh).toBeDefined();
+    await click('删除简历'); await click('仅删除文件'); await settle(); let stored = await readProfile(); expect(stored.resumes.zh).toBeUndefined(); expect(stored.fields).toEqual(eng.fields); button('选择文件');
+    await writeProfile(eng); await settle(); await click('删除简历'); await click('文件和识别出的内容'); await settle(); stored = await readProfile(); expect(stored.fields).toEqual(eng.fields.filter(f => f.lang !== 'zh')); expect(stored.resumes.en).toEqual(eng.resumes.en);
+  });
+
+  it('未识别的内容：加进某一类、接到现有一条后面、忽略和撤销', async () => {
+    const lines = ['2026 年优秀助教', '写过两个插件', '无关的一行'];
+    await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: { ...eng.resumes.zh!, unrecognized: lines } }, fields: [...eng.fields, { id: 'zh.project.0.name', section: 'project', index: 0, key: 'name', value: '抽样工具', quote: '抽样工具', lang: 'zh' }, { id: 'zh.project.0.description', section: 'project', index: 0, key: 'description', value: '第一句', quote: '第一句', lang: 'zh' }] });
+    await mount(); const left = async () => (await readProfile()).resumes.zh!.unrecognized;
+    await input('把「2026 年优秀助教」添加到', 'new:award'); expect(host.querySelector<HTMLInputElement>('[aria-label="名称"]')!.value).toBe('2026 年优秀助教'); await click('取消'); expect(await left()).toEqual(lines);
+    await input('把「2026 年优秀助教」添加到', 'new:award'); await save(); expect(items('证书和获奖')).toEqual(['2026 年优秀助教']); expect(await left()).toEqual(lines.slice(1));
+    await input('把「写过两个插件」添加到', 'there:0'); await save(); expect((await readProfile()).fields.find(f => f.id === 'zh.project.0.description')!.value).toBe('第一句\n写过两个插件');
+    await open('忽略「无关的一行」'); await settle(); expect(await left()).toEqual([]); expect(card('未识别的内容')).toBeNull(); await click('撤销'); await settle(); expect(await left()).toEqual(['无关的一行']);
+  });
+  it('以前识别的没记过漏了哪些：现算；删掉一条，它的原文不会冒出来', async () => {
+    const { unrecognized: _, ...zh } = pivotResume(); await writeProfile({ ...pivot, resumes: { ...pivot.resumes, zh } }); await mount(); const before = card('未识别的内容').querySelectorAll('li').length; expect(before).toBeGreaterThan(0);
+    await open(`删除${items('实习 / 工作经历')[1]}`); await settle(); expect(card('未识别的内容').querySelectorAll('li')).toHaveLength(before);
   });
 });
+const pivotResume = () => pivot.resumes.zh!;
 
 describe('备份设置', () => {
   const settings = { apiKey: 'fixture-preserved-key' };
@@ -1499,8 +1177,8 @@ describe('备份设置', () => {
     expect(await readSettings()).toEqual(settings);
     expect(host.querySelector('.toasts')?.textContent).toContain('备份已导入。');
     expect(await readJobs()).toHaveLength(2);
-    await panel('简历');
-    expect(host.querySelector('.resume-sheet')?.textContent).toContain(algo.fields[0]!.value);
+    await panel('我的资料');
+    expect(card('基本信息').textContent).toContain(algo.fields[0]!.value);
   });
 
   it('格式错误时撤掉确认入口，原样显示 parseBackup 的提示且不写入', async () => {

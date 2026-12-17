@@ -1,158 +1,87 @@
-import { useRef, useState, type ChangeEvent } from 'react';
-import { entriesIn, notRecognized, manualFields, fieldId, isSharedField, legacyView, linkKind, type Lang, type ManagerRoute, type Profile, type ProfileField } from '../../contracts';
+// 我的资料里和简历文件有关的几块：上传和更换、未识别的内容、逐条选用哪个
+import { useRef, useState } from 'react';
+import { notRecognized, ownEntries, type Lang, type ManagerRoute, type Profile } from '../../contracts';
 import { Dialog } from '../../ui/Dialog';
+import { FormDialog } from '../../ui/FormDialog';
+import { Icon } from '../../ui/Icon';
 import { Problem } from './problem';
-import { deleteResume, fieldProblems, fieldLabels } from './model';
-import { LONG_FIELDS, ResumeEntryContent, ResumeSections, SECTION_FIELD_ROWS, resumeEntries, type ResumeEntry } from './ResumePaper';
+import { deleteResume } from './model';
+import { entryTitle, type Difference } from './resume-merge';
+import { fieldLabel, SECTIONS, type Editing, type EntrySection } from './ProfilePanels';
+import type { ResumeProblem, ResumeReview } from './useResumeImport';
 
-const NAMES: Partial<Record<string, string>> = { 'project.name': '项目名称', 'language.name': '语言', 'link.name': '名称', 'award.date': '获得时间' };
-const fieldName = (section: ProfileField['section'], key: string) => NAMES[`${section}.${key}`] ?? fieldLabels[key] ?? key;
-/** GitHub、个人网站照旧放在基本信息里；LinkedIn 在「网申常用资料」里改。别的链接单独一段 */
-function paperView(saved: Profile): Profile {
-  const view = legacyView(saved); const seen = new Set<string>(); const hidden = new Set<number>();
-  for (const { index, fields } of entriesIn(view.fields, 'link')) {
-    const of = (key: string) => fields.find(field => field.key === key)?.value ?? ''; const kind = linkKind(of('name'), of('url'));
-    if (kind !== 'other' && !seen.has(kind)) { seen.add(kind); hidden.add(index); }
-  }
-  return { ...view, fields: view.fields.filter(field => field.section !== 'link' || !hidden.has(field.index)) };
-}
-const missingKeys = (entry: ResumeEntry) => SECTION_FIELD_ROWS[entry.section].flat().filter(key => !entry.fields.some(field => field.key === key && field.value.trim()));
+/** 上传那一天，写成 12-02 */
+const shortDay = (at: string) => { const day = new Date(at); return Number.isNaN(day.getTime()) ? '' : `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; };
+const LANGUAGE = { zh: '中文', en: '英文' };
 
-interface Props {
-  profile: Profile;
-  lang: Lang;
-  progress: string | null;
-  splitError?: string;
-  navigate: (route: ManagerRoute) => void;
-  onChange: (profile: Profile) => void;
-  onField: (field: ProfileField, patch: Partial<ProfileField>) => void;
-  onUpload: (file: File) => void;
-  /** 换上来的简历文字变了，问要不要重新识别 */
-  changed: boolean;
-  onReread: () => void;
-  onKeep: () => void;
-  onPaste: (text: string) => void;
-  onSplit: () => void;
-}
+export interface ResumeActions { upload: (file: File) => void; paste: (text: string) => void; reread: () => void; swapOnly: (file: File) => void }
 
-/** 导入那一天，写成 12-02 */
-const shortDay = (at: string) => { const day = new Date(at); return Number.isNaN(day.getTime()) ? '' : `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} 导入，`; };
-
-export function ResumePanel({ profile: saved, lang, progress, splitError, navigate, onChange, onField, onUpload, changed, onReread, onKeep, onPaste, onSplit }: Props) {
-  const profile = paperView(saved);
+export function ResumeFileCard({ profile, lang, progress, problem, actions, onChange, navigate }: {
+  profile: Profile; lang: Lang; progress: string | null; problem?: ResumeProblem; actions: ResumeActions; onChange: (next: Profile) => void; navigate: (route: ManagerRoute) => void;
+}) {
   const picker = useRef<HTMLInputElement>(null);
-  const [paste, setPaste] = useState('');
-  const [pasteError, setPasteError] = useState('');
-  const [selected, setSelected] = useState<string>();
-  const [dialog, setDialog] = useState<'text' | 'delete' | 'retry'>();
-  const entries = resumeEntries(profile, lang);
-  const [extraKey, setExtraKey] = useState<string>();
-  const resume = profile.resumes[lang];
-  const recognized = !notRecognized(saved, lang);
-  const language = lang === 'zh' ? '中文' : '英文';
-  /** 重新识别会换掉的手动修改，有的话先确认 */
-  const manual = new Set(manualFields(saved.fields).map(field => field.id));
-  const edited = saved.fields.filter(field => field.userEdited && !manual.has(field.id) && (field.lang === lang || field.lang === 'shared')).length;
-  const split = () => { setDialog(undefined); setSelected(undefined); onSplit(); };
-  const retry = () => edited ? setDialog('retry') : split();
-  const bar = progress && <div className="pbar run" aria-hidden="true"><i /></div>;
-
-  return <section aria-label="简历" className="resume-panel">
-    <span className="sr-only" role="status">{progress}</span>
+  const [dialog, setDialog] = useState<'text' | 'delete' | 'paste'>();
+  const [pasted, setPasted] = useState('');
+  const resume = profile.resumes[lang]; const language = LANGUAGE[lang];
+  const failed = !!resume && notRecognized(profile, lang);
+  const pick = () => picker.current?.click();
+  const remove = (content: boolean) => { setDialog(undefined); onChange(deleteResume(profile, lang, content)); };
+  return <section className="tile" aria-label="简历文件"><div className="sh"><h3>简历文件</h3></div>
     <input hidden aria-label={`上传${language} Word / PDF`} ref={picker} type="file" accept=".docx,.pdf" onChange={event => {
-      const file = event.target.files?.[0];
-      if (file) { setSelected(undefined); onUpload(file); }
-      event.target.value = '';
+      const file = event.target.files?.[0]; if (file) actions.upload(file); event.target.value = '';
     }} />
-    {!resume ? <div className="sheet drop"><h3>尚未导入{language}简历</h3><p className="sub">支持 Word、PDF 或粘贴文字，导入后自动识别内容</p>
-      <button type="button" className="btn pri big2 resume-pick" onClick={() => picker.current?.click()}>{progress ?? '选择简历文件'}</button>{bar}
-      <details><summary className="lnk">粘贴文字</summary><label className="fd"><span>{language}简历全文</span><textarea aria-label={`粘贴${language}原文`} rows={10} value={paste} onChange={event => setPaste(event.target.value)} /></label>
-        {pasteError && <p role="alert" className="fail">{pasteError}</p>}
-        <button type="button" className="btn" onClick={() => {
-          if (!paste.trim()) { setPasteError('请先粘贴简历文字。'); return; }
-          onPaste(paste);
-          setPaste(''); setPasteError('');
-        }}>使用这份文字</button>
-      </details>
-    </div> : <div className="grid">
-      <section className="tile filec" aria-label="简历文件"><h3>简历文件</h3><b>{resume.file?.name ?? resume.fileName ?? '粘贴的文字'}</b>
-        <p className="sub"><time dateTime={resume.importedAt}>{shortDay(resume.importedAt)}</time>已识别 {entries.reduce((total, entry) => total + entry.fields.length, 0)} 项内容</p>
-        {!resume.file && <p className="sub">未保存文件，选择后网申时自动上传。</p>}
-        {resume.warnings.map((warning, index) => <p className="warn" key={index}>{warning}</p>)}
-        {changed ? <div className="ask" role="group" aria-label="简历内容有变化"><p>文件已更换，简历内容有变化。重新识别将替换手动修改过的内容。</p>
-          <div className="acts"><button type="button" className="btn pri" onClick={() => { setSelected(undefined); onReread(); }}>{progress ?? '重新识别'}</button>{!progress && <button type="button" className="btn" onClick={onKeep}>保留现有内容</button>}</div></div>
-          : <div className="acts"><button type="button" className="btn resume-pick" onClick={() => picker.current?.click()}>{progress ?? (resume.file ? '更换简历' : '选择简历文件')}</button><button type="button" className="btn" onClick={() => setDialog('text')}>核对简历原文</button></div>}
-        {bar}
-        {!changed && <div className="acts more"><button type="button" className="lnk" onClick={retry}>重新识别简历</button><button type="button" className="lnk" onClick={() => setDialog('delete')}>删除简历</button></div>}
-      </section>
-      <article className="cv resume-sheet" aria-label="简历内容">
-        {(!recognized || splitError) && <div className="state">
-          {progress ? <p>{progress}</p> : <><p>{splitError ? '简历原文已保留，内容识别失败。' : '尚未识别出内容。'}</p>
-            {splitError && <Problem text={splitError} navigate={navigate} />}
-            <button type="button" className="btn" onClick={retry}>重新识别简历</button></>}
-        </div>}
-        {!recognized && <div className="raw">{resume.text}</div>}
-        <ResumeSections entries={entries} renderEntry={item => selected === item.key
-          ? <ResumeEditBlock entry={item} profile={profile} lang={lang} extraKey={extraKey} onField={onField} onDone={() => setSelected(undefined)} />
-          : <ResumeReadBlock item={item} onEdit={key => { setSelected(item.key); setExtraKey(key); }} />} />
-      </article>
-    </div>}
-    {resume && dialog === 'text' && <Dialog title="核对简历原文" wide onClose={() => setDialog(undefined)}><pre>{resume.text}</pre></Dialog>}
-    {resume && dialog === 'retry' && <Dialog title="重新识别简历" onClose={() => setDialog(undefined)}><p className="sub">识别完成后，{edited} 处手动修改将被替换，无法恢复。</p>
-      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={split}>确认重新识别</button></div></Dialog>}
-    {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">将同时删除简历文件和识别出的{language}内容，包括手动修改过的。删除后无法恢复。</p>
-      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn pri big2" onClick={() => { setDialog(undefined); setSelected(undefined); onChange(deleteResume(saved, lang)); }}>确认删除</button></div></Dialog>}
+    {progress ? <div className="fl"><span className="gi"><Icon name="file" /></span><div role="status"><b>{progress}</b><div className="pbar run" aria-hidden="true"><i /></div></div></div>
+      : !resume ? <div className="up"><Icon name="upload" /><div><b>上传{language}简历，自动填写下面的内容</b><p className="sub">支持 PDF、Word，也可以<button type="button" className="lnk" onClick={() => setDialog('paste')}>粘贴文字</button>或直接手动填写。</p></div><button type="button" className="btn pri big2 resume-pick" onClick={pick}>选择文件</button></div>
+      : <><div className="fl"><span className="gi"><Icon name="file" /></span><div><b>{resume.file?.name ?? resume.fileName ?? '粘贴的文字'}</b><p className="sub"><time dateTime={resume.importedAt}>{shortDay(resume.importedAt)}</time> 上传{!resume.file && '，未保存文件，网申时无法自动上传'}</p></div>
+        <button type="button" className="btn big2 resume-pick" onClick={pick}>{resume.file ? '更换简历' : '选择简历文件'}</button></div>
+        {failed && !problem && <p className="state">尚未识别出内容。可以重新识别，也可以直接手动填写。</p>}
+        {resume.warnings.map((warning, index) => <p className="warn" key={index}>{warning}</p>)}</>}
+    {problem && !progress && <div className="state">{failed && <p>简历原文已保留，内容识别失败。可以重新识别，也可以直接手动填写。</p>}
+      <Problem text={problem.text} navigate={navigate} />
+      {problem.picked && <div className="acts"><button type="button" className="btn" onClick={() => actions.upload(problem.picked!)}>重试</button><button type="button" className="btn" onClick={() => actions.swapOnly(problem.picked!)}>只更换文件，资料不变</button></div>}</div>}
+    {resume && !progress && <div className="more">{failed ? <button type="button" className="btn" onClick={actions.reread}>重新识别</button> : <button type="button" className="lnk" onClick={actions.reread}>重新识别</button>}
+      <button type="button" className="lnk" onClick={() => setDialog('text')}>核对简历原文</button><button type="button" className="lnk" onClick={() => setDialog('delete')}>删除简历</button></div>}
+    {resume && dialog === 'text' && <Dialog title="核对简历原文" wide outsideCloses onClose={() => setDialog(undefined)}><pre>{resume.text}</pre></Dialog>}
+    {dialog === 'paste' && <FormDialog title={`粘贴${language}简历`} submit="开始识别" dirty={!!pasted.trim()} disabled={!pasted.trim()} onClose={() => setDialog(undefined)} onSave={async () => { actions.paste(pasted); setPasted(''); return true; }}>
+      <label className="fd w2"><span>简历全文</span><textarea aria-label={`粘贴${language}原文`} autoFocus rows={12} value={pasted} onChange={event => setPasted(event.target.value)} /></label></FormDialog>}
+    {resume && dialog === 'delete' && <Dialog title={`删除${language}简历`} onClose={() => setDialog(undefined)}><p className="sub">删除后无法恢复。手动添加的内容、电话、邮箱和链接不受影响。</p>
+      <div className="acts"><button type="button" className="btn big2" onClick={() => setDialog(undefined)}>取消</button><button type="button" className="btn big2" onClick={() => remove(true)}>文件和识别出的内容</button><button type="button" className="btn pri big2" onClick={() => remove(false)}>仅删除文件</button></div></Dialog>}
   </section>;
 }
 
-function ResumeEditBlock({ entry, profile, lang, extraKey, onField, onDone }: {
-  entry: ResumeEntry; profile: Profile; lang: Lang; extraKey?: string; onField: Props['onField']; onDone: () => void;
-}) {
-  const [focusedId, setFocusedId] = useState<string>();
-  const extraLang = extraKey && isSharedField(entry.section, extraKey) ? 'shared' : lang;
-  /** 手动加的一条：补的空项也算在这一条里 */
-  const tag = entry.fields.find(field => field.entry)?.entry;
-  const extraField: ProfileField | undefined = extraKey && !entry.fields.some(field => field.key === extraKey)
-    ? { ...(tag ? { id: `${extraLang}.${entry.section}.${tag}.${extraKey}`, entry: tag } : { id: fieldId(extraLang, entry.section, entry.index, extraKey) }), lang: extraLang, section: entry.section, index: entry.index, key: extraKey, value: '', quote: '' } : undefined;
-  const fields = extraField ? [...entry.fields, extraField] : entry.fields;
-  const isAward = entry.section === 'award';
-  const rows = isAward ? fields.map(field => [field])
-    : SECTION_FIELD_ROWS[entry.section].map(keys => keys.flatMap(key => fields.filter(field => field.key === key)));
-  const focused = fields.find(field => field.id === focusedId);
-  const awards = fields.filter(field => field.key === 'award');
-  const labelFor = (field: ProfileField) => isAward && field.key === 'award' ? `证书或奖项 ${awards.indexOf(field) + 1}` : fieldName(field.section, field.key);
-  const sharedLabels = fields.filter(field => field.lang === 'shared').map(labelFor);
-
-  return <div className="detail resume-editor" aria-label="当前段落内容">
-    <h3>{entry.title}</h3><div className="fds two">{rows.flatMap(row => row.map(field => {
-      const problems = field.userEdited || !field.value ? [] : fieldProblems(profile, field);
-      const control = {
-        id: `field-${field.id}`, 'aria-label': labelFor(field), value: field.value, autoFocus: extraKey === field.key,
-        onFocus: () => setFocusedId(field.id),
-        onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onField(field, { value: event.target.value }),
-      };
-      return <div key={field.id} className={`field-card fd${row.length === 1 ? ' wide' : ''}`}>
-        {field.key !== 'award' && <label htmlFor={control.id}>{labelFor(field)}</label>}
-        {LONG_FIELDS.has(field.key) ? <textarea {...control} rows={Math.min(6, field.value.split('\n').length + 1)} /> : <input {...control} />}
-        {field.userEdited && <small>已手动修改</small>}
-        {problems.map(problem => <p className="fail" key={problem}>{problem}</p>)}
-      </div>;
-    }))}</div>
-    {sharedLabels.length > 0 && <p className="sub resume-shared-note">中英共用：{sharedLabels.join('、')}</p>}
-    <div className="quote" aria-live="polite">{focused ? focused.quote
-      ? <><span>「{labelFor(focused)}」来自简历原文：</span><blockquote>{focused.quote}</blockquote></>
-      : '由你手动填写。'
-      : '选中任意一项，可查看它在简历原文中的出处。'}</div>
-    <button type="button" className="btn pri" onClick={onDone}>完成</button>
-  </div>;
+/** 一行没认出来的文字加到哪：新的一条，或者接在现有一条后面 */
+const LONG_KEY: Partial<Record<EntrySection, string>> = { education: 'note', experience: 'description', project: 'description' };
+const NEW_KEY: Record<EntrySection, string> = { intro: 'summary', education: 'school', experience: 'company', project: 'name', skill: 'skills', award: 'award', language: 'name', link: 'url' };
+export function UnrecognizedCard({ profile, lang, lines, onAdd, onIgnore }: { profile: Profile; lang: Lang; lines: readonly string[]; onAdd: (editing: Editing) => void; onIgnore: (lines: readonly string[]) => void }) {
+  if (!lines.length) return null;
+  const there = (Object.keys(SECTIONS) as EntrySection[]).flatMap(section => (LONG_KEY[section] || section === 'skill' || section === 'intro' ? ownEntries(profile.fields, section, lang) : [])
+    .map(entry => ({ section, entry, key: LONG_KEY[section] ?? NEW_KEY[section], name: entryTitle(entry) || SECTIONS[section].title })));
+  function choose(line: string, value: string) {
+    const [kind, at] = value.split(':');
+    if (kind === 'new') { const section = at as EntrySection; onAdd({ kind: 'entry', section, draft: { [NEW_KEY[section]]: line }, line }); return; }
+    const { section, entry, key } = there[Number(at)]!; const old = entry.fields.find(field => field.key === key)?.value ?? '';
+    onAdd({ kind: 'entry', section, entry, draft: { [key]: [old, line].filter(Boolean).join('\n') }, line });
+  }
+  return <section className="tile" id="me-unrecognized" aria-label="未识别的内容"><div className="sh"><h3>未识别的内容</h3><span className="sub">{lines.length} 行，未填入资料，生成内容时不会用到</span><button type="button" className="lnk" onClick={() => onIgnore(lines)}>全部忽略</button></div>
+    <ul className="missed">{lines.map((line, index) => <li key={`${index}.${line}`}><p>{line}</p>
+      <select aria-label={`把「${line}」添加到`} value="" onChange={event => { if (event.target.value) choose(line, event.target.value); }}><option value="">添加到…</option>
+        {there.length > 0 && <optgroup label="现有内容">{there.map((one, at) => <option value={`there:${at}`} key={at}>{one.name}</option>)}</optgroup>}
+        <optgroup label="新的一条">{(Object.keys(SECTIONS) as EntrySection[]).filter(section => !there.some(one => one.section === section && !LONG_KEY[section])).map(section => <option value={`new:${section}`} key={section}>{SECTIONS[section].title}</option>)}</optgroup></select>
+      <button type="button" className="lnk" aria-label={`忽略「${line}」`} onClick={() => onIgnore([line])}>忽略</button></li>)}</ul>
+  </section>;
 }
 
-function ResumeReadBlock({ item, onEdit }: { item: ResumeEntry; onEdit: (key?: string) => void }) {
-  return <div className="resume-entry">
-    <button type="button" className="resume-read" aria-label={`编辑${item.title}`} onClick={() => onEdit()}>
-      <ResumeEntryContent entry={item} />
-      {item.fields.some(field => field.userEdited) && <span className="edited">已手动修改</span>}
-    </button>
-    <div className="resume-blanks">{missingKeys(item).map(key => <button key={key} type="button" onClick={() => onEdit(key)}>＋ {fieldName(item.section, key)}</button>)}</div>
-  </div>;
+const CHOICES: Record<Difference['kind'], [use: string, keep: string]> = { new: ['添加', '不添加'], changed: ['用新的', '保留现有'], missing: ['删除', '保留现有'] };
+export function ReviewDialog({ review, onConfirm, onCancel }: { review: ResumeReview; onConfirm: (picks: Record<string, boolean>) => Promise<void>; onCancel: () => void }) {
+  const { differences } = review;
+  const [picks, setPicks] = useState(() => Object.fromEntries(differences.map(one => [one.id, one.use])));
+  const [saving, setSaving] = useState(false);
+  return <Dialog title={`新简历与现有资料有 ${differences.length} 处不同`} className="review" onClose={onCancel}>
+    <div className="dfs">{differences.map(one => { const label = one.key ? fieldLabel(one.section, one.key) : one.section === 'basic' ? '' : SECTIONS[one.section].title; const name = [one.title, label].filter((part, index, all) => part && all.indexOf(part) === index).join('，');
+      return <div className="df" key={one.id} role="group" aria-label={name}><div><b>{name}</b>
+        {one.kind === 'changed' && <><p><span>现有</span>{one.now || '未填写'}</p><p><span>新简历</span>{one.next}</p></>}
+        {one.kind === 'new' && <p><span>新增</span>{one.next}</p>}{one.kind === 'missing' && <p><span>新简历中没有</span>{one.now}</p>}</div>
+        <div className="seg">{CHOICES[one.kind].map((text, index) => <button type="button" key={text} aria-pressed={picks[one.id] === (index === 0)} onClick={() => setPicks(now => ({ ...now, [one.id]: index === 0 }))}>{text}</button>)}</div></div>; })}</div>
+    <div className="acts"><button type="button" className="btn big2" onClick={onCancel}>{review.first ? '全部保留现有' : '取消'}</button><button type="button" className="btn pri big2" disabled={saving} onClick={() => { setSaving(true); void onConfirm(picks); }}>更新资料</button></div>
+  </Dialog>;
 }

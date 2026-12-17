@@ -1,6 +1,6 @@
 // 用「我的资料」的条目拼成一份简历（v0.3 任务单 15，ADR 0010）。发给模型的、改简历页上的、以后排 PDF 的都用这一份，别处不另写拼法。
 import type { Lang } from './common';
-import { entriesIn, hasEntries, notRecognized, legacyView, normalizeProfile, type Entry } from './entries';
+import { entriesIn, hasEntries, inOrder, notRecognized, legacyView, normalizeProfile, type Entry } from './entries';
 import type { TailoringResult } from './job';
 import { FORM_INFO_KEYS, formInfoFieldId, type FieldSection, type Profile, type ProfileField } from './profile';
 import { sourceId, type Source } from './source';
@@ -31,6 +31,10 @@ const TITLES: Record<Exclude<FieldSection, 'basic' | 'link'>, Record<Lang, strin
   language: { zh: '语言', en: 'LANGUAGES' },
 };
 
+/** 这种语言自己的条目，按显示的先后。只剩共用格（另一种语言那条的项目链接）的不算 */
+export const ownEntries = (fields: readonly ProfileField[], section: FieldSection, lang: Lang): Entry[] =>
+  inOrder(entriesIn(fields, section, lang).filter((e) => section === 'basic' || section === 'link' || e.fields.some((f) => f.lang === lang && f.value.trim())));
+
 const field = (entry: Entry, key: string): ProfileField | undefined => entry.fields.find((f) => f.key === key && f.value.trim());
 const text = (entry: Entry, key: string) => field(entry, key)?.value.trim() ?? '';
 const ids = (entry: Entry, keys: readonly string[]) => keys.flatMap((key) => field(entry, key)?.id ?? []);
@@ -53,7 +57,7 @@ const plain = (entry: Entry, key: string): ResumeLine[] => {
 export function composeResume(profile: Profile, lang: Lang): ComposedResume {
   const { fields } = normalizeProfile(profile); const zh = lang === 'zh';
   // 中英共用的那几格（项目链接）按位置跟着这种语言的条目走；只有共用格、没有这种语言内容的位置不印
-  const list = (section: FieldSection) => entriesIn(fields, section, lang).filter((e) => section === 'basic' || section === 'link' || e.fields.some((f) => f.lang === lang && f.value.trim()));
+  const list = (section: FieldSection) => ownEntries(fields, section, lang);
   const basic: Entry = { section: 'basic', index: 0, fields: list('basic').flatMap((e) => e.fields) };
   const items: Record<keyof typeof TITLES, ResumeLine[]> = {
     intro: list('intro').flatMap((e) => plain(e, 'summary')),

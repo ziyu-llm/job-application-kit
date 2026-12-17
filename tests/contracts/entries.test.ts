@@ -5,13 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
   FORM_INFO_KEYS, addEntry, citationSources, composeResume, composedText, entriesIn, hasResume, interviewProjects, legacyView, linkKind, makeBackup,
-  mapChangesToFields, normalizeProfile, parseBackup, planAutofill, profileToSources, resumeText, setLegacyValue, tailoringBase, unrecognizedLines, visibleChanges,
+  mapChangesToFields, normalizeProfile, ownEntries, parseBackup, planAutofill, profileToSources, resumeText, saveEntry, tailoringBase, unrecognizedLines, visibleChanges,
   type Job, type Lang, type Profile, type ProfileField, type ScannedField,
 } from '../../src/contracts';
 import { createEngine } from '../../src/engine';
 import type { ModelRequest } from '../../src/engine/model';
 import { foundCitations } from '../../src/honesty';
-import { replaceFields, replaceResume } from '../../src/entrypoints/manager/model';
+import { deleteResume } from '../../src/entrypoints/manager/model';
+import { mergeResume } from '../../src/entrypoints/manager/resume-merge';
 import { readManagerData, restoreManagerBackup } from '../../src/entrypoints/manager/useManagerJobs';
 import { readJobs, readProfile, saveProfile, writeProfile } from '../../src/storage';
 import { jdSource, loadJds } from '../fixtures/load';
@@ -21,6 +22,8 @@ import { eng } from '../fixtures/personas/eng';
 import { pivot } from '../fixtures/personas/pivot';
 
 beforeEach(() => fakeBrowser.reset());
+/** 用户手动填一个链接 */
+const withLink = (p: Profile, name: string, url: string) => addEntry(p, 'link', 'zh', { name, url });
 const value = (profile: Profile, id: string) => profile.fields.find((f) => f.id === id)?.value;
 const old = (name: string) => {
   const text = readFileSync(resolve(__dirname, `../fixtures/backups/${name}.backup.json`), 'utf8');
@@ -102,14 +105,6 @@ describe('链接和语言', () => {
     const f = (key: string, v: string): ProfileField => ({ id: `shared.basic.0.${key}`, section: 'basic', index: 0, key, value: v, lang: 'shared', quote: v });
     const view = legacyView({ ...base, fields: [f('github', 'ruolan-x'), f('website', 'zhihu.com/people/ruolan')], formInfo: { linkedin: 'in/ruolan' } });
     expect([value(view, 'shared.basic.0.github'), value(view, 'shared.basic.0.website'), view.formInfo?.linkedin]).toEqual(['ruolan-x', 'zhihu.com/people/ruolan', 'in/ruolan']);
-  });
-  it('一个字一个字打进去、清空、重打，始终是同一条', () => {
-    let p = base;
-    for (const text of ['h', 'https://link', 'https://linkedin.com/in/a', '', 'linkedin.com/in/b']) { p = setLegacyValue(p, 'form.linkedin', text); expect(legacyView(p).formInfo?.linkedin).toBe(text); }
-    expect(entriesIn(p.fields, 'link')).toHaveLength(1);
-    for (const text of ['雅', '雅思 7.5', '', 'CET-6 602']) { p = setLegacyValue(p, 'form.languageScores', text); expect(legacyView(p).formInfo?.languageScores).toBe(text); }
-    p = setLegacyValue(p, 'form.language', '英语');
-    expect(entriesIn(p.fields, 'language')).toHaveLength(1);
   });
   it('普通话不是外语；英文表优先用英文资料里的', () => {
     let p = addEntry(base, 'language', 'zh', { name: '普通话', level: '母语' }); p = addEntry(p, 'language', 'zh', { name: '日语', score: 'N1' });
@@ -195,16 +190,16 @@ describe('手动加一段简历里没有的实习', () => {
   it('重新识别、换另一种语言的简历，都不冲掉', () => {
     const resume = pivot.resumes.zh!;
     const found = pivot.fields.filter((f) => f.lang === 'zh' || f.lang === 'shared');
-    const next = replaceFields(replaceResume(profile, resume), resume, found);
+    const next = mergeResume(profile, resume, found);
     expect(entriesIn(next.fields, 'experience', 'zh').map((e) => e.fields.find((f) => f.key === 'company')!.value)).toEqual(['Thornbury Insights（上海办公室）', '沐川咨询', COMPANY]);
     expect(legacyView(next).formInfo).toMatchObject({ linkedin: pivot.formInfo!.linkedin, languageScores: pivot.formInfo!.languageScores });
     expect(new Set(next.fields.map((f) => f.id)).size).toBe(next.fields.length);
-    expect(resumeText(replaceResume(profile, pivot.resumes.en!), 'zh')).toContain(COMPANY);
+    expect(resumeText(mergeResume(profile, pivot.resumes.en!, pivot.fields.filter((f) => f.lang === 'en')), 'zh')).toContain(COMPANY);
   });
   it('简历里识别出了同一种语言、同一个链接：不出现两份，留手动填的', () => {
     const resume = { ...pivot.resumes.zh!, text: `${pivot.resumes.zh!.text}\n英语 CET-6 602\n${pivot.formInfo!.linkedin}` };
     const f = (section: 'language' | 'link', key: string, v: string): ProfileField => ({ id: `${section === 'link' ? 'shared' : 'zh'}.${section}.0.${key}`, section, index: 0, key, value: v, lang: section === 'link' ? 'shared' : 'zh', quote: v });
-    const next = replaceFields(pivot, resume, [f('language', 'name', '英语'), f('language', 'score', 'CET-6 602'), f('link', 'url', pivot.formInfo!.linkedin!)]);
+    const next = mergeResume(pivot, resume, [f('language', 'name', '英语'), f('language', 'score', 'CET-6 602'), f('link', 'url', pivot.formInfo!.linkedin!)]);
     expect(entriesIn(next.fields, 'language')).toHaveLength(1); expect(entriesIn(next.fields, 'link')).toHaveLength(1);
     expect(legacyView(next).formInfo?.languageScores).toBe('雅思 7.5，CET-6 602');
   });
@@ -238,7 +233,7 @@ describe('没进条目的行一行不漏', () => {
   });
   it('识别完记在简历上，读得回来、进备份', async () => {
     const resume = pivot.resumes.zh!;
-    const next = replaceFields(pivot, resume, pivot.fields.filter((f) => f.lang !== 'en' && f.section !== 'award'));
+    const next = mergeResume({ ...pivot, resumes: {}, fields: [] }, resume, pivot.fields.filter((f) => f.lang !== 'en' && f.section !== 'award'));
     expect(next.resumes.zh!.unrecognized).toContain('2026 年澄溪大学数据科学学院优秀助教');
     await writeProfile(next);
     const parsed = parseBackup(JSON.stringify(makeBackup(await readManagerData())));
@@ -278,53 +273,52 @@ describe('不丢、不串', () => {
   const english = [read('zh', 'language', 0, 'name', '英语'), read('zh', 'language', 0, 'level', '熟练')];
 
   it('改过的 GitHub，导入另一份还写着旧链接的简历：用改过的，旧的不回来', () => {
-    let p: Profile = { ...none, resumes: { zh: doc('zh', '张 github.com/old') }, fields: [read('zh', 'basic', 0, 'name', '张'), read('shared', 'link', 0, 'url', 'github.com/old')] };
-    p = setLegacyValue(p, 'basic.github', 'github.com/new');
-    const resume = doc('en', 'Zhang github.com/old'); const keep = p.fields.filter((f) => f.lang === 'shared' && f.userEdited);
-    const next = replaceFields(replaceResume(p, resume), resume, [read('en', 'basic', 0, 'name', 'Zhang'), read('shared', 'link', 0, 'url', 'github.com/old')], keep);
+    const p: Profile = { ...none, resumes: { zh: doc('zh', '张 github.com/old') }, fields: [read('zh', 'basic', 0, 'name', '张'), { ...read('shared', 'link', 0, 'url', 'github.com/old'), value: 'github.com/new', userEdited: true }] };
+    const next = mergeResume(p, doc('en', 'Zhang github.com/old'), [read('en', 'basic', 0, 'name', 'Zhang'), read('shared', 'link', 0, 'url', 'github.com/old')]);
     expect(entriesIn(next.fields, 'link').map((e) => e.fields.map((f) => f.value))).toEqual([['github.com/new']]);
   });
   it('手填的领英和简历里的不同：用手填的；别的网站都留着，填表先用手填的', () => {
-    let p = setLegacyValue(none, 'form.linkedin', 'linkedin.com/in/new'); p = setLegacyValue(p, 'basic.website', 'https://mine.example.com');
-    const resume = doc('zh', 'linkedin.com/in/old blog.example.com github.com/me/repo');
-    const next = replaceFields(replaceResume(p, resume), resume, ['linkedin.com/in/old', 'blog.example.com', 'github.com/me/repo'].map((url, i) => read('shared', 'link', i, 'url', url)));
+    const p = withLink(withLink(none, 'LinkedIn', 'linkedin.com/in/new'), '个人网站', 'https://mine.example.com');
+    const next = mergeResume(p, doc('zh', 'linkedin.com/in/old blog.example.com github.com/me/repo'), ['linkedin.com/in/old', 'blog.example.com', 'github.com/me/repo'].map((url, i) => read('shared', 'link', i, 'url', url)));
     expect(entriesIn(next.fields, 'link').map((e) => e.fields.find((f) => f.key === 'url')!.value).sort()).toEqual(['blog.example.com', 'github.com/me/repo', 'https://mine.example.com', 'linkedin.com/in/new']);
     expect([legacyView(next).formInfo?.linkedin, value(legacyView(next), 'shared.basic.0.website')]).toEqual(['linkedin.com/in/new', 'https://mine.example.com']);
   });
   it('两个页面各加第一个链接：两个都在', async () => {
     await writeProfile(none); const start = await readProfile();
-    await saveProfile(() => start, setLegacyValue(start, 'basic.github', 'ruolan-x'));
-    const view = legacyView(await saveProfile(() => start, setLegacyValue(start, 'basic.website', 'https://me.example.com')));
+    await saveProfile(() => start, withLink(start, 'GitHub', 'ruolan-x'));
+    const view = legacyView(await saveProfile(() => start, withLink(start, '个人网站', 'https://me.example.com')));
     expect([value(view, 'shared.basic.0.github'), value(view, 'shared.basic.0.website')]).toEqual(['ruolan-x', 'https://me.example.com']);
   });
-  it('给识别出来的外语补了成绩：重新识别、删除简历都留着', async () => {
-    const p = setLegacyValue({ ...none, resumes: { zh: doc('zh', '英语 熟练') }, fields: english }, 'form.languageScores', 'CET-6 602');
+  it('给识别出来的外语补了成绩：重新识别、删除简历都留着', () => {
+    const base: Profile = { ...none, resumes: { zh: doc('zh', '英语 熟练') }, fields: english };
+    const p = saveEntry(base, entriesIn(base.fields, 'language')[0]!, 'zh', { score: 'CET-6 602' });
     const all = { language: '英语', languageLevel: '熟练', languageScores: 'CET-6 602' };
-    const { deleteResume } = await import('../../src/entrypoints/manager/model');
-    expect(legacyView(replaceFields(p, p.resumes.zh!, english)).formInfo).toEqual(all); expect(legacyView(deleteResume(p, 'zh')).formInfo).toEqual(all);
+    expect(legacyView(mergeResume(p, p.resumes.zh!, english)).formInfo).toEqual(all); expect(legacyView(deleteResume(p, 'zh', true)).formInfo).toEqual(all);
   });
   it('只填过成绩，再导入写了英语的简历：合成一门', () => {
-    const p = normalizeProfile({ ...none, formInfo: { languageScores: 'CET-6 602' } }); const resume = doc('zh', '英语 熟练 日语 基础');
-    const next = replaceFields(replaceResume(p, resume), resume, [...english, read('zh', 'language', 1, 'name', '日语')]);
+    const p = normalizeProfile({ ...none, formInfo: { languageScores: 'CET-6 602' } });
+    const next = mergeResume(p, doc('zh', '英语 熟练 日语 基础'), [...english, read('zh', 'language', 1, 'name', '日语')]);
     expect(legacyView(next).formInfo).toEqual({ language: '英语', languageLevel: '熟练', languageScores: 'CET-6 602' });
     expect(entriesIn(next.fields, 'language')).toHaveLength(2); expect(new Set(next.fields.map((f) => f.id)).size).toBe(next.fields.length);
   });
   it('补过的项目链接不会单独变成一条', () => {
     const found = [read('zh', 'project', 0, 'name', '甲项目'), read('zh', 'project', 1, 'name', '乙项目')];
     const p: Profile = { ...none, resumes: { zh: doc('zh', '甲项目\n乙项目') }, fields: [...found, { ...read('shared', 'project', 0, 'link', 'https://p.example.com'), quote: '', userEdited: true }] };
-    expect(entriesIn(replaceFields(p, p.resumes.zh!, found).fields, 'project')).toHaveLength(2);
+    expect(entriesIn(mergeResume(p, p.resumes.zh!, found).fields, 'project')).toHaveLength(2);
   });
-  it('中文项目的链接不会印到英文项目下面；再导入英文简历也不会', () => {
+  it('中文项目的链接不会印到英文项目下面；再导入英文简历、给已有的中文项目补链接也不会', () => {
     const name = read('en', 'project', 0, 'name', 'English Project');
     let p = addEntry({ ...none, fields: [name] }, 'project', 'zh', { name: '中文项目', link: 'https://zh.example.com' });
     expect(resumeText(p, 'en')).not.toContain('zh.example.com'); expect(resumeText(p, 'zh')).toContain('zh.example.com');
-    const resume = doc('en', 'English Project\nSecond\nThird');
-    p = replaceFields(replaceResume(p, resume), resume, [name, read('en', 'project', 1, 'name', 'Second'), read('en', 'project', 2, 'name', 'Third')]);
+    p = mergeResume(p, doc('en', 'English Project\nSecond\nThird'), [name, read('en', 'project', 1, 'name', 'Second'), read('en', 'project', 2, 'name', 'Third')]);
     expect(resumeText(p, 'en')).not.toContain('zh.example.com'); expect(resumeText(p, 'zh')).toContain('zh.example.com');
+    const both: Profile = { ...none, fields: [read('zh', 'project', 0, 'name', '中文项目'), name] };
+    const linked = saveEntry(both, ownEntries(both.fields, 'project', 'zh')[0]!, 'zh', { link: 'https://zh.example.com' });
+    expect(resumeText(linked, 'zh')).toContain('zh.example.com'); expect(resumeText(linked, 'en')).not.toContain('zh.example.com');
   });
   it('同一家公司的两份工作，手动那份没写时间：识别出来的不丢', () => {
     const p = addEntry({ ...none, resumes: { zh: doc('zh', '甲 分析师 2024.01') } }, 'experience', 'zh', { company: '甲', title: '经理' });
-    const next = replaceFields(p, p.resumes.zh!, [read('zh', 'experience', 0, 'company', '甲'), read('zh', 'experience', 0, 'title', '分析师'), read('zh', 'experience', 0, 'start', '2024.01')]);
+    const next = mergeResume(p, p.resumes.zh!, [read('zh', 'experience', 0, 'company', '甲'), read('zh', 'experience', 0, 'title', '分析师'), read('zh', 'experience', 0, 'start', '2024.01')]);
     expect(entriesIn(next.fields, 'experience')).toHaveLength(2);
   });
   it('识别失败、又手动加了一条：导入的文字照样发给模型', () => {

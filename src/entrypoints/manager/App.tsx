@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { hasResume, setLegacyValue, managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type ProfileField, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
+import { hasResume, managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
 import { readProfile, readRadar, readSettings, watchRadar } from '../../storage';
 import type { ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
@@ -7,7 +7,6 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { Toasts, useToasts } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { MePage } from './MePage';
-import { ResumePanel } from './ResumePanel';
 import { BoardPage } from './BoardPage';
 import { JobsPage } from './JobsPage';
 import { TailorPage } from './TailorPage';
@@ -42,10 +41,12 @@ const NAV: { section: Section; icon: IconName; label: string; to: ManagerRoute }
   { section: 'prep', icon: 'prep', label: '面试准备', to: { page: 'prep' } },
   { section: 'settings', icon: 'settings', label: '设置', to: { page: 'key' } },
 ];
+/** 这个网址看的是哪种语言的资料。深度履历只在中文资料里 */
+const langOf = (route: ManagerRoute | null): Lang | undefined => route?.page === 'resume' ? route.lang : route?.page === 'deep' ? 'zh' : undefined;
 export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, radarScore }: { engineFactory?: (opts: EngineOptions) => EngineApi; radarCheck?: RadarCheck; radarScore?: ScoreBatch }) {
   const [hashRoute, setHashRoute] = useState(() => parseManagerHash(window.location.hash));
   const [theme, setTheme] = useTheme();
-  const [lang, setLang] = useState<Lang>(() => (hashRoute?.page === 'resume' && hashRoute.lang) || 'zh');
+  const [lang, setLang] = useState<Lang>(() => langOf(hashRoute) ?? 'zh');
   const { jobs, jobError } = useManagerJobs();
   // 日期变了整页重画，「新岗位」页的「今天」「明天起不再显示」跟着变
   const today = useToday();
@@ -82,7 +83,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       appliedHash.current = hash;
       const route = parseManagerHash(hash);
       setHashRoute(route);
-      if (route?.page === 'resume' && route.lang) setLang(route.lang);
+      setLang(now => langOf(route) ?? now);
       setError('');
     };
     window.addEventListener('hashchange', sync);
@@ -92,10 +93,6 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       window.removeEventListener('popstate', sync);
     };
   }, []);
-  async function run(work: () => Promise<void>, task: PendingWork = 'settings') {
-    setPending(task); setError(''); clearNotices();
-    try { await work(); } catch (e) { setError(errorText(e)); } finally { setPending(null); }
-  }
   const engine = () => engineFactory({ apiKey: savedKey ?? '' });
   // 岗位雷达打分（任务单 09）：用本机现在的简历和网申字段
   const scoreWithEngine: ScoreBatch = async jobs => {
@@ -118,7 +115,9 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     }
   }
   /** 正在读取、识别的是哪一份。等的时候能切到另一种语言看，进度只显示在自己那一页 */
-  const runResume = (work: () => Promise<void>, task: PendingWork) => { setBusyLang(lang); return run(work, task); };
+  const runResume = (work: () => Promise<void>) => { setBusyLang(lang); setError(''); clearNotices(); void work(); };
+  /** 弹窗里填完：在本机现在的资料上改，不用打开弹窗时那份，别处这中间改的都留着 */
+  const saveProfile = async (edit: (latest: Profile) => Profile) => change(edit(await readProfile()));
   /** 删掉的开放题、深度履历能撤销：放回本机现在的资料里，这中间改的都留着 */
   function removed(text: string, restoreTo: (latest: Profile) => Profile) {
     const undo = async () => { if (!await change(restoreTo(await readProfile()))) notify('撤销失败，请重试。', () => void undo()); };
@@ -131,7 +130,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const section = SECTION_OF[panel];
   function navigate(next: ManagerRoute) {
     setHashRoute(next);
-    if (next.page === 'resume' && next.lang) setLang(next.lang);
+    setLang(now => langOf(next) ?? now);
     setError('');
     const hash = managerHash(next);
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
@@ -154,14 +153,6 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   </>;
   if (!profile) return shell(<p className={error ? 'fail' : 'sub'} role={error ? 'alert' : 'status'}>{error || '正在读取本机资料…'}</p>);
   const noResume = !hasResume(profile, 'zh') && !hasResume(profile, 'en');
-  function updateField(field: ProfileField, patch: Partial<ProfileField>) {
-    // GitHub、个人网站存在「链接」条目里，这一页照旧放在基本信息里改
-    if (field.section === 'basic' && (field.key === 'github' || field.key === 'website')) { if (patch.value !== undefined) void change(setLegacyValue(profile!, `basic.${field.key}`, patch.value)); return; }
-    const nextField = { ...field, ...patch, ...(patch.value !== undefined ? { userEdited: true } : {}) };
-    const fields = profile!.fields;
-    if (fields.some(item => item.id === field.id)) change({ ...profile!, fields: fields.map(item => item.id === field.id ? nextField : item) });
-    else if (nextField.value.trim()) change({ ...profile!, fields: [...fields, nextField] });
-  }
   if (route.page === 'tailor') {
     const job = jobs?.find(item => item.id === route.jobId);
     return shell(job ? <TailorPage key={job.id} job={job} profile={profile} tailoring={tailoring} navigate={navigate} notify={notify} />
@@ -191,16 +182,9 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   </>);
   if (section === 'me') return shell(<>
     {setup}
-    <MePage error={error} navigate={navigate} route={route} lang={lang} profile={profile} onChange={next => void change(next)} link={link} busy={pending !== null} onRemoved={removed}
-      resume={<ResumePanel key={lang} profile={profile} lang={lang} navigate={navigate} onChange={change} onField={updateField}
-        progress={resumeProgress} splitError={resumeImport.splitErrors[lang]}
-        changed={resumeImport.changedResume?.lang === lang} onKeep={resumeImport.keepOld} onReread={() => runResume(resumeImport.rereadResume, 'splitting-resume')}
-        onSplit={() => runResume(async () => {
-          const resume = profile.resumes[lang];
-          if (resume) await resumeImport.splitResume(resume);
-        }, 'splitting-resume')}
-        onPaste={text => runResume(() => resumeImport.importResume({ lang, text, origin: 'paste', warnings: [], importedAt: new Date().toISOString() }), 'splitting-resume')}
-        onUpload={file => runResume(() => resumeImport.pickResume(file), 'reading-resume')} />} />
+    <MePage key={lang} error={error} navigate={navigate} route={route} lang={lang} profile={profile} save={saveProfile} link={link} busy={pending !== null} onRemoved={removed}
+      progress={resumeProgress} problem={resumeImport.problems[lang]} review={resumeImport.review} onReview={resumeImport.confirm} onReviewCancel={resumeImport.cancel}
+      actions={{ upload: file => runResume(() => resumeImport.upload(file)), paste: text => runResume(() => resumeImport.paste(text)), reread: () => runResume(resumeImport.reread), swapOnly: file => runResume(() => resumeImport.swapOnly(file)) }} />
   </>);
   return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
