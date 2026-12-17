@@ -37,18 +37,22 @@
 .a4 .ct .c { display: inline-block; max-width: 100%; }
 .a4 [hidden] { display: none; }
 .a4 .ct i { font-style: normal; margin: 0 .9em; }
-.a4 h4 { font: 700 calc(12 * var(--pt)) / 1 var(--serif); margin: calc(5.1 * var(--pt)) 0 calc(-1.2 * var(--pt)); padding-bottom: calc(3.9 * var(--pt)); border-bottom: max(1px, calc(.5 * var(--pt))) solid #111; color: inherit; }
-.a4.en h4 { margin: calc(4 * var(--pt)) 0 calc(-1 * var(--pt)); padding-bottom: calc(2.8 * var(--pt)); }
+/* 横线贴着标题，和下一行隔开，照 resume.typ 的 rule */
+.a4 h4 { font: 700 calc(12 * var(--pt)) / 1 var(--serif); margin: calc(5.1 * var(--pt)) 0 calc(.95 * var(--pt)); padding-bottom: calc(2.55 * var(--pt)); border-bottom: max(1px, calc(.5 * var(--pt))) solid #111; color: inherit; }
+.a4.en h4 { margin: calc(4 * var(--pt)) 0 calc(1.75 * var(--pt)); padding-bottom: calc(1.45 * var(--pt)); }
 .a4 .r { position: relative; }
 .a4 .r.en { display: flex; margin-top: calc(1 * var(--pt)); }
 .a4 h4 + .r.en { margin-top: 0; }
-.a4 .org { font-weight: 700; }
+.a4 .org, .a4.zh .role, .a4 .tx b { font-weight: 700; }
 .a4 .gap { margin-left: .9em; }
+/* 名称和职位之间照原简历的分隔符；两边的空格写在字里 */
+.a4 .sp { font-style: normal; white-space: pre; }
+.a4.zh .sp { font-weight: 700; }
 .a4 .dt { margin-left: auto; padding-left: 1.2em; white-space: nowrap; }
-/* 英文的职位在第二行，斜体 */
-.a4.en .r.en { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.a4.en .role { grid-area: 2 / 1; margin: 0; font-style: italic; }
-.a4.en .dt { grid-area: 1 / 2; }
+/* 英文的职位在第二行，斜体；原简历名称和职位之间有分隔符的（.one）同一行 */
+.a4.en .r.en:not(.one) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.a4.en .r.en:not(.one) .role { grid-area: 2 / 1; margin: 0; font-style: italic; }
+.a4.en .r.en:not(.one) .dt { grid-area: 1 / 2; }
 .a4 .tx { display: block; }
 /* 中文不拉齐：Chrome 会把顿号两边拉开一大块，PDF 里不会 */
 .a4.en .tx { text-align: justify; }
@@ -59,8 +63,9 @@
 .a4 .e:hover { background: #f0f0f3; }
 .a4 .e:focus { background: #f0f0f3; box-shadow: 0 0 0 2px #f0f0f3; outline: 0; }
 .a4 .e:empty::before { content: attr(data-ph); color: #8a8a90; }
-/* 空着的职位、时间不占地方，鼠标移上去才提示 */
-.a4 .r:not(:hover, :focus-within) .e:is(.role, .dt, .org):empty::before { content: ""; }
+/* 空着的职位、时间不占地方，点进这一段才出来（PDF 里没有这一格；空的可编辑格 Chrome 也会留出一行高，所以整格藏起来） */
+.a4 .r:not(:focus-within) .e:is(.role, .dt):empty { display: none; }
+.a4 .r:not(:focus-within) .e.org:empty::before { content: none; }
 .a4 .sgd .e { background: #e3f0ff; }
 .a4 .sgd.cur .e { background: #cde4ff; box-shadow: 0 0 0 2px #cde4ff; }
 .a4 .tl { position: absolute; left: 100%; top: 0; height: calc(var(--row) * var(--pt)); padding-left: 6px; display: flex; align-items: center; opacity: 0; z-index: 3; }

@@ -3,14 +3,11 @@
 import type { Lang } from './common';
 import { changeDecision, type Job, type TailoringChange } from './job';
 import type { FieldSection, Profile } from './profile';
-import { composedText, composeResume, resumeText, SECTION_ORDER, type ComposedResume } from './resume-doc';
+import { composedText, composeResume, entryText, resumeText, SECTION_ORDER, type ComposedResume, type ResumeLine } from './resume-doc';
 import { withoutBullet } from './tailor-map';
 
 /** 纸上一行。id 一直不变，合并、撤销、连线都靠它；fieldIds 是它来自资料里的哪几格，用户自己加的是空的 */
-export type PaperLine = { id: string; fieldIds: string[]; /** 见 ResumeLine */ parts?: Record<string, string> } & (
-  | { kind: 'entry'; org: string; role: string; date: string }
-  | { kind: 'bullet' | 'text'; text: string }
-);
+export type PaperLine = { id: string } & ResumeLine;
 export interface PaperSection { section: FieldSection; title: string; items: PaperLine[] }
 export interface PaperDoc { lang: Lang; name: string; contact: { id: string; text: string }[]; sections: PaperSection[] }
 
@@ -48,7 +45,7 @@ export function paperBasis(profile: Profile, lang: Lang): string {
 
 // ---------- 拼出一份 ----------
 
-const lineOf = (line: PaperLine) => (line.kind === 'entry' ? [line.org, line.role, line.date].filter(Boolean).join(' ') : line.text);
+const lineOf = (line: PaperLine) => (line.kind === 'entry' ? entryText(line) : line.text);
 const fold = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 /** 写成文字来比。chrome.storage 存取一次，对象里各格的先后会重排，所以按名字排好再比 */
 export const stableText = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)) ?? '';
@@ -62,7 +59,8 @@ function nextEntry(line: PaperLine & { kind: 'entry' }, before: string, after: s
   const whole = lineOf(line); if (!whole.includes(before)) return null;
   const target = whole.replace(before, () => after).trim();
   if (!target.startsWith(line.org) || !target.endsWith(line.date)) return null;
-  return { ...line, role: target.slice(line.org.length, line.date ? -line.date.length : undefined).trim() };
+  const role = target.slice(line.org.length, line.date ? -line.date.length : undefined).trim();
+  return { ...line, role: line.sep && role.startsWith(line.sep) ? role.slice(line.sep.length).trim() : role };
 }
 /** 一条建议在纸上的位置；找不到返回 null */
 function locate(doc: PaperDoc, before: string, after: string | null): PaperMark | null {
@@ -89,8 +87,8 @@ export function startDraft(profile: Profile, lang: Lang, job?: Pick<Job, 'tailor
   const resume = composeResume(profile, lang);
   const doc: PaperDoc = { lang, name: resume.name, contact: resume.contact.map((text, n) => ({ id: `c${n}`, text })),
     sections: resume.sections.map(({ section, title, items }) => ({ section, title, items: items.map((x, n): PaperLine => { const id = `${section}${n}`;
-      const from = { id, fieldIds: x.fieldIds, ...(x.parts ? { parts: x.parts } : {}) };
-      return x.kind === 'entry' ? { ...from, kind: x.kind, org: x.org, role: x.role, date: x.date } : { ...from, kind: x.kind, text: x.text }; }) })) };
+      if (x.kind === 'entry') return { ...x, id };
+      const { raw: _, ...line } = x; return { ...line, id }; }) })) };
   let draft: ResumeDraft = { doc, marks: {}, done: {}, basis: paperBasis(profile, lang) };
   const tailoring = job?.tailoring;
   if (tailoring?.lang !== lang) return draft;

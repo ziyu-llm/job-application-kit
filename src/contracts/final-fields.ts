@@ -5,7 +5,7 @@ import { legacyView, normalizeProfile } from './entries';
 import type { Job } from './job';
 import { finalOf, paperBasis, printable, type FinalResume } from './paper';
 import type { FieldSection, Profile, ProfileField } from './profile';
-import type { ResumeLine } from './resume-doc';
+import { spaced, type ResumeLine } from './resume-doc';
 import { PLACEHOLDER_PATTERN } from './source';
 
 type JobFinal = Pick<Job, 'finalResume' | 'resumeFile'>;
@@ -61,18 +61,20 @@ function splitAward(text: string, was: Values): Values {
 }
 const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** 手写的那行要以分数或等级开头才算，「GPA 排名 3/120」不算 */
-const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*\||$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i; const COURSES = /(?:^|\|\s*)(?:主修课程|courses)\s*[:：]\s*(.+)$/i;
+const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*\||$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
+/** 课程那一行：叫法照原文（「相关课程：」「Relevant Coursework:」），所以从课程那格来的，冒号前面是什么都算；自己在纸上加的只认常见叫法 */
+const COURSES = /(?:^|\|\s*)(?!GPA)[^|:：]{1,20}?\s*[:：]\s*(.+)$/i; const COURSES_NAMED = /(?:^|\|\s*)(?:主修课程|相关课程|核心课程|课程|(?:relevant |core )?course(?:work|s))\s*[:：]\s*(.+)$/i;
 
 /** 一段经历：标题行，和它下面的几行 */
 function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }, lines: readonly Exclude<ResumeLine, { kind: 'entry' }>[], was: Values, zh: boolean): Values {
   const out: Values = splitDates(head.date, was); const rest: string[] = [];
-  if (section === 'education') Object.assign(out, { school: head.org }, zh ? splitPair(head.role, 'major', 'degree', ' ', was) : splitPair(head.role, 'degree', 'major', ' in ', was));
+  if (section === 'education') Object.assign(out, { school: head.org }, head.join ? splitPair(head.role, 'major', 'degree', spaced(head.join), was) : zh ? splitPair(head.role, 'major', 'degree', ' ', was) : splitPair(head.role, 'degree', 'major', ' in ', was));
   else if (section === 'experience') Object.assign(out, { company: head.org, title: head.role });
   else Object.assign(out, { name: head.org, role: head.role.replace(/^（(.*)）$/, '$1') });
   lines.forEach((line, n) => {
     // 成绩和课程那一行，或者自己在纸上加的；从备注来的照旧算备注
     const info = section === 'education' && (line.parts?.gpa || line.parts?.courses || !line.fieldIds.length); const found = info ? GPA.exec(line.text)?.[1] : undefined;
-    const gpa = found && (found === line.parts?.gpa || SCORE.test(found)) ? found : undefined; const courses = info ? COURSES.exec(line.text)?.[1] : undefined;
+    const gpa = found && (found === line.parts?.gpa || SCORE.test(found)) ? found : undefined; const courses = info ? (line.parts?.courses ? COURSES : COURSES_NAMED).exec(line.text)?.[1] : undefined;
     if (gpa || courses) { if (gpa) out.gpa = gpa; if (courses) out.courses = courses; } else if (section === 'project' && !out.link && (line.text === line.parts?.link || ((line.parts?.link || (n === 0 && line.kind === 'text')) && LINK.test(line.text)))) out.link = line.text;
     else rest.push(line.text);
   });
@@ -89,10 +91,19 @@ function finalFields({ doc }: FinalResume, saved: readonly ProfileField[]): Prof
     // 还有【填：…】没补的不填，免得半成品进了表
     for (const [key, value] of Object.entries(values)) if (value && !value.match(PLACEHOLDER_PATTERN)) out.push({ id: `final.${lang}.${section}.${index}.${key}`, section, index, key, value, lang, quote: '' });
   };
-  for (const { section, items } of printable(doc).sections) {
+  // 照原文写成一行、放在别的段里的获奖：去掉行首的叫法，按分隔符拆成一项一项
+  let awards = 0;
+  for (const line of printable(doc).sections.flatMap((s) => s.items)) {
+    if (line.kind === 'entry' || line.of !== 'award') continue;
+    const body = line.label && line.text.startsWith(line.label) ? line.text.slice(line.label.length) : line.text.replace(/^[^:：]{1,20}[:：]/, '');
+    const was = [...new Set(saved.filter((f) => line.fieldIds.includes(f.id)).map((f) => f.index))].map((index) => Object.fromEntries(saved.filter((f) => line.fieldIds.includes(f.id) && f.index === index).map((f) => [f.key, f.value.trim()])));
+    body.split(line.sep?.trim() || /[，,]/).map((x) => x.trim()).filter(Boolean).forEach((x, n) => put('award', awards++, splitAward(x, was[n] ?? {})));
+  }
+  for (const { section, items: all } of printable(doc).sections) {
     if (!FROM_FINAL.includes(section)) continue;
+    const items = all.filter((x) => x.kind === 'entry' || x.of !== 'award');
     if (section === 'skill' || section === 'intro') { put(section, 0, { [section === 'skill' ? 'skills' : 'summary']: items.map((x) => (x.kind === 'entry' ? '' : x.text)).filter(Boolean).join('\n') }); continue; }
-    if (section === 'award') { items.forEach((x, n) => { if (x.kind !== 'entry') put(section, n, splitAward(x.text, wasOf(x))); }); continue; }
+    if (section === 'award') { items.forEach((x) => { if (x.kind !== 'entry') put(section, awards++, splitAward(x.text, wasOf(x))); }); continue; }
     let index = 0;
     for (let i = 0; i < items.length; i++) {
       const head = items[i]!; if (head.kind !== 'entry') continue;

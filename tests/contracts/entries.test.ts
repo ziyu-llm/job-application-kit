@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import {
-  FORM_INFO_KEYS, addEntry, citationSources, composeResume, composedText, entriesIn, hasResume, interviewProjects, legacyView, linkKind, makeBackup,
-  mapChangesToFields, normalizeProfile, ownEntries, paperBasis, parseBackup, planAutofill, profileToSources, resumeText, saveEntry, tailoringBase, unrecognizedLines, visibleChanges,
+  FORM_INFO_KEYS, addEntry, citationSources, leadOf, composeResume, composedText, entriesIn, hasResume, interviewProjects, legacyView, linkKind, makeBackup,
+  mapChangesToFields, normalizeProfile, ownEntries, paperBasis, parseBackup, planAutofill, profileForFill, profileToSources, resumeText, saveEntry, startDraft, tailoringBase, unrecognizedLines, visibleChanges,
   type Job, type Lang, type Profile, type ProfileField, type ScannedField,
 } from '../../src/contracts';
 import { createEngine } from '../../src/engine';
@@ -152,16 +152,16 @@ describe('条目拼成的简历', () => {
 // ---------- 各段照原简历的先后（2026-12-16 产品负责人定） ----------
 
 describe('各段照原简历的先后排', () => {
-  const text = '林晓禾\n教育背景\n江临理工大学 统计学 本科 2021.09 – 2025.06\n荣誉：校级三好学生；省大学生物理竞赛二等奖\n专业技能\nPython、SQL\n实习经历\n青梧科技 数据分析实习生 2024.07 – 2024.10\n整理周报数据';
+  const text = '林晓禾\n教育背景\n江临理工大学 统计学 本科 2021.09 – 2025.06\n证书和获奖\n校级三好学生\n省大学生物理竞赛二等奖\n专业技能\nPython、SQL\n实习经历\n青梧科技 数据分析实习生 2024.07 – 2024.10\n整理周报数据';
   const f = (section: ProfileField['section'], index: number, key: string, value: string, quote = value): ProfileField => ({ id: `zh.${section}.${index}.${key}`, section, index, key, value, quote, lang: 'zh' });
   const base: Profile = {
     resumes: { zh: { lang: 'zh', text, origin: 'pdf', warnings: [], importedAt: '2026-12-01T00:00:00.000Z' } }, thoughts: [], deepNotes: [],
     fields: [f('basic', 0, 'name', '林晓禾'), f('education', 0, 'school', '江临理工大学'), f('education', 0, 'major', '统计学'),
-      f('award', 0, 'award', '校级三好学生', '荣誉：校级三好学生；省大学生物理竞赛二等奖'), f('award', 1, 'award', '省大学生物理竞赛二等奖', '荣誉：校级三好学生；省大学生物理竞赛二等奖'),
+      f('award', 0, 'award', '校级三好学生'), f('award', 1, 'award', '省大学生物理竞赛二等奖'),
       f('skill', 0, 'skills', 'Python、SQL'), f('experience', 0, 'company', '青梧科技'), f('experience', 0, 'description', '整理周报数据')],
   };
   const titles = (p: Profile) => composeResume(p, 'zh').sections.map((s) => s.title);
-  it('获奖写在教育背景下面，就紧跟在教育背景后面；技能写在实习前面也照原样', () => {
+  it('获奖单独一段写在教育背景下面，就紧跟在教育背景后面；技能写在实习前面也照原样', () => {
     expect(titles(base)).toEqual(['教育背景', '证书和获奖', '专业技能', '实习经历']);
     expect(composedText(composeResume(base, 'zh'))).toMatch(/教育背景[\s\S]*证书和获奖[\s\S]*专业技能[\s\S]*实习经历/);
   });
@@ -359,4 +359,67 @@ describe('不丢、不串', () => {
     const p = addEntry({ ...none, resumes: { zh: doc('zh', '完整的简历原文') } }, 'experience', 'zh', { company: '甲公司' });
     expect(resumeText(p, 'zh')).toContain('完整的简历原文'); expect(resumeText(p, 'zh')).toContain('甲公司');
   });
+});
+
+// ---------- 照原简历的写法排（2026-12-16） ----------
+
+describe('照原简历的写法排', () => {
+  const zh = '林晓禾\n教育背景\n江临理工大学 | 统计学 | 硕士 2023.09-2025.06\n相关课程：回归分析，抽样调查\n西岭师范学院 | 数学 | 本科 2019.09-2023.06\n荣誉奖项：校级三好学生，省大学生物理竞赛二等奖\n实习经历\n青梧科技 | 数据分析实习生 2024.07-2024.10\n周报自动化：用脚本整理周报数据';
+  const f = (section: ProfileField['section'], index: number, key: string, value: string, quote = value, lang: Lang = 'zh'): ProfileField => ({ id: `${lang}.${section}.${index}.${key}`, section, index, key, value, quote, lang });
+  const profile: Profile = {
+    resumes: { zh: { lang: 'zh', text: zh, origin: 'pdf', warnings: [], importedAt: '2026-12-01T00:00:00.000Z' } }, thoughts: [], deepNotes: [],
+    fields: [f('basic', 0, 'name', '林晓禾'),
+      f('education', 0, 'school', '江临理工大学'), f('education', 0, 'major', '统计学', '江临理工大学 | 统计学 | 硕士'), f('education', 0, 'degree', '硕士', '江临理工大学 | 统计学 | 硕士'),
+      f('education', 0, 'start', '2023.09', '2023.09-2025.06'), f('education', 0, 'end', '2025.06', '2023.09-2025.06'), f('education', 0, 'courses', '回归分析，抽样调查', '相关课程：回归分析，抽样调查'),
+      f('education', 1, 'school', '西岭师范学院'), f('education', 1, 'major', '数学'), f('education', 1, 'degree', '本科'),
+      f('award', 0, 'award', '校级三好学生', '荣誉奖项：校级三好学生，省大学生物理竞赛二等奖'), f('award', 1, 'award', '省大学生物理竞赛二等奖', '荣誉奖项：校级三好学生，省大学生物理竞赛二等奖'),
+      f('experience', 0, 'company', '青梧科技'), f('experience', 0, 'title', '数据分析实习生', '青梧科技 | 数据分析实习生'),
+      f('experience', 0, 'start', '2024.07', '2024.07-2024.10'), f('experience', 0, 'end', '2024.10', '2024.07-2024.10'), f('experience', 0, 'description', '周报自动化：用脚本整理周报数据')],
+  };
+  const lines = (p: Profile, lang: Lang = 'zh') => composeResume(p, lang).sections.map((s) => [s.title, ...s.items.map((x) => (x.kind === 'entry' ? `${x.org}〔${x.sep ?? ''}〕${x.role}〔${x.date}〕` : x.text))]);
+  it('获奖原文写成一行放在教育背景里：也写成一行，跟在原来那所学校下面，不单独成段', () => {
+    expect(lines(profile)).toEqual([
+      ['教育背景', '江临理工大学〔|〕统计学 | 硕士〔2023.09-2025.06〕', '相关课程：回归分析，抽样调查', '西岭师范学院〔|〕数学 | 本科〔〕', '荣誉奖项：校级三好学生，省大学生物理竞赛二等奖'],
+      ['实习经历', '青梧科技〔|〕数据分析实习生〔2024.07-2024.10〕', '周报自动化：用脚本整理周报数据'],
+    ]);
+  });
+  it('后来手动加的奖也并进那一行；手动加的学校也用原文的分隔符', () => {
+    let p = addEntry(profile, 'award', 'zh', { award: '优秀助教' }); p = addEntry(p, 'education', 'zh', { school: '雾岭大学', major: '统计', degree: '博士' });
+    const edu = lines(p)[0]!;
+    expect(edu).toContain('荣誉奖项：校级三好学生，省大学生物理竞赛二等奖，优秀助教'); expect(edu).toContain('雾岭大学〔|〕统计 | 博士〔〕');
+  });
+  it('获奖原文单独一段、一项一行：照旧单独一段', () => {
+    const text = zh.replace('荣誉奖项：校级三好学生，省大学生物理竞赛二等奖', '证书和获奖\n校级三好学生\n省大学生物理竞赛二等奖');
+    const p = { ...profile, resumes: { zh: { ...profile.resumes.zh!, text } }, fields: profile.fields.map((x) => (x.section === 'award' ? { ...x, quote: x.value } : x)) };
+    expect(lines(p).map((s) => s[0])).toEqual(['教育背景', '证书和获奖', '实习经历']);
+  });
+  it('没有导入的原文：照平常的写法', () => {
+    expect(lines({ ...profile, resumes: {} })[0]).toEqual(['教育背景', '江临理工大学〔〕统计学 硕士〔2023.09 – 2025.06〕', '主修课程：回归分析，抽样调查', '西岭师范学院〔〕数学 本科〔〕']);
+  });
+  it('英文：Honors 一行、名称和职位同一行用原文的分隔符', () => {
+    const en = 'EDUCATION\nJiangling Tech — M.S. in Statistics  Sep 2023 – Jun 2025\nRelevant Coursework: Regression, Sampling\nHonors: Dean\'s List, Physics Contest Second Prize\nPROJECTS\nSurvey Toolkit | Lead  2024\n- Built a sampler';
+    const g = (section: ProfileField['section'], index: number, key: string, value: string, quote = value) => f(section, index, key, value, quote, 'en');
+    const p: Profile = { resumes: { en: { lang: 'en', text: en, origin: 'pdf', warnings: [], importedAt: '' } }, thoughts: [], deepNotes: [],
+      fields: [g('education', 0, 'school', 'Jiangling Tech'), g('education', 0, 'degree', 'M.S. in Statistics'), g('education', 0, 'courses', 'Regression, Sampling', 'Relevant Coursework: Regression, Sampling'),
+        g('award', 0, 'award', 'Dean\'s List', 'Honors: Dean\'s List, Physics Contest Second Prize'), g('award', 1, 'award', 'Physics Contest Second Prize', 'Honors: Dean\'s List, Physics Contest Second Prize'),
+        g('project', 0, 'name', 'Survey Toolkit'), g('project', 0, 'role', 'Lead', 'Survey Toolkit | Lead'), g('project', 0, 'description', '- Built a sampler')] };
+    expect(lines(p, 'en')).toEqual([
+      ['EDUCATION', 'Jiangling Tech〔—〕M.S. in Statistics〔〕', 'Relevant Coursework: Regression, Sampling', 'Honors: Dean\'s List, Physics Contest Second Prize'],
+      ['PROJECTS', 'Survey Toolkit〔|〕Lead〔〕', 'Built a sampler'],
+    ]);
+  });
+  it('存成定稿再拆回来填网申：每一格都和「我的资料」一样', () => {
+    const doc = startDraft(profile, 'zh').doc;
+    const job = { resumeFile: { id: 'f', name: 'a.pdf', type: 'application/pdf' }, finalResume: { doc, basis: 'x', fileId: 'f', savedAt: '' } } as unknown as Job;
+    const pick = (p: Profile) => p.fields.filter((x) => ['education', 'experience', 'award'].includes(x.section) && x.value.trim()).map((x) => `${x.section}.${x.index}.${x.key}=${x.value}`).sort();
+    expect(pick(profileForFill(profile, 'zh', job))).toEqual(pick(legacyView(profile, 'zh')));
+  });
+});
+
+describe('一行开头的小标题加粗', () => {
+  it.each([
+    ['数据采集与ETL建设：基于脚本整理数据', '数据采集与ETL建设：'], ['技术栈：Python、SQL', '技术栈：'], ['Tech stack: Python, SQL', 'Tech stack:'], ['荣誉奖项：校级三好学生', '荣誉奖项：'],
+    ['整理周报数据，每周一次', ''], ['GPA 3.8 | 相关课程：回归分析', ''], ['https://example.com/a', ''], ['10:30 开会', ''], ['技术栈：', ''],
+    ['Wrote small scripts for the weekly sales report: pandas', ''],
+  ])('%s', (line, lead) => expect(line.slice(0, leadOf(line))).toBe(lead));
 });

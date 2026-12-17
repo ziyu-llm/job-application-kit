@@ -37,7 +37,7 @@ async function read(pdf: Uint8Array) {
   return { pages: doc.numPages, items, links, text };
 }
 /** 简历上该印出来的字，按顺序。空白不比：PDF 里没有换行和空格的位置之分 */
-const wanted = (r: ComposedResume) => [r.name, r.contact.join('|'), ...r.sections.flatMap((s) => [s.title, ...s.items.map((i) => (i.kind === 'entry' ? i.org + i.role + i.date : `${i.kind === 'bullet' ? '•' : ''}${i.text}`))])].join('');
+const wanted = (r: ComposedResume) => [r.name, r.contact.join('|'), ...r.sections.flatMap((s) => [s.title, ...s.items.map((i) => (i.kind === 'entry' ? i.org + (i.sep && i.org && i.role ? i.sep : '') + i.role + i.date : `${i.kind === 'bullet' ? '•' : ''}${i.text}`))])].join('');
 /** 竖线是联系方式之间的分隔，换行的地方不印 */
 const squash = (text: string) => text.replace(/[\s|]+/g, '');
 /** 不出界、不重叠 */

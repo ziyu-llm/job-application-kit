@@ -12,13 +12,16 @@
   lang: d.lang, region: if zh { "cn" } else { "us" }, top-edge: 0.8em, bottom-edge: -0.2em)
 #set smartquote(enabled: false)
 // 折行和改简历页的纸面一样：一行放满了才换下一行，空格不压窄（不然差零点几 pt 的一句，PDF 一行、纸面两行）
-#set par(justify: true, leading: gap, spacing: gap, linebreaks: "simple", justification-limits: (spacing: (min: 100%, max: 150%), tracking: (min: 0em, max: 0em)))
+// 中文不两端对齐，和纸面一样：一行里西文词少的时候，会把「（入门）」这种字之间拉开一大块
+#set par(justify: not zh, leading: gap, spacing: gap, linebreaks: "simple", justification-limits: (spacing: (min: 100%, max: 150%), tracking: (min: 0em, max: 0em)))
 #set list(indent: 5pt, body-indent: 5pt,
   marker: box(width: 5pt, align(center, text(font: "New Computer Modern")[•])))
 
 // 一段文字是几小块，块和块之间可以换行（超长网址不能伸出纸外）
 #let put(pieces) = pieces.map(p => if pieces.len() > 1 and p.clusters().len() == 1 { box(baseline: 0.2em, p) } else { p }).join()
 #let linked(it) = if it.url != none { link(it.url, put(it.text)) } else { put(it.text) }
+// 一行开头的小标题加粗（「项目概览：」「Tech stack:」，规则见 contracts 的 leadOf）
+#let row(it) = { if it.lead.len() > 0 { strong(put(it.lead)) }; linked(it) }
 
 #align(center, {
   if d.name != "" { block(below: 9pt, text(size: 16pt, weight: "bold", par(leading: 8pt, put(d.heading)))) }
@@ -36,20 +39,24 @@
 #let entry(e) = block(above: gap + 1pt, below: gap, sticky: true, width: 100%, grid(
   columns: (1fr, auto), column-gutter: 1.2em,
   {
+    // 名称和职位之间的分隔符照原简历（「|」「—」）。中文整行加粗；英文没有分隔符时职位在第二行、斜体
     strong(put(e.org))
-    if zh and e.role.len() > 0 { if e.org.len() > 0 and not e.role.first().starts-with("（") { h(0.9em) }; put(e.role) }
-    if not zh and e.role.len() > 0 { if e.org.len() > 0 { linebreak() }; emph(put(e.role)) }
+    if e.sep != none { if zh { strong(e.sep + put(e.role)) } else { e.sep + put(e.role) } }
+    else if zh and e.role.len() > 0 { if e.org.len() > 0 and not e.role.first().starts-with("（") { h(0.9em) }; strong(put(e.role)) }
+    else if e.role.len() > 0 { if e.org.len() > 0 { linebreak() }; emph(put(e.role)) }
   },
   e.date,
 ))
+// 段标题下面的横线贴着标题，和下一行字隔开（2026-12-16：原来横线离下一行的字只有不到 1pt）
+#let rule = 1pt
 #for s in d.sections {
-  block(above: base + 4pt - 11.7pt, below: base + 2pt - 10.8pt, sticky: true, width: 100%, {
+  block(above: base + 4pt - 11.7pt, below: rule + if zh { 6pt } else { 4.6pt }, sticky: true, width: 100%, {
     text(size: 12pt, weight: "bold", s.title)
-    place(bottom, dy: 2.35pt, line(length: 100%, stroke: 0.5pt))
+    place(bottom, dy: rule, line(length: 100%, stroke: 0.5pt))
   })
   for it in s.items {
     if it.kind == "entry" { entry(it) }
-    else if it.kind == "bullet" { list(linked(it)) }
-    else { par(linked(it)) }
+    else if it.kind == "bullet" { list(row(it)) }
+    else { par(row(it)) }
   }
 }

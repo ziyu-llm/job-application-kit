@@ -10,8 +10,9 @@ import { descriptionLines, foldText, valueSpans } from './tailor-map';
 
 /** 简历上的一行。entry 是经历的标题行；bullet 带圆点；text 是普通一行。fieldIds 说明这一行用了哪几个字段 */
 export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼的时候各格是什么。照定稿填网申时靠它拆回去 */ parts?: Record<string, string> } & (
-  | { kind: 'entry'; org: string; role: string; date: string }
-  | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string }
+  | { kind: 'entry'; org: string; role: string; date: string; /** 原文里名称和职位（专业）之间的分隔符，例如「|」；没有就照平常排 */ sep?: string; /** 职位那格是专业、学位两格拼的：拼的时候中间放的什么 */ join?: string }
+  | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string;
+    /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string }
 );
 export interface ResumeSection { section: FieldSection; title: string; items: ResumeLine[] }
 export interface ComposedResume {
@@ -68,7 +69,7 @@ const field = (entry: Entry, key: string): ProfileField | undefined => entry.fie
 const text = (entry: Entry, key: string) => field(entry, key)?.value.trim() ?? '';
 const ids = (entry: Entry, keys: readonly string[]) => keys.flatMap((key) => field(entry, key)?.id ?? []);
 const parts = (entry: Entry, keys: readonly string[]) => Object.fromEntries(keys.flatMap((key) => (text(entry, key) ? [[key, text(entry, key)]] : [])));
-const dates = (entry: Entry) => [text(entry, 'start'), text(entry, 'end')].filter(Boolean).join(' – ');
+const dates = (entry: Entry, by = ' – ') => [text(entry, 'start'), text(entry, 'end')].filter(Boolean).join(by);
 
 /** 一段多行文字：一行一条，哪几行画圆点照 descriptionLines */
 function block(entry: Entry, key: string): ResumeLine[] {
@@ -84,33 +85,123 @@ const plain = (entry: Entry, key: string): ResumeLine[] => {
   return f ? f.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => ({ kind: 'text', text: line, fieldIds: [f.id] })) : [];
 };
 
+// ---------- 照原简历的写法（2026-12-16 产品负责人定） ----------
+// 原文里分隔符、小标签、获奖写在哪，都看导入的原文和识别时的原句（quote），不调模型。按段取一次，这一段手动改过、加过的条目也照这个写法。
+
+/** 这一格在原文里的位置：先找原句，再在原句里找这一格的值。找不到（手动加的、改过的）返回 undefined */
+function spotOf(original: string, f: ProfileField | undefined): { start: number; end: number } | undefined {
+  const quote = f?.quote?.trim(); const value = f?.value.trim();
+  if (!original || !quote || !value) return;
+  const at = original.indexOf(quote); const start = at < 0 ? -1 : original.indexOf(value, at);
+  return start < 0 || start + value.length > at + quote.length ? undefined : { start, end: start + value.length };
+}
+const lineStart = (text: string, at: number) => text.lastIndexOf('\n', at - 1) + 1;
+/** 同一行里两格中间的分隔符（「|」「-」这类，不含字母数字），中间隔着别的字或换了行就不算 */
+function between(original: string, a: { end: number } | undefined, b: { start: number } | undefined): string | undefined {
+  if (!a || !b || b.start < a.end) return;
+  const raw = original.slice(a.end, b.start);
+  const mark = raw.trim();
+  // 括号是把职位括起来，不是分隔
+  return !/[\r\n]/.test(raw) && mark.length > 0 && [...mark].length <= 3 && !/[\p{L}\p{N}()（）[\]【】]/u.test(mark) ? mark : undefined;
+}
+/** 这一格前面的小标签，例如「相关课程：」；行首到这一格之间只有它（或者前面隔着「|」）才算 */
+function labelBefore(original: string, spot: { start: number } | undefined): string | undefined {
+  if (!spot) return;
+  const head = original.slice(lineStart(original, spot.start), spot.start);
+  const m = /(?:^|[|｜]\s*)([^\s|｜，。,.;；:：][^|｜，。,.;；:：]{0,23}?)\s*([:：])\s*$/u.exec(head);
+  return m ? `${m[1]!.trim()}${m[2] === ':' ? ': ' : m[2]}` : undefined;
+}
+/**
+ * 一行开头的小标题（「数据采集与ETL建设：」「项目概览：」「Tech stack:」），排版时加粗，常见的简历都这么写。
+ * 返回小标题连冒号有几个字，没有返回 0。冒号前面不能有逗号句号，不能只是数字（时间）或网址开头；英文最多 5 个词
+ */
+export function leadOf(text: string): number {
+  const m = /^([^\s，。,.;；:：|｜][^，。,;；:：|｜]{0,23}?)\s*[:：](?=\s*\S)/u.exec(text);
+  if (!m || !/\p{L}/u.test(m[1]!) || /^(?:https?|www|mailto)$/i.test(m[1]!) || (!/[\u4e00-\u9fff]/u.test(m[1]!) && m[1]!.trim().split(/\s+/).length > 5)) return 0;
+  return m[0].length;
+}
+/** 分隔符两边放不放空格：中文标点不放，「,」「;」后面放一个，其余两边各一个 */
+export const spaced = (sep: string): string => (/^[　-〿＀-￯、]+$/u.test(sep) ? sep : /^[,;]$/.test(sep) ? `${sep} ` : ` ${sep} `);
+
+interface Style {
+  /** 各段名称和职位之间、专业和学位之间、起止时间之间的分隔符 */
+  sep: Partial<Record<FieldSection, string>>; join: Partial<Record<FieldSection, string>>; dates: Partial<Record<FieldSection, string>>;
+  courses?: string;
+  /** 获奖写成一行，放在 host 那一条下面 */
+  awards?: { label: string; sep?: string; host: { section: FieldSection; index: number } };
+}
+const ENTRY_KEYS: Partial<Record<FieldSection, [string, string, string?]>> = { education: ['school', 'major', 'degree'], experience: ['company', 'title'], project: ['name', 'role'] };
+function styleOf(fields: readonly ProfileField[], original: string, lang: Lang): Style {
+  const style: Style = { sep: {}, join: {}, dates: {} };
+  if (!original) return style;
+  const spot = (e: Entry, key: string) => spotOf(original, e.fields.find((f) => f.key === key));
+  const first = <T>(list: readonly Entry[], pick: (e: Entry) => T | undefined) => list.map(pick).find((x) => x !== undefined);
+  for (const [section, [org, role, degree]] of Object.entries(ENTRY_KEYS) as [FieldSection, [string, string, string?]][]) {
+    const list = entriesIn(fields, section, lang);
+    const sep = first(list, (e) => between(original, spot(e, org), spot(e, role) ?? (degree ? spot(e, degree) : undefined)));
+    if (sep) style.sep[section] = sep;
+    const join = degree && first(list, (e) => between(original, spot(e, role), spot(e, degree)));
+    if (join) style.join[section] = join;
+    const dates = first(list, (e) => { const a = spot(e, 'start'); const b = spot(e, 'end'); return a && b && b.start >= a.end && !/[\r\n]/.test(original.slice(a.end, b.start)) && original.slice(a.end, b.start).trim().length <= 3 && !/[\p{N}]/u.test(original.slice(a.end, b.start)) ? original.slice(a.end, b.start).replace(/\s+/g, ' ') : undefined; });
+    if (dates) style.dates[section] = dates;
+  }
+  style.courses = first(entriesIn(fields, 'education', lang), (e) => labelBefore(original, spot(e, 'courses')));
+  // 获奖：至少有一项和小标签同在一行（不是单独一段、一项一行），整行放在原文里它前面那一条下面
+  const awards = entriesIn(fields, 'award', lang).flatMap((e) => spot(e, 'award') ?? []).sort((a, b) => a.start - b.start);
+  const label = labelBefore(original, awards[0]);
+  if (label) {
+    const row = lineStart(original, awards[0]!.start);
+    const sep = awards[1] && lineStart(original, awards[1].start) === row ? between(original, awards[0], awards[1]) : undefined;
+    let host: { section: FieldSection; index: number } | undefined; let near = -1;
+    for (const f of fields) {
+      if (f.section === 'award' || f.section === 'basic' || f.section === 'link' || (f.lang !== lang && f.lang !== 'shared')) continue;
+      const at = spotOf(original, f)?.start ?? -1;
+      if (at >= 0 && at < row && at > near) { near = at; host = { section: f.section, index: f.index }; }
+    }
+    if (host) style.awards = { label, ...(sep ? { sep } : {}), host };
+  }
+  return style;
+}
+
 export function composeResume(profile: Profile, lang: Lang): ComposedResume {
   const { fields } = normalizeProfile(profile); const zh = lang === 'zh';
+  const style = styleOf(fields, profile.resumes[lang]?.text ?? '', lang);
   // 中英共用的那几格（项目链接）按位置跟着这种语言的条目走；只有共用格、没有这种语言内容的位置不印
   const list = (section: FieldSection) => ownEntries(fields, section, lang);
   const basic: Entry = { section: 'basic', index: 0, fields: list('basic').flatMap((e) => e.fields) };
+  const head = (section: FieldSection, e: Entry, org: string, role: string, keys: string[], kept: string[]): ResumeLine => ({
+    kind: 'entry', org, role, date: dates(e, style.dates[section] ?? ' – '), fieldIds: ids(e, keys), parts: parts(e, kept), ...(style.sep[section] ? { sep: style.sep[section] } : {}) });
+  const awardText = (e: Entry) => [text(e, 'award'), text(e, 'issuer'), text(e, 'date')].filter(Boolean).join(zh ? '，' : ', ');
   const items: Record<keyof typeof TITLES, ResumeLine[]> = {
     intro: list('intro').flatMap((e) => plain(e, 'summary')),
     education: list('education').flatMap((e) => {
-      const role = zh ? [text(e, 'major'), text(e, 'degree')].filter(Boolean).join(' ') : [text(e, 'degree'), text(e, 'major')].filter(Boolean).join(' in ');
-      const more = [text(e, 'gpa') && `GPA ${text(e, 'gpa')}`, text(e, 'courses') && `${zh ? '主修课程：' : 'Courses: '}${text(e, 'courses').replace(/\s*\n\s*/g, ' ')}`].filter(Boolean).join(' | ');
-      return [{ kind: 'entry', org: text(e, 'school'), role, date: dates(e), fieldIds: ids(e, ['school', 'major', 'degree', 'start', 'end']), parts: parts(e, ['major', 'degree', 'start', 'end']) },
+      const join = style.join.education ? spaced(style.join.education) : ' ';
+      const role = zh || style.join.education ? [text(e, 'major'), text(e, 'degree')].filter(Boolean).join(join) : [text(e, 'degree'), text(e, 'major')].filter(Boolean).join(' in ');
+      const more = [text(e, 'gpa') && `GPA ${text(e, 'gpa')}`, text(e, 'courses') && `${style.courses ?? (zh ? '主修课程：' : 'Courses: ')}${text(e, 'courses').replace(/\s*\n\s*/g, ' ')}`].filter(Boolean).join(' | ');
+      return [{ ...head('education', e, text(e, 'school'), role, ['school', 'major', 'degree', 'start', 'end'], ['major', 'degree', 'start', 'end']), ...(style.join.education ? { join: style.join.education } : {}) },
         ...(more ? [{ kind: 'text', text: more, fieldIds: ids(e, ['gpa', 'courses']), parts: parts(e, ['gpa', 'courses']) } as const] : []), ...block(e, 'note')];
     }),
-    experience: list('experience').flatMap((e) => [
-      { kind: 'entry', org: text(e, 'company'), role: text(e, 'title'), date: dates(e), fieldIds: ids(e, ['company', 'title', 'start', 'end']), parts: parts(e, ['start', 'end']) }, ...block(e, 'description')]),
+    experience: list('experience').flatMap((e) => [head('experience', e, text(e, 'company'), text(e, 'title'), ['company', 'title', 'start', 'end'], ['start', 'end']), ...block(e, 'description')]),
     project: list('project').flatMap((e) => {
       const role = text(e, 'role');
-      return [{ kind: 'entry', org: text(e, 'name'), role: role && zh ? `（${role}）` : role, date: dates(e), fieldIds: ids(e, ['name', 'role', 'start', 'end']), parts: parts(e, ['start', 'end']) },
+      return [head('project', e, text(e, 'name'), role && zh && !style.sep.project ? `（${role}）` : role, ['name', 'role', 'start', 'end'], ['start', 'end']),
         ...(text(e, 'link') ? [{ kind: 'text', text: text(e, 'link'), fieldIds: ids(e, ['link']), parts: parts(e, ['link']) } as const] : []), ...block(e, 'description')];
     }),
     skill: list('skill').flatMap((e) => plain(e, 'skills')),
-    award: list('award').map((e) => ({ kind: 'text', text: [text(e, 'award'), text(e, 'issuer'), text(e, 'date')].filter(Boolean).join(zh ? '，' : ', '), fieldIds: ids(e, ['award', 'issuer', 'date']), parts: parts(e, ['issuer', 'date']) })),
+    award: style.awards ? [] : list('award').map((e) => ({ kind: 'text', text: awardText(e), fieldIds: ids(e, ['award', 'issuer', 'date']), parts: parts(e, ['issuer', 'date']) })),
     language: list('language').map((e) => {
       const name = text(e, 'name'); const more = [text(e, 'level'), text(e, 'score')].filter(Boolean).join(zh ? '，' : ', ');
       return { kind: 'text', text: [name, more].filter(Boolean).join(zh ? '：' : ': '), fieldIds: ids(e, ['name', 'level', 'score']) };
     }),
   };
+  if (style.awards) {
+    // 获奖照原文写成一行，跟在原文里它前面那一条的最后一行后面；那一条没了就放在那段最后
+    const { label, sep, host } = style.awards; const awards = list('award');
+    const line: ResumeLine = { kind: 'text', text: `${label}${awards.map(awardText).join(spaced(sep ?? (zh ? '，' : ',')))}`, fieldIds: awards.flatMap((e) => ids(e, ['award', 'issuer', 'date'])), of: 'award', label, sep: sep ?? (zh ? '，' : ',') };
+    const owner = new Set(list(host.section).find((e) => e.index === host.index)?.fields.map((f) => f.id));
+    const into = items[host.section as Titled]; const at = into ? into.findLastIndex((x) => x.fieldIds.some((id) => owner.has(id))) : -1;
+    if (awards.length && into?.length) into.splice(at < 0 ? into.length : at + 1, 0, line); else if (awards.length) items.award = [line];
+  }
   return {
     lang,
     name: text(basic, 'name'),
@@ -121,7 +212,10 @@ export function composeResume(profile: Profile, lang: Lang): ComposedResume {
 }
 
 /** 一行写成文字。经历里用户自己打的「- 」留着，这样改动的原句在字段里也逐字找得到 */
-const lineText = (line: ResumeLine): string => (line.kind === 'entry' ? [line.org, line.role, line.date].filter(Boolean).join(' ') : line.raw ?? line.text);
+/** 经历标题行写成一行字：和印出来的一样，名称和职位之间有原文的分隔符就带上 */
+export const entryText = (line: { org: string; role: string; date: string; sep?: string }): string =>
+  [line.sep && line.org && line.role ? `${line.org}${spaced(line.sep)}${line.role}` : [line.org, line.role].filter(Boolean).join(' '), line.date].filter(Boolean).join(' ');
+const lineText = (line: ResumeLine): string => (line.kind === 'entry' ? entryText(line) : line.raw ?? line.text);
 export function composedText(resume: ComposedResume): string {
   const head = [resume.name, resume.contact.join(' | ')].filter(Boolean).join('\n');
   return [head, ...resume.sections.map((s) => [s.title, ...s.items.map(lineText).filter(Boolean)].join('\n'))].filter(Boolean).join('\n\n');

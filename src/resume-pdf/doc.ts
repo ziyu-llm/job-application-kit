@@ -1,11 +1,11 @@
 // 拼好的简历（contracts/resume-doc.ts）→ 排版模板要的数据；找出印不出来的字。
-import type { ComposedResume } from '../contracts';
+import { leadOf, spaced, type ComposedResume } from '../contracts';
 import RANGES from './glyphs.json';
 
 interface Text { text: string[]; url: string | null }
 export interface TypstDoc {
   lang: string; name: string; heading: string[]; contact: Text[];
-  sections: { title: string; items: ({ kind: 'entry'; org: string[]; role: string[]; date: string } | ({ kind: 'bullet' | 'text' } & Text))[] }[];
+  sections: { title: string; items: ({ kind: 'entry'; org: string[]; role: string[]; date: string; /** 名称和职位之间印的，两边空格已经放好；没有是 null */ sep: string | null } | ({ kind: 'bullet' | 'text'; /** 开头加粗的小标题 */ lead: string[] } & Text))[] }[];
 }
 
 /** 看不见的字符（零宽空格、方向控制符等）排不出来，也不该出现在简历里 */
@@ -42,9 +42,11 @@ export function typstDoc(resume: ComposedResume): TypstDoc {
     contact: resume.contact.map((text) => ({ text: put(text), url: linkTo(clean(text)) })),
     sections: resume.sections.map(({ title, items }) => ({
       title,
-      items: items.map((item) => (item.kind === 'entry'
-        ? { kind: item.kind, org: put(item.org), role: put(item.role), date: clean(item.date) }
-        : { kind: item.kind, text: put(item.text), url: item.kind === 'text' && /@|\/|^www\./i.test(item.text) ? linkTo(clean(item.text)) : null })),
+      items: items.map((item) => {
+        if (item.kind === 'entry') return { kind: item.kind, org: put(item.org), role: put(item.role), date: clean(item.date), sep: item.sep && item.org && item.role ? spaced(item.sep) : null };
+        const url = item.kind === 'text' && /@|\/|^www\./i.test(item.text) ? linkTo(clean(item.text)) : null; const text = clean(item.text); const lead = url ? 0 : leadOf(text);
+        return { kind: item.kind, lead: put(text.slice(0, lead)), text: put(text.slice(lead)), url };
+      }),
     })),
   };
 }
@@ -55,7 +57,7 @@ const canPrint = (code: number) => {
 };
 /** 字库里没有的字，按出现的先后，每个只列一次。表情符号按整个列，不拆开 */
 export function missingGlyphs(resume: ComposedResume): string[] {
-  const all = [resume.name, ...resume.contact, ...resume.sections.flatMap((s) => [s.title, ...s.items.flatMap((i) => (i.kind === 'entry' ? [i.org, i.role, i.date] : [i.text]))])].join('\n');
+  const all = [resume.name, ...resume.contact, ...resume.sections.flatMap((s) => [s.title, ...s.items.flatMap((i) => (i.kind === 'entry' ? [i.org, i.sep ?? '', i.role, i.date] : [i.text]))])].join('\n');
   const out = new Set<string>();
   for (const { segment } of new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(all)) {
     if ([...segment.replace(/[\t\r\n]+/g, '').replace(INVISIBLE, '')].some((char) => !canPrint(char.codePointAt(0)!))) out.add(segment);

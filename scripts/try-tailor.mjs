@@ -49,7 +49,8 @@ try {
       click: async (name) => { const p = await at(button(name)); if (!p) throw new Error(`没有按钮：${name}`); await press(p); },
       tool: async (words, name) => { const p = await at(`${line(words)}.closest('.r')`); await page.mouse('mouseMoved', p[0], p[1], 0); await press(await at(`${line(words)}.closest('.r').querySelector('[aria-label=${JSON.stringify(name)}]')`)); },
       point: async (words) => { const p = await at(line(words)); if (!p) throw new Error(`纸上没有：${words}`); await press([p[2] + 6, p[1]]); },
-      caret: (offset) => ev(`(() => { const e = document.activeElement; getSelection().collapse(e.firstChild ?? e, Math.min(${offset}, e.textContent.length)); })()`),
+      // 开头的小标题加粗时，一句里有两段文字
+      caret: (offset) => ev(`(() => { const e = document.activeElement; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let left = ${offset}; let last = null; for (let n = w.nextNode(); n; n = w.nextNode()) { last = n; if (left <= n.length) return getSelection().collapse(n, left); left -= n.length; } getSelection().collapse(last ?? e, last ? last.length : 0); })()`),
       where: () => ev(`(() => { const s = getSelection(); const r = s.getRangeAt(0).cloneRange(); r.setStart(document.activeElement, 0); return [document.activeElement.textContent, r.toString().length]; })()`),
       type: async (text) => { await page.send('Input.insertText', { text }); await sleep(40); },
       key: async (key, modifiers = 0) => { const code = { Enter: 13, Backspace: 8, Escape: 27, Tab: 9, z: 90 }[key]; for (const type of [key === 'Enter' ? 'keyDown' : 'rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key, code: key === 'z' ? 'KeyZ' : key, windowsVirtualKeyCode: code, modifiers, ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}), ...(key === 'Backspace' && type === 'rawKeyDown' ? { commands: ['deleteBackward'] } : {}) }); await sleep(90); },
@@ -70,13 +71,17 @@ try {
     const pdf = await (await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise).getPage(1); const H = pdf.view[3];
     const items = (await pdf.getTextContent()).items.filter(i => i.str.trim()).map(i => ({ size: Math.hypot(i.transform[2], i.transform[3]), y: H - i.transform[5], x: i.transform[4] }));
     const top = items.find(i => Math.abs(i.size - 16) < 0.2); const contact = items.filter(i => i.y > top.y + 1).sort((p, q) => p.y - q.y)[0];
-    const want = [top, contact, ...items.filter(i => Math.abs(i.size - 12) < 0.2)];
+    // 姓名、联系方式、每个段标题，和段标题下面第一行字（看横线下面空得一样不一样）
+    const titles = items.filter(i => Math.abs(i.size - 12) < 0.2 && items.some(x => x.y > i.y + 1)); const under = titles.map(t => items.filter(i => i.y > t.y + 1).sort((p, q) => p.y - q.y)[0]);
+    const want = [top, contact, ...titles, ...under];
     // 纸面上的基线：放一个零高的小块进去量
-    const got = await page.ev("(() => { const a = document.querySelector('.a4').getBoundingClientRect(); const k = a.width / 595.28; return [document.querySelector('.a4 h2'), document.querySelector('.a4 .ct'), ...document.querySelectorAll('.a4 h4')].map(h => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0'; h.prepend(m); const b = m.getBoundingClientRect(); m.remove(); return { y: (b.bottom - a.top) / k, x: (b.left - a.left) / k }; }); })()");
-    const off = want.map((w, i) => Math.abs(w.y - got[i].y)); const left = Math.abs(want[2].x - got[2].x);
-    check(`${name}：纸面和 PDF 版式一样（姓名、联系方式、各段标题的位置差 ≤ 1pt，左边距差 ≤ 0.5pt）`, want.length > 3 && Math.max(...off) <= 1 && left <= 0.5, `PDF 第一页 ${want.length - 2} 个标题，位置差最多 ${Math.max(...off).toFixed(2)}pt，左边距差 ${left.toFixed(2)}pt${Math.max(...off) > 1 ? `；PDF ${want.map(g => g.y.toFixed(1))} 纸面 ${got.slice(0, want.length).map(g => g.y.toFixed(1))}` : ''}`);
+    const got = await page.ev("(() => { const a = document.querySelector('.a4').getBoundingClientRect(); const k = a.width / 595.28; const hs = [...document.querySelectorAll('.a4 h4')]; return [document.querySelector('.a4 h2'), document.querySelector('.a4 .ct'), ...hs, ...hs.map(h => h.nextElementSibling.querySelector('.e'))].map(h => { const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0'; h.prepend(m); const b = m.getBoundingClientRect(); m.remove(); return { y: (b.bottom - a.top) / k, x: (b.left - a.left) / k }; }); })()");
+    // 纸面上各段都量了，PDF 只量第一页：标题下第一行按段对齐
+    const paperHs = (got.length - 2) / 2; const pair = [...got.slice(0, 2 + titles.length), ...got.slice(2 + paperHs, 2 + paperHs + titles.length)];
+    const off = want.map((w, i) => Math.abs(w.y - pair[i].y)); const left = Math.abs(want[2].x - pair[2].x);
+    check(`${name}：纸面和 PDF 版式一样（姓名、联系方式、各段标题和标题下第一行的位置差 ≤ 1pt，左边距差 ≤ 0.5pt）`, titles.length > 1 && Math.max(...off) <= 1 && left <= 0.5, `PDF 第一页 ${titles.length} 个标题，位置差最多 ${Math.max(...off).toFixed(2)}pt，左边距差 ${left.toFixed(2)}pt${Math.max(...off) > 1 ? `；PDF ${want.map(g => g.y.toFixed(1))} 纸面 ${pair.map(g => g.y.toFixed(1))}` : ''}`);
   };
-  const paperText = () => page.ev("[...document.querySelectorAll('.a4 h2 .e, .a4 .ct .e, .a4 h4, .a4 .r .e')].map(e => e.textContent).join('')").then(t => t.replace(/[\s|•]+/g, ''));
+  const paperText = () => page.ev("[...document.querySelectorAll('.a4 h2 .e, .a4 .ct .e, .a4 h4, .a4 .r .e, .a4 .r .sp')].map(e => e.textContent).join('')").then(t => t.replace(/[\s|•]+/g, ''));
 
   // ---- 建议和虚线
   const page = await use(await chrome.open(url('main'))); const asked = []; page.on('Page.javascriptDialogOpening', ({ type }) => { asked.push(type); void page.send('Page.handleJavaScriptDialog', { accept: true }); }); await page.go('main'); await page.shot('1-start');
@@ -99,7 +104,7 @@ try {
   await page.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 }); await sleep(450); await page.send('Input.imeSetComposition', { text: 'nihao', selectionStart: 5, selectionEnd: 5 }); await sleep(450); await page.send('Input.insertText', { text: '你好' }); await sleep(100);
   [text, offset] = await page.where(); check('中文输入法：打到一半自动存过，上屏没有重复、光标在后面', text.slice(3, 7) === '插入你好' && !text.includes('ni') && offset === 7, text.slice(0, 12));
   await page.ev(`(() => { const d = new DataTransfer(); d.setData('text/plain', '第一行\\n  第二行'); d.setData('text/html', '<b>第一行</b><br><i>第二行</i>'); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`); await sleep(100);
-  check('粘贴带格式的多行文字：只留文字，并成一行', (await page.where())[0].includes('你好第一行 第二行') && !await page.ev("!!document.activeElement.querySelector('*')"));
+  check('粘贴带格式的多行文字：只留文字，并成一行', (await page.where())[0].includes('你好第一行 第二行') && !await page.ev("!!document.activeElement.querySelector(':not(b)')"));
   await page.key('z', 4); check('⌘Z 撤销', !(await page.lines()).some(l => l.includes('第一行'))); for (let n = 0; n < 12 && !(await page.lines()).includes(b); n++) await page.key('z', 4); check('一直撤销能回到最开始', (await page.lines()).includes(b)); await page.key('z', 12); check('⇧⌘Z 重做', !(await page.lines()).includes(b));
   const count = (await page.lines()).length; await page.point(c); await page.caret(4); await page.key('Enter'); let all = await page.lines(); check('句中回车分成两句，光标在下一句开头', all.length === count + 1 && all.includes(c.slice(0, 4)) && (await page.where()).join() === `${c.slice(4)},0`); await page.key('Backspace'); all = await page.lines(); check('句首退格并回去', all.includes(c) && (await page.where())[1] === 4);
   await page.caret(1e9); await page.key('Enter'); await page.type('新加的一句'); check('句尾回车加一句', (await page.lines()).includes('新加的一句')); await page.tool('新加的一句', '删除这一句'); check('删一句', !(await page.lines()).includes('新加的一句')); await page.click('撤销'); check('能撤销', (await page.lines()).includes('新加的一句'));
@@ -126,6 +131,11 @@ try {
   await until(() => calls > 0); await sleep(500); check('连点生成，只调用一次', calls === 1, `${calls} 次`); await page.shot('13-generating'); mode = 'fail'; release(); check('生成失败：说明原因', !!await until(async () => (await page.text()).includes('无法连接 Claude'), 60000)); await page.shot('14-failed');
   await page.go('none'); check('没有建议', (await page.text()).includes('暂无修改建议')); await page.shot('15-no-suggestions'); await page.go('old'); check('对不上的说几条', (await page.text()).includes('有 1 条建议与现在的资料不符')); await page.shot('16-hidden');
   await page.go('en'); await page.shot('17-en'); const en = await exported('导出 PDF'); writeFileSync(join(out, 'export.en.pdf'), en.bytes); check('英文：PDF 和纸面逐字一样', await read(en.bytes) === await paperText()); await sameLayout('英文', en.bytes);
+  // 英文项目的职位清空：鼠标移上去整段不跳（PDF 里没有这一行），点进这一段才提示
+  await page.ev("(() => { const e = [...document.querySelectorAll('.a4 .r.en .role')].at(-1); e.focus(); getSelection().selectAllChildren(e); })()"); await page.key('Backspace'); await page.ev('document.activeElement.blur()'); await sleep(200);
+  const row = "[...document.querySelectorAll('.a4 .r.en')].at(-1)"; const tall = () => page.ev(`${row}.getBoundingClientRect().height`); const bare = await tall(); const box = await page.ev(`(() => { const r = ${row}.getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()`);
+  await page.mouse('mouseMoved', box[0], box[1], 0); await sleep(150); const hovered = await tall(); await page.ev(`${row}.querySelector('.org').focus()`); await sleep(100); const editing = await tall();
+  check("英文职位空着：鼠标移上去不跳，点进这一段才提示", hovered === bare && editing > bare, `${bare} → ${hovered} → ${editing}`); await page.key('z', 4); await sleep(700);
 
   // ---- 只用键盘
   await page.go('old'); const reach = async (name) => { for (let n = 0; n < 160; n++) { if (await page.ev(`document.activeElement.textContent.trim() === ${JSON.stringify(name)} || document.activeElement.getAttribute('aria-label') === ${JSON.stringify(name)}`)) return true; await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); } return false; };
