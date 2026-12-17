@@ -78,7 +78,9 @@ describe.each(['v0.1', 'v0.2', 'v0.3-before-entries'])('%s 的旧数据', (name)
     const { profile, jobs } = await load(); const sources = citationSources(profile);
     for (const job of jobs.filter((one) => one.tailoring)) {
       const t = job.tailoring!; const base = tailoringBase(profile, t.lang, t); const rawText = raw.profile.resumes[t.lang]?.text ?? '';
-      const found = (text: string) => t.changes.filter((c) => text.includes(c.before)); expect(found(base.text)).toEqual(found(rawText));
+      // 原句在拼出来的简历和原文里找得到的，是同一批
+      const found = (text: string) => t.changes.filter((c) => text.includes(c.before));
+      expect(found(base.text)).toEqual(found(rawText));
       for (const { after } of t.changes) for (const c of after?.citations ?? []) {
         if (c.sourceId === `resume:${t.lang}` && rawText.includes(c.quote)) expect(foundCitations([c], sources)).toHaveLength(1);
       }

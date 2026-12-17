@@ -115,7 +115,7 @@ export const JOB_STEP_LABELS: Record<JobStep, string> = {
 };
 
 /**
- * 点没点「我要投」：collected = 只收了；applying = 点了「我要投」（或在管理页点了「改简历」），后面几步才能点。
+ * 点没点「我要投」：collected = 只收了；applying = 点了「我要投」（或在主页面点了「改简历」），后面几步才能点。
  * 'interviewing' 是第 3 轮之前的旧值，新代码不再写；在哪一组看 group（progress.ts 的 groupOf），不看 stage。
  */
 export type JobStage = 'collected' | 'applying' | 'interviewing';
@@ -318,11 +318,11 @@ export function decidedResumeText(resumeText: string, job: DecisionState): strin
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
 }
 
-// ---------- 第 3 轮：两边共用的写法（浮窗和管理页都调这些，别各写一份） ----------
+// ---------- 第 3 轮：两边共用的写法（浮窗和主页面都调这些，别各写一份） ----------
 
 /**
  * 生成（或重新生成）改动清单以后存进 job：换掉旧清单，新清单标 perChange（每条都还未决定）。
- * 第 3 轮挪到这里，给管理页的改简历页共用。
+ * 第 3 轮挪到这里，给主页面的改简历页共用。
  */
 export function withTailoring<P extends Job>(job: P, result: { tailoring: TailoringResult }): P {
   // 草稿是照旧建议改的，一起换掉（点之前说明过）；定稿不动
@@ -330,7 +330,7 @@ export function withTailoring<P extends Job>(job: P, result: { tailoring: Tailor
   return { ...rest as P, tailoring: { ...result.tailoring, perChange: true } };
 }
 
-/** 点了「我要投」（或在管理页点了「改简历」，2026-11-22 定）：解锁后面几步。已经点过的原样返回 */
+/** 点了「我要投」（或在主页面点了「改简历」，2026-11-22 定）：解锁后面几步。已经点过的原样返回 */
 export function withApplyStarted<P extends Pick<Job, 'stage' | 'progress'>>(job: P): P {
   if (job.stage !== 'collected') return job;
   return { ...job, stage: 'applying', progress: progressOf(job) };

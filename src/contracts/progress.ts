@@ -1,4 +1,4 @@
-// 「我的投递」：四组、换组、列表要用的计算，浮窗和管理页共用（2026-11-22 产品负责人定，docs/product.md 第 3、4 节）。
+// 「我的投递」：四组、换组、列表要用的计算，浮窗和主页面共用（2026-11-22 产品负责人定，docs/product.md 第 3、4 节）。
 // 两边都只调这里的函数，不自己算组别、计数、排序，免得两边对不上。
 import type { Lang } from './common';
 import { currentJobStep, progressOf, type Job, type JobStep } from './job';
@@ -144,10 +144,10 @@ export function sameCompanyCount(jobs: readonly Job[], job: Pick<Job, 'company'>
   return jobs.filter((p) => companyKey(p.company) === key).length;
 }
 
-// ---------- 管理页的网址（浮窗「打开主页面」等用） ----------
+// ---------- 主页面的网址（浮窗「打开主页面」等用） ----------
 
 /**
- * 管理页里的位置，写在网址 # 后面：
+ * 主页面里的位置，写在网址 # 后面：
  *   #board  看板（默认首页）
  *   #jobs  我的投递（全部）    #jobs/<group>  某一组    #job/<jobId>  某个岗位的详情
  *   #tailor/<jobId>  某个岗位的改简历整页（进去就算点了「我要投」，见 withApplyStarted）
@@ -155,7 +155,7 @@ export function sameCompanyCount(jobs: readonly Job[], job: Pick<Job, 'company'>
  *   #resume  #form  #thoughts  #deep  #key  #backup  我的资料和设置里的各页（#backup = 导出 / 导入备份，第 4 轮）
  *   #radar  新岗位（岗位雷达）    #radar/<新岗位 id>  直接打开那一个（v0.3）    #radar-settings  设置里的「新岗位设置」：查哪几家（v0.2 任务单 08）
  * 浮窗打开：browser.tabs.create({ url: browser.runtime.getURL('/manager.html') + managerHash(route) })。
- * 管理页已经开着时，hashchange 也要跟着切页。
+ * 主页面已经开着时，hashchange 也要跟着切页。
  */
 export type ManagerRoute =
   | { page: 'jobs'; group?: JobGroup }
@@ -182,7 +182,7 @@ export function managerHash(route: ManagerRoute): string {
   }
 }
 
-/** 读网址的 #（带不带 # 都行）。认不出来返回 null，管理页按自己的默认页打开 */
+/** 读网址的 #（带不带 # 都行）。认不出来返回 null，主页面按自己的默认页打开 */
 export function parseManagerHash(hash: string): ManagerRoute | null {
   const [page, rest, ...extra] = hash.replace(/^#/, '').split('/');
   if (extra.length) return null;
@@ -204,7 +204,7 @@ export function parseManagerHash(hash: string): ManagerRoute | null {
   return null;
 }
 
-/** 待投递的岗位停在哪一步时，列表上那句「进度」怎么说（2026-11-22 从管理页挪进来，浮窗和管理页说法一致） */
+/** 待投递的岗位停在哪一步时，列表上那句「进度」怎么说（2026-11-22 从主页面挪进来，浮窗和主页面说法一致） */
 export const JOB_STEP_STATUS: Record<JobStep, string> = {
   match: '未开始', tailor: '待改简历', go: '简历已修改', fill: '网申未完成', interview: '准备面试',
 };

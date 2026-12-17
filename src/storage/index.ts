@@ -16,7 +16,7 @@ export async function writeProfile(profile: Profile): Promise<void> {
   await storage.setItem(STORAGE_KEYS.profile, profile);
 }
 /**
- * 管理页改资料：读本机现在的 → 只把这一页改过的放上去 → 存，都在一把锁里，两个管理页同时改不会互相覆盖。返回存进去的那份。
+ * 主页面改资料：读本机现在的 → 只把这一页改过的放上去 → 存，都在一把锁里，两个主页面同时改不会互相覆盖。返回存进去的那份。
  * base 等排到了再取：连着打字时前一次还没存完，取早了会把它当成没存过
  */
 export const saveProfile = (base: () => Profile, mine: Profile) => withLock('profile', async () => {
@@ -45,7 +45,7 @@ export async function writeJobs(jobs: Job[]): Promise<void> {
   await storage.setItem(STORAGE_KEYS.packs, jobs);
 }
 export type UpdateJobs = (ids: readonly string[], update: (job: Job) => Job | null) => Promise<void>;
-/** 「读岗位 → 改 → 存」都在这把锁里做，浮窗和管理页同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
+/** 「读岗位 → 改 → 存」都在这把锁里做，浮窗和主页面同时存也不会互相覆盖。只有整份导入时直接用 writeJobs */
 export const withJobsLock = <T>(work: () => Promise<T>) => withLock('jobs', work);
 /** 改这几个岗位，以本机现在的为准；update 返回 null 就是删掉。换组、改完简历这些会自动记进进度记录 */
 export const updateJobs: UpdateJobs = (ids, update) => withJobsLock(async () => {
@@ -163,7 +163,7 @@ export function writeRestored(profile: Profile, jobs: Job[], radar?: RadarData, 
 }
 /**
  * 查询、打分从头到尾占着这把锁，导入新岗位数据时也要先拿到它：
- * 两个管理页不会同时查（重复花钱），查到一半也不会把刚导入的数据盖掉。
+ * 两个主页面不会同时查（重复花钱），查到一半也不会把刚导入的数据盖掉。
  */
 export const tryRadarRun = <T>(work: () => Promise<T>) => tryLock('radar-run', work);
 
@@ -171,7 +171,7 @@ export const tryRadarRun = <T>(work: () => Promise<T>) => tryLock('radar-run', w
 export function watchJobs(callback: (jobs: Job[]) => void): () => void {
   return watchLocal(STORAGE_KEYS.packs, value => callback(Array.isArray(value) ? value as Job[] : []));
 }
-/** 个人资料有变化时通知（另一个管理页改了）；整个删掉时不通知 */
+/** 个人资料有变化时通知（另一个主页面改了）；整个删掉时不通知 */
 export function watchProfile(callback: () => void): () => void {
   return watchLocal(STORAGE_KEYS.profile, value => { if (value) callback(); });
 }

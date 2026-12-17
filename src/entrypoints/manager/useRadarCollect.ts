@@ -1,5 +1,5 @@
 // 「新岗位」页的「收进来」（任务单 10）：岗位进「我的投递」的「待投递」，再生成完整的匹配度，和在网页上用浮窗收进来一样。
-// 状态放在管理页最外层：匹配度要生成几十秒，这中间切到别的页面再回来，还看得到在生成。
+// 状态放在主页面最外层：匹配度要生成几十秒，这中间切到别的页面再回来，还看得到在生成。
 import { useState } from 'react';
 import { sourceId, textLang, type Job, type RadarJob } from '../../contracts';
 import { collectedFrom } from '../../radar';

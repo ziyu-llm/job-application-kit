@@ -96,7 +96,7 @@ interface CompanyPack {
 - `Job.resumeDraft` 是草稿（纸上的每一行有固定的 `id`，建议对到行上）；第一次改动时才存，重新生成时删掉。`Job.finalResume` 是定稿，`fileId` 和 `Job.resumeFile.id` 相同才算数，用 `finalOf(job)` 判断。
 - 建议的决定以草稿为准，`withDraft` 同时写回 `tailoring.changes[].decision`，岗位详情还在读；填网申只看定稿。
 - **比较存回来的对象用 `stableText`**：`chrome.storage` 会把对象里的格子重新排序，直接比 `JSON.stringify` 会误以为别的页面改过。组件测试里的假存储不会重排，只有真插件里看得出来。
-- 照定稿填网申（任务单 19）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写和点框填都先过它。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
+- 照定稿填网申（任务单 19）在 `contracts/final-fields.ts`：`profileForFill` 把经历那几类换成从定稿纸面拆回来的，自动填写先过它。几格拼成一行时，`ResumeLine.parts` 记着各是什么，拆的时候只用来认断开的位置，填的值一定是纸上的原文。
 - 照原简历的写法（2026-12-17）：`composeResume` 先用 `styleOf` 从导入原文和各格的 `quote` 读出分隔符（`between`：同一行里两格之间、不含字母数字和括号、最多 3 个字）、课程的叫法（`labelBefore`）、获奖是不是带叫法写成一行、跟在哪一条后面。按段取一次，手动加的条目也照用。经历标题行的分隔符存在行的 `sep`（专业、学位之间的在 `join`）；并进别段的获奖行带 `of: 'award'`、`label`、`sep`，照定稿填网申时（`finalFields`）靠它们拆回一项一项。标题行写成字一律用 `entryText`（发给模型的简历、纸面找句子、PDF 都一样）。句首加粗的小标题只在排版时用 `leadOf` 判断，PDF（`resume.typ` 的 `row`）和纸面（`PaperSheet` 的 `<b>`）共用。
 - 经历标题行怎么摆（2026-12-17）：`styleOf` 里 `layoutOf` 看名称、职位、时间、地点（`location` 格）在原文的哪一行，存成行的 `layout`（`first`、`split`、`date`、`place`、`placeFirst`）；职位要在名称的下一行、而且那行不是要点，才算另起一行。`entryRows` 把它换成「左边一两行、右边每行放什么」，`typstDoc`、`PaperSheet`（`.lf` `.lf2` `.rt`）、`entryText` 都照它，所以纸面和 PDF 一样（try-tailor 的「经历标题行每一格」逐格量）。没有 `layout` 的照以前排。段标题用 `titlesOf`：每个字段上面最近的段标题（`SECTION_TITLE`）都一样，而且那个标题下最先出现的是这一段。段标题不进 `paperBasis` 的指纹。
 - 识别后补漏（2026-12-17）：`splitFields` 最后调 `attachLeftovers`，把紧跟在一段经历下面、带圆点、一个字都没进字段的整行接到这段的描述（教育是补充说明）。同一份简历识别两次，模型有一次把项目要点全漏了，这样不靠模型每次都对。
@@ -122,7 +122,7 @@ interface CompanyPack {
 **自动填写（v0.3）**：浮窗指挥，网页只干活。填到哪一步按标签页记在 `storage.session`（`storage/fill-tabs.ts`），浮窗重新加载后接得上。`entrypoints/overlay/autofill.ts` 一轮一轮地做：扫一遍网页（`SCAN_FORM`）→ 判断哪些拿得准（`contracts/autofill.ts`，不碰网页，好测）→ 要加段就点一次「添加」重新扫（`ADD_ENTRY`）→ 逐格填（`AUTOFILL_FIELD`）。写入和点按钮在 `src/page/autofill.ts`。踩过的坑：
 - **上传简历**（2026-12-13）：文件内容按 id 单独存（`local:resumeFile:<id>`，base64），资料和岗位里只记文件名，因为浮窗每秒都要读一遍资料。换掉、删掉时在 `storage/index.ts` 里一起清。上传框多半是藏起来的，标题也常常只写「Attach」，所以从它往外一层层找最近的文字（`resumeSlot`）。怎样算传上了：文件名显示出来，或文件留在框里。Greenhouse 上传时会先把框换成进度条，框没了不等于传完。Ashby 一选好就显示文件名，之后上传失败我们看不出来。
 - **翻页不能靠网址认**（2026-12-13）：Workday 点 Save and Continue 后网址一个字都不变。`entrypoints/overlay/form-watch.ts` 在浮窗开着时每秒扫一遍所有 frame（一张真实 Workday 表上 4–18 毫秒），和填完那一刻比：冒出新的能填的框，或原来的框走了一大半，就算新的一页。新页加载时框会先空一两秒，所以 2.5 秒没再变才说「没有可自动填写的框」。
-- **标题要整个对得上**，不用点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
+- **标题要整个对得上**，不用 v0.2 点框填那套「包含关键词就算」：「Other Website」会被当成个人网站。
 - **网页没有焦点时 `input.focus()` 不发事件**，网站自己画的下拉框不展开，要自己补发 `focusin`。
 - **城市下拉框会有重名**：Greenhouse 搜 Shanghai 会同时出中国的和美国北卡的。中国大城市只在中国的选项里找；资料写了州、省、国家的要都对得上；还是不唯一就留空。选项显示「Loading」时最多等 8 秒。
 - **Workday 的下拉框**（2026-12-13 在真实 Workday 表上实测）：
@@ -180,7 +180,7 @@ interface CompanyPack {
 | `npm test` / `npm run compile` | 单跑测试 / 类型检查。提交前的 hook 会跑这两个 |
 | `npm run zip` | 打出给用户下载的安装包 `.output/job-application-kit-<版本号>-chrome.zip`。版本号在 `package.json` 里改 |
 | `npm run shot -- manager.html#jobs` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
-| `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题和点框填框（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
+| `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
 | `npm run try-tailor` / `try-final` / `try-profile` / `try-pdf` | 在真插件里走一遍改简历 / 照定稿填网申 / 我的资料 / 简历排 PDF，断网，不花钱，逐条写过不过。除了 `try-pdf` 都能加 `--light` 看浅色 |
 | `npm run try-upgrade` | 从 v0.2 覆盖升级：装 `.output/job-application-kit-0.2.0-chrome`、灌虚构数据，原地换成新版（和点 ↻ 一样），核对数据没变、权限、点图标开浮窗。要关掉沙箱 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |

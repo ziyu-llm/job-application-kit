@@ -1,5 +1,5 @@
 // 第 3 轮交接单（2026-11-22 产品负责人定，docs/product.md 第 3、4、5 节）：
-// 「我的投递」四组（自动往前走、手动换组、旧数据怎么读）、列表计算、管理页网址、
+// 「我的投递」四组（自动往前走、手动换组、旧数据怎么读）、列表计算、主页面网址、
 // 每条改动的决定（采用 / 不采用 / 自己改，旧清单的读法）、完整文本只套用采用的。
 // 简历内容全部虚构。
 import { describe, expect, it } from 'vitest';
@@ -126,7 +126,7 @@ describe('列表', () => {
   });
 });
 
-describe('管理页网址', () => {
+describe('主页面网址', () => {
   it.each([
     [{ page: 'jobs' } as const, '#jobs'],
     [{ page: 'jobs', group: 'ended' } as const, '#jobs/ended'],
@@ -215,7 +215,7 @@ describe('新清单：每条自己定', () => {
   });
 });
 
-describe('管理页点「改简历」= 点了「我要投」', () => {
+describe('主页面点「改简历」= 点了「我要投」', () => {
   it('collected → applying；已经点过的原样返回', () => {
     expect(withApplyStarted(job()).stage).toBe('applying');
     expect(withApplyStarted(job()).progress).toEqual({ resume: 'todo' });

@@ -7,7 +7,7 @@
 //
 //   页面     插件里的页面和 #地址，例如 manager.html#jobs、manager.html#backup、manager.html#jobs@400
 //            宽度默认 1280；想截窄的写 @宽度，例如 @400
-//   --seed <文件>   灌进去的数据，格式就是管理页「设置 → 备份」导出的备份文件。
+//   --seed <文件>   灌进去的数据，格式就是主页面「设置 → 备份」导出的备份文件。
 //                  不给就用虚构数据（scripts/shot/make-seed.ts 现生成：虚构人物 + fixtures 里的岗位）
 //   --out <目录>    截图放哪，默认 private/shot/
 //   --height <像素> 窗口高度，默认 900

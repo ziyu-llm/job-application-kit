@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
-describe('管理页交互', () => {
+describe('主页面交互', () => {
   it('检查 key 格式，保存后清空密码框并只展示掩码，重载也不回显', async () => {
     await mount('API key'); await click('保存 key');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('格式不正确');

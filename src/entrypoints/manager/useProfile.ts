@@ -11,7 +11,7 @@ export function useProfile({ onEdit, onError }: { /** 开始存一次修改 */ o
   const synced = useRef<Profile>(undefined);
   /** 正在存的次数：自己还在存的时候，收到的变化是自己前一次存的，不能拿来盖掉刚打的字 */
   const saving = useRef(0);
-  // 另一个管理页改了资料，这边跟着显示新的
+  // 另一个主页面改了资料，这边跟着显示新的
   // 收到通知后重新读一次，不用通知里带的那份：它可能是自己前一次存的，晚到了
   useEffect(() => watchProfile(() => {
     const version = saveVersion.current;

@@ -1,4 +1,4 @@
-// engine 对外提供的函数（实现在 src/engine/，后台和管理页调用）。第 1 轮三个，第 2 轮加两个（我要投），第 4 轮加一个（面试准备包）。
+// engine 对外提供的函数（实现在 src/engine/，后台和主页面调用）。第 1 轮三个，第 2 轮加两个（我要投），第 4 轮加一个（面试准备包）。
 // engine 的测试用假的模型响应，不调用真实 API。
 import type { Lang } from './common';
 import type { AnswerLimit, OpenAnswer, TailoringResult } from './job';
@@ -9,7 +9,7 @@ import type { RadarScoreInput, RadarBatchResult } from './radar';
 import type { Source } from './source';
 
 export interface EngineOptions {
-  /** 用户在管理页填的 key，由 ui 从存储里取出来传进来；engine 不自己读存储 */
+  /** 用户在主页面填的 key，由 ui 从存储里取出来传进来；engine 不自己读存储 */
   apiKey: string;
 }
 

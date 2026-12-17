@@ -60,7 +60,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   const [busyLang, setBusyLang] = useState<Lang>();
   const { profile, change, load } = useProfile({ onEdit: clearNotices, onError: setError });
   const appliedHash = useRef(window.location.hash);
-  // 雷达数据单独读，不挡着个人资料和其他页面；另一个管理页改了（不感兴趣、查询），这边也跟着变
+  // 雷达数据单独读，不挡着个人资料和其他页面；另一个主页面改了（不感兴趣、查询），这边也跟着变
   useEffect(() => {
     let active = true; let changed = false;
     const stop = watchRadar(next => { changed = true; if (active) setRadar(next); });

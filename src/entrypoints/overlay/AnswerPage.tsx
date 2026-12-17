@@ -1,4 +1,4 @@
-// 一道开放题：生成、修改、复制、填入网页。照原型 app.html 的 ?p=side&pg2=fill&foc=1
+// 一道开放题：生成、修改、填入网页。照原型 app.html 的 ?p=side&pg2=fill&foc=1
 import { useEffect, useRef, useState } from 'react';
 import { countByUnit, limitOverBy, openAnswerAsk, openAnswerBlanks, openAnswerBlocked, openAnswerText, suggestFill, type AnswerAsk, type AnswerLimit, type FocusedField, type Job, type JobPageRead, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { updateJobs } from '../../storage';

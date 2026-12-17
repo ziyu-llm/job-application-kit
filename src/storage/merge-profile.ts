@@ -45,7 +45,7 @@ function followMoves(base: Profile, mine: Profile, latest: Profile): [ProfileFie
 }
 
 /**
- * 两个管理页同时改资料：base = 这一页上次和本机一样时的资料，mine = 这一页改完的，latest = 本机现在的。
+ * 两个主页面同时改资料：base = 这一页上次和本机一样时的资料，mine = 这一页改完的，latest = 本机现在的。
  * 只把这一页改过的地方放到本机现在的资料上；同一项两边都改了，以后存的为准。一份简历、一项内容都不拆开拼。
  */
 export function mergeProfile(base: Profile, mine: Profile, latest: Profile): Profile {

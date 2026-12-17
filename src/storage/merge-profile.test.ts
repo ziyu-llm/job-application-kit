@@ -5,7 +5,7 @@ import { mergeProfile } from './merge-profile';
 
 const thought = (id: string, text: string) => ({ id, lang: 'zh' as const, topic: 'strength' as const, title: '', text });
 
-describe('两个管理页同时改个人资料', () => {
+describe('两个主页面同时改个人资料', () => {
   it('各改一处：两处都留下', () => {
     const base: Profile = { ...eng, formInfo: { gender: '女' } };
     const mine: Profile = { ...base, formInfo: { gender: '女', hukou: '虚构市' }, fields: base.fields.map((f, i) => (i === 0 ? { ...f, value: '这边改的' } : f)) };

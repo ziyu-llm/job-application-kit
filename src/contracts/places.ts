@@ -1,6 +1,6 @@
-// 自动填写用的地点、区号、来源对照表。管理页的下拉选项也从这里来，存的是中文，填进英文表时换成对应的英文。
+// 自动填写用的地点、区号、来源对照表。主页面的下拉选项也从这里来，存的是中文，填进英文表时换成对应的英文。
 
-/** 国家和地区：第一个是管理页上显示的，后面是网申表里见过的写法 */
+/** 国家和地区：第一个是主页面上显示的，后面是网申表里见过的写法 */
 const COUNTRIES: readonly (readonly [label: string, dial: string, ...names: string[]])[] = [
   ['中国大陆', '86', '中国', 'china', 'mainland china', 'china mainland', "people's republic of china", 'prc', 'cn', 'chn', "people's republic of china"],
   ['中国香港', '852', '香港', 'hong kong', 'hong kong sar', 'hong kong sar china', 'hong kong, china', 'china, hong kong'],
@@ -21,7 +21,7 @@ const COUNTRIES: readonly (readonly [label: string, dial: string, ...names: stri
 ];
 export const COUNTRY_OPTIONS: readonly string[] = COUNTRIES.map(([label]) => label);
 const tidy = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim();
-/** 认出是哪个国家，返回管理页上的写法；认不出返回 null */
+/** 认出是哪个国家，返回主页面上的写法；认不出返回 null */
 export function countryOf(text: string): string | null {
   const t = tidy(text);
   return COUNTRIES.find(([label, , ...names]) => label === t || names.includes(t))?.[0] ?? null;

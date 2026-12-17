@@ -215,7 +215,7 @@ describe('不感兴趣', () => {
     expect(titles()).not.toContain('Fixture tech-new');
   });
 
-  it('另一个管理页点了不感兴趣：这一页也跟着少掉', async () => {
+  it('另一个主页面点了不感兴趣：这一页也跟着少掉', async () => {
     await render();
     expect(titles()).toContain('Fixture tech-new');
     await act(async () => { await writeRadar({ ...data(), dismissed: ['NVIDIA:tech-new'] }); });

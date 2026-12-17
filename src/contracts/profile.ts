@@ -59,7 +59,7 @@ export interface ProfileField {
    */
   confirmed?: boolean;
   /**
-   * 用户在管理页上改过 value 才为 true。
+   * 用户在主页面上改过 value 才为 true。
    * 改过的 value 可以不在简历原文里：出处就是用户本人；quote 保留拆字段时的原文片段。
    * 重新识别简历时不带这个标记。
    */
@@ -126,7 +126,7 @@ export interface DeepNote {
  * 简历里通常没有、但网申表常问的字段。全部由用户本人填，AI 不猜、不拆、不改。
  * 不存身份证号；外企部分只要 LinkedIn（工作许可、签证担保不要）。
  * expectedRole、acceptTransfer、language、languageLevel（v0.3，2026-12-13 加）：中文网申常问。
- * 值不分中英文，只存一份；顺序就是管理页上的顺序。
+ * 值不分中英文，只存一份；顺序就是主页面上的顺序。
  * country 到 postalCode（v0.3 自动填写加）：Workday 这类表每次都问，填一次以后自动带上。
  * 从哪里得知岗位、以前在不在这家公司、有没有亲友在这家公司：每个岗位答案不同，不存（2026-12-16 产品负责人定）。以前存过的值留在数据里，不再使用。
  * firstName / lastName（第 2 轮反馈加）：英文表单的名和姓。没填时点框填会从英文简历姓名按空格拆一份给用户核对。

@@ -1,4 +1,4 @@
-// 第 4 轮交接单（2026-11-23 产品负责人点头）：阶段 ③ 拿到面试——收面经、面试准备包的读写、管理页 #prep 网址、导出 / 导入备份。
+// 第 4 轮交接单（2026-11-23 产品负责人点头）：阶段 ③ 拿到面试——收面经、面试准备包的读写、主页面 #prep 网址、导出 / 导入备份。
 // 这里只测 contracts 里的纯函数（不调模型）。engine 生成准备包的规则在 tests/acceptance/interview-pack.test.ts。
 // 简历、公司、面经全部虚构。
 import { describe, expect, it } from 'vitest';
@@ -279,7 +279,7 @@ describe('准备包存进岗位、读出来', () => {
   });
 });
 
-describe('管理页网址：面试准备整页、备份页', () => {
+describe('主页面网址：面试准备整页、备份页', () => {
   it('#backup', () => {
     expect(managerHash({ page: 'backup' })).toBe('#backup');
     expect(parseManagerHash('#backup')).toEqual({ page: 'backup' });
