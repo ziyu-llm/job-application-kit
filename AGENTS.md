@@ -36,6 +36,7 @@
 - **改了「改简历」**：真插件里走一遍采用、打字、两个页面同时改、预览、导出，每种状态截图，不花钱。`npm run try-tailor`。
 - **改了定稿怎么用到填网申**：真插件里存两份定稿、改资料、两张表同时填，核对附件和经历。`npm run try-final`；真实网申表加 `npm run try-fill -- --final <网址>`。
 - **改了简历 PDF 的版式、字体、编译器**：真插件里断网生成，读回来核对、计时、量安装包。`npm run try-pdf`。
+- **改了识别或简历模板，想看对真实简历的效果**：拿公开简历走一遍识别和导出，原件和导出的并排看。每份 PDF 放一个文件夹（`in.pdf`），`LIVE=1 DIR=<文件夹> npx vitest run tests/acceptance/public-resumes-live.test.ts`，每份调 1 次模型，识别结果缓存在 `fields.json`。
 - **简历读出来不对**：先在真文件上看读取结果和每块字的位置，再改代码、做虚构测试简历。`npm run read-resume -- <文件>`。
 - **提交被隐私检查拦下**：看拦的原因。`scripts/privacy-check.py`。
 
