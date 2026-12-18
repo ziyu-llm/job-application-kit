@@ -43,7 +43,7 @@ beforeEach(async () => {
   await writeProfile(eng);
   await writeRadar(data());
   engine = {
-    buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), splitFields: vi.fn(), scoreRadarBatch: vi.fn(),
+    buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(), tidyResume: vi.fn(), splitFields: vi.fn(), scoreRadarBatch: vi.fn(),
     buildMatch: vi.fn<EngineApi['buildMatch']>(async ({ jd }) => ({ company: '模型写的公司', role: '模型写的岗位', summary: matchFixture({ jdSourceId: jd.id }) })),
   };
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);

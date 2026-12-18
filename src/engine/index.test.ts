@@ -3,6 +3,7 @@ import { fieldExtractionSchema, matchOutputSchema, profileToSources, type Profil
   MATCH_DIMENSIONS, MATCH_RUBRIC, NoResumeError, NO_RESUME_MESSAGE } from '../contracts';
 import { algo } from '../../tests/fixtures/personas/algo';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
+import { NO_DIGITS_WARNING } from './resume';
 import { createEngine } from './index';
 import type { ModelRequest, ModelResponse } from './model';
 
@@ -91,6 +92,26 @@ describe('splitFields', () => {
   it('格式错误的输出返回可读错误', async () => {
     const { engine } = engineWith({ fields: null });
     await expect(engine.splitFields(algo.resumes.zh!)).rejects.toThrow('简历内容格式不正确');
+  });
+});
+
+describe('tidyResume：对照页面整理', () => {
+  const pdf = { lang: 'en' as const, text: 'Lin Qiao\nENVELOPE lin.qiao@example.com\n- Moved nine scheduled notebooks to a tested pipeline so that a failed run pages the on-call analyst', origin: 'pdf' as const, warnings: [], importedAt: '2026-12-17T00:00:00.000Z' };
+  const model = vi.fn(async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ lines: [{ from: [1], text: 'Lin Qiao', right: '' }, { from: [2], text: 'lin.qiao@example.com', right: '' }, { from: [3], text: '- Moved nine scheduled notebooks to a tested pipeline so that a failed run pages the on-call analyst', right: '' }], dropped: [] }) }] }));
+  const page = { mediaType: 'image/jpeg' as const, data: 'AAAA' };
+  it('PDF：画出每页图片，调 1 次模型，用核对过的行', async () => {
+    model.mockClear();
+    const out = await createEngine({ apiKey: '' }, { model, renderPages: async () => [page] }).tidyResume({ resume: pdf, data: new ArrayBuffer(0) });
+    expect(out).toMatchObject({ text: pdf.text.replace('ENVELOPE ', ''), read: pdf.text }); expect(model).toHaveBeenCalledTimes(1);
+  });
+  it('Word、粘贴的、页面画不出来的、数字读不出来的：原样返回，不调模型', async () => {
+    model.mockClear();
+    const noDigits = { ...pdf, warnings: [NO_DIGITS_WARNING] };
+    expect(await createEngine({ apiKey: '' }, { model, renderPages: async () => [page] }).tidyResume({ resume: noDigits, data: new ArrayBuffer(0) })).toBe(noDigits);
+    const docx = { ...pdf, origin: 'docx' as const };
+    expect(await createEngine({ apiKey: '' }, { model, renderPages: async () => [page] }).tidyResume({ resume: docx, data: new ArrayBuffer(0) })).toBe(docx);
+    expect(await createEngine({ apiKey: '' }, { model, renderPages: async () => { throw new Error('没有 canvas'); } }).tidyResume({ resume: pdf, data: new ArrayBuffer(0) })).toBe(pdf);
+    expect(model).not.toHaveBeenCalled();
   });
 });
 

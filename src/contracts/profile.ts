@@ -22,6 +22,11 @@ export interface ResumeDoc {
    * 和 text 的非空行按先后一一对应。粘贴的、任务单 21 以前导入的没有，排版时照旧靠认出来的格子推断
    */
   marks?: LineMark[];
+  /**
+   * 程序从 PDF 读出来、还没对照页面整理过的原文（任务单 22）。有这一项 = text 是整理过的。
+   * 再传同一份文件时拿它比，一样就不再调模型
+   */
+  read?: string;
 }
 /** 原文一行在原件上怎么摆。right 是这一行末尾靠右对齐的那一截原字；bold 是加粗的几段原字，按先后 */
 export interface LineMark { right?: string; bold?: string[] }

@@ -150,6 +150,13 @@ try {
   check('照原简历摆：PDF 和纸面逐字一样', await read(lay.bytes) === await paperText()); await sameLayout('照原简历摆', lay.bytes); await sameHeads('照原简历摆', lay.bytes);
   await page.go('layoutzh'); await page.shot('17c-layout-zh'); const layZh = await exported('导出 PDF'); writeFileSync(join(out, 'export.layout-zh.pdf'), layZh.bytes);
   check('照原简历摆（中文）：PDF 和纸面逐字一样', await read(layZh.bytes) === await paperText()); await sameLayout('照原简历摆（中文）', layZh.bytes); await sameHeads('照原简历摆（中文）', layZh.bytes);
+  // 任务单 22：没认成经历标题的行，原件上靠右的时间也放最右边；纸面和 PDF 的右端差不超过 0.5pt、基线差不超过 1pt
+  { const pdf = await (await getDocument({ data: new Uint8Array(layZh.bytes), verbosity: 0 }).promise).getPage(1); const H = pdf.view[3];
+    const hit = (await pdf.getTextContent()).items.filter(i => i.str.includes('2024.06')).map(i => ({ y: H - i.transform[5], end: i.transform[4] + i.width }))[0];
+    const got = await page.ev("(() => { const a = document.querySelector('.a4').getBoundingClientRect(); const k = a.width / 595.28; const e = document.querySelector('.a4 .tx .tail'); if (!e) return null; const m = document.createElement('span'); m.style.cssText = 'display:inline-block;width:0;height:0'; e.prepend(m); const b = m.getBoundingClientRect(); m.remove(); const r = e.getBoundingClientRect(); const edge = document.querySelector('.a4 h4').getBoundingClientRect(); return { text: e.textContent, y: (b.bottom - a.top) / k, end: (r.right - a.left) / k, edge: (edge.right - a.left) / k, whole: e.closest('.tx').textContent }; })()");
+    check('普通行靠右的那一截：纸面和 PDF 都贴着右边，位置一样', !!hit && !!got && got.text === '2023.03 – 2024.06' && got.whole === '校广播站编辑部 2023.03 – 2024.06' && Math.abs(got.end - got.edge) <= 0.5 && Math.abs(hit.end - got.end) <= 0.5 && Math.abs(hit.y - got.y) <= 1, hit && got ? `右端 PDF ${hit.end.toFixed(1)} 纸面 ${got.end.toFixed(1)}，基线 PDF ${hit.y.toFixed(1)} 纸面 ${got.y.toFixed(1)}` : '没找到');
+    await page.ev("document.querySelector('.a4 .tx .tail').closest('.tx').focus()"); await page.caret(3); await page.type('新'); await sleep(300);
+    check('改左边的字，右边那一截还在右边；改掉末尾就照平常排', await page.ev("document.querySelector('.a4 .tx .tail')?.textContent") === '2023.03 – 2024.06' && (await page.lines()).includes('校广播新站编辑部 2023.03 – 2024.06')); await page.key('z', 4); await sleep(300); }
   await page.go('en');
   // 英文项目的职位清空：鼠标移上去整段不跳、不出提示（PDF 里没有这一格），点进这一段才出「职位或专业」的提示。
   // 原简历名称和职位同一行，所以提示也在同一行，不多占一行

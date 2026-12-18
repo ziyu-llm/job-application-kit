@@ -5,7 +5,9 @@ import type { EngineApi, LineMark, ResumeDoc } from '../contracts';
 import { foldCjkRadicals } from '../honesty';
 import { docxHtmlToLines } from './docx-text';
 import { boldOfItems, drawnChars } from './pdf-bold';
+import type { PageImage } from './model';
 import { reflowPdfPageMarked, type MarkedLine } from './pdf-reflow';
+import { TIDY_MAX_PAGES } from './tidy';
 
 // Vite emits this worker as an extension asset; no CDN or remote script is used.
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -18,7 +20,8 @@ export const pdfWarnings = (text: string): string[] => [PDF_WARNING, ...(/[0-9�
 const SCANNED_ERROR = '这个文件里几乎没有文字，可能是扫描件，请上传 Word 或直接粘贴文字';
 const DOCX_STYLE_NOTICE = /^(?:Unrecognised (?:paragraph|run) style:|An unrecognised element was ignored:)/iu;
 
-async function extractPdf(data: ArrayBuffer): Promise<MarkedLine[]> {
+/** 开一份 PDF，用完关掉（连同 worker） */
+async function withPdf<T>(data: ArrayBuffer, use: (document: Awaited<ReturnType<typeof getDocument>['promise']>) => Promise<T>): Promise<T> {
   // PDF.js treats non-HTTP extension origins as cross-origin and would create
   // a blob wrapper. An explicit local module worker avoids that MV3 CSP issue.
   const port = typeof Worker === 'undefined' ? undefined : new Worker(pdfWorkerUrl, { type: 'module' });
@@ -27,7 +30,19 @@ async function extractPdf(data: ArrayBuffer): Promise<MarkedLine[]> {
   // fontExtraProperties：要字体的名字，认粗体（任务单 21）
   const task = getDocument({ data: new Uint8Array(data.slice(0)), worker, fontExtraProperties: true });
   try {
-    const document = await task.promise;
+    return await use(await task.promise);
+  } finally {
+    try {
+      await task.destroy();
+    } finally {
+      worker?.destroy();
+      port?.terminate();
+    }
+  }
+}
+
+function extractPdf(data: ArrayBuffer): Promise<MarkedLine[]> {
+  return withPdf(data, async (document) => {
     const lines: MarkedLine[] = [];
     for (let number = 1; number <= document.numPages; number++) {
       const page = await document.getPage(number);
@@ -48,14 +63,34 @@ async function extractPdf(data: ArrayBuffer): Promise<MarkedLine[]> {
       }
     }
     return lines;
-  } finally {
-    try {
-      await task.destroy();
-    } finally {
-      worker?.destroy();
-      port?.terminate();
+  });
+}
+
+/** 一页图片长边多少像素：够模型看清哪些字在一行、哪些靠右，再大只是多花钱 */
+const PAGE_LONG_EDGE = 1568;
+/**
+ * 把 PDF 每一页画成图片，给模型对照页面整理用（任务单 22）。只在浏览器里能用（要 canvas）。
+ * 页数超过 TIDY_MAX_PAGES 的不画，返回空。
+ */
+export function renderPdfPages(data: ArrayBuffer): Promise<PageImage[]> {
+  return withPdf(data, async (document) => {
+    if (document.numPages > TIDY_MAX_PAGES) return [];
+    const pages: PageImage[] = [];
+    for (let number = 1; number <= document.numPages; number++) {
+      const page = await document.getPage(number);
+      try {
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: PAGE_LONG_EDGE / Math.max(base.width, base.height) });
+        const canvas = globalThis.document.createElement('canvas');
+        canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+        await page.render({ canvas, viewport, background: '#fff' }).promise;
+        pages.push({ mediaType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.85).split(',')[1]! });
+      } finally {
+        page.cleanup();
+      }
     }
-  }
+    return pages;
+  });
 }
 
 export const extractResumeText: EngineApi['extractResumeText'] = async ({ data, fileName, lang }) => {

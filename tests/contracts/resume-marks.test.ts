@@ -1,7 +1,8 @@
 // 位置和加粗照原简历读（任务单 21）：导入时记下每行靠右的那一截、加粗的字，排版直接用，不再靠认出来的格子倒推。
 // 原文是虚构的，每句都是新写的。
 import { describe, expect, it } from 'vitest';
-import { boldSpans, entryBold, entryRows, layoutResume, profileForFill, startDraft, type Job, type LineMark, type Profile } from '../../src/contracts';
+import { boldSpans, entryBold, entryRows, layoutResume, profileForFill, resumeOf, rightCut, startDraft, type Job, type LineMark, type Profile } from '../../src/contracts';
+import { typstDoc } from '../../src/resume-pdf/doc';
 import { f, profileOf } from '../fixtures/layout-en';
 
 const TEXT = [
@@ -130,4 +131,55 @@ it('职位在上、公司在下：时间跟着职位那一行，地点跟着公�
   const p: Profile = { ...p0, resumes: { en: { ...p0.resumes.en!, marks: [{}, {}, { right: 'June 2024 – Present' }, { right: 'Elk Falls, OR' }, {}] } } };
   const head = heads(p)[0]!;
   expect(entryRows(head as never, 'en')).toMatchObject({ first: 'role', split: true, right: [['date'], ['place']] });
+});
+
+describe('地点写在公司名里面的，不拆出来放右边（2026-12-17，公开简历「成都某某有限公司」被拆成「某某有限公司 ⟶ 成都」）', () => {
+  const text = ['葛青禾', '工作经历', '宁波潮屿物流科技有限公司', '职位：数据分析实习生', '- 每周核对三个仓的出入库流水', '汐岸（厦门）软件有限公司', '职位：测试实习生', '- 给结算模块补了四十条回归用例', '澜溪数据 杭州', '职位：运营实习生', '- 整理商家工单的分类口径'].join('\n');
+  const rows = text.split('\n');
+  const profile = profileOf('zh', text, [
+    f('zh', 'basic', 0, 'name', '葛青禾'),
+    f('zh', 'experience', 0, 'company', rows[2]!), f('zh', 'experience', 0, 'location', '宁波', rows[2]), f('zh', 'experience', 0, 'title', '数据分析实习生', rows[3]), f('zh', 'experience', 0, 'description', rows[4]!),
+    f('zh', 'experience', 1, 'company', rows[5]!), f('zh', 'experience', 1, 'location', '厦门', rows[5]), f('zh', 'experience', 1, 'title', '测试实习生', rows[6]), f('zh', 'experience', 1, 'description', rows[7]!),
+    f('zh', 'experience', 2, 'company', '澜溪数据', rows[8]), f('zh', 'experience', 2, 'location', '杭州', rows[8]), f('zh', 'experience', 2, 'title', '运营实习生', rows[9]), f('zh', 'experience', 2, 'description', rows[10]!),
+  ]);
+  it('紧贴着名称的字、括号里的地点留在名称里；隔着空格单独写的地点照旧放右边', () => {
+    const got = layoutResume(profile, 'zh')!.sections.flatMap((s) => s.items).filter((x) => x.kind === 'entry');
+    expect(got.map((x) => [x.org, x.place])).toEqual([['宁波潮屿物流科技有限公司', undefined], ['汐岸（厦门）软件有限公司', undefined], ['澜溪数据', '杭州']]);
+  });
+});
+
+describe('没认成经历标题的行，原件上靠右的那一截也照样放右边（任务单 22：同一份简历两次识别不一样，不该影响左右位置）', () => {
+  const text = ['葛青禾', '教育背景', '北岸理工大学 统计学 本科', '校园经历', '校广播站编辑部 2023.03 – 2024.06', '- 每周编两期午间节目的稿子', '证书', '普通话二级甲等 2024.05'].join('\n');
+  const base = profileOf('zh', text, [f('zh', 'basic', 0, 'name', '葛青禾'), f('zh', 'education', 0, 'school', '北岸理工大学', '北岸理工大学 统计学 本科'), f('zh', 'education', 0, 'major', '统计学', '北岸理工大学 统计学 本科'), f('zh', 'education', 0, 'degree', '本科', '北岸理工大学 统计学 本科')]);
+  const profile: Profile = { ...base, resumes: { zh: { ...base.resumes.zh!, marks: [{}, {}, {}, {}, { right: '2023.03 – 2024.06' }, {}, {}, { right: '2024.05' }] } } };
+  const lines = () => layoutResume(profile, 'zh')!.sections.flatMap((s) => s.items);
+  it('普通行记下靠右的那一截，字照旧是整行', () => {
+    expect(lines().flatMap((x) => (x.kind === 'entry' ? [] : [[x.text, x.right]]))).toEqual([['校广播站编辑部 2023.03 – 2024.06', '2023.03 – 2024.06'], ['每周编两期午间节目的稿子', undefined], ['普通话二级甲等 2024.05', '2024.05']]);
+  });
+  it('rightCut：末尾还是那一截才算；改掉了、左边没字了就照平常排', () => {
+    expect(rightCut('校广播站编辑部 2023.03 – 2024.06', '2023.03 – 2024.06')).toBe(8);
+    expect(rightCut('校广播站编辑部 2023.03 – 2025.01', '2023.03 – 2024.06')).toBe(-1);
+    expect(rightCut('2023.03 – 2024.06', '2023.03 – 2024.06')).toBe(-1);
+    expect(rightCut('校广播站编辑部', undefined)).toBe(-1);
+  });
+  it('导出的 PDF：左边的字和靠右的那一截分开给排版，加粗各算各的', () => {
+    const marked: Profile = { ...profile, resumes: { zh: { ...profile.resumes.zh!, marks: [{}, {}, {}, {}, { right: '2023.03 – 2024.06', bold: ['校广播站编辑部'] }, {}, {}, { right: '2024.05' }] } } };
+    const row = typstDoc(resumeOf(marked, 'zh')).sections[1]!.items[0]!;
+    expect(row).toMatchObject({ kind: 'text', segs: [{ bold: true }], tail: [{ bold: false }] });
+    expect(JSON.stringify(row)).toContain('2024.06');
+    expect(typstDoc(resumeOf(marked, 'zh')).sections[1]!.items[1]).toMatchObject({ tail: [] });
+  });
+});
+
+describe('时间旁边的字不是地点、下一行靠右的才是地点：两截都留着（2026-12-17，公开简历里「中国昆山」没印出来）', () => {
+  const rows = ['葛青禾', '教育背景', '北岸理工大学 20**（预计毕业）', '理学学士：统计学 宁波', '- 绩点 3.6/4.0'];
+  const base = profileOf('zh', rows.join('\n'), [
+    f('zh', 'basic', 0, 'name', '葛青禾'), f('zh', 'education', 0, 'school', '北岸理工大学', rows[2]), f('zh', 'education', 0, 'end', '20**', rows[2]),
+    f('zh', 'education', 0, 'degree', '理学学士', rows[3]), f('zh', 'education', 0, 'major', '统计学', rows[3]), f('zh', 'education', 0, 'location', '宁波', rows[3]), f('zh', 'education', 0, 'note', rows[4]!),
+  ]);
+  const profile: Profile = { ...base, resumes: { zh: { ...base.resumes.zh!, marks: [{}, {}, { right: '20**（预计毕业）' }, { right: '宁波' }, {}] } } };
+  it('「（预计毕业）」算回时间，地点用下一行的', () => {
+    const [school] = layoutResume(profile, 'zh')!.sections.flatMap((s) => s.items).filter((x) => x.kind === 'entry');
+    expect(school).toMatchObject({ org: '北岸理工大学', date: '20**（预计毕业）', place: '宁波' });
+  });
 });

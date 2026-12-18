@@ -24,7 +24,9 @@
 #let put(pieces) = pieces.map(p => if pieces.len() > 1 and p.clusters().len() == 1 { box(baseline: 0.2em, p) } else { p }).join()
 #let linked(it) = if it.url != none { link(it.url, put(it.text)) } else { put(it.text) }
 // 一行里加粗的几段照原简历（没读到的只加粗行首小标题），规则见 contracts 的 boldSpans，改简历的纸面也用它
-#let row(it) = { let body = it.segs.map(s => if s.bold { strong(put(s.text)) } else { put(s.text) }).join(); if it.url != none { link(it.url, body) } else { body } }
+#let run(segs) = segs.map(s => if s.bold { strong(put(s.text)) } else { put(s.text) }).join()
+// 原件上靠右的那一截（tail）推到这一行最右边
+#let row(it) = { let body = run(it.segs); if it.url != none { link(it.url, body) } else if it.tail.len() > 0 { body + h(1fr) + run(it.tail) } else { body } }
 
 #align(center, {
   if d.name != "" { block(below: 9pt, text(size: 16pt, weight: "bold", par(leading: 8pt, put(d.heading)))) }

@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, boldSpans, entryBold, entryRows, sectionKey, isPending, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, boldSpans, entryBold, entryRows, rightCut, sectionKey, isPending, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间', place: '地点' };
@@ -18,28 +18,38 @@ function putCaret(el: HTMLElement, offset: number) {
   getSelection()?.collapse(last ?? el, last ? last.length : 0);
 }
 type Spans = readonly (readonly [number, number])[];
-/** 写进去：加粗的几段放在 <b> 里，和 PDF 一样（contracts 的 boldSpans） */
-function render(el: HTMLElement, value: string, spans: Spans) {
-  if (!spans.length) { el.textContent = value; return; }
-  const nodes: (Node | string)[] = []; let at = 0;
-  for (const [a, b] of spans) { if (a > at) nodes.push(value.slice(at, a)); const bold = document.createElement('b'); bold.textContent = value.slice(a, b); nodes.push(bold); at = b; }
-  if (at < value.length) nodes.push(value.slice(at));
-  el.replaceChildren(...nodes);
+/** 写进去：加粗的几段放在 <b> 里，和 PDF 一样（contracts 的 boldSpans）；tail 往后是原件上靠右的那一截，放在 .tail 里推到最右边 */
+function render(el: HTMLElement, value: string, spans: Spans, tail: number) {
+  if (!spans.length && tail < 0) { el.textContent = value; return; }
+  const part = (from: number, to: number) => {
+    const nodes: (Node | string)[] = []; let at = from;
+    for (const [a0, b0] of spans) { const a = Math.max(a0, from); const b = Math.min(b0, to); if (a >= b) continue; if (a > at) nodes.push(value.slice(at, a)); const bold = document.createElement('b'); bold.textContent = value.slice(a, b); nodes.push(bold); at = b; }
+    if (at < to) nodes.push(value.slice(at, to));
+    return nodes;
+  };
+  if (tail < 0) { el.replaceChildren(...part(0, value.length)); return; }
+  const right = document.createElement('span'); right.className = 'tail'; right.append(...part(tail, value.length));
+  el.replaceChildren(...part(0, tail), right);
 }
-/** 现在纸上哪几段是加粗的 */
+/** 现在纸上哪几段是加粗的、靠右的那一截从哪开始 */
 function shownSpans(el: HTMLElement): string {
-  const out: [number, number][] = []; let at = 0;
-  for (const node of el.childNodes) { const n = node.textContent?.length ?? 0; if (node.nodeName === 'B' && n) out.push([at, at + n]); at += n; }
-  return JSON.stringify(out);
+  const out: [number, number][] = []; let at = 0; let tail = -1;
+  const walk = (nodes: NodeListOf<ChildNode>) => { for (const node of nodes) {
+    const n = node.textContent?.length ?? 0;
+    if (node instanceof HTMLElement && node.className === 'tail') { tail = at; walk(node.childNodes); continue; }
+    if (node.nodeName === 'B' && n) out.push([at, at + n]); at += n;
+  } };
+  walk(el.childNodes);
+  return JSON.stringify([out, tail]);
 }
 /** 一处能改的文字。内容由浏览器自己编辑，只有和这边对不上时才写回去，光标才不会跳；加粗的几段在不打字的时候才重新划分 */
-function Editable({ spot, value, label, className = '', spans = [], onInput }: { spot: PaperSpot; value: string; label: string; className?: string; spans?: Spans; onInput: (spot: PaperSpot, value: string, caret: number) => void }) {
-  const el = useRef<HTMLSpanElement>(null); const want = JSON.stringify(spans);
+function Editable({ spot, value, label, className = '', spans = [], tail = -1, onInput }: { spot: PaperSpot; value: string; label: string; className?: string; spans?: Spans; /** 靠右的那一截从第几个字开始，没有是 -1 */ tail?: number; onInput: (spot: PaperSpot, value: string, caret: number) => void }) {
+  const el = useRef<HTMLSpanElement>(null); const want = JSON.stringify([tail < 0 ? spans : spans.flatMap(([a, b]) => (a < tail && b > tail ? [[a, tail], [tail, b]] : [[a, b]])), tail]);
   useLayoutEffect(() => {
     const now = el.current!;
-    if (now.textContent !== value || (shownSpans(now) !== want && document.activeElement !== now)) render(now, value, spans);
+    if (now.textContent !== value || (shownSpans(now) !== want && document.activeElement !== now)) render(now, value, spans, tail);
   });
-  return <span ref={el} className={`e ${className}`} onBlur={event => { if (shownSpans(event.currentTarget) !== want) render(event.currentTarget, value, spans); }} contentEditable="plaintext-only" suppressContentEditableWarning spellCheck={false} role="textbox" tabIndex={0} data-spot={spotKey(spot)} data-ph={label} aria-label={label}
+  return <span ref={el} className={`e ${className}`} onBlur={event => { if (shownSpans(event.currentTarget) !== want) render(event.currentTarget, value, spans, tail); }} contentEditable="plaintext-only" suppressContentEditableWarning spellCheck={false} role="textbox" tabIndex={0} data-spot={spotKey(spot)} data-ph={label} aria-label={label}
     onInput={event => { const text = event.currentTarget.textContent ?? ''; if (!text) event.currentTarget.textContent = ''; onInput(spot, text, caretOf(event.currentTarget)); }} />;
 }
 
@@ -130,7 +140,7 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
   const tools = (line: PaperLine) => <span className="tl">{reopen.has(line.id) && <button type="button" title="重新查看建议" aria-label="重新查看建议" onClick={() => { const id = reopen.get(line.id)!; state.edit(reopenOnPaper(state.current(), id)); onPick(id); }}>↺</button>}
     <button type="button" title="在下面加一句" aria-label="在下面加一句" onClick={() => add(line.id)}>＋</button>
     <button type="button" title={line.kind === 'entry' ? '删除这一段' : '删除这一句'} aria-label={line.kind === 'entry' ? '删除这一段' : '删除这一句'} onClick={() => remove(line)}>×</button></span>;
-  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} spans={key === 'text' && line.kind !== 'entry' ? boldSpans(value, line.bold) : []} onInput={input} />;
+  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} spans={key === 'text' && line.kind !== 'entry' ? boldSpans(value, line.bold) : []} tail={key === 'text' && line.kind !== 'entry' ? rightCut(value, line.right) : -1} onInput={input} />;
   // 经历标题行：和 PDF 一样照 entryRows 摆，左边一两行，右边时间、地点
   const head = (line: PaperLine & { kind: 'entry' }) => {
     const { first, second, split, right } = entryRows(line, doc.lang); const bold = entryBold(line, doc.lang); const b = (on: boolean) => (on ? ' b' : '');

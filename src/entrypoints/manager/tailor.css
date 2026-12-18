@@ -54,6 +54,8 @@
 .a4 .sp { font-style: normal; white-space: pre; }
 /* 经历标题行（entryRows）：左边 .lf 第一行、.lf2 第二行（英文斜体），右边 .rt 放时间、地点 */
 .a4 .tx { display: block; }
+/* 原件上靠右的那一截（时间、地点）：推到这一行最右边，和 PDF 的 h(1fr) 一样 */
+.a4 .tx .tail { float: right; }
 /* 中文不拉齐：Chrome 会把顿号两边拉开一大块，PDF 里不会 */
 .a4.en .tx { text-align: justify; }
 .a4 .bu { padding-left: calc(15 * var(--pt)); }

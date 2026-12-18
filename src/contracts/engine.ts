@@ -18,6 +18,13 @@ export interface EngineApi {
   extractResumeText(input: { data: ArrayBuffer; fileName: string; lang: Lang }): Promise<ResumeDoc>;
 
   /**
+   * 对照页面整理从 PDF 读出来的行（任务单 22）：把每页画成图片，和读出来的行一起给模型，调 1 次。
+   * 模型给的每一行都拿读出来的字核对，只能删字、接词、补连字符，对不上的那一行换回程序读的。
+   * Word 和页数太多的原样返回，不调模型；没整理成也原样返回，warnings 里多一条提示。不抛错。
+   */
+  tidyResume(input: { resume: ResumeDoc; data: ArrayBuffer }): Promise<ResumeDoc>;
+
+  /**
    * 从简历拆出网申字段，拆出来就能用，不用等用户确认（confirmed 已废弃，带不带都行，读的地方不看）。
    * value 必须能在简历原文里找到（honesty 的 fieldFoundInResume 会检查），找不到的字段丢掉。
    */

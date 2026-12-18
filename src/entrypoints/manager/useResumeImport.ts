@@ -5,7 +5,7 @@ import { readProfile, saveResumeFile } from '../../storage';
 import { sameResumeText } from './model';
 import { compareResume, countChanged, mergeResume, type Difference } from './resume-merge';
 
-export type PendingWork = 'reading-resume' | 'splitting-resume' | 'settings';
+export type PendingWork = 'reading-resume' | 'tidying-resume' | 'splitting-resume' | 'settings';
 export const errorText = (error: unknown) => error instanceof Error ? error.message : '操作失败，请重试。';
 
 /** 识别完、等用户逐条选的那一份 */
@@ -72,23 +72,40 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     const before = await readProfile(); const first = !before.resumes[lang] || notRecognized(before, lang);
     const tooBig = resumeFileProblem(file);
     if (tooBig && !first) throw new Error(tooBig);
-    const read = async () => engine().extractResumeText({ data: await file.arrayBuffer(), fileName: file.name, lang });
+    const data = await file.arrayBuffer();
+    const read = () => engine().extractResumeText({ data, fileName: file.name, lang });
+    /** PDF 对照页面整理一遍（调 1 次模型，任务单 22）。没填 key 的不整理，后面识别时会提示去填 */
+    const tidy = async (resume: ResumeDoc) => {
+      if (resume.origin !== 'pdf' || !savedKey) return resume;
+      setPending('tidying-resume');
+      return engine().tidyResume({ resume, data });
+    };
     if (first) {
-      const resume = await read();
+      const resume = await tidy(await read());
       // 存不下（太大）不挡着导入，导完再说明
       const kept = tooBig ? undefined : await saveResumeFile(file);
       await fill({ ...resume, ...(kept ? { file: kept } : {}) }, tooBig ? `文件未保存，网申时无法自动上传：${tooBig}` : '');
       return;
     }
     let resume: ResumeDoc;
-    try { resume = await read(); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked: file } })); return; }
-    if (sameResumeText(before.resumes[lang]!.text, resume.text)) { if (await swap(file)) setNotice('简历文件已更换，内容没有变化。'); return; }
+    try {
+      resume = await read();
+      const old = before.resumes[lang]!;
+      // 和上次读出来的一样：只换文件，不再调模型。以前导入的 PDF 没整理过（没有 read），往下走整理一遍
+      const untidied = resume.origin === 'pdf' && !!savedKey && old.read === undefined;
+      if (!untidied && sameResumeText(old.read ?? old.text, resume.text)) {
+        // 字一样、以前没记过每行怎么摆的（任务单 21 以前导入的 Word），顺手补上
+        if (await swap(file, old.read === undefined && old.text === resume.text ? resume.marks : undefined)) setNotice('简历文件已更换，内容没有变化。');
+        return;
+      }
+      resume = await tidy(resume);
+    } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked: file } })); return; }
     await compare(resume, file);
   });
   /** 只换文件，资料不动 */
-  async function swap(file: File): Promise<boolean> {
+  async function swap(file: File, marks?: ResumeDoc['marks']): Promise<boolean> {
     const kept = await saveResumeFile(file); const latest = await readProfile(); const resume = latest.resumes[lang];
-    return !!resume && change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, file: kept, fileName: file.name } } });
+    return !!resume && change({ ...latest, resumes: { ...latest.resumes, [lang]: { ...resume, ...(marks ? { marks } : {}), file: kept, fileName: file.name } } });
   }
   return {
     problems, review, upload,

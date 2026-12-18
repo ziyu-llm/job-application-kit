@@ -50,7 +50,7 @@ const hashOf = (text: string) => { let hash = 5381; for (const char of text) has
  * 以前生成的简历提示「旧排法生成的」，点「重新生成」只重排、不调模型。
  * 2（2026-12-17）：不在常见叫法里的段标题（「技能与语言」）也认得，以前被排进上一段
  */
-export const LAYOUT_RULES = 3;
+export const LAYOUT_RULES = 4;
 const ORIGINAL = /^o(\d*):/;
 export function paperBasis(profile: Profile, lang: Lang): string {
   // 照原文排的：只看导入的原文和哪次导入的，「我的资料」改了不算（ADR 0012）

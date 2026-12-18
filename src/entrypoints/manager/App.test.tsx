@@ -15,7 +15,7 @@ import {
   addInterviewNote, backupSummary, changeDecision, FORM_INFO_KEYS, FORM_INFO_LABELS, makeBackup,
   managerHash, NoResumeError, parseBackup, prepSentenceId, prepVersionSentenceId, profileToSources, progressOf,
   setChangeDecision, sourceId, STORAGE_KEYS, summaryText,
-  type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type SourcedSentence, type TailoringResult, legacyView,
+  type AnswerVersion, type Job, type EngineApi, type InterviewPack, type InterviewQuestion, type Profile, type ProfileField, type ResumeDoc, type SourcedSentence, type TailoringResult, legacyView,
 } from '../../contracts';
 
 let host: HTMLDivElement;
@@ -23,6 +23,7 @@ let root: Root;
 const engineFactory = vi.fn(() => engine);
 const engine: EngineApi = {
   buildInterviewPack: vi.fn(), buildTailoring: vi.fn(), buildOpenAnswer: vi.fn(), extractResumeText: vi.fn(async () => ({ ...eng.resumes.zh!, origin: 'pdf' as const, fileName: 'fixture.pdf', warnings: ['PDF 的文字顺序可能乱，请逐项核对'] })),
+  tidyResume: vi.fn(async ({ resume }: { resume: ResumeDoc }) => ({ ...resume, read: resume.text })),
   splitFields: vi.fn(async () => [eng.fields[0]!]),
   buildMatch: vi.fn(async () => { throw new Error('不应调用'); }), scoreRadarBatch: vi.fn(),
 };
@@ -717,6 +718,21 @@ describe('我的资料', () => {
     await writeProfile(eng); await key(); await mount(); const old = eng.resumes.zh!;
     vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').reverse().join(' \n') }); await mockResumeFile('pdf')(); await settle();
     const saved = await readProfile(); expect(saved.resumes.zh).toEqual({ ...old, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) }); expect(saved.fields).toEqual(eng.fields); expect(engine.splitFields).not.toHaveBeenCalled();
+  });
+  it('更换 PDF：和上次读出来的一样，只换文件，不整理也不识别（不花钱）', async () => {
+    const old = { ...eng.resumes.zh!, origin: 'pdf' as const, read: '程序读出来的原文\n第二行' };
+    await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: old } }); await key(); await mount();
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.read, read: undefined }); await mockResumeFile('pdf')(); await settle();
+    expect(engine.tidyResume).not.toHaveBeenCalled(); expect(engine.splitFields).not.toHaveBeenCalled();
+    expect((await readProfile()).resumes.zh).toMatchObject({ text: old.text, read: old.read, fileName: 'fixture.pdf' });
+  });
+  it('更换 PDF：以前导入时没对照页面整理过的，同一份再传也整理一遍、重新识别', async () => {
+    const old = { ...eng.resumes.zh!, origin: 'pdf' as const };
+    await writeProfile({ ...eng, resumes: { ...eng.resumes, zh: old } }); await key(); await mount();
+    vi.mocked(engine.splitFields).mockResolvedValue(eng.fields.filter(f => f.lang !== 'en'));
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old }); await mockResumeFile('pdf')(); await settle();
+    expect(engine.tidyResume).toHaveBeenCalledTimes(1); expect(engine.splitFields).toHaveBeenCalledTimes(1);
+    expect((await readProfile()).resumes.zh).toMatchObject({ read: old.text, file: expect.objectContaining({ name: 'fixture.pdf' }) });
   });
   it('更换：文字不同逐条问；取消什么都不动；选用新的才改', async () => {
     await writeProfile(eng); await key(); await mount(); const name = eng.fields.find(f => f.lang === 'zh' && f.key === 'name')!; const found = [{ ...name, value: '新名字', quote: '新名字' }];

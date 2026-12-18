@@ -38,8 +38,8 @@ export const layoutEn = profileOf('en', EN, [
   f('en', 'skill', 0, 'skills', '- QGIS, R\n- Field sampling'),
 ]);
 
-/** 中文：名称和时间一行、职位和地点一行（常见的国内模板） */
-export const layoutZh = profileOf('zh', [
+/** 中文：名称和时间一行、职位和地点一行（常见的国内模板）；「校园经历」那一行没认成经历，时间照原件靠右（任务单 22） */
+const zhPlain = profileOf('zh', [
   '沈禾',
   '电话：139-0000-5521 | 邮箱：shenhe@example.com',
   '实习经历',
@@ -49,6 +49,9 @@ export const layoutZh = profileOf('zh', [
   '教育背景',
   '临川师范大学 2022.09 – 2026.06',
   '统计学 本科 南昌',
+  '校园经历',
+  '校广播站编辑部 2023.03 – 2024.06',
+  '- 每周编两期午间节目的稿子',
 ].join('\n'), [
   f('zh', 'basic', 0, 'name', '沈禾'),
   f('shared', 'basic', 0, 'phone', '139-0000-5521', '电话：139-0000-5521 | 邮箱：shenhe@example.com'),
@@ -66,3 +69,5 @@ export const layoutZh = profileOf('zh', [
   f('zh', 'education', 0, 'degree', '本科', '统计学 本科 南昌'),
   f('zh', 'education', 0, 'location', '南昌', '统计学 本科 南昌'),
 ]);
+const R = (right: string) => ({ right });
+export const layoutZh: Profile = { ...zhPlain, resumes: { zh: { ...zhPlain.resumes.zh!, marks: [{}, {}, {}, R('2025.07 – 2025.09'), R('杭州'), {}, {}, R('2022.09 – 2026.06'), R('南昌'), {}, R('2023.03 – 2024.06'), {}] } } };

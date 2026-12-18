@@ -17,6 +17,7 @@ export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼�
     /** 原件上这几格是加粗的（任务单 21）；没有这一项的照模板，见 entryBold */ strong?: EntryCell[] }
   | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string;
     /** 原件上这一行加粗的几段字（任务单 21）；没有这一项的照 lineLead 的规则只加粗行首小标题，见 boldSpans */ bold?: string[];
+    /** 原件上这一行末尾靠右对齐的那一截（任务单 22：没认成经历标题的行，时间、地点也照原件放右边）。text 里照样有这一截，见 rightCut */ right?: string;
     /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string;
     /** 原文里有、但没对上「我的资料」任何一格的行（layoutResume）。只印在简历上，填网申时不拿去填；用户在纸上新加的行没有这个记号 */ free?: true }
 );
@@ -183,6 +184,12 @@ export const lineLead = (text: string): number => (lineLink(text) ? 0 : leadOf(t
  * 没读到的（粘贴的、以前导入的、用户自己加的一句）照 lineLead 只加粗行首小标题。
  * 改过的句子里原来加粗的字一个都不在了，照 lineLead 认新的小标题；原件这一行本来没加粗（bold 是空的）就不加粗。整行是链接的不加粗
  */
+/** 这一行靠右的那一截从第几个字开始；改过以后末尾不再是它、或者左边没字了，就是 -1（整行照平常排） */
+export function rightCut(text: string, right?: string): number {
+  if (!right || !text.endsWith(right)) return -1;
+  const cut = text.length - right.length;
+  return text.slice(0, cut).trim() ? cut : -1;
+}
 export function boldSpans(text: string, bold?: readonly string[]): [number, number][] {
   if (lineLink(text)) return [];
   const rule = (): [number, number][] => { const lead = leadOf(text); return lead ? [[0, lead]] : []; };
@@ -600,7 +607,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const self = byId.get(head.fieldIds[0] ?? ''); const ownLink = (f: ProfileField) => f.key === 'link' && !!self && f.section === self.section && f.index === self.index;
     // 这一格是这段经历的哪一格；别的字段盖住的是 null
     const keyAt = (at: number) => { const n = covered[at]!; if (n < 0) return undefined; const f = fields[n]!; return of(f.id) ?? (ownLink(f) ? 'link' : HEAD_KEYS.has(f.key) ? undefined : null); };
-    const lefts: { text: string; row: number; org?: string }[] = []; let date = ''; let place = ''; let dateRow = 0; let placeRow = 0; let rsep = ''; let placeFirst = false;
+    const lefts: { text: string; row: number; org?: string }[] = []; let date = ''; let place = ''; let dateRow = 0; let placeRow = 0; let rsep = ''; let placeFirst = false; /** 时间那一行右边整截的字：时间旁边的字没认成地点时记着，后面的行另有地点就把它算回时间 */ let loose = '';
     const on = new Set<string>(); const others = new Set<string>();
     const clean = (t: string) => t.split('\u0000').map((x) => x.trim()).filter((x) => !FILLER.test(x)).join(' ').replace(/^[|｜,，;；/·•\s–—-]+|[|｜,，;；/·•\s–—-]+$/gu, '').trim();
     rows.forEach((n, row) => {
@@ -615,12 +622,17 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
         const theDate = ds >= 0 ? r.slice(ds, de).trim() : ''; const before = ds >= 0 ? r.slice(0, ds) : r; const after = ds >= 0 ? r.slice(de) : '';
         const thePlace = clean(before + '\u0000' + after);
         if (theDate && !date) { date = theDate; dateRow = row + 1; }
-        if (thePlace && !place) { place = thePlace; placeRow = row + 1; if (theDate && clean(before)) { placeFirst = true; const s = before.slice(before.indexOf(thePlace) + thePlace.length).trim(); if (s && FILLER.test(s)) rsep = s; } }
+        const isPlace = !!span((k) => k === 'location', cut, end);
+        if (thePlace && !place) { place = thePlace; placeRow = row + 1; loose = !isPlace && !!theDate ? clean(r) : ''; if (theDate && clean(before)) { placeFirst = true; const s = before.slice(before.indexOf(thePlace) + thePlace.length).trim(); if (s && FILLER.test(s)) rsep = s; } }
+        // 上一行时间旁边的字不是地点（「20**（毕业年份）」），这一行靠右的才是：前面那截算回时间里，地点用这一行的，一个字都不丢
+        else if (thePlace && loose && placeRow !== row + 1) { date = loose; loose = ''; place = thePlace; placeRow = row + 1; placeFirst = false; rsep = ''; }
         const o = head.fieldIds.map((id) => byId.get(id)).find((f) => !!f && ORG.has(f.key) && raw.slice(0, cut).includes(f.value.trim()));
         lefts.push({ text: clean(raw.slice(0, cut)), row: row + 1, ...(o ? { org: o.value.trim() } : {}) });
         return;
       }
-      const d = span((k) => !!k && DATE.has(k)); const pl = span((k) => k === 'location');
+      // 地点紧贴着别的字、中间没有空格和分隔符（「成都某某有限公司」「某某（重庆）科技」）：它是名称的一部分，不拆出来放右边
+      const glued = (at: readonly [number, number]) => [raw[at[0] - 1], raw[at[1]]].some((ch) => !!ch && /[\p{L}\p{N}（）()【】\[\]]/u.test(ch));
+      const d = span((k) => !!k && DATE.has(k)); const loc = span((k) => k === 'location'); const pl = loc && !glued(loc) ? loc : undefined;
       if (d && !date) { date = raw.slice(d[0], d[1]).trim(); dateRow = row + 1; }
       if (pl && !place) { place = raw.slice(pl[0], pl[1]).trim(); placeRow = row + 1; if (d && pl[1] <= d[0]) { placeFirst = true; const s = raw.slice(pl[1], d[0]).trim(); if (s && FILLER.test(s)) rsep = s; } }
       const left = [...raw].map((ch, i) => ((d && i >= d[0] && i < d[1]) || (pl && i >= pl[0] && i < pl[1]) ? '\u0000' : ch)).join('');
@@ -675,7 +687,8 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const bullet = MARKED.test(l.text) || drawn(l.ids);
     const more = parts(ids); const mark = markAt.get(l.start);
     const bold = mark ? (mark.bold ?? []).filter((b) => text.includes(b)) : undefined;
-    return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(bold ? { bold } : {}), ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
+    const right = rightCut(text, mark?.right) > 0 ? mark!.right : undefined;
+    return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(bold ? { bold } : {}), ...(right ? { right } : {}), ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
   };
   // 名字和联系方式：第一个段标题前面盖住姓名、电话、邮箱、链接的行；其余写在前面的内容放进一段不印标题的
   const first = lines.findIndex((l) => isTitle(l));

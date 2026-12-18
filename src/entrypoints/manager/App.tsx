@@ -121,7 +121,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     const undo = async () => { if (!await change(restoreTo(await readProfile()))) notify('撤销失败，请重试。', () => void undo()); };
     notify(text, () => void undo());
   }
-  const resumeProgress = busyLang !== lang ? null : pending === 'reading-resume' ? '正在读取简历…'
+  const resumeProgress = busyLang !== lang ? null : pending === 'reading-resume' ? '正在读取简历…' : pending === 'tidying-resume' ? '正在对照页面整理版面…'
     : pending === 'splitting-resume' ? '正在识别简历…' : null;
   const route: ManagerRoute = hashRoute ?? { page: 'board' };
   const panel = route.page;

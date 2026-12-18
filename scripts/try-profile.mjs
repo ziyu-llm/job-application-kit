@@ -34,16 +34,29 @@ try {
   const saved = () => chrome.tools.ev("chrome.storage.local.get('profile').then(r => r.profile ?? null)");
 
   // 拦下发给 Claude 的请求。hold：先不回，看识别中的样子
-  let calls = 0; let mode = 'fail'; let release = () => {}; let fields = [];
+  let calls = 0; let mode = 'fail'; let release = () => {}; let fields = []; const tidied = [];
   await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.anthropic.com/*' }] });
   page.on('Fetch.requestPaused', async ({ requestId, request }) => {
     const headers = [{ name: 'access-control-allow-origin', value: '*' }, { name: 'access-control-allow-headers', value: '*' }];
     if (request.method === 'OPTIONS') return page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: headers });
-    calls++;
-    if (mode === 'fail') return page.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
-    if (mode === 'hold') await new Promise((ok) => { release = ok; });
+    // 带图片的是「对照页面整理」那一次（任务单 22）：记下发了几页图，照原样一行一行回，不算在识别次数里
+    const sent = request.postData ?? (request.hasPostData ? Buffer.from((await page.send('Fetch.getRequestPostData', { requestId })).postData, 'base64').toString() : '');
+    let content = []; try { content = JSON.parse(sent).messages?.[0]?.content; } catch { /* 不是 JSON 就当普通请求 */ }
+    const images = Array.isArray(content) ? content.filter((b) => b.type === 'image') : [];
+    let answer;
+    if (images.length) {
+      tidied.push(images.map((b) => b.source?.data ?? ''));
+      if (mode === 'fail') return page.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+      const rows = JSON.parse(content.find((b) => b.type === 'text').text).lines.split('\n').flatMap((l) => { const m = /^(\d+)\| (.*?)(?: ⟶ .*)?$/.exec(l); return m ? [{ from: [Number(m[1])], text: m[2], right: '' }] : []; });
+      answer = { lines: rows, dropped: [] };
+    } else {
+      calls++;
+      if (mode === 'fail') return page.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+      if (mode === 'hold') await new Promise((ok) => { release = ok; });
+      answer = { fields };
+    }
     const events = [['message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }],
-      ['content_block_start', { index: 0, content_block: { type: 'text', text: '' } }], ['content_block_delta', { index: 0, delta: { type: 'text_delta', text: JSON.stringify({ fields }) } }], ['content_block_stop', { index: 0 }],
+      ['content_block_start', { index: 0, content_block: { type: 'text', text: '' } }], ['content_block_delta', { index: 0, delta: { type: 'text_delta', text: JSON.stringify(answer) } }], ['content_block_stop', { index: 0 }],
       ['message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } }], ['message_stop', {}]];
     const body = events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`).join('');
     return page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [...headers, { name: 'content-type', value: 'text/event-stream' }], body: Buffer.from(body).toString('base64') });
@@ -93,6 +106,9 @@ try {
   const en = (await saved())?.resumes?.en; const lines = (en?.text ?? '').split('\n').filter((l) => l.trim()); const at = (part) => en?.marks?.[lines.findIndex((l) => l.includes(part))];
   check('读 PDF：每行都记下原件上怎么摆', en?.marks?.length === lines.length);
   check('读 PDF：靠右的地点、时间', at('Lakeshore')?.right === 'Duluth, MN' && at('Northfield')?.right === 'Fargo, ND | 06/2023-09/2023');
+  const pages = tidied.at(-1) ?? [];
+  check('读 PDF：把每页画成图片给模型对照（任务单 22）', pages.length === 1 && pages[0].startsWith('/9j/') && pages[0].length > 30000, `${pages.length} 页，${Math.round((pages[0]?.length ?? 0) * 0.75 / 1024)} KB`);
+  check('读 PDF：整理过的记下程序读的原文，行和摆法还对得上', typeof en?.read === 'string' && !en.warnings.some((w) => w.includes('没能对照页面')));
   check('读 PDF：加粗的学校名和小标题', at('Lakeshore')?.bold?.[0] === 'Lakeshore Polytechnic' && at('Modeling')?.bold?.[0] === 'Modeling & Tools:');
 } finally { await chrome.close(); }
 console.log(failed ? `\n${failed} 项不过` : '\n全部通过'); process.exit(failed ? 1 : 0);

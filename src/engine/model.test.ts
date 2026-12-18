@@ -42,6 +42,13 @@ describe('Claude 调用层：SDK 完全模拟，不发送网络请求', () => {
     expect(sdk.construct).toHaveBeenCalledOnce();
   });
 
+  it('带图片的请求：图片放在文字前面，一起给模型', async () => {
+    sdk.create.mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] });
+    await createClaudeModel({ apiKey: 'test-only-placeholder' })({ ...request, images: [{ mediaType: 'image/jpeg', data: 'AAAA' }] });
+    expect(sdk.create.mock.calls.at(-1)![0].messages).toEqual([{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: request.prompt },
+    ] }]);
+  });
   it('缺 key 时不创建 SDK client', async () => {
     await expect(createClaudeModel({ apiKey: ' ' })(request)).rejects.toThrow('填写 Claude API key');
     expect(sdk.construct).not.toHaveBeenCalled();

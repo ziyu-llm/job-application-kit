@@ -2,10 +2,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import { EFFORT, MODEL } from '../config/model';
 import type { EngineOptions, JsonSchema } from '../contracts';
 
+/** 给模型看的一页图片：base64，不带 data: 前缀 */
+export interface PageImage { mediaType: 'image/jpeg' | 'image/png'; data: string }
+
 export interface ModelRequest {
   system: string;
   prompt: string;
   schema: JsonSchema;
+  /** 放在文字前面一起给模型看的图片（对照页面整理简历，任务单 22） */
+  images?: PageImage[];
 }
 
 /** Small transport seam: tests return response blocks without creating an SDK client. */
@@ -43,7 +48,12 @@ export function createClaudeModel(options: EngineOptions): ModelCall {
           format: { type: 'json_schema', schema: { ...request.schema } },
         },
         system: request.system,
-        messages: [{ role: 'user', content: request.prompt }],
+        messages: [{
+          role: 'user',
+          content: request.images?.length
+            ? [...request.images.map((image) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: image.mediaType, data: image.data } })), { type: 'text' as const, text: request.prompt }]
+            : request.prompt,
+        }],
       }, { signal: controller.signal }).finalMessage();
     } catch (error) {
       if (controller.signal.aborted) throw new Error('Claude 超过 15 分钟没有写完，已停止。请检查网络后重试');
