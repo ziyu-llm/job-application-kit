@@ -209,3 +209,32 @@ describe('悬挂缩进的 bullet：某一行恰好以「；」「。」结尾并
     ]);
   });
 });
+
+// 2026-12-17 产品负责人的英文简历：行尾是「minute-」、下一行接「level」，接起来成了「minute- level」。
+// 行尾的连字符是词的一部分（复合词折在连字符后面），接的时候不加空格；行尾是「client-」、下一行是「and …」这种省略式写法才留空格。
+describe('英文 bullet 折在连字符后面，接起来不多出空格', () => {
+  const page = new Page(10.5);
+  const dot = (y: number, ...rows: [string, number][]) => {
+    page.gap(y).row(y, ['•', 36, 39.4], [' ', 39.4, 41.6]);
+    rows.forEach(([str, right], index) => page.row(y - index * 14, [str, 55.9, right, { eol: index < rows.length - 1 }]));
+  };
+  page.row(560, ['WORK EXPERIENCE', 36, 140, { eol: true }]);
+  dot(545,
+    ['Tracked river gauge readings and rainfall totals for the district flood desk, building hourly summaries on minute-', 559.5],
+    ['level sensor data to flag unusual rises before the morning briefing.', 380]);
+  dot(517,
+    ['Prepared weekly notes for the district office and the volunteer teams, writing both office- and volunteer-', 559.5],
+    ['facing summaries in plain language.', 230]);
+  dot(489,
+    ['Kept the station list current for the regional office, the county office, and the volunteer teams, sorting short-', 559.5],
+    ['and long-term gauges into separate sheets.', 260]);
+
+  it('复合词接成一个词，省略式写法留空格', () => {
+    expect(lines(reflowPdfPage(page.items, { left: 0, right: 595.44 }))).toEqual([
+      'WORK EXPERIENCE',
+      '- Tracked river gauge readings and rainfall totals for the district flood desk, building hourly summaries on minute-level sensor data to flag unusual rises before the morning briefing.',
+      '- Prepared weekly notes for the district office and the volunteer teams, writing both office- and volunteer-facing summaries in plain language.',
+      '- Kept the station list current for the regional office, the county office, and the volunteer teams, sorting short- and long-term gauges into separate sheets.',
+    ]);
+  });
+});

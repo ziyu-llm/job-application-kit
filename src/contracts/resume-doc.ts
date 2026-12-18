@@ -13,7 +13,8 @@ import { descriptionLines, foldText, valueSpans } from './tailor-map';
 export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼的时候各格是什么。照定稿填网申时靠它拆回去 */ parts?: Record<string, string> } & (
   | { kind: 'entry'; org: string; role: string; date: string; /** 原文里名称和职位（专业）之间的分隔符，例如「|」；没有就照平常排 */ sep?: string; /** 职位那格是专业、学位两格拼的：拼的时候中间放的什么 */ join?: string;
     /** 地点（location 那格），没有就不印 */ place?: string; /** 地点和时间在同一行时，原文两者中间的分隔符，例如「|」 */ rsep?: string; /** 照原文怎么摆，见 entryRows；没有就照平常排 */ layout?: EntryLayout;
-    /** role 不是哪一格，是原文标题行上剩下的字（例如项目名后面的技术栈）。填网申时不拿去当职位 */ free?: true }
+    /** role 不是哪一格，是原文标题行上剩下的字（例如项目名后面的技术栈）。填网申时不拿去当职位 */ free?: true;
+    /** 原件上这几格是加粗的（任务单 21）；没有这一项的照模板，见 entryBold */ strong?: EntryCell[] }
   | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string;
     /** 原件上这一行加粗的几段字（任务单 21）；没有这一项的照 lineLead 的规则只加粗行首小标题，见 boldSpans */ bold?: string[];
     /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string;
@@ -21,7 +22,21 @@ export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼�
 );
 /** 经历标题行照原文怎么摆（2026-12-17）：职位在前、职位另起一行、时间和地点各在第几行、同一行时地点在时间前面 */
 export interface EntryLayout { first?: 'role'; split?: boolean; date?: 1 | 2; place?: 1 | 2; placeFirst?: boolean }
-type EntryHead = { org: string; role: string; date: string; place?: string; sep?: string; rsep?: string; layout?: EntryLayout };
+type EntryCell = 'org' | 'role' | 'date' | 'place';
+type EntryHead = { org: string; role: string; date: string; place?: string; sep?: string; rsep?: string; layout?: EntryLayout; strong?: readonly EntryCell[] };
+/**
+ * 经历标题行哪几格加粗，PDF 和改简历页的纸面共用。原件上读到的（strong）照原件；分隔符跟着它前面那格（「远帆科技 |」「Fargo, ND |」）。
+ * 没读到的照模板：第一行开头那格加粗；中文第二格和它同一行的，连同分隔符也加粗。
+ */
+export function entryBold(line: EntryHead, lang: Lang): Record<EntryCell | 'sep' | 'rsep', boolean> {
+  const { first, second, split } = entryRows(line, lang);
+  if (line.strong) {
+    const on = new Set(line.strong); const placeFirst = !!line.layout?.placeFirst;
+    return { org: on.has('org'), role: on.has('role'), date: on.has('date'), place: on.has('place'), sep: on.has(first), rsep: on.has(placeFirst ? 'place' : 'date') };
+  }
+  const inline = lang === 'zh' && !split;
+  return { [first]: true, [second]: inline, sep: inline, date: false, place: false, rsep: false } as Record<EntryCell | 'sep' | 'rsep', boolean>;
+}
 /**
  * 经历标题行摆成一两行：左边第一行是 first（加粗），第二格和它同一行（split 为 false）或在第二行；右边每行放时间、地点。
  * PDF 和改简历页的纸面都照这个摆。原文没告诉怎么摆的：中文一行，英文有分隔符一行、没有就职位另起一行；时间在第一行，地点跟着第二格。
@@ -641,6 +656,9 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
       ...(links.length || Object.keys(more).length ? { parts: { ...rest.parts, ...more, ...(links.length ? { link: byId.get(links[0]!)!.value.trim() } : {}) } } : {}),
       ...(sep ? { sep } : {}), ...(rsep ? { rsep } : {}), ...(role && !hasRole ? { free: true as const } : {}) };
     if (!place) delete line.place;
+    // 原件上加粗的几格：这一格的字整个落在原件某一段加粗的字里
+    const bolds = rows.flatMap((n) => markAt.get(lines[n]!.start)?.bold ?? []);
+    if (rows.some((n) => markAt.has(lines[n]!.start))) line.strong = (['org', 'role', 'date', 'place'] as const).filter((k) => { const v = (line[k] ?? '').trim(); return !!v && bolds.some((b) => b.includes(v)); });
     return line;
   };
   const parts = (ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => { const f = byId.get(id); return f && ['gpa', 'courses', 'link'].includes(f.key) ? [[f.key, f.value.trim()]] : []; }));

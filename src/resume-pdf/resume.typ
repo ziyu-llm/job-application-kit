@@ -2,11 +2,12 @@
 #let d = json("doc.json")
 #let zh = d.lang == "zh"
 // 字号、行距、页边距照常见的一页纸简历（2026-12-16 调紧，原来是 10.5pt / 17pt / 18mm，一页少放约三成）
-#let size = 10pt
-#let base = if zh { 15pt } else { 13pt }   // 行距（基线到基线）
+// 英文 2026-12-17 产品负责人定：字号小半号、行距和原简历一样 14pt、上下留白 8mm，一行多放几个词，少出只有一个词的一行
+#let size = if zh { 10pt } else { 9.5pt }
+#let base = if zh { 15pt } else { 14pt }   // 行距（基线到基线）
 #let gap = base - size
 #set document(title: d.name, author: d.name)
-#set page(paper: "a4", margin: (x: 13mm, y: 12mm))
+#set page(paper: "a4", margin: (x: 13mm, y: if zh { 12mm } else { 8mm }))
 // 上下边固定成 1em，这样 行间空隙 = 行距 − 字号
 #set text(font: if zh { ("Noto Serif SC", "New Computer Modern") } else { ("New Computer Modern", "Noto Serif SC") }, size: size, hyphenate: false,
   lang: d.lang, region: if zh { "cn" } else { "us" }, top-edge: 0.8em, bottom-edge: -0.2em,
@@ -38,20 +39,23 @@
     rows.map(row => row.join(bar)).join(linebreak())
   })) }
 })
-// 经历标题行：左边第一格加粗；第二格同一行时中间放原简历的分隔符（「|」「—」），中文整行加粗；另起一行时英文斜体、中文不加粗。
-// 右边每行放时间、地点，靠右。哪格在前、放第几行照原简历（contracts 的 entryRows）
+// 经历标题行：第二格同一行时中间放原简历的分隔符（「|」「—」）；另起一行时英文斜体。
+// 哪几格加粗照原简历（没读到的照模板），右边每行放时间、地点，靠右。哪格在前、放第几行照原简历（contracts 的 entryRows、entryBold）
 #let entry(e) = block(above: gap + 1pt, below: gap, sticky: true, width: 100%, {
+  // 标题行放不下折行时不两端对齐（不然一行字被拉开），和纸面、原简历一样
+  set par(justify: false)
+  let b(on, body) = if on { strong(body) } else { body }
   let first = {
-    strong(put(e.a))
+    b(e.bold.a, put(e.a))
     if not e.split and e.b.len() > 0 {
-      if e.sep != none { if zh { strong(e.sep + put(e.b)) } else { e.sep + put(e.b) } }
-      else { if e.a.len() > 0 and not e.b.first().starts-with("（") { h(0.9em) }; if zh { strong(put(e.b)) } else { put(e.b) } }
+      if e.sep != none { b(e.bold.sep, e.sep); b(e.bold.b, put(e.b)) }
+      else { if e.a.len() > 0 and not e.b.first().starts-with("（") { h(0.9em) }; b(e.bold.b, put(e.b)) }
     }
   }
-  let side(r) = r.join(h(1em))
+  let side(r) = r.map(cell => cell.map(s => b(s.bold, s.text)).join()).join(h(1em))
   let cells = (first, side(e.r1))
   if e.split and (e.b.len() > 0 or e.r2.len() > 0) {
-    cells += (if e.b.len() > 0 { if zh { put(e.b) } else { emph(put(e.b)) } }, side(e.r2))
+    cells += (if e.b.len() > 0 { let t = b(e.bold.b, put(e.b)); if zh { t } else { emph(t) } }, side(e.r2))
   }
   grid(columns: (1fr, auto), column-gutter: 1.2em, row-gutter: gap, align: (left, right), ..cells)
 })

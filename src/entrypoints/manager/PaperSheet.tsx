@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, boldSpans, entryRows, sectionKey, isPending, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, boldSpans, entryBold, entryRows, sectionKey, isPending, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间', place: '地点' };
@@ -133,13 +133,13 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
   const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} spans={key === 'text' && line.kind !== 'entry' ? boldSpans(value, line.bold) : []} onInput={input} />;
   // 经历标题行：和 PDF 一样照 entryRows 摆，左边一两行，右边时间、地点
   const head = (line: PaperLine & { kind: 'entry' }) => {
-    const { first, second, split, right } = entryRows(line, doc.lang);
+    const { first, second, split, right } = entryRows(line, doc.lang); const bold = entryBold(line, doc.lang); const b = (on: boolean) => (on ? ' b' : '');
     // 地点和时间在同一行、原文中间有分隔符的，照原文印上（和 PDF 一样）
-    const side = (keys: readonly ('date' | 'place')[]) => <span className="rt">{keys.map((key, n) => <Fragment key={key}>{n > 0 && line.rsep && line.place && line.date && <i className="sp">{spaced(line.rsep)}</i>}{field(line, key, line[key] ?? '', key === 'date' ? 'dt' : 'pl')}</Fragment>)}</span>;
+    const side = (keys: readonly ('date' | 'place')[]) => <span className="rt">{keys.map((key, n) => <Fragment key={key}>{n > 0 && line.rsep && line.place && line.date && <i className={`sp${b(bold.rsep)}`}>{spaced(line.rsep)}</i>}{field(line, key, line[key] ?? '', (key === 'date' ? 'dt' : 'pl') + b(bold[key]))}</Fragment>)}</span>;
     return <>
-      <span className="lf">{field(line, first, line[first], first)}{!split && <>{line.sep && line.org && line.role && <i className="sp">{spaced(line.sep)}</i>}{field(line, second, line[second], line.sep || line[second].startsWith('（') ? second : `${second} gap`)}</>}</span>
+      <span className="lf">{field(line, first, line[first], first + b(bold[first]))}{!split && <>{line.sep && line.org && line.role && <i className={`sp${b(bold.sep)}`}>{spaced(line.sep)}</i>}{field(line, second, line[second], (line.sep || line[second].startsWith('（') ? second : `${second} gap`) + b(bold[second]))}</>}</span>
       {side(right[0])}
-      {split && <><span className="lf2">{field(line, second, line[second], second)}</span>{side(right[1])}</>}
+      {split && <><span className="lf2">{field(line, second, line[second], second + b(bold[second]))}</span>{side(right[1])}</>}
     </>;
   };
   return <div className={`a4 ${doc.lang}`} ref={sheet} role="group" aria-label="简历" lang={doc.lang === 'zh' ? 'zh-CN' : 'en'} onKeyDown={keyDown} onPaste={paste}

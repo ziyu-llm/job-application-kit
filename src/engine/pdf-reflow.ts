@@ -168,7 +168,9 @@ function joinMarked(previous: Marked, next: Marked): Marked {
   const hadSpace = end.length !== previous.text.length || start.length !== next.text.length;
   const cjk = CJK_BOUNDARY.test(end.match(/.$/u)?.[0] ?? '')
     || CJK_BOUNDARY.test(start.match(/^./u)?.[0] ?? '');
-  const gap = hadSpace || !cjk ? ' ' : '';
+  // 行尾「minute-」、下一行「level」：复合词折在连字符后面，接成「minute-level」；下一行是 and / or / to 开头的是省略式写法（「client- and」），留空格
+  const compound = /\p{L}-$/u.test(end) && /^\p{Ll}/u.test(start) && !/^(?:and|or|nor|to)\b/u.test(start);
+  const gap = compound ? '' : hadSpace || !cjk ? ' ' : '';
   const skipped = next.text.length - start.length;
   const flags = [...previous.flags.slice(0, end.length), ...(gap ? [!!previous.flags[end.length - 1] && !!next.flags[skipped]] : []), ...next.flags.slice(skipped)];
   return { text: end + gap + start, flags };

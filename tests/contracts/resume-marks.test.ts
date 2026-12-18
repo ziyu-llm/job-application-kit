@@ -1,7 +1,7 @@
 // 位置和加粗照原简历读（任务单 21）：导入时记下每行靠右的那一截、加粗的字，排版直接用，不再靠认出来的格子倒推。
 // 原文是虚构的，每句都是新写的。
 import { describe, expect, it } from 'vitest';
-import { boldSpans, entryRows, layoutResume, profileForFill, startDraft, type Job, type LineMark, type Profile } from '../../src/contracts';
+import { boldSpans, entryBold, entryRows, layoutResume, profileForFill, startDraft, type Job, type LineMark, type Profile } from '../../src/contracts';
 import { f, profileOf } from '../fixtures/layout-en';
 
 const TEXT = [
@@ -95,6 +95,17 @@ describe('加粗照原件', () => {
     expect(boldSpans('Stack: R, Python', ['Tools:'])).toEqual([[0, 'Stack:'.length]]);
     expect(boldSpans('Tools: R, Python')).toEqual([[0, 'Tools:'.length]]);
     expect(boldSpans('https://example.org/mira', ['https://example.org/mira'])).toEqual([]);
+  });
+  it('经历标题行：哪一格加粗照原件（学校和地点加粗、学位和时间不加粗）', () => {
+    const [school, job, project] = heads(marked);
+    expect(entryBold(school as never, 'en')).toMatchObject({ org: true, role: false, place: true, date: false });
+    // 「Fargo, ND |」加粗、时间不加粗：中间的「|」跟着前面的地点
+    expect(entryBold(job as never, 'en')).toMatchObject({ org: true, role: false, place: true, date: false, rsep: true });
+    expect(entryBold(project as never, 'en')).toMatchObject({ org: true, place: true, date: false });
+  });
+  it('经历标题行没读到原件加粗的：照模板，名称加粗；中文同一行的第二格和分隔符也加粗', () => {
+    expect(entryBold(heads(plain)[1] as never, 'en')).toEqual({ org: true, role: false, sep: false, date: false, place: false, rsep: false });
+    expect(entryBold({ org: '东湖大学', role: '软件工程', sep: '｜', date: '2024.09', layout: { split: false } }, 'zh')).toMatchObject({ org: true, role: true, sep: true, date: false });
   });
   it('原件读到的行数和存的字对不上：位置、加粗都不用，照认出来的格子排', () => {
     const off: Profile = { ...plain, resumes: { en: { ...plain.resumes.en!, marks: MARKS.slice(1) } } };

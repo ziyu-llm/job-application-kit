@@ -1,12 +1,14 @@
 // 拼好的简历（contracts/resume-doc.ts）→ 排版模板要的数据；找出印不出来的字。
-import { boldSpans, entryRows, lineLink, linkOf, spaced, type ComposedResume } from '../contracts';
+import { boldSpans, entryBold, entryRows, lineLink, linkOf, spaced, type ComposedResume } from '../contracts';
 import RANGES from './glyphs.json';
 
 interface Text { text: string[]; url: string | null }
+interface Seg { text: string; bold: boolean }
 export interface TypstDoc {
   lang: string; name: string; heading: string[]; contact: Text[];
   sections: { title: string; items: ({ kind: 'entry'; /** 左边第一行开头那格（加粗）、第二格 */ a: string[]; b: string[]; /** 名称和职位之间印的，两边空格已经放好；没有是 null */ sep: string | null;
-    /** 第二格另起一行 */ split: boolean; /** 右边第一行、第二行印的（时间、地点） */ r1: string[]; r2: string[] } | { kind: 'bullet' | 'text'; /** 一段一段的字，bold 的加粗（规则见 contracts 的 boldSpans，纸面也用它） */ segs: { text: string[]; bold: boolean }[]; url: string | null })[] }[];
+    /** 第二格另起一行 */ split: boolean; /** 第一格、第二格、分隔符加不加粗（contracts 的 entryBold，纸面也用它） */ bold: { a: boolean; b: boolean; sep: boolean };
+    /** 右边第一行、第二行印的（时间、地点）：每项是几段字，bold 的加粗 */ r1: Seg[][]; r2: Seg[][] } | { kind: 'bullet' | 'text'; /** 一段一段的字，bold 的加粗（规则见 contracts 的 boldSpans，纸面也用它） */ segs: { text: string[]; bold: boolean }[]; url: string | null })[] }[];
 }
 
 /** 看不见的字符（零宽空格、方向控制符等）排不出来，也不该出现在简历里 */
@@ -38,8 +40,13 @@ export function typstDoc(resume: ComposedResume): TypstDoc {
         if (item.kind === 'entry') {
           const { first, second, split, right } = entryRows(item, resume.lang);
           // 地点和时间在同一行、原文中间有分隔符（「New York, NY | 01/2026-Present」）就照原文连起来
-          const side = (keys: readonly ('date' | 'place')[]) => { const v = keys.map((k) => clean(item[k] ?? '')).filter(Boolean); return v.length === 2 && item.rsep ? [v.join(spaced(item.rsep))] : v; };
-          return { kind: item.kind, a: put(item[first]), b: put(item[second]), sep: item.sep && item.org && item.role ? spaced(item.sep) : null, split, r1: side(right[0]), r2: side(right[1]) };
+          const bold = entryBold(item, resume.lang);
+          const side = (keys: readonly ('date' | 'place')[]) => {
+            const v = keys.flatMap((k) => { const text = clean(item[k] ?? ''); return text ? [{ text, bold: bold[k] }] : []; });
+            return v.length === 2 && item.rsep ? [[v[0]!, { text: spaced(item.rsep), bold: bold.rsep }, v[1]!]] : v.map((x) => [x]);
+          };
+          return { kind: item.kind, a: put(item[first]), b: put(item[second]), sep: item.sep && item.org && item.role ? spaced(item.sep) : null, split,
+            bold: { a: bold[first], b: bold[second], sep: bold.sep }, r1: side(right[0]), r2: side(right[1]) };
         }
         const text = clean(item.text); const url = item.kind === 'text' ? lineLink(text) : null;
         const segs: { text: string[]; bold: boolean }[] = []; let at = 0;
