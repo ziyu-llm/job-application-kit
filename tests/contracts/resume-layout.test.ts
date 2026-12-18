@@ -1,6 +1,6 @@
 // 简历照原简历的段和行（ADR 0012，任务单 20）。原文是虚构的，每句都是新写的
 import { describe, expect, it } from 'vitest';
-import { addPaperLine, composedText, layoutResume, lineLead, unrecognizedLines, paperBasis, staleContact, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
+import { addPaperLine, basisChange, composedText, layoutResume, lineLead, unrecognizedLines, paperBasis, staleContact, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
 import { f, layoutEn, profileOf } from '../fixtures/layout-en';
 import { layoutZh as zh } from '../fixtures/layout-zh';
 
@@ -91,6 +91,14 @@ describe('段标题不在常见叫法里也认得', () => {
   it('段标题不算没认出来的行；同一段里夹着的小标题（主要工作）照旧算', () => {
     expect(unrecognizedLines(text, p.fields)).toEqual(['主要工作']);
   });
+});
+
+it('照原文排的规则改过：以前生成的提示「旧排法」，重新生成只重排；同一版规则下换了原文才算重新导入', () => {
+  const now = paperBasis(zh, 'zh');
+  expect(basisChange('o:abc', now)).toBe('layout');
+  expect(basisChange(`${now.split(':')[0]}:abc`, now)).toBe('imported');
+  expect(basisChange('h123', now)).toBe('layout');
+  expect(basisChange('h123', 'h456')).toBe('profile');
 });
 
 describe('行首小标题加粗：预览和导出用同一条规则', () => {

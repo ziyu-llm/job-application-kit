@@ -1,7 +1,7 @@
 // 改简历（v0.3 任务单 18）：左边是和 PDF 版式一样的纸，直接在上面改；右边一次一张建议卡片。改的规则在 contracts/paper.ts。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  citationSources, composedText, decideOnPaper, finalFileName, finalOf, hasPaper, hasResume, isMatchV2, lowExperienceMessage, lowExperienceScore, pendingOn, PLACEHOLDER_PATTERN, lastCut, paperBasis, rebuildDraft, reopenOnPaper, printable, samePaper, withApplyStarted, withDraft, withResumeStep,
+  basisChange, citationSources, composedText, decideOnPaper, finalFileName, finalOf, hasPaper, hasResume, isMatchV2, lowExperienceMessage, lowExperienceScore, pendingOn, PLACEHOLDER_PATTERN, lastCut, paperBasis, rebuildDraft, reopenOnPaper, printable, samePaper, withApplyStarted, withDraft, withResumeStep,
   type Job, type Lang, type ManagerRoute, type Profile, type ResumeDraft,
 } from '../../contracts';
 import { discardResumeFile, saveResumeFile, updateJobs } from '../../storage';
@@ -171,7 +171,7 @@ function download(file: File) {
  * 拼草稿时的指纹和现在的不一样，是哪种变化：照原文排的指纹以「o:」开头（ADR 0012）。
  * 旧草稿是按类别拼的 → layout：简历改成照原简历排了；都是照原文排的 → imported：重新导入了简历；都由条目拼 → profile
  */
-const updateKind = (then: string, now: string): 'layout' | 'imported' | 'profile' => (!now.startsWith('o:') ? 'profile' : then.startsWith('o:') ? 'imported' : 'layout');
+const updateKind = basisChange;
 const UPDATED = { layout: '这份简历是旧排法生成的，和你的原简历分段不一样。', imported: '导入的简历有更新，这份简历仍是原来的内容。', profile: '「我的资料」有更新，这份简历仍是原来的内容。' } as const;
 const FINAL_UPDATED = { layout: '这份定稿是旧排法生成的，和你的原简历分段不一样。', imported: '导入的简历有更新，定稿仍是原来的内容。', profile: '「我的资料」有更新，定稿仍是原来的内容。' } as const;
 /** 真 PDF，用 Chrome 自带的阅读器打开 */

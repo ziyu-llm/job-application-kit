@@ -45,14 +45,30 @@ const hashOf = (text: string) => { let hash = 5381; for (const char of text) has
  * 所以改「我的资料」不算变，重新导入了简历才算；以前按条目拼的草稿是旧写法，和它比一定不一样，改简历页据此提示换成照原文排。
  * 没导入过的照旧由条目拼：各段按平常的先后算，只是改成照原文的先后排，不算资料变了
  */
+/**
+ * 照原文排的规则第几版。改了 layoutResume 认段、认行的规则、同一份原文会排成不一样的，就加 1：
+ * 以前生成的简历提示「旧排法生成的」，点「重新生成」只重排、不调模型。
+ * 2（2026-12-17）：不在常见叫法里的段标题（「技能与语言」）也认得，以前被排进上一段
+ */
+export const LAYOUT_RULES = 2;
+const ORIGINAL = /^o(\d*):/;
 export function paperBasis(profile: Profile, lang: Lang): string {
   // 照原文排的：只看导入的原文和哪次导入的，「我的资料」改了不算（ADR 0012）
   const imported = profile.resumes[lang];
-  if (imported && layoutResume(profile, lang)) return `o:${hashOf(`${imported.importedAt}\n${imported.text}`)}`;
+  if (imported && layoutResume(profile, lang)) return `o${LAYOUT_RULES}:${hashOf(`${imported.importedAt}\n${imported.text}`)}`;
   const resume = composeResume(profile, lang);
   // 段标题照原简历的叫法（2026-12-17），只是写法，不算资料变了
   const sections = resume.sections.toSorted((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section)).map((s) => ({ ...s, title: s.section }));
   return hashOf(composedText({ ...resume, sections }));
+}
+/**
+ * 简历生成以后哪里变了（then 是生成时的 paperBasis，now 是现在的）：资料变了（由条目拼的）、重新导入了原简历，
+ * 还是照原文排的规则变了 / 以前按类别拼的（layout，提示「旧排法生成的」）
+ */
+export function basisChange(then: string, now: string): 'layout' | 'imported' | 'profile' {
+  const was = ORIGINAL.exec(then); const is = ORIGINAL.exec(now);
+  if (!is) return 'profile';
+  return was && was[1] === is[1] ? 'imported' : 'layout';
 }
 
 // ---------- 拼出一份 ----------
