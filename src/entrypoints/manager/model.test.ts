@@ -175,5 +175,9 @@ describe('手动写的不丢、不重复（任务单 16 审查）', () => {
     expect(sameResumeText('甲公司 2024.10\n负责评测', '负责评测\n甲公司\n2024.10')).toBe(true);
     expect(sameResumeText('GPA 3.86 2024.10', 'GPA 3.68 2024.01')).toBe(false); expect(sameResumeText('负责甲，参与乙', '参与甲，负责乙')).toBe(false);
   });
+  it('文字一样：只差空格和换行算一样；差一个符号（C++ 和 C#）不算', () => {
+    expect(sameResumeText('技能： C++\r\n  Python', '技能：\nC++ Python')).toBe(true);
+    expect(sameResumeText('Skills: C++', 'Skills: C#')).toBe(false); expect(sameResumeText('准确率 +3%', '准确率 -3%')).toBe(false);
+  });
   it('加技能时写了分类，分类留着', () => expect(addSkills('Python', '工具：Git、python', 'zh')).toBe('Python\n工具：Git'));
 });

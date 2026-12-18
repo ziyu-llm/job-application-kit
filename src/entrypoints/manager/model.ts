@@ -1,7 +1,7 @@
 import { manualFields, ownerLang, type Lang, type Profile } from '../../contracts';
 
-const chunks = (text: string) => text.normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort().join(' ');
-/** 两份简历的文字是不是一样。按标点、空格、换行切成小段，只比有哪些段，不比先后：同一份 PDF，读取方法改进后顺序会变 */
+const chunks = (text: string) => text.normalize('NFKC').split(/\s+/u).filter(Boolean).sort().join(' ');
+/** 两份简历的文字是不是一样。只按空格、换行切成小段，比有哪些段，不比先后：同一份 PDF，读取方法改进后顺序会变。符号不能丢：C++ 和 C# 不是一回事 */
 export const sameResumeText = (a: string, b: string) => chunks(a) === chunks(b);
 export const maskApiKey = (key: string) => `${key.slice(0, 7)}****`;
 export function parseTechStack(text: string): string[] {

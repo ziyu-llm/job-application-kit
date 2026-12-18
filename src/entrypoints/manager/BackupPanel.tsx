@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { backupFileName, backupSummary, makeBackup, parseBackup, summaryText, type ParsedBackup, type StoredData } from '../../contracts';
-import { readResumeFiles } from '../../storage';
 import { Dialog } from '../../ui/Dialog';
-import { readManagerData } from './useManagerJobs';
+import { readBackupData, readManagerData } from './useManagerJobs';
 
 type ImportPreview = { backup: Extract<ParsedBackup, { ok: true }>; current: string };
 
@@ -25,8 +24,7 @@ export function BackupPanel({ blocked, onRestore, notify }: { /** 正在识别�
 
   function exportBackup() {
     return run(async () => {
-      const data = await readManagerData();
-      const backup = makeBackup({ ...data, files: await readResumeFiles(data.profile, data.packs) });
+      const backup = makeBackup(await readBackupData());
       const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;

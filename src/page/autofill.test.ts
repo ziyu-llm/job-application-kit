@@ -233,3 +233,20 @@ it('「Yes / No」两个按钮的题：按资料点，不触发提交；岗位�
   }
   expect(submitted).not.toHaveBeenCalled();
 });
+
+it('没写类型的按钮画的下拉框和选项在表单里：点开、选中都不触发提交；没写类型的「添加」按钮不点', async () => {
+  document.body.innerHTML = `<form id="whole"><label for="e">Email*</label><input id="e">
+    <div><label id="cl">Country*</label><button id="country" aria-haspopup="listbox" aria-labelledby="cl">Select One</button><div id="menu"></div></div>
+    <section><h3>Work Experience</h3><div id="list">${entry(1)}</div><button id="add">+ Add another</button></section></form>`;
+  const submitted = vi.fn(); document.getElementById('whole')!.addEventListener('submit', (e) => { submitted(); e.preventDefault(); });
+  const country = document.getElementById('country')!; const menu = document.getElementById('menu')!;
+  country.addEventListener('click', () => { menu.innerHTML = ['China', 'United States'].map((o) => `<button role="option">${o}</button>`).join(''); });
+  menu.addEventListener('click', (e) => { country.textContent = (e.target as HTMLElement).textContent; menu.innerHTML = ''; });
+  let count = 1; document.getElementById('add')!.addEventListener('click', () => document.getElementById('list')!.insertAdjacentHTML('beforeend', entry(++count)));
+  const auto = createAutofill(document); const scan = auto.scan();
+  const field = scan.fields.find((x) => x.label.includes('Country'))!;
+  expect((await auto.fill(field.fieldToken, { target: 'basic.country', value: 'China' })).ok).toBe(true);
+  expect(country.textContent).toBe('China');
+  expect([scan.adders, count]).toEqual([[], 1]);
+  expect(submitted).not.toHaveBeenCalled();
+});

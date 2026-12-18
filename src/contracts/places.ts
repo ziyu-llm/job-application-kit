@@ -77,8 +77,8 @@ export function splitChinaPlace(text: string): { province: string; city: string 
   const city = bareCity(t); const of = CHINA_CITIES[city];
   return of ? { province: provinceOf(of)![0], city } : null;
 }
-/** 同一个城市的两种写法：「深圳」「深圳市」「广东·深圳市」 */
-export const sameChinaCity = (a: string, b: string) => { const last = (s: string) => bareCity(s.normalize('NFKC').split(/[·\-/\s,，]+/).filter(Boolean).at(-1) ?? ''); return !!last(a) && last(a) === last(b); };
+/** 同一个城市的两种写法：「深圳」「深圳市」「广东·深圳市」。英文用逗号隔开的（Portland, OR, USA）城市在最前面，最后一截是州或国家，不拿来比 */
+export const sameChinaCity = (a: string, b: string) => { const last = (s: string) => (/^[\x00-\x7f]*,[\x00-\x7f]*$/.test(s.normalize('NFKC')) ? '' : bareCity(s.normalize('NFKC').split(/[·\-/\s,，]+/).filter(Boolean).at(-1) ?? '')); return !!last(a) && last(a) === last(b); };
 
 const PROVINCES: readonly (readonly [zh: string, en: string, ...others: string[]])[] = [
   ['北京', 'beijing'], ['上海', 'shanghai'], ['天津', 'tianjin'], ['重庆', 'chongqing'], ['河北', 'hebei'], ['山西', 'shanxi'], ['辽宁', 'liaoning'], ['吉林', 'jilin'], ['黑龙江', 'heilongjiang'],

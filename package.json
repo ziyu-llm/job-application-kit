@@ -21,6 +21,7 @@
     "try-profile": "node scripts/try-profile.mjs",
     "try-tailor": "node scripts/try-tailor.mjs",
     "try-final": "node scripts/try-final.mjs",
+    "try-flow": "node scripts/try-flow.mjs",
     "try-upgrade": "node scripts/try-upgrade.mjs",
     "postinstall": "wxt prepare && (git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true)"
   },

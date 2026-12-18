@@ -29,6 +29,9 @@ function mergeList<T extends { id: string }>(base: readonly T[], mine: readonly 
   return [...kept, ...added];
 }
 
+/** 深度履历弹窗里改细节：base = 打开弹窗时的，mine = 弹窗里改完的，latest = 本机现在的。弹窗开着时别处加的、改的都留着 */
+export const mergeNoteItems = (base: DeepNote['items'], mine: DeepNote['items'], latest: DeepNote['items']): DeepNote['items'] => mergeList(base, mine, latest);
+
 /** 一段深度履历里每件事各算一项：两边各加一件，两件都留下 */
 const mergeNote = (base: DeepNote | undefined, mine: DeepNote, latest: DeepNote): DeepNote =>
   (base ? { ...mergeRecord(base, mine, latest), items: mergeList(base.items, mine.items, latest.items) } : mine);

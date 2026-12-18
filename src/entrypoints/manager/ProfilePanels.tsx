@@ -5,6 +5,7 @@ import { FormDialog } from '../../ui/FormDialog';
 import { Icon } from '../../ui/Icon';
 import { FormInfoFields } from './FormInfoPanel';
 import { parseTechStack } from './model';
+import { mergeNoteItems } from '../../storage/merge-profile';
 
 export type EntrySection = Exclude<FieldSection, 'basic'>;
 interface FieldSpec { key: string; label: string; hint?: string; required?: boolean; /** 多行 */ long?: boolean; wide?: boolean; options?: readonly string[]; month?: boolean }
@@ -145,7 +146,7 @@ function DeepDialog({ note, save, onSaved, onClose }: Props & { note?: DeepNote 
   const set = (id: string, patch: Partial<NoteItem>) => setItems(now => now.map(item => item.id === id ? { ...item, ...patch } : item));
   const onSave = async () => {
     const own = (from: Record<string, string>): Partial<DeepNote> => Object.fromEntries(Object.entries(from).map(([key, text]) => key === 'tech' ? ['techStack', parseTechStack(text)] : [key, text.trim()]));
-    const ok = await save(latest => ({ ...latest, deepNotes: note && latest.deepNotes.some(item => item.id === note.id) ? latest.deepNotes.map(item => item.id === note.id ? { ...item, ...own(edits), ...(itemsChanged ? { items: kept } : {}) } : item)
+    const ok = await save(latest => ({ ...latest, deepNotes: note && latest.deepNotes.some(item => item.id === note.id) ? latest.deepNotes.map(item => item.id === note.id ? { ...item, ...own(edits), ...(itemsChanged ? { items: mergeNoteItems(note.items, kept, item.items) } : {}) } : item)
       : [...latest.deepNotes, { id: note?.id ?? crypto.randomUUID(), title: '', techStack: [], ...own(values), items: kept }] }));
     if (ok) onSaved(); return ok;
   };

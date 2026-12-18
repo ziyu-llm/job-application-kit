@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { hasResume, managerHash, parseManagerHash, type ManagerRoute, type JobGroup, type Lang, type Profile, type EngineOptions, type EngineApi, type RadarData, type StoredData } from '../../contracts';
-import { readProfile, readRadar, readSettings, watchRadar } from '../../storage';
+import { readProfile, readRadar, readSettings, watchRadar, watchSettings } from '../../storage';
 import type { ScoreBatch } from '../../radar';
 import { getEngine } from '../../storage/engine-client';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -74,6 +74,10 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     }).catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, []);
+  // 另一个主页面撤销了删除：这一页在岗位删掉期间生成好的修改建议、题库也补回去，不用再花一次钱
+  useEffect(() => { for (const job of jobs ?? []) { void tailoring.recover(job.id).catch(() => {}); void interviewPack.recover(job.id).catch(() => {}); } }, [jobs]);
+  // 另一个主页面保存、删除了 key，这边显示的跟着变
+  useEffect(() => watchSettings(next => setSavedKey(next.apiKey)), []);
   useEffect(() => {
     const sync = () => {
       const hash = window.location.hash;
@@ -91,7 +95,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
       window.removeEventListener('popstate', sync);
     };
   }, []);
-  const engine = () => engineFactory({ apiKey: savedKey ?? '' });
+  const engine = (apiKey = '') => engineFactory({ apiKey });
   // 岗位雷达打分（任务单 09）：用本机现在的简历和网申字段
   const scoreWithEngine: ScoreBatch = async jobs => {
     // 每一批都读现在的 key：查询要跑好几分钟，中途删掉或换了 key，后面的批次不能还用旧的
@@ -100,7 +104,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
     return engineFactory({ apiKey }).scoreRadarBatch({ jobs, profile: await readProfile() });
   };
   const radarRun = useRadarRun({ check: radarCheck, score: radarScore ?? scoreWithEngine, onSaved: setRadar });
-  const resumeImport = useResumeImport({ lang, savedKey, engine, change, setPending, setNotice: notify });
+  const resumeImport = useResumeImport({ lang, engine, change, setPending, setNotice: notify });
   async function restore(data: StoredData) {
     setPending('settings'); clearNotices(); setError('');
     try {
@@ -176,7 +180,7 @@ export function App({ engineFactory = getEngine, radarCheck = realRadarCheck, ra
   if (section === 'settings') return shell(<>
     {error && <p role="alert" className="fail">{error}</p>}
     {setup}
-    <SettingsPage page={panel} savedKey={savedKey} onKey={setSavedKey} radar={radar} onRadar={setRadar} theme={theme} onTheme={setTheme} onRestore={restore} resumeBusy={pending === 'reading-resume' || pending === 'splitting-resume'} notify={notify} />
+    <SettingsPage page={panel} savedKey={savedKey} onKey={setSavedKey} radar={radar} onRadar={setRadar} theme={theme} onTheme={setTheme} onRestore={restore} resumeBusy={pending !== null && pending !== 'settings'} notify={notify} />
   </>);
   if (section === 'me') return shell(<>
     {setup}

@@ -33,6 +33,8 @@ const check = (name, ok, seen) => { if (!ok) failed++; console.log(`${ok ? '过 
 const hostile = readFileSync(join(root, 'scripts/overlay/hostile.html'), 'utf8');
 const apply = readFileSync(join(root, 'scripts/overlay/apply.html'), 'utf8');
 const askPage = readFileSync(join(root, 'scripts/overlay/questions.html'), 'utf8');
+const trap = readFileSync(join(root, 'scripts/overlay/trap.html'), 'utf8');
+const embed = `<!doctype html><meta charset="utf-8"><title>嵌进来的表</title><form onsubmit="return false">${['姓名', '邮箱', '手机'].map((n) => `<label style="display:block">${n}<input name="${n}"></label>`).join('')}</form><script>setInterval(() => parent.postMessage({ who: decodeURIComponent(location.search.slice(1)), values: [...document.querySelectorAll('input')].map((i) => i.value) }, '*'), 200)</script>`;
 const jobPage = readFileSync(join(root, 'scripts/overlay/job.html'), 'utf8');
 const plain = '<!doctype html><meta charset="utf-8"><title>普通网页</title><body style="font:16px sans-serif"><h1>普通网页</h1><input id="typing"><p style="height:2400px">很长的内容</p>';
 const server = createServer((request, reply) => {
@@ -40,7 +42,7 @@ const server = createServer((request, reply) => {
   const headers = { 'content-type': 'text/html; charset=utf-8' };
   if (request.url.startsWith('/coep')) { headers['cross-origin-embedder-policy'] = 'require-corp'; headers['cross-origin-opener-policy'] = 'same-origin'; }
   if (request.url.startsWith('/csp')) headers['content-security-policy'] = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
-  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : request.url.startsWith('/apply') ? apply : request.url.startsWith('/ask') ? askPage : request.url.startsWith('/job-stuck') ? `${jobPage}<script src="/never.js"></script>` : request.url.startsWith('/job') ? jobPage : plain);
+  reply.writeHead(200, headers); reply.end(request.url.startsWith('/hostile') ? hostile : request.url.startsWith('/trap') ? trap : request.url.startsWith('/embed') ? embed : request.url.startsWith('/apply') ? apply : request.url.startsWith('/ask') ? askPage : request.url.startsWith('/job-stuck') ? `${jobPage}<script src="/never.js"></script>` : request.url.startsWith('/job') ? jobPage : plain);
 });
 await new Promise((ok) => server.listen(0, ok));
 const base = `http://localhost:${server.address().port}`;
@@ -258,6 +260,10 @@ async function fill() {
 
   tab = await openForm(); await halfway(tab); await tab.send('Page.reload'); check('填到一半刷新：浮窗回来，说「填写中断」', !!await shows(tab, '填写中断')); await click(tab, '重试');
   check('　　重试填完', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
+
+  tab = await openForm('trap'); await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); await sleep(800); const trapped = await tab.ev('filled()');
+  check('藏起来的框不填：透明、裁掉、没有高度的盒子、挪到页面外', trapped.框.join() === '姓名,邮箱', trapped.框);
+  check('嵌进来的别家网站：看得见的照填，藏起来的不填', trapped.小框架.join() === '看得见', trapped.小框架); await tab.close();
 
   tab = await openForm(); await halfway(tab); await tab.send('Page.navigate', { url: `${base}/apply?next` }); check('填到一半跳到另一张表：可以重新填', !!await shows(tab, '自动填写这一页'));
   await click(tab, '自动填写这一页'); check('　　填好', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();

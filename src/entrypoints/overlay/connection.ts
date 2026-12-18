@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { shownFrames } from './shown-frames';
 import { isExtensionMessage, type JobPageRead, type PageMessage, type PanelRequest, type FocusedField } from '../../contracts';
 
 export interface FocusedTarget { field: FocusedField; tabId: number; frameId: number }
@@ -65,7 +66,8 @@ export const pageConnection: PanelConnection = {
     if (!found.length) throw new Error('无法读取当前网页，请刷新后重试。');
     const answer = await browser.tabs.sendMessage(tabId, { type: 'GET_PAGE_LANG' }, { frameId: 0 }).catch(() => null);
     if (!answer) await injectPageScript(tabId).catch(() => {});
-    return found.map((f) => f.frameId).sort((a, b) => a - b);
+    const run: Parameters<typeof shownFrames>[0] = (func, args) => browser.scripting.executeScript({ target, injectImmediately: true, func, args }).then((all) => all.map((r) => ({ frameId: r.frameId, result: r.result as never })), () => []);
+    return shownFrames(run, found.map((f) => f.frameId).sort((a, b) => a - b));
   },
   async ask(tabId, frameId, message) {
     const answer: unknown = await browser.tabs.sendMessage(tabId, message, { frameId }).catch(() => null);

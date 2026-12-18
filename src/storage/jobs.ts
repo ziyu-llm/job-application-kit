@@ -34,11 +34,11 @@ export function sameJd(a: string, b: string, share = .85): boolean {
 export const isJdOf = (job: Job, text: string) => sameJd(job.jd.text, text) || (!!job.jdRead && sameJd(job.jdRead, text));
 /**
  * 这一页的岗位收过没有。网址一样、描述却是另一份的不算：有的网站点哪个岗位网址都不变。
- * 描述取不准时（jd 是 null）先找选中的那段是哪个，没选中就给最近收的
+ * 描述取不准时（jd 是 null）先找选中的那段是哪个，没选中就给这个标签页是从它点「打开投递页」开的那个（opened），再没有给最近收的
  */
-export function collectedOn(jobs: readonly Job[], page: { url: string; jd: string | null; picked?: string | null }): Job | undefined {
+export function collectedOn(jobs: readonly Job[], page: { url: string; jd: string | null; picked?: string | null; opened?: (jobId: string) => boolean }): Job | undefined {
   const key = pageKey(page.url);
   const here = newestJobsFirst(jobs.filter(job => !!job.jd.url && pageKey(job.jd.url) === key));
   if (page.jd !== null) return here.find(job => isJdOf(job, page.jd!));
-  return (page.picked ? here.find(job => isJdOf(job, page.picked!)) : undefined) ?? here[0];
+  return (page.picked ? here.find(job => isJdOf(job, page.picked!)) : undefined) ?? (page.opened && here.find(job => page.opened!(job.id))) ?? here[0];
 }

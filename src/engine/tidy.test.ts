@@ -34,6 +34,44 @@ describe('checkLine：模型给的一行只能删整块的字、接词、补连�
   });
 });
 
+describe('checkLine：数字的意思不能变（审查发现）', () => {
+  it('两个数中间的短横线不能删，两个数不能接成一个', () => {
+    expect(checkLine('2 3 years of tutoring', ['2–3 years of tutoring'])).toBe(false);
+    expect(checkLine('23 years of tutoring', ['2–3 years of tutoring'])).toBe(false);
+    expect(checkLine('23 sections', ['2 3 sections'])).toBe(false);
+    expect(checkLine('2 - 3 years of tutoring', ['2–3 years of tutoring'])).toBe(true);
+    expect(checkLine('2021.09 – 2022.06 助教', ['2021.09-2022.06 助教'])).toBe(true);
+    expect(checkLine('Tel: 555-0100', ['Tel: 555 0100'])).toBe(false);
+  });
+  it('负号不能删也不能加', () => {
+    expect(checkLine('Error rate 20%', ['Error rate −20%'])).toBe(false);
+    expect(checkLine('Error rate -20%', ['Error rate 20%'])).toBe(false);
+    expect(checkLine('Error rate -20%', ['Error rate −20%'])).toBe(true);
+  });
+  it('数和字母之间的连字符照旧可以补、可以接', () => {
+    expect(checkLine('a 3-year plan with the T5-base model', ['a 3 year plan with the T5 base model'])).toBe(true);
+    expect(checkLine('Jun. 2024 – Present', ['Jun. 2024 Present'])).toBe(true);
+  });
+});
+
+describe('applyTidy：不能把一句话挪到别处，也不能写两遍（审查发现）', () => {
+  const rows = ['Northbank Labs', '- Cut nightly report time by 20% with a cache', 'Harbor Systems', '- Kept the billing service running'];
+  const text = (r: ResumeDoc | undefined) => r?.text.split('\n');
+  it('模型把第 2 行挪到第 4 行后面：照原来的先后', () => {
+    const result = applyTidy(doc(rows), { lines: [line([1], rows[0]!), line([4], rows[3]!), line([3], rows[2]!), line([2], rows[1]!)], dropped: [] });
+    expect(text(result)).toEqual(rows);
+  });
+  it('同一行写了两遍：只留一遍', () => {
+    const result = applyTidy(doc(rows), { lines: [line([1], rows[0]!), line([2], rows[1]!), line([3], rows[2]!), line([2], rows[1]!), line([4], rows[3]!)], dropped: [] });
+    expect(text(result)).toEqual(rows);
+  });
+  it('一行拆成两行照旧可以，前后两截不能重叠', () => {
+    const merged = ['Lin Qiao lin.qiao@example.com', 'Education'];
+    expect(text(applyTidy(doc(merged), { lines: [line([1], 'Lin Qiao'), line([1], 'lin.qiao@example.com'), line([2], 'Education')], dropped: [] }))).toEqual(['Lin Qiao', 'lin.qiao@example.com', 'Education']);
+    expect(text(applyTidy(doc(merged), { lines: [line([1], 'Lin Qiao'), line([1], 'Qiao lin.qiao@example.com'), line([2], 'Education')], dropped: [] }))).toEqual(merged);
+  });
+});
+
 describe('applyTidy：核对后并进简历', () => {
   const resume = doc([
     'Lin Qiao lin.qiao@example.com',

@@ -183,6 +183,10 @@ export function watchRadar(callback: (radar: RadarData) => void): () => void {
 export function watchTodos(callback: (todos: TodoState | null) => void): () => void {
   return watchLocal(STORAGE_KEYS.todos, value => callback((value as TodoState | undefined) ?? null));
 }
+/** API key 存了、换了、删了（这个页面或别的页面做的）；整个删掉时按没有 key 通知 */
+export function watchSettings(callback: (settings: Settings) => void): () => void {
+  return watchLocal(STORAGE_KEYS.settings, value => callback((value as Settings | undefined) ?? { apiKey: null }));
+}
 /** 深浅色换了（这个页面或别的页面换的） */
 export function watchTheme(callback: (theme: Theme) => void): () => void {
   return watchLocal(STORAGE_KEYS.theme, value => callback(value === 'light' ? 'light' : 'dark'));

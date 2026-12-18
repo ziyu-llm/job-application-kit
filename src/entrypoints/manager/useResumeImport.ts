@@ -1,7 +1,7 @@
 // 上传、粘贴、更换、重新识别简历。怎么并进资料见 resume-merge.ts；识别靠 engine。
 import { useRef, useState } from 'react';
 import { notRecognized, resumeFileProblem, type EngineApi, type Lang, type Profile, type ProfileField, type ResumeDoc } from '../../contracts';
-import { readProfile, saveResumeFile } from '../../storage';
+import { readProfile, readSettings, saveResumeFile } from '../../storage';
 import { sameResumeText } from './model';
 import { compareResume, countChanged, mergeResume, type Difference } from './resume-merge';
 
@@ -13,14 +13,18 @@ export interface ResumeReview { lang: Lang; differences: Difference[]; /** 第�
 /** 没成功的说明。picked：换上来的文件，可以只换文件、不动内容 */
 export interface ResumeProblem { text: string; picked?: File }
 
-export function useResumeImport({ lang, savedKey, engine, change, setPending, setNotice }: {
-  lang: Lang; savedKey: string | null; engine: () => EngineApi; change: (next: Profile) => Promise<boolean>;
+export function useResumeImport({ lang, engine, change, setPending, setNotice }: {
+  lang: Lang; /** 不调模型的（读文件）不用给 key */ engine: (apiKey?: string) => EngineApi; change: (next: Profile) => Promise<boolean>;
   setPending: (work: PendingWork | null) => void; setNotice: (text: string) => void;
 }) {
   const [problems, setProblems] = useState<Partial<Record<Lang, ResumeProblem>>>({});
   const [review, setReview] = useState<ResumeReview>();
   /** 正在做一件：连点不重复识别，免得多花钱 */
   const working = useRef(false);
+  /** 更换时整理好的那一份：识别没成功、点重试时接着用，不再调一次模型 */
+  const tidied = useRef<{ file: File; lang: Lang; resume: ResumeDoc }>(undefined);
+  /** 每次调模型前读本机现在的 key：别的页面删掉或换了 key，这一页不能还用打开时的那个 */
+  const keyNow = async () => (await readSettings()).apiKey;
   async function only(work: () => Promise<void>) {
     if (working.current) return;
     working.current = true; setProblems(now => ({ ...now, [lang]: undefined })); setReview(undefined);
@@ -28,10 +32,11 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     finally { working.current = false; setPending(null); }
   }
   async function recognize(resume: ResumeDoc) {
-    if (!savedKey) throw new Error('请先填写 API key。');
+    const apiKey = await keyNow();
+    if (!apiKey) throw new Error('请先填写 API key。');
     if (!resume.text.trim()) throw new Error('简历中没有文字，请换一份文件或粘贴文字。');
     setPending('splitting-resume');
-    return engine().splitFields(resume);
+    return engine(apiKey).splitFields(resume);
   }
   /** 第一次导入这种语言，或者上次没识别成：先存好原文和文件，再识别。没识别成，原文也在，能直接重试 */
   async function fill(resume: ResumeDoc, unsaved = '') {
@@ -56,6 +61,7 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     try { found = await recognize(resume); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked } })); return; }
     const differences = compareResume(await readProfile(), resume, found);
     const next: ResumeReview = { lang, differences, first: false, resume, found, picked };
+    tidied.current = undefined;
     if (differences.length) setReview(next); else if (await apply(next, {})) setNotice(picked ? '简历已更换，内容与现有资料一致。' : '识别完成，内容与现有资料一致。');
   }
   async function apply({ resume, found, picked, first }: ResumeReview, picks: Record<string, boolean>): Promise<boolean> {
@@ -76,23 +82,31 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
     const read = () => engine().extractResumeText({ data, fileName: file.name, lang });
     /** PDF 对照页面整理一遍（调 1 次模型，任务单 22）。没填 key 的不整理，后面识别时会提示去填 */
     const tidy = async (resume: ResumeDoc) => {
-      if (resume.origin !== 'pdf' || !savedKey) return resume;
+      const apiKey = resume.origin === 'pdf' ? await keyNow() : null;
+      if (!apiKey) return resume;
       setPending('tidying-resume');
-      return engine().tidyResume({ resume, data });
+      const done = await engine(apiKey).tidyResume({ resume, data });
+      tidied.current = { file, lang, resume: done };
+      return done;
     };
     if (first) {
       const resume = await tidy(await read());
+      // 读取、整理的这一会儿，别处换了这份简历（导入了备份、另一个页面导入了）：不拿这一份盖掉
+      if (JSON.stringify((await readProfile()).resumes[lang]) !== JSON.stringify(before.resumes[lang])) throw new Error('简历已在别处更新，本次导入未使用。');
       // 存不下（太大）不挡着导入，导完再说明
       const kept = tooBig ? undefined : await saveResumeFile(file);
       await fill({ ...resume, ...(kept ? { file: kept } : {}) }, tooBig ? `文件未保存，网申时无法自动上传：${tooBig}` : '');
       return;
     }
+    // 上次整理好了、识别没成功，重试的还是那个文件：直接识别
+    const ready = tidied.current?.file === file && tidied.current.lang === lang ? tidied.current.resume : undefined;
+    if (ready) return compare(ready, file);
     let resume: ResumeDoc;
     try {
       resume = await read();
       const old = before.resumes[lang]!;
       // 和上次读出来的一样：只换文件，不再调模型。以前导入的 PDF 没整理过（没有 read），往下走整理一遍
-      const untidied = resume.origin === 'pdf' && !!savedKey && old.read === undefined;
+      const untidied = resume.origin === 'pdf' && !!await keyNow() && old.read === undefined;
       if (!untidied && sameResumeText(old.read ?? old.text, resume.text)) {
         // 字一样、以前没记过每行怎么摆的（任务单 21 以前导入的 Word），顺手补上
         if (await swap(file, old.read === undefined && old.text === resume.text ? resume.marks : undefined)) setNotice('简历文件已更换，内容没有变化。');
@@ -124,6 +138,6 @@ export function useResumeImport({ lang, savedKey, engine, change, setPending, se
       finally { working.current = false; }
     },
     cancel: () => setReview(undefined),
-    reset: () => { setProblems({}); setReview(undefined); },
+    reset: () => { setProblems({}); setReview(undefined); tidied.current = undefined; },
   };
 }

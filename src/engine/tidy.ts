@@ -50,25 +50,41 @@ const HYPHENS = /[-‐-―−]/gu;
 const fold = (x: string) => foldCjkRadicals(x.normalize('NFKC'));
 /** 比字的时候不看空格和连字符 */
 const squash = (x: string) => fold(x).replace(HYPHENS, '').replace(/\s/gu, '');
-/** 读出来的字切成一块一块：一个数（带小数点、斜杠）、一串汉字、一个外文词、一个标点。模型要删只能整块删，「3.66」删不成「3.6」 */
-const TOKEN = /\p{N}[\p{N}.,/:%]*|\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{M}])+|\S/gu;
-const tokens = (x: string) => fold(x).replace(HYPHENS, '').match(TOKEN) ?? [];
+/** 两个数中间的短横线（「2–3」「2021.09 - 2022.06」）、数前面的负号（「−20%」）：删了、加了意思就变了，算在数里面 */
+const BETWEEN = '\uE000'; const MINUS = '\uE001';
+const marked = (x: string) => fold(x)
+  .replace(/(?<=\p{N})\s*[-\u2010-\u2015\u2212]\s*(?=\p{N})/gu, BETWEEN)
+  .replace(/(?<![\p{L}\p{N}\uE000])[-\u2010-\u2015\u2212](?=\p{N})/gu, MINUS)
+  .replace(HYPHENS, '');
+/** 读出来的字切成一块一块：一个数（带小数点、斜杠、上面两种横线）、一串汉字、一个外文词、一个标点。模型要删只能整块删，「3.66」删不成「3.6」 */
+const TOKEN = /\uE001?\p{N}[\p{N}.,/:%\uE000]*|\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{M}])+|\S/gu;
+const tokens = (x: string) => marked(x).match(TOKEN) ?? [];
+const isNumber = (token: string) => /^\uE001?\p{N}/u.test(token);
 const inked = (x: string) => [...x].filter((ch) => /[\p{L}\p{N}]/u.test(ch)).length;
 
 /**
  * 模型给的一行，是不是只从读出来的那几行里删了整块的字、接了词、补了连字符。
+ * 词可以接（「Val」「key」接成「Valkey」），数不行：模型写的每个数都得是读出来的某一个数，原样、整个。
  */
 export function checkLine(text: string, sources: string[]): boolean {
-  const out = squash(text); const toks = tokens(sources.join(' '));
+  const mine = tokens(text); const out = mine.join(''); const toks = tokens(sources.join(' '));
   if (!out) return false;
-  const dead = new Set<number>();
-  const walk = (i: number, p: number): boolean => {
+  // 模型这一行里每个数从哪到哪
+  const starts = new Set<number>(); const ends = new Set<number>();
+  mine.reduce((at, token) => { if (isNumber(token)) { starts.add(at); ends.add(at + token.length); } return at + token.length; }, 0);
+  const fits = (token: string, p: number) => out.startsWith(token, p) && (!isNumber(token) || (starts.has(p) && ends.has(p + token.length)));
+  // 一行可能有上千块，不用递归：dead 记下走不通的（第几块、写到第几个字）
+  const dead = new Set<number>(); const key = (i: number, p: number) => i * (out.length + 1) + p;
+  const stack: [number, number, number][] = [[0, 0, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1]!; const [i, p, stage] = top;
     if (p === out.length) return true;
-    if (i === toks.length || dead.has(i * (out.length + 1) + p)) return false;
-    if ((out.startsWith(toks[i]!, p) && walk(i + 1, p + toks[i]!.length)) || walk(i + 1, p)) return true;
-    dead.add(i * (out.length + 1) + p); return false;
-  };
-  return walk(0, 0);
+    if (i === toks.length || stage === 2 || dead.has(key(i, p))) { dead.add(key(i, p)); stack.pop(); continue; }
+    top[2] = stage + 1;
+    // 先试用上这一块，不行再试跳过它
+    if (stage === 1) stack.push([i + 1, p, 0]); else if (fits(toks[i]!, p)) stack.push([i + 1, p + toks[i]!.length, 0]);
+  }
+  return false;
 }
 
 /** 在 text 里找 part（不看空格和连字符），返回 text 里的那一截原字。atEnd：必须正好在末尾 */
@@ -97,15 +113,25 @@ export function applyTidy(resume: ResumeDoc, output: TidyOutput): ResumeDoc | un
     const from = [...new Set(line.from.filter(valid))].sort((a, b) => a - b); const text = foldCjkRadicals(line.text).replace(/\s+/gu, ' ').trim();
     return { from, text, right: foldCjkRadicals(line.right).trim(), ok: from.length > 0 && checkLine(text, from.map((n) => source[n - 1]!)) };
   });
+  // 先后照读出来的：一行用到的最小行号不能比前一行用到的最大行号小（一行拆成几行时相等）。挪到前面去的、写了第二遍的都不算
+  let reached = 0;
+  for (const line of checked) { if (!line.ok) continue; if (line.from[0]! < reached) line.ok = false; else reached = line.from[line.from.length - 1]!; }
+  // 共用同一行的几行（拆开的）：接起来也得通过核对，不然前后两截可以重叠着各写一遍
+  for (let i = 0; i < checked.length;) {
+    const group = [checked[i]!]; let j = i + 1;
+    if (group[0]!.ok) for (; j < checked.length; j++) { const next = checked[j]!; if (!next.ok) continue; if (next.from[0]! > group[group.length - 1]!.from.at(-1)!) break; group.push(next); }
+    if (group.length > 1 && !checkLine(group.map((l) => l.text).join(' '), [...new Set(group.flatMap((l) => l.from))].sort((a, b) => a - b).map((n) => source[n - 1]!))) for (const l of group) l.ok = false;
+    i = group.length > 1 ? j : i + 1;
+  }
   const covered = new Set(checked.flatMap((l) => (l.ok ? l.from : [])));
   const gone = new Set(output.dropped.filter((d) => valid(d.line) && (DROP_REASONS as readonly string[]).includes(d.why) && !covered.has(d.line)).map((d) => d.line));
   if (!checked.some((l) => l.ok)) return;
 
   const out: { text: string; mark: LineMark; last: number }[] = [];
-  const emitted = new Set<number>();
-  const keep = (n: number) => { emitted.add(n); return { text: source[n - 1]!, mark: marks[n - 1]!, last: n }; };
+  const keep = (n: number) => ({ text: source[n - 1]!, mark: marks[n - 1]!, last: n });
   for (const line of checked) {
-    if (!line.ok) { for (const n of line.from) if (!covered.has(n) && !gone.has(n) && !emitted.has(n)) out.push(keep(n)); continue; }
+    // 没通过的行不在这里放：下面按原来的先后补回程序读的
+    if (!line.ok) continue;
     const fromMarks = line.from.map((n) => marks[n - 1]!);
     const body = (right: string | undefined) => (right && line.text.endsWith(right) && line.text.slice(0, -right.length).trim() ? right : undefined);
     const right = [...fromMarks.map((m) => m.right), line.right].map((r) => body(r && sliceLike(line.text, r, true))).find(Boolean);
@@ -114,7 +140,7 @@ export function applyTidy(resume: ResumeDoc, output: TidyOutput): ResumeDoc | un
   }
   // 模型没提到的行：补在它前面那一行的后面
   source.forEach((_, i) => {
-    const n = i + 1; if (covered.has(n) || gone.has(n) || emitted.has(n)) return;
+    const n = i + 1; if (covered.has(n) || gone.has(n)) return;
     let at = -1; out.forEach((l, k) => { if (l.last < n) at = k; });
     out.splice(at + 1, 0, keep(n));
   });

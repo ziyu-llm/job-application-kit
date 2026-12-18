@@ -106,7 +106,7 @@ function Workspace({ job, profile, tailoring: generator, navigate, notify, print
   // 用户自己选过专用文件的，换掉之前先问
   const store = (how: 'save' | 'export') => job.resumeFile && !final ? setDialog({ replace: how }) : void finish(how === 'export');
 
-  function generate(to: Lang) { setDialog(undefined); setError(''); void state.flush().then(() => generator.generate(job, to)).then(made => { if (made) { onLang(undefined); setCurrentId(undefined); } }); }
+  function generate(to: Lang) { setDialog(undefined); setError(''); void state.flush().then(() => generator.generate(job, to, lang)).then(made => { if (made) { onLang(undefined); setCurrentId(undefined); } }); }
   const changeLang = (to: Lang) => run(async () => {
     setDialog(undefined); await state.flush();
     await updateJobs([jobId], ({ resumeDraft: _replaced, ...latest }) => latest); onLang(to);

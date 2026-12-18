@@ -306,7 +306,7 @@ export function createAutofill(doc: Document) {
       element.scrollIntoView?.({ block: 'center' });
       if (kind === 'radio' && pillItems(element).length) {
         const item = pillItems(element).find((i) => textOf(i) === value.value); if (!item) return fail('没有对得上的选项');
-        noSubmit(() => press(item));
+        press(item);
         return await waitFor(() => currentValue(element, 'radio') === value.value, 800) ? ok : fail('网页没有保留选中的选项');
       }
       if (kind === 'radio') {
@@ -629,7 +629,7 @@ export function createAutofill(doc: Document) {
     /** 把不该留的标签去掉 */
     const undo = async (keep: string[]) => {
       if (input.value) setValue(input, '');
-      for (const pill of box.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]')) if (!keep.includes(itemText(pill))) { pill.querySelector<HTMLElement>('[data-automation-id="DELETE_charm"]')?.click(); await sleep(150); }
+      for (const pill of box.querySelectorAll<HTMLElement>('[data-automation-id="selectedItem"]')) if (!keep.includes(itemText(pill))) { const remove = pill.querySelector<HTMLElement>('[data-automation-id="DELETE_charm"]'); if (remove) noSubmit(() => remove.click()); await sleep(150); }
     };
     const original = items();
     input.focus(); focus(input); press(input);
@@ -680,7 +680,7 @@ export function createAutofill(doc: Document) {
     try {
       const count = () => Array.from(doc.querySelectorAll<HTMLElement>(FIELDS)).filter((e) => controlKind(e) && seen(e)).length;
       const before = count(); const old = new Set(Array.from(doc.querySelectorAll<HTMLElement>('button, [role="button"]')).filter(seen));
-      button.scrollIntoView?.({ block: 'center' }); button.click();
+      button.scrollIntoView?.({ block: 'center' }); noSubmit(() => button.click());
       if (!await waitFor(() => count() > before, 3000)) return fail('点了「添加」，没有出现新的框');
       // 新的一段可能分几次画出来，等框的数量不再变
       for (let last = -1, i = 0; i < 10 && last !== count(); i++) { last = count(); await sleep(200); }
@@ -695,7 +695,28 @@ export function createAutofill(doc: Document) {
     if (!doc.documentElement.getBoundingClientRect().width) return true;
     // Workday 的年、月框本身不到 1 像素，数字画在外面那层
     const box = (element.matches('[role="spinbutton"]') && element.parentElement ? element.parentElement : element).getBoundingClientRect();
-    return box.width > 2 && box.height > 2 && box.right > 0;
+    const win = doc.defaultView!;
+    // 嵌在网页里的小框架本身没有大小（藏起来的）：里面的都不算
+    if (win.top !== win && (win.innerWidth < 8 || win.innerHeight < 8)) return false;
+    if (box.width <= 2 || box.height <= 2 || box.right <= 0 || box.bottom + win.scrollY <= 0) return false;
+    return !tucked(element);
+  }
+  /**
+   * 用户看不见、却照样能填的框：透明的、被裁没的、塞在一个没有大小的盒子里的。假招聘页会这样藏着手机、住址的框骗填。
+   * 组件库自己把真输入框做成透明、上面另画一层的（下拉框、单选、文件框）不算：那种是只读的、带 combobox 的，或者是单选、勾选、文件框，
+   * 而且透明的只是它自己，或者只包着它一个、里面没有别的字的那层壳（Element Plus 的下拉框）。连标题一起透明的不是这种。
+   */
+  function tucked(element: HTMLElement): boolean {
+    const win = doc.defaultView!;
+    const widget = element.matches('[role="combobox"], [readonly], [aria-haspopup], input[type="file"], input[type="radio"], input[type="checkbox"]');
+    const shell = (node: Element) => node === element || (!compact(node.textContent ?? '') && node.querySelectorAll('input, textarea, select').length === 1);
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const style = win.getComputedStyle(node);
+      if (Number(style.opacity) < 0.1 && !(widget && shell(node))) return true;
+      if (/inset\((?:50|100)%/.test(style.clipPath) || /rect\(0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?\)/.test(style.clip)) return true;
+      if (node !== element && style.overflow !== 'visible' && style.display !== 'inline' && style.display !== 'contents') { const outer = node.getBoundingClientRect(); if (outer.width <= 2 || outer.height <= 2) return true; }
+    }
+    return false;
   }
   function visibleOptions(root: ParentNode = doc, kind = OPTIONS): HTMLElement[] {
     return Array.from(root.querySelectorAll<HTMLElement>(kind)).filter((o) => seen(o) && o.getAttribute('aria-disabled') !== 'true');
@@ -716,7 +737,8 @@ export function createAutofill(doc: Document) {
   function press(element: HTMLElement) {
     const win = doc.defaultView!;
     for (const type of ['mousedown', 'mouseup']) element.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
-    element.click();
+    // 下拉框、选项、日历上的按钮常常没写类型，又在网申的表单里：点它不能变成提交
+    noSubmit(() => element.click());
   }
   return { scan, fill, answer, tokenOf, addEntry, keepEntry, upload, isBusy: () => busy };
 }

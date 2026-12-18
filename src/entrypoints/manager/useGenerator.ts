@@ -36,7 +36,10 @@ export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere
   }
   async function recover(jobId: string) {
     const made = late.current.get(jobId);
-    if (made) await save(jobId, made);
+    if (!made) return;
+    // 先取走再存：撤销和「岗位回来了」可能同时来补，只补一次；没存成放回去，下次还能补
+    late.current.delete(jobId);
+    try { await save(jobId, made); } catch (problem) { late.current.set(jobId, made); throw problem; }
   }
 
   async function generate(job: Job, ...args: Args): Promise<boolean> {

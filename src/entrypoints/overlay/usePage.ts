@@ -46,12 +46,12 @@ function otherRoute(pageUrl: string, job: Job): boolean {
 }
 export const langOn = (page: Page, job?: Job): Lang => job ? applyLang(job) : page.lang;
 /**
- * 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的），再看是不是从这个岗位点「打开投递页」开的标签页。
+ * 这一页是哪个岗位的投递页。先看网址（几个都对得上时取最具体的；一样具体的，取这个标签页是从它点「打开投递页」开的那个），再看是不是从这个岗位点「打开投递页」开的标签页。
  * 那个标签页后来可能去了别家网站：换了网站的，要网页上提到这家公司或这个岗位才算，不然会传错简历、标错岗位
  */
 export function jobOnPage(jobs: readonly Job[], page: { url: string; title: string }, tabId: number, tabs: Record<string, number>): Job | undefined {
-  const length = (job: Job) => (applyUrlOf(job) ?? '').length;
-  return jobs.filter(job => isApplyPageUrl(page.url, job) && !otherRoute(page.url, job)).sort((a, b) => length(b) - length(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId && !otherRoute(page.url, job) && (originOf(page.url) === originOf(applyUrlOf(job) ?? '') || mentions(page, job)));
+  const length = (job: Job) => (applyUrlOf(job) ?? '').length; const opened = (job: Job) => Number(tabs[job.id] === tabId);
+  return jobs.filter(job => isApplyPageUrl(page.url, job) && !otherRoute(page.url, job)).sort((a, b) => length(b) - length(a) || opened(b) - opened(a))[0] ?? jobs.findLast(job => tabs[job.id] === tabId && !otherRoute(page.url, job) && (originOf(page.url) === originOf(applyUrlOf(job) ?? '') || mentions(page, job)));
 }
 export function useApplyTabs(): Record<string, number> | undefined {
   const [tabs, setTabs] = useState<Record<string, number>>();

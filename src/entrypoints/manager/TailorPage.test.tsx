@@ -121,6 +121,14 @@ describe('在纸上改', () => {
 });
 
 describe('等的时候又改了', () => {
+  it('生成中文建议期间换成英文资料、在英文简历上改了字：建议生成好以后，英文草稿还在', async () => {
+    await writeSettings({ apiKey: 'fixture' }); let finish!: (value: unknown) => void; buildTailoring.mockReturnValueOnce(new Promise(done => { finish = done; }));
+    await open(jobOf('a')); await click('生成修改建议'); await language('en'); await wait(50); expect(paper().lang).toBe('en');
+    await type(paper().querySelector<HTMLElement>('.r .e')!, 'Edited on the English paper'); expect((await saved()).resumeDraft?.doc.lang).toBe('en');
+    await act(async () => finish({ tailoring: list, dropped: 0 })); await wait(50);
+    const job = await saved(); expect(job.tailoring?.lang).toBe('zh'); expect(job.resumeDraft?.doc.lang).toBe('en'); expect(JSON.stringify(job.resumeDraft)).toContain('Edited on the English paper');
+    expect(paper().lang).toBe('en'); expect(paper().textContent).toContain('Edited on the English paper'); expect(host.querySelector('[role=alert]')).toBeNull();
+  });
   it('生成期间改的字还在，新建议照样标出来', async () => {
     await writeSettings({ apiKey: 'fixture' }); for (const saveFirst of [true, false]) {
       let finish!: (value: unknown) => void; buildTailoring.mockReturnValueOnce(new Promise(done => { finish = done; })); await open(jobOf('a')); await click('生成修改建议'); await type(cell(rows[1]!), '等的时候改的'); if (saveFirst) await saved();

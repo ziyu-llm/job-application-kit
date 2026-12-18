@@ -187,6 +187,7 @@ interface CompanyPack {
 | `npm run shot -- manager.html#jobs` | 打包、灌虚构数据、在真插件里截图，默认存到 `private/shot/`。说明在脚本开头 |
 | `npm run try-overlay` | 在真插件里点图标试浮窗：开关、拖动、刷新后重新出现、多标签页、恶意网页（`scripts/overlay/hostile.html`），逐条写过不过。加 `--fill` 只试自动填写，加 `--job` 只试一键收岗位和匹配度、`--ask` 只试开放题（模型都是假的，不花钱），加 `--shots` 截图，加 `--sites <网址>` 看真招聘网站。要先 `npm run build` |
 | `npm run try-tailor` / `try-final` / `try-profile` / `try-pdf` | 在真插件里走一遍改简历 / 照定稿填网申 / 我的资料 / 简历排 PDF，断网，不花钱，逐条写过不过。除了 `try-pdf` 都能加 `--light` 看浅色 |
+| `npm run try-flow` | 在真插件里把主流程走一遍：收岗位 → 匹配度 → 改简历 → 导出 PDF → 填网申 → 面试准备。主页面和浮窗的按钮只用键盘；200 个岗位下量主页面和浮窗打开的时间；看全程有没有报错、模型调了几次。假模型，不花钱 |
 | `npm run try-upgrade` | 从 v0.2 覆盖升级：装 `.output/job-application-kit-0.2.0-chrome`、灌虚构数据，原地换成新版（和点 ↻ 一样），核对数据没变、权限、点图标开浮窗。要关掉沙箱 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份。加 `--final`：每个网址带一份改过的定稿，看是不是照定稿填 |

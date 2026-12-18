@@ -126,6 +126,8 @@ const AUTH_QUESTION = /^are you (currently |presently )?(legally |lawfully )?(au
 const SPONSOR_QUESTION = /^(do|will|would) you (now |currently |ever )?.{0,60}\b(require|need|request)\b.{0,60}\bsponsor(ship)?\b/i;
 const RELOCATE_QUESTION = /^(are|would) you (be )?(open|willing|able) to (relocat\w+|moving)\b|^(您|你)?是否(愿意|接受|能够)(搬家|异地|换城市)/i;
 const START_QUESTION = /^(when|what) (is|would be) (the|your) earliest\b.{0,40}\b(start|begin|available)|^when (can|could|would) you (be able to )?(start|begin)\b|^(earliest|desired|preferred|available|expected) start date$|^notice period (or|\/) availability$/i;
+/** 是非题里带着否定词（Do you NOT require…、是否不需要…）：答案要反过来，认不准，整道题不填 */
+const NEGATED = /\b(not|never|no longer|without|cannot|unable|unwilling|ineligible|unauthori[sz]ed)\b|n['’]t\b|[不无勿非未]|没有|拒绝/i;
 /** 问人现在在哪。「打算在哪工作」「在不在某地」问的是别的事 */
 const LOCATED_QUESTION = /^(where are you|what city are you) (currently |presently )?(located|based)( in)?$|^where do you (currently |presently )?(live|reside)$/i;
 const US = /\b(united states|usa)\b|\bU\.S\.|\bUS\b|美国/;
@@ -165,6 +167,7 @@ export function isPerJobQuestion(title: string): boolean {
 export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
   const asked = label.replace(/\s+/g, ' ').trim();
   if (isPerJobQuestion(asked)) return { targets: [], part: null };
+  if ([TRANSFER_QUESTION, AUTH_QUESTION, SPONSOR_QUESTION, RELOCATE_QUESTION].some((re) => re.test(asked)) && NEGATED.test(asked)) return { targets: [], part: null };
   if (TRANSFER_QUESTION.test(asked)) return { targets: ['form.acceptTransfer'], part: null };
   if (AUTH_QUESTION.test(asked) && !/sponsor/i.test(asked)) return { targets: ['form.usWorkAuth'], part: null };
   if (SPONSOR_QUESTION.test(asked)) return { targets: ['form.usSponsorship'], part: null };
@@ -547,9 +550,9 @@ export function planAutofill(scan: FormScan, input: Ctx): AutofillPlan {
     const field = scanned.section === 'website' || scanned.section === 'social' || scanned.section === 'self' ? { ...scanned, section: null } : scanned;
     const found = strictTargets(fieldTitle(field)); const { part } = found; let { targets } = found;
     if (field.tag === 'checkbox') targets = ENTRY_SECTIONS.map((s) => `${s}.current` as const);
-    // 紧挨在电话前面的「Country」是电话的区号，不是住在哪（Greenhouse）
+    // 紧挨在电话前面的「Country」下拉框是电话的区号，不是住在哪（Greenhouse）。手写的文本框要的是国家，写 +86 进去就错了
     const next = scan.fields[i + 1];
-    if (targets[0] === 'form.country' && targets.length === 1 && next && next.section === field.section && strictTargets(fieldTitle(next)).targets.includes('basic.phone')) targets = ['basic.phoneCode'];
+    if (targets[0] === 'form.country' && targets.length === 1 && field.tag !== 'input' && field.tag !== 'textarea' && next && next.section === field.section && strictTargets(fieldTitle(next)).targets.includes('basic.phone')) targets = ['basic.phoneCode'];
     const known = { field, targets, part };
     const top = field.section === null && soloEducation ? TOP_EDUCATION.find(([, re]) => re.test(normalizeTitle(fieldTitle(field)).replace(/ (年份|月份)$/, '')))?.[0] : undefined;
     if (top) { const entry = topEducation(ctx); if (entry !== null) put({ ...known, targets: [top] }, top, entry); continue; }

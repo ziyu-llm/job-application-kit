@@ -34,7 +34,10 @@ export function useDraft({ job, profile, lang, onError }: { job: Job; profile: P
     try {
       await updateJobs([job.id], latest => {
         const there = latest.resumeDraft && inSectionOrder(latest.resumeDraft, sectionOrder(profileNow.current, lang));
-        if (latest.tailoring?.createdAt !== started) {
+        // 换上来的是另一种语言的建议、这种语言的草稿还留着（见 useTailoring）：这份草稿没被换掉，照常存
+        const kept = !!latest.tailoring && latest.tailoring.lang !== lang && there?.doc.lang === lang;
+        if (kept) list.current = latest.tailoring?.createdAt;
+        else if (latest.tailoring?.createdAt !== started) {
           replaced = true; if (latest.tailoring && latest.tailoring.lang !== lang) return latest;
           const theirs = there?.doc.lang === lang ? there : startDraft(profileNow.current, lang, latest);
           stored = carryOver(from, sent, theirs) ?? theirs; list.current = latest.tailoring?.createdAt;

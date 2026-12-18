@@ -31,7 +31,7 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const [busy, setBusy] = useState(false);
   const { read, checked } = usePageJob(connection, tabId, page?.url);
   const jd = read?.jd ?? null;
-  const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd, picked: pickedOn(read) }) : undefined;
+  const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd, picked: pickedOn(read), opened: id => applyTabs?.[id] === tabId }) : undefined;
   const guessed = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
   // 网页上写着另一份岗位描述，就不是猜的那个岗位。同一个岗位在两个网站上写法会有出入，所以放宽到一半；语言不同的没法比，不因此否掉
   const job = collected ?? (guessed && jd && textLang(jd) === textLang(guessed.jd.text) && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);

@@ -7,7 +7,7 @@ import { FORM_GROUPS, infoKeys, POLITICAL_OPTIONS } from './FormInfoPanel';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { matchFixture } from '../../../tests/fixtures/match';
 import { App } from './App';
-import { readJobs, readProfile, writeProfile, writeJobs, readSettings, readTheme, writeSettings, writeTheme } from '../../storage';
+import { readJobs, readProfile, writeProfile, writeJobs, readSettings, readTheme, writeSettings, writeTheme, removeJob, restoreJob, updateJobs } from '../../storage';
 import { algo } from '../../../tests/fixtures/personas/algo';
 import { eng } from '../../../tests/fixtures/personas/eng';
 import { pivot } from '../../../tests/fixtures/personas/pivot';
@@ -418,6 +418,21 @@ describe('面试准备页', () => {
     expect(engine.buildInterviewPack).toHaveBeenCalledTimes(1);
   });
 
+  it('这一页生成到一半，另一个页面删了岗位又撤销：题库补回来，不用再生成', async () => {
+    const pack: InterviewPack = { lang: 'zh', noteIds: [], createdAt: '2026-12-15T00:00:00Z', questions: [], drillDowns: [] };
+    const generation = Promise.withResolvers<{ dropped: number; interviewPack: InterviewPack }>();
+    vi.mocked(engine.buildInterviewPack).mockReturnValueOnce(generation.promise);
+    await writeSettings({ apiKey: 'fixture-interview-only' });
+    await openPrep(jobFixture('gone', { group: 'interviewing', company: '纸杉科技' }));
+    await click('生成模拟面试题库');
+    let removed: Awaited<ReturnType<typeof removeJob>> = null;
+    await act(async () => { removed = await removeJob('gone'); });
+    await act(async () => generation.resolve({ dropped: 0, interviewPack: pack })); await settle();
+    await act(async () => { await restoreJob(removed!); }); await settle();
+    expect((await readJobs())[0]!.interviewPack).toEqual(pack);
+    expect(engine.buildInterviewPack).toHaveBeenCalledTimes(1);
+  });
+
   describe('练习模式', () => {
     const question = (id: string, type: InterviewQuestion['type'], extra: Partial<InterviewQuestion> = {}): InterviewQuestion => ({
       id, type, question: `题目 ${id}`, basis: { kind: 'jd', sourceId: sourceId.jd('flash'), quote: '开发并维护组内服务。' },
@@ -752,6 +767,36 @@ describe('我的资料', () => {
     expect(card('简历文件').textContent).toContain('连不上'); expect(await readProfile()).toEqual(eng);
     await click('只更换文件，资料不变'); await settle(); const saved = await readProfile(); expect(saved.fields).toEqual(eng.fields); expect(saved.resumes.zh).toMatchObject({ text: eng.resumes.zh!.text, file: { name: 'fixture.pdf' } });
   });
+  it('更换 PDF 时整理好了、识别失败：重试直接识别，不再整理一遍（不重复花钱）', async () => {
+    await writeProfile(eng); await key(); await mount();
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...next, origin: 'pdf' }); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上'));
+    await mockResumeFile('pdf')(); await settle(); expect(card('简历文件').textContent).toContain('连不上'); expect(engine.tidyResume).toHaveBeenCalledTimes(1);
+    await click('重试'); await settle(); expect(engine.tidyResume).toHaveBeenCalledTimes(1); expect(engine.splitFields).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(engine.splitFields).mock.calls[1]![0]).toMatchObject({ text: next.text, read: next.text }); expect(card('简历文件').querySelector('[role=alert]')).toBeNull();
+  });
+  it('第一次导入、正在对照页面整理版面：不能导入备份；这时别处换了简历，整理完不覆盖', async () => {
+    await key(); await mount(); const tidying = Promise.withResolvers<ResumeDoc>(); vi.mocked(engine.tidyResume).mockReturnValueOnce(tidying.promise);
+    await mockResumeFile('pdf')(); await settle(); expect(card('简历文件').textContent).toContain('正在对照页面整理版面');
+    await hash('#backup'); expect(button('选择备份文件').disabled).toBe(true); await hash('#resume');
+    await act(async () => { await writeProfile(algo); }); // 另一个主页面导入了备份
+    await act(async () => { tidying.resolve({ ...eng.resumes.zh!, origin: 'pdf', read: eng.resumes.zh!.text }); }); await settle();
+    expect((await readProfile()).resumes.zh).toEqual(algo.resumes.zh); expect(engine.splitFields).not.toHaveBeenCalled(); expect(card('简历文件').textContent).toContain('简历已在别处更新');
+  });
+  it('另一个页面删除了 key：这一页不再用旧 key 整理、识别', async () => {
+    await key(); await mount(); await act(async () => { await writeSettings({ apiKey: null }); }); await settle();
+    await mockResumeFile('pdf')(); await settle();
+    expect(engine.tidyResume).not.toHaveBeenCalled(); expect(engine.splitFields).not.toHaveBeenCalled(); expect(card('简历文件').textContent).toContain('请先填写 API key');
+    await hash('#key'); expect(host.querySelector('[aria-label="已保存的 API key"]')).toBeNull();
+  });
+  it('深度履历弹窗开着时另一个页面加了一条细节：保存时两边加的都留下', async () => {
+    await writeProfile(eng); await mount(); const note = eng.deepNotes[0]!; await open(`修改${items('深度履历')[0]}`);
+    const there = { id: 'there', ownership: 'mine' as const, text: '另一页加的虚构细节' };
+    await act(async () => { await writeProfile({ ...eng, deepNotes: eng.deepNotes.map(one => one.id === note.id ? { ...one, items: [...one.items, there] } : one) }); }); await settle();
+    await click('＋ 添加一条'); const boxes = dialog()!.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="细节"]'); expect(boxes).toHaveLength(note.items.length + 1);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(boxes[boxes.length - 1]!, '这一页加的虚构细节'); boxes[boxes.length - 1]!.dispatchEvent(new Event('input', { bubbles: true })); });
+    await save(); expect(dialog()).toBeNull();
+    expect((await readProfile()).deepNotes[0]!.items.map(item => item.text).sort()).toEqual([...note.items.map(item => item.text), '另一页加的虚构细节', '这一页加的虚构细节'].sort());
+  });
   it('删除简历：问清楚删什么；只删文件时内容都在', async () => {
     await writeProfile(eng); await mount(); await click('删除简历'); await click('取消'); expect((await readProfile()).resumes.zh).toBeDefined();
     await click('删除简历'); await click('仅删除文件'); await settle(); let stored = await readProfile(); expect(stored.resumes.zh).toBeUndefined(); expect(stored.fields).toEqual(eng.fields); button('选择文件');
@@ -806,6 +851,22 @@ describe('备份设置', () => {
     expect(JSON.parse(contents)).toMatchObject({ data: { profile: eng, packs: original, settings: { apiKey: null } } });
     expect(contents).not.toContain(settings.apiKey);
     expect(await readSettings()).toEqual(settings);
+  });
+
+  it('导出读到一半别处换了岗位的简历文件：备份里的岗位和文件对得上', async () => {
+    const file = (id: string) => ({ id, name: 'fixture.pdf', type: 'application/pdf' });
+    await openBackup(); await writeJobs([{ ...original[0]!, resumeFile: file('old') }]); await browser.storage.local.set({ 'resumeFile:old': 'b2xk', 'resumeFile:new': 'bmV3' });
+    const objectUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fixture-backup'); vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const local = browser.storage.local; const get = local.get.bind(local); let swapping: Promise<void> | undefined;
+    vi.spyOn(local, 'get').mockImplementation((async (keys: unknown) => {
+      const value = await get(keys as string);
+      // 导出刚读完岗位，另一个页面保存了新定稿：换掉文件，旧文件随即清掉
+      if (!swapping && JSON.stringify(keys).includes(STORAGE_KEYS.packs.slice('local:'.length))) { swapping = updateJobs(['current'], job => ({ ...job, resumeFile: file('new') })); await new Promise(done => setTimeout(done, 20)); }
+      return value;
+    }) as typeof local.get);
+    await click('导出备份'); await settle(); await settle(); await swapping;
+    const { data } = JSON.parse(await (objectUrl.mock.calls[0]![0] as Blob).text()) as { data: { packs: Job[]; files?: Record<string, string> } };
+    expect(Object.keys(data.files ?? {})).toEqual([data.packs[0]!.resumeFile!.id]); expect((await readJobs())[0]!.resumeFile!.id).toBe('new');
   });
 
   it('确认之前显示两份摘要；取消不写入，确认后换掉资料和岗位并刷新界面', async () => {

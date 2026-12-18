@@ -44,8 +44,10 @@ export default defineBackground(() => {
   startOverlay();
 
   // 马上回话、不等结果：几十秒里浮窗可能已经关了。进度和结果都存在本机，再打开就看得到
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
     if (!isOverlayMessage(message)) return;
+    // 这几件事要花钱，只听插件自己的页面（浮窗、主页面）的；网页里那份脚本发来的不理
+    if (!sender.url?.startsWith(browser.runtime.getURL(''))) return;
     if (message.type === 'RADAR_CHECK') void checkRadar();
     if (message.type === 'ANSWER_RUN') void keepAwake(() => runAnswer(message.ask, apiKey => getEngine({ apiKey }))).catch(console.error);
     if (message.type === 'MATCH_RUN') void keepAwake(() => runMatch(message.jobId, apiKey => getEngine({ apiKey }))).catch(console.error);

@@ -26,6 +26,9 @@ it('这一页收过没有：网址不变、描述换了的不算；描述没取�
   const other = { ...saved, id: 'other', createdAt: '2027-01-01T00:00:00Z', jd: { ...saved.jd, text: '负责渡轮班次的需求预测\n熟悉 SQL' } };
   expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: null })).toBe(other);
   expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: null, picked: LONG[0]! })).toBe(saved);
+  // 描述没取到、两个岗位是同一个网址：从哪个岗位打开的标签页，就算哪个
+  expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: null, opened: id => id === 'old' })).toBe(saved);
+  expect(collectedOn([saved, other], { url: 'https://example.com/job', jd: other.jd.text, opened: id => id === 'old' })).toBe(other);
   // 用户把取错的整段换掉了：网页上读到的还是原来那份，也算收过
   const fixed = { ...other, jdRead: LONG.join('\n') };
   expect(collectedOn([fixed], { url: 'https://example.com/job', jd: LONG.join('\n') })).toBe(fixed);

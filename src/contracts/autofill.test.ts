@@ -117,6 +117,11 @@ describe('下拉框只选唯一对得上的', () => {
     expect(pick(['Suzhou, Jiangsu, China', 'Suzhou, Fujian, China'], 'Suzhou, Jiangsu', 'basic.city')).toBe('Suzhou, Jiangsu, China');
     expect(pick(['Shanghai, China', 'Shanghaiba, Sichuan, China', 'Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBe('Shanghai, China');
     expect(pick(['Shanghai, North Carolina, United States'], 'Shanghai', 'basic.city')).toBeNull();
+    // 只有州、国家一样，城市不一样：不是同一个地方
+    expect(pick(['Boston, MA, USA', 'Toronto, ON, Canada'], 'Portland, OR, USA', 'basic.city')).toBeNull();
+    expect(pick(['Salem, OR', 'Portland, ME'], 'Portland, OR', 'basic.city')).toBeNull();
+    expect(pick(['Boston, MA, USA', 'Portland, OR, USA'], 'Portland, OR, USA', 'basic.city')).toBe('Portland, OR, USA');
+    expect(pick(['广东·深圳市', '广东·广州市'], '深圳', 'basic.city')).toBe('广东·深圳市');
     const cambridge = ['Cambridge, England, United Kingdom', 'Cambridge, Massachusetts, United States', 'Cambridge, Maryland, United States'];
     expect(pick(cambridge, 'Cambridge', 'basic.city')).toBeNull();
     expect(pick(cambridge, 'Cambridge, MA', 'basic.city')).toBe('Cambridge, Massachusetts, United States');
@@ -170,6 +175,10 @@ describe('Workday 第 1 页', () => {
   });
   it('资料里没有的，记下来提醒补一次', () => {
     expect(plan([f('Address Line 1'), f('Postal Code'), f('Phone')], 'en', [], { ...pivot, formInfo: {} }).missing).toEqual(['address', 'postalCode']);
+  });
+  it('电话前面紧挨着的 Country 是手写的文本框：要的是国家，不写区号', () => {
+    expect(plan([f('Country*'), f('Phone*')]).got).toEqual([['Country*', 'China'], ['Phone*', expect.stringContaining('136')]]);
+    expect(plan([f('Country*', { tag: 'select', options: ['China (+86)', 'United States (+1)'] }), f('Phone*')]).got[0]).toEqual(['Country*', 'China (+86)']);
   });
   it('电话前面紧挨着的 Country 是区号', () => {
     expect(plan([f('Country*', { tag: 'combobox' }), f('Phone*')]).got).toEqual([['Country*', '+86'], ['Phone*', expect.stringContaining('136')]]);
@@ -317,6 +326,16 @@ describe('换个问法也认得出', () => {
     expect(ask('Do you require visa sponsorship?', 'Analyst\nUnited States')).toEqual(['Yes']);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nSydney, Australia')).toEqual([]);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nNew York, NY')).toEqual(['Yes']);
+  });
+  it('反着问的是非题（NOT、don\'t、without、不需要、无需）：拿不准，不填', () => {
+    for (const q of ['Do you NOT require visa sponsorship to work in the US?', "Do you not need sponsorship to work in the United States?", 'Will you never require sponsorship to work in the US?', 'Would you no longer need visa sponsorship to work in the US?',
+      "Are you authorized to work in the United States, or don't you have a permit yet?", 'Are you legally authorized to work in the United States without restrictions?', 'Are you willing to relocate if we cannot offer remote work?', "Are you open to relocating, or would you rather not move?"]) {
+      expect(strictTargets(q).targets).toEqual([]); expect(ask(q, 'Analyst\nNew York, NY')).toEqual([]);
+    }
+    const zh = (label: string) => planAutofill({ fields: [f(label, { tag: 'radio', options: ['是', '否'] })], adders: [] }, { profile: pivot, lang: 'zh' }).fills.map((x) => x.value);
+    for (const q of ['是否接受不调剂', '是否同意无需调剂', '是否愿意异地工作（不含出差）？', '是否不接受调剂', '不接受调剂']) expect(zh(q)).toEqual([]);
+    // 正着问的照旧
+    expect([zh('是否接受调剂'), zh('是否服从岗位调剂？'), ask('Do you now or in the future require sponsorship to work in the US?')]).toEqual([['是'], ['是'], ['Yes']]);
   });
   it('外语考试：照写的顺序选；选项带分数线的不选', () => {
     const pick = (options: string[]) => pickAutoOption(options, { target: 'form.languageScores', value: '雅思 7.5，CET-6 602' });
