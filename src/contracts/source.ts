@@ -51,7 +51,7 @@ export interface Citation {
   quote: string;
 }
 
-export type SentenceKind = 'fact' | 'general' | 'company' | 'gap';
+export type SentenceKind = 'fact' | 'general' | 'company' | 'gap' | 'example' | 'world';
 
 export interface SourcedSentence {
   id: string;
@@ -62,6 +62,9 @@ export interface SourcedSentence {
    * gap = 承认自己没有某项经验的话（第 4 轮加，只在面试参考回答里用，例如「我没有用过 Spark」）。
    *   「没有」找不到原文可引，所以不需要出处；但整句只能说缺什么，不能夹带做过的事。
    *   改简历和开放题的模型输出格式里没有这一种。
+   * example = 开放题参考答案里关于用户、资料里没有的话，按常见情况写的示例，要用户改成自己的（2026-12-18 加，ADR 0014）；
+   * world = 开放题里关于公司 / 行业、岗位描述里没有、模型凭自己知道的写的话，要用户核对（2026-12-18 加，ADR 0014）。
+   *   这两种只在开放题里有，不需要出处。
    */
   kind: SentenceKind;
   /** fact 至少 1 条；company 至少 1 条且全部来自岗位描述；general 和 gap 可以是空的 */
@@ -93,7 +96,7 @@ export const sourcedSentenceSchema = {
   properties: {
     id: { type: 'string' },
     text: { type: 'string' },
-    kind: { type: 'string', enum: ['fact', 'general', 'company', 'gap'] },
+    kind: { type: 'string', enum: ['fact', 'general', 'company', 'gap', 'example', 'world'] },
     citations: { type: 'array', items: citationSchema },
     placeholder: { anyOf: [{ type: 'string' }, { type: 'null' }] },
   },

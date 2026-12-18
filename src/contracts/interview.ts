@@ -324,7 +324,7 @@ export const interviewSentenceSchema = {
 
 /** 参考回答里每种句子在界面上的小标签；fact 不标（null） */
 export const ANSWER_KIND_LABELS: Record<SentenceKind, string | null> = {
-  fact: null, general: '通用知识', company: '关于公司', gap: '承认差距',
+  fact: null, general: '通用知识', company: '关于公司', gap: '承认差距', example: null, world: null,
 };
 
 /** 一版回答用的经历：一句关于用户的话，必须引用用户资料（kind 固定是 fact，不用模型给） */

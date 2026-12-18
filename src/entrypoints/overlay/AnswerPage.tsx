@@ -1,6 +1,6 @@
 // 一道开放题：生成、修改、填入网页。照原型 app.html 的 ?p=side&pg2=fill&foc=1
 import { useEffect, useRef, useState } from 'react';
-import { countByUnit, limitOverBy, openAnswerAsk, openAnswerBlanks, openAnswerBlocked, openAnswerText, suggestFill, type AnswerAsk, type AnswerLimit, type FocusedField, type Job, type JobPageRead, type Lang, type OpenAnswer, type Profile } from '../../contracts';
+import { countByUnit, limitOverBy, openAnswerAsk, openAnswerBlanks, openAnswerBlocked, openAnswerHasExample, openAnswerHasWorld, openAnswerText, suggestFill, type AnswerAsk, type AnswerLimit, type FocusedField, type Job, type JobPageRead, type Lang, type OpenAnswer, type Profile } from '../../contracts';
 import { updateJobs } from '../../storage';
 import { answerTo, hasOwnWriting, withOpenAnswer, withoutOpenAnswer } from '../../storage/answers';
 import { rememberApplyTab } from '../../storage/apply-tabs';
@@ -21,7 +21,7 @@ export const ownWritings = (profile: Profile, { question, lang, limit }: Asked, 
 
 interface Props extends Asked {
   source: PageSource; read: JobPageRead | null; job?: Job; jobs: readonly Job[]; profile: Profile; state: RunState; openMain: OpenMain;
-  run: (extra?: Pick<AnswerAsk, 'again' | 'dropOwn'>) => void;
+  run: (extra?: Pick<AnswerAsk, 'again' | 'dropOwn' | 'polish'>) => void;
   /** 这道题在网页上时才有：填进去；value 是框里现在的内容 */
   onPage?: { value: string; fill: (text: string) => Promise<Filled> };
   onBack: (notice?: string) => void;
@@ -74,11 +74,12 @@ const SAVE_AFTER = 300;
 function Editor({ answer, job, limit, filling, pageValue, onFill, onRemove, run }: { answer: OpenAnswer; job: Job; limit: AnswerLimit | null; filling: boolean; pageValue?: string; onFill?: (text: string) => void; onRemove: () => void; run: Props['run'] }) {
   const stored = openAnswerText(answer);
   const [draft, setDraft] = useState<string | null>(null); const [error, setError] = useState(''); const [confirming, setConfirming] = useState(false);
-  const [typed, setTyped] = useState<string | null>(null);
+  /** 正在写的、要告诉 AI 的情况 */
+  const [note, setNote] = useState('');
   const text = draft ?? stored; const box = useRef<HTMLTextAreaElement>(null);
   /** 还没存下来的内容；存好了就是 null，离开时不会拿旧稿盖掉别处的修改 */
   const latest = useRef<string | null>(null);
-  const latestTyped = useRef<string | null>(null); const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const change = (edit: (one: OpenAnswer) => OpenAnswer) => updateJobs([job.id], now => ({ ...now, openAnswers: now.openAnswers?.map(one => one.id === answer.id ? edit(one) : one) }));
   async function save() {
     clearTimeout(timer.current);
@@ -87,13 +88,7 @@ function Editor({ answer, job, limit, filling, pageValue, onFill, onRemove, run 
     latest.current = null;
     try { await change(({ userText: _old, ...one }) => next === openAnswerText(one) ? one : { ...one, userText: next }); setError(''); } catch { latest.current ??= next; setError('修改未保存，请重试。'); }
   }
-  /** 补的那句写完就接上，不用另外点 */
-  async function join() {
-    const next = latestTyped.current; if (next === null) return;
-    latestTyped.current = null;
-    try { await change(one => ({ ...one, userAddition: next.trim() })); if (latestTyped.current === null) setTyped(null); } catch { latestTyped.current ??= next; setError('修改未保存，请重试。'); }
-  }
-  const flush = useRef(async () => {}); flush.current = async () => { await join(); await save(); };
+  const flush = useRef(async () => {}); flush.current = save;
   useEffect(() => {
     const now = () => void flush.current();
     window.addEventListener('pagehide', now); return () => { window.removeEventListener('pagehide', now); now(); };
@@ -105,25 +100,36 @@ function Editor({ answer, job, limit, filling, pageValue, onFill, onRemove, run 
 
   const now: OpenAnswer = draft === null ? answer : { ...answer, userText: draft };
   const unit = unitOf(limit, answer.lang); const name = unitName(unit); const over = limitOverBy(text, limit);
-  const blanks = openAnswerBlanks(now).length; const blocked = openAnswerBlocked(now); const ask = openAnswerAsk(now); const addition = typed ?? answer.userAddition ?? '';
-  const onPageNow = pageValue !== undefined && pageValue.trim() === text.trim();
-  /** 交出去的内容，带上刚补、还没存完的那句 */
-  const whole = () => typed !== null && now.userText === undefined ? openAnswerText({ ...now, userAddition: typed.trim() }) : text;
+  const blanks = openAnswerBlanks(now).length; const blocked = openAnswerBlocked(now); const ask = openAnswerAsk(now) ?? answer.ask;
+  // 两边都空着不算已填入
+  const onPageNow = !!text.trim() && pageValue !== undefined && pageValue.trim() === text.trim();
   async function again() {
     await flush.current();
-    if (hasOwnWriting({ ...job, openAnswers: [{ ...now, userAddition: addition }] }, answer.question, answer.lang)) setConfirming(true); else run({ again: true });
+    if (hasOwnWriting({ ...job, openAnswers: [now] }, answer.question, answer.lang)) setConfirming(true); else run({ again: true });
+  }
+  /** 把用户说的情况存进这道题，照着在现在这一版上重写。手改过的这一版交给模型当底稿，不用再确认 */
+  async function polish() {
+    const told = note.trim(); if (!told) return;
+    await flush.current();
+    try { await change(one => ({ ...one, notes: [...(one.notes ?? []), told] })); } catch { setError('补充未保存，请重试。'); return; }
+    setNote(''); run({ again: true, polish: true, dropOwn: text });
   }
   return <>
+    {!text.trim() ? <p className="warn note">你的资料里没有这道题要的内容。在下面告诉 AI 你的情况，或直接在框里写。</p>
+      : <>{openAnswerHasExample(now) && <p className="warn note">这是参考答案：关于你的内容是示例，请改成你自己的情况再填入，或在下面告诉 AI。</p>}
+        {openAnswerHasWorld(now) && <p className="warn note">关于公司的部分来自 AI 自己的知识，可能过时，请核对。</p>}</>}
     <textarea ref={box} className="pan" aria-label="回答" value={text} onChange={event => { latest.current = event.target.value; setDraft(event.target.value); setConfirming(false); clearTimeout(timer.current); timer.current = setTimeout(() => void save(), SAVE_AFTER); }} onBlur={() => void save()} />
     <div className="pam"><small className={over ? 'n wn' : 'n'}>{countByUnit(text, unit)}{limit ? ` / ${limit.max}` : ''} {name}{over > 0 && `，超出 ${over} ${name}`}{!over && answer.compressedFrom !== undefined && answer.userText === undefined && draft === null ? `，已从 ${answer.compressedFrom} ${name}压缩` : ''}</small>
       <span><button type="button" className="ib" aria-label="删除回答" title="删除" onClick={onRemove}><Line>{TRASH}</Line></button></span></div>
     {error && <p role="alert" className="fail">{error}</p>}
     {blanks > 0 && <p className="warn note">有 {blanks} 处【填：…】未补充，修改后才能填入。</p>}
-    {ask && <div className="pad"><b>可自行补充</b><small>{ask}</small><textarea rows={2} aria-label="可自行补充" placeholder={answer.lang === 'en' ? '请用英文填写，接在回答最后' : '接在回答最后'} value={addition} onChange={event => { latestTyped.current = event.target.value; setTyped(event.target.value); }} onBlur={() => void join()} />
-      {addition.trim() !== (answer.userAddition ?? '').trim() && <button type="button" className="lnk" onClick={() => void join()}>{addition.trim() ? '加入回答' : '从回答中移除'}</button>}</div>}
+    <div className="pad"><b>告诉 AI 你的情况</b><small>{ask || '说说你自己的经历和想法，AI 会照着改这段回答。'}</small>
+      {!!answer.notes?.length && <ul className="told" aria-label="已告诉 AI">{answer.notes.map((one, i) => <li key={i}>{one}</li>)}</ul>}
+      <textarea rows={2} aria-label="告诉 AI 你的情况" placeholder="比如你真实的经历、想法，中英文都可以" value={note} onChange={event => setNote(event.target.value)} />
+      <button type="button" className="lnk" disabled={!note.trim()} onClick={() => void polish()}>按补充重新生成</button></div>
     {confirming ? <div ref={node => node?.scrollIntoView?.({ block: 'nearest' })}><p className="warn note" role="alert">重新生成会替换你修改过的内容。</p><div className="duo"><button type="button" className="btn" onClick={() => setConfirming(false)}>取消</button><button type="button" className="btn" onClick={() => { setConfirming(false); run({ again: true, dropOwn: text }); }}>确认重新生成</button></div></div>
       : <div className="duo"><button type="button" className="btn" onClick={() => void again()}>重新生成</button>
-        {onFill && <button type="button" className="btn pri" disabled={blocked || filling || onPageNow} onClick={() => { void flush.current(); onFill(whole()); }}>{onPageNow ? '已填入' : pageValue?.trim() ? '替换网页内容' : '填入网页'}</button>}</div>}
+        {onFill && <button type="button" className="btn pri" disabled={blocked || filling || onPageNow} onClick={() => { void flush.current(); onFill(text); }}>{onPageNow ? '已填入' : pageValue?.trim() ? '替换网页内容' : '填入网页'}</button>}</div>}
   </>;
 }
 

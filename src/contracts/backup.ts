@@ -137,7 +137,7 @@ const textsOk = (v: unknown): boolean => Array.isArray(v) && v.every(isText);
 const tailoringOk = (v: unknown): boolean => isObject(v) && isLang(v.lang) && optional(v.basis, (basis) => basis === 'entries') && Array.isArray(v.changes) && v.changes.every((c) =>
   isObject(c) && isText(c.id) && isText(c.before) && isText(c.reason) && (c.after === null || sentenceOk(c.after)) && optional(c.suggestions, textsOk) && optional(c.userText, isText));
 const openAnswerOk = (a: unknown): boolean => isObject(a) && isText(a.id) && isText(a.question) && isLang(a.lang) && sentencesOk(a.sentences)
-  && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText);
+  && optional(a.ask, isText) && optional(a.userAddition, isText) && optional(a.userText, isText) && optional(a.notes, textsOk);
 
 /** 改简历的草稿和定稿（v0.3 任务单 18 起才有） */
 const lineOk = (v: unknown): boolean => isObject(v) && isText(v.id) && textsOk(v.fieldIds) && optional(v.parts, (p) => isObject(p) && Object.values(p).every(isText)) && (v.kind === 'entry' ? isText(v.org) && isText(v.role) && isText(v.date) : (v.kind === 'bullet' || v.kind === 'text') && isText(v.text));

@@ -51,7 +51,7 @@ export interface EngineApi {
   // 两个函数共同的规则：
   // - 资料只用 lang 这种语言的：resume:<lang>、已确认字段（含 shared 和网申常用资料）、这种语言的想法；再加岗位描述。
   //   不用深度履历（它只用于面试准备）。lang 这种语言没有简历：抛 MissingResumeError，不调用模型。
-  // - 提示词里原样放 apply.ts 的 HONESTY_RULES 和各自的规则（TAILORING_RULES / OPEN_ANSWER_RULES）。
+  // - 提示词里原样放 apply.ts 的规则：改动清单 = HONESTY_RULES + TAILORING_RULES；开放题只放 OPEN_ANSWER_RULES（2026-12-18 起给参考答案，ADR 0014）。
   // - 句子里不留空；资料里没有、补上会更好的内容放进 suggestions（开放题是 ask），界面单独显示（2026-12-13）。
   // - 写完直接交出去，不再做诚实检查（2026-12-12 产品负责人定，ADR 0007）。
   // - 模型输出格式不对：抛「Claude 返回的…格式不正确，请重试」。单条不合格（引用的 sourceId 不存在也算合格，改简历页显示出处时再核对）只丢那一条。
@@ -70,13 +70,15 @@ export interface EngineApi {
    * 一道开放题的回答。answer.id 由 engine 生成；句子 id = `answer:<answerId>:<序号>`。
    * limit 由界面从网申框读出（limit.ts 的 limitFromField / parseLimitText），null = 不限；写进提示词，原样存进 answer.limit。
    * 第 2 轮收尾（2026-11-21 产品负责人定）：第一次生成超了 limit（用 limitOverBy 判断），自动压缩一次——
-   *   再调一次模型，提示词 = HONESTY_RULES + OPEN_ANSWER_COMPRESS_RULES，prompt 里带 previous（上一版的句子和出处）、limit、资料、岗位描述，
+   *   再调一次模型，提示词 = OPEN_ANSWER_RULES + OPEN_ANSWER_COMPRESS_RULES，prompt 里带 previous（上一版的句子和出处）、limit、资料、岗位描述，
    *   输出格式同 openAnswerOutputSchema；answer.compressedFrom = 压缩前的字数（按 limit.unit 数）。
    *   只压缩一次；压缩后还超也照样返回，界面黄色提示「还超 N 字，建议手改」，「填入」不拦。
    *   压缩那次的输出格式不对：抛错（和第一次一样），不悄悄退回上一版。
    * 所以一道题没超是 1 次模型调用，超了是 2 次。
+   * notes = 用户告诉 AI 的自己的情况（answer.notes），prompt 里写成 [{ id: 'note:1', text }]，原样存进 answer.notes（空的不存）。
+   * previous = 打磨时现在这一版的整段文字，prompt 里带上，模型在它的基础上改。
    */
-  buildOpenAnswer(input: { jd: Source; profile: Profile; lang: Lang; question: string; limit: AnswerLimit | null }): Promise<{
+  buildOpenAnswer(input: { jd: Source; profile: Profile; lang: Lang; question: string; limit: AnswerLimit | null; notes?: readonly string[]; previous?: string }): Promise<{
     answer: OpenAnswer;
   }>;
 

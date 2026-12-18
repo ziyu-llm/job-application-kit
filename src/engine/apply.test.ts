@@ -116,6 +116,25 @@ describe('buildOpenAnswer', () => {
     expect(openAnswerText(short.answer)).toBe(school);
   });
 
+  it('参考答案：示例、模型自己知道的公司信息不要出处也保留；改简历不认这两种', async () => {
+    const example = { text: '我常玩虚构的策略游戏。', kind: 'example', citations: [] };
+    const world = { text: '这家公司的虚构游戏很受欢迎。', kind: 'world', citations: [] };
+    const result = await fakeEngine({ sentences: [example, world, fact()] }).engine.buildOpenAnswer(answerInput);
+    expect(result.answer.sentences.map((s) => s.kind)).toEqual(['example', 'world', 'fact']);
+    const tailored = await fakeEngine({ changes: [{ ...change, after: example }, change] }).engine.buildTailoring(input);
+    expect(tailored.dropped).toBe(1);
+  });
+
+  it('用户告诉 AI 的情况编号放进提示词、存进回答；打磨时带上一版；空的去掉', async () => {
+    const { engine, model } = fakeEngine({ sentences: [fact()] });
+    const result = await engine.buildOpenAnswer({ ...answerInput, notes: [' 玩过虚构游戏 ', '', '每周三次'], previous: ' 上一版。 ' });
+    expect(JSON.parse(model.mock.calls[0]![0].prompt)).toMatchObject({ notes: [{ id: 'note:1', text: '玩过虚构游戏' }, { id: 'note:2', text: '每周三次' }], previous: '上一版。' });
+    expect(result.answer.notes).toEqual(['玩过虚构游戏', '每周三次']);
+    await engine.buildOpenAnswer(answerInput);
+    const plain = JSON.parse(model.mock.calls[1]![0].prompt);
+    expect(plain).not.toHaveProperty('notes'); expect(plain).not.toHaveProperty('previous');
+  });
+
   it('提示词：没限制时写短；不让模型在句子里留空', async () => {
     const { engine, model } = fakeEngine({ sentences: [fact()] });
     await engine.buildOpenAnswer(answerInput);
@@ -136,7 +155,8 @@ describe('buildOpenAnswer', () => {
     ]);
     expect(JSON.parse(model.mock.calls[0]![0].prompt)).toMatchObject({ question: answerInput.question, limit: { max: 100, unit: 'chars' } });
     expect(model.mock.calls[0]![0].schema).toBe(openAnswerOutputSchema);
-    expect(model.mock.calls[0]![0].system).toContain(HONESTY_RULES);
+    // 开放题给参考答案（ADR 0014）：不放改简历那套「每句都要有出处」
+    expect(model.mock.calls[0]![0].system).not.toContain(HONESTY_RULES);
     expect(model.mock.calls[0]![0].system).toContain(OPEN_ANSWER_RULES);
     expect(model).toHaveBeenCalledOnce();
     expect(result.answer).not.toHaveProperty('compressedFrom');
@@ -184,7 +204,7 @@ describe('buildOpenAnswer', () => {
     });
     const result = await engine.buildOpenAnswer({ ...answerInput, limit });
     expect(model).toHaveBeenCalledTimes(2);
-    expect(model.mock.calls[1]![0].system).toContain(HONESTY_RULES);
+    expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_RULES);
     expect(model.mock.calls[1]![0].system).toContain(OPEN_ANSWER_COMPRESS_RULES);
     expect(model.mock.calls[1]![0].system).toContain('回答用中文写');
     expect(model.mock.calls[1]![0].schema).toBe(openAnswerOutputSchema);

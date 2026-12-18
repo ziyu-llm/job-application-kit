@@ -13,6 +13,8 @@ export interface AnswerAsk {
   again?: boolean;
   /** 用户确认放弃的那一版（整段文字）。和存着的不一样就不换 */
   dropOwn?: string;
+  /** 照用户新补充的情况打磨：把现在这一版当 previous 给模型，在它的基础上改 */
+  polish?: boolean;
 }
 
 export type OverlayMessage =

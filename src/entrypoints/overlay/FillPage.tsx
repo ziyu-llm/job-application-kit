@@ -51,7 +51,7 @@ export function FillPage({ connection, tabId, page, form, read, job, jobs, focus
     if (asked) setView({ kind: 'answer', asked: { question: asked.question, lang, limit: asked.limit }, token: asked.fieldToken });
   }, [focused, busy]);
   const keyOf = (asked: Pick<Asked, 'question' | 'lang'>) => job ? answerKey({ jobId: job.id, ...asked }) : '';
-  const generate = (asked: Asked, extra?: Pick<AnswerAsk, 'again' | 'dropOwn'>) => { if (job) runs.ask(keyOf(asked), { type: 'ANSWER_RUN', ask: { jobId: job.id, ...asked, ...extra } }); };
+  const generate = (asked: Asked, extra?: Pick<AnswerAsk, 'again' | 'dropOwn' | 'polish'>) => { if (job) runs.ask(keyOf(asked), { type: 'ANSWER_RUN', ask: { jobId: job.id, ...asked, ...extra } }); };
   const back = (said = '') => { if (view?.kind === 'answer' && job && answerTo(job, view.asked.question, view.asked.lang)) void clearAnswerRun(keyOf(view.asked)); forget(); setView(null); setNotice(said); };
   function open(asked: Asked, start: boolean, token?: string) { setNotice(''); setView({ kind: 'answer', asked, token }); if (start) generate(asked); }
   // 刚填完时 form.look 还是填之前看的那一眼，先用填完那一刻看到的，免得列出已经填上的
@@ -112,8 +112,10 @@ const asFilled = (answer: PageMessage | null) => answer?.type === 'FILL_RESULT' 
 function QuestionRow({ one, job, lang, own, state, disabled, onOpen }: { one: FormQuestion; job?: Job; lang: Lang; own?: string; state: RunState; disabled: boolean; onOpen: (start: boolean) => void }) {
   const answer = answerTo(job, one.question, lang); const there = one.value.trim();
   const placed = !!there && [own, answer && openAnswerText(answer)].some(text => text?.trim() === there);
-  const label = state.working ? '查看' : placed ? '已填入' : answer || own ? '查看回答' : '生成回答';
-  const note = state.working ? '正在生成回答' : state.problem && !answer ? '回答未生成' : `开放题，${limitText(one.limit)}${there && !placed ? '，网页上已有内容' : ''}`;
+  // 资料里没有、生成出来是空的：要用户自己答
+  const empty = !!answer && !own && !openAnswerText(answer).trim();
+  const label = state.working ? '查看' : placed ? '已填入' : empty ? '自己回答' : answer || own ? '查看回答' : '生成回答';
+  const note = state.working ? '正在生成回答' : state.problem && !answer ? '回答未生成' : empty ? '资料里没有，需要你自己回答' : `开放题，${limitText(one.limit)}${there && !placed ? '，网页上已有内容' : ''}`;
   return <div className="pgr"><Line>{PEN}</Line><div title={one.question}><b>{one.question}</b><small className={state.problem && !answer && !state.working ? 'wn' : undefined} aria-live="polite">{note}</small></div>
     {!disabled && <button type="button" className={`r${placed ? ' done' : ''}`} aria-label={`${label}：${one.question}`} onClick={() => onOpen(!answer && !own && !state.working && !state.problem && !!job)}>{label}</button>}</div>;
 }

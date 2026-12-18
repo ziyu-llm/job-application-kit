@@ -26,7 +26,12 @@ export const runAnswer = (ask: AnswerAsk, engineFor: (apiKey: string) => EngineA
   const [profile, { apiKey }] = await Promise.all([readProfile(), readSettings()]);
   if (!hasResume(profile, lang)) throw new MissingResumeError(lang);
   if (!apiKey) return { text: '生成回答需要 API key。', fix: 'key' };
-  const result = await engineFor(apiKey).buildOpenAnswer({ jd: job.jd, profile, lang, question, limit: ask.limit });
+  // 用户告诉过 AI 的情况每次都带上；打磨时把现在这一版也给它，在上面改
+  const now = answerTo(job, question, lang);
+  const result = await engineFor(apiKey).buildOpenAnswer({
+    jd: job.jd, profile, lang, question, limit: ask.limit, notes: now?.notes ?? [],
+    ...(ask.polish && now ? { previous: openAnswerText(now) } : {}),
+  });
   let found: 'gone' | 'kept' | 'saved' = 'gone';
   await updateJobs([jobId], latest => { if (keep(latest)) { found = 'kept'; return latest; } found = 'saved'; return withOpenAnswer(latest, result); });
   if (found as string === 'kept') return { text: '生成期间你修改了回答，已保留你的版本，未替换。' };

@@ -201,6 +201,8 @@ describe('损坏的开放题、面试准备包：整份拒绝，不等导入以�
     const list = (c: object) => ({ tailoring: { lang: 'zh', resumeImportedAt: '', createdAt: '', changes: [c] } });
     expect(set({ ...list(change), openAnswers: [answer] }).ok).toBe(true);
     expect(set({ ...list({ ...change, suggestions: ['补一个例子'] }), openAnswers: [{ ...answer, ask: '为什么？', userAddition: '因为' }] }).ok).toBe(true);
+    expect(set({ ...list(change), openAnswers: [{ ...answer, notes: ['玩过虚构游戏'] }] }).ok).toBe(true);
+    expect(set({ ...list(change), openAnswers: [{ ...answer, notes: [3] }] }).ok).toBe(false);
     expect(set(list({ ...change, suggestions: '不是列表' }))).toMatchObject({ ok: false, error: expect.stringContaining('改动清单不完整') });
     expect(set({ openAnswers: [{ ...answer, ask: 42 }] })).toMatchObject({ ok: false, error: expect.stringContaining('开放题回答不完整') });
   });

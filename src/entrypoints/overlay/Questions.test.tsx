@@ -85,11 +85,32 @@ it('自己写好的排最前，能直接填；超出字数会提示', async () =
   await click(`查看回答：${WHY}`); expect(build).not.toHaveBeenCalled(); expect(body()).toContain('超出 20 字'); expect(body().indexOf('我写的开放题')).toBeLessThan(body().indexOf('生成回答'));
   await click('填入我写的开放题'); expect(questions[0]!.value).toContain('很长');
 });
-it('缺的内容放「可自行补充」，补了接在最后；有【填：…】不能填', async () => {
+it('告诉 AI 自己的情况：存进这道题，照着在现在这一版上重写；再说一次两句都带上。有【填：…】不能填', async () => {
   await writeJobs([job({ openAnswers: [answer(WHY, { ask: '你了解的一个具体产品' }), answer(PROJECT, { sentences: [{ id: 's', text: '我做过【填：项目名】。', sources: [] }] as unknown as OpenAnswer['sentences'] })] })]);
-  await show(); await click(`查看回答：${WHY}`); expect(body()).toContain('可自行补充'); expect(editor().value).not.toContain('具体产品');
-  await type('可自行补充', '我用过它的虚构产品。'); await click('加入回答'); expect(editor().value).toBe('生成的虚构回答。我用过它的虚构产品。');
+  build.mockImplementation(async ({ question, limit, notes }) => ({ answer: answer(question, { limit, notes: [...(notes ?? [])], sentences: [{ id: 's', text: `改好的虚构回答${notes?.length ?? 0}。`, kind: 'fact', citations: [], placeholder: null }] }) }));
+  await show(); await click(`查看回答：${WHY}`); expect(body()).toContain('告诉 AI 你的情况'); expect(body()).toContain('你了解的一个具体产品'); expect(editor().value).not.toContain('具体产品');
+  expect(find('按补充重新生成').disabled).toBe(true);
+  await type('回答', '我手改过的回答。'); await type('告诉 AI 你的情况', '我用过它的虚构产品。'); await click('按补充重新生成');
+  expect(build).toHaveBeenCalledTimes(1); expect(body()).not.toContain('重新生成会替换');
+  expect(build.mock.calls[0]![0]).toMatchObject({ notes: ['我用过它的虚构产品。'], previous: '我手改过的回答。' });
+  expect(editor().value).toBe('改好的虚构回答1。'); expect(host.querySelector('[aria-label="已告诉 AI"]')!.textContent).toContain('我用过它的虚构产品。');
+  await type('告诉 AI 你的情况', '每周用三次。'); await click('按补充重新生成');
+  expect(build.mock.calls[1]![0]).toMatchObject({ notes: ['我用过它的虚构产品。', '每周用三次。'], previous: '改好的虚构回答1。' }); expect(editor().value).toBe('改好的虚构回答2。');
+  await click('重新生成'); expect(build.mock.calls[2]![0].notes).toEqual(['我用过它的虚构产品。', '每周用三次。']); expect(build.mock.calls[2]![0]).not.toHaveProperty('previous');
   await click('返回'); await click(`查看回答：${PROJECT}`); expect(body()).toContain('1 处【填：…】未补充'); expect(find('填入网页').disabled).toBe(true);
+});
+it('参考答案：有关于你的示例就提醒改成自己的，删掉示例那句提醒就没了；用了 AI 自己知道的公司信息提醒核对', async () => {
+  const sentence = (text: string, kind: string) => ({ id: text, text, kind, citations: [], placeholder: null });
+  await writeJobs([job({ openAnswers: [answer(WHY, { sentences: [sentence('我玩过它的虚构游戏。', 'example'), sentence('这款虚构游戏很受欢迎。', 'world')] as OpenAnswer['sentences'] })] })]);
+  await show(); await click(`查看回答：${WHY}`); expect(body()).toContain('这是参考答案'); expect(body()).toContain('来自 AI 自己的知识'); expect(find('填入网页').disabled).toBe(false);
+  await type('回答', '我其实玩过另一款。这款虚构游戏很受欢迎。'); expect(body()).not.toContain('这是参考答案'); expect(body()).toContain('来自 AI 自己的知识');
+  await click('填入网页'); expect(questions[0]!.value).toBe('我其实玩过另一款。这款虚构游戏很受欢迎。');
+});
+it('资料里没有、生成出来是空的：列表写要自己回答，不显示已填入；写了才能填', async () => {
+  await writeJobs([job({ openAnswers: [answer(WHY, { sentences: [], ask: '你玩过哪款游戏？' })] })]); await show();
+  expect(body()).toContain('资料里没有，需要你自己回答'); expect(find(`已填入：${WHY}`)).toBeUndefined(); await click(`自己回答：${WHY}`);
+  expect(body()).toContain('你的资料里没有这道题要的内容'); expect(body()).toContain('你玩过哪款游戏？'); expect(find('已填入')).toBeUndefined(); expect(find('填入网页').disabled).toBe(true);
+  await type('回答', '无'); await click('填入网页'); expect(questions[0]!.value).toBe('无');
 });
 it('英文按词数', async () => {
   questions = [ask('Why us?', { limit: { max: 3, unit: 'words' } })]; await writeJobs([job({ lang: 'en', openAnswers: [answer('Why us?', { lang: 'en', userText: 'I like small teams' })] })]);
@@ -121,9 +142,9 @@ it('别的标签页后来改的，离开时不拿旧稿盖掉', async () => {
   await writeJobs([job({ openAnswers: [answer()] })]); await show(); await click(`查看回答：${WHY}`); await type('回答', '这边先改的'); await wait(350);
   await act(async () => { await updateJobs(['one'], now => ({ ...now, openAnswers: [answer(WHY, { userText: '那边后改的' })] })); }); await wait(); expect(editor().value).toBe('那边后改的'); await click('返回'); expect((await saved())[0]!.userText).toBe('那边后改的');
 });
-it('补了一句没点「加入回答」就填：也带上，存下来', async () => {
-  await writeJobs([job({ openAnswers: [answer(WHY, { ask: '一个具体产品' })] })]); await show(); await click(`查看回答：${WHY}`); await type('可自行补充', '补的一句。'); await click('填入网页');
-  expect(questions[0]!.value).toBe('生成的虚构回答。补的一句。'); expect((await saved())[0]!.userAddition).toBe('补的一句。');
+it('以前补在最后的那句：照样显示、填入', async () => {
+  await writeJobs([job({ openAnswers: [answer(WHY, { ask: '一个具体产品', userAddition: '补的一句。' })] })]); await show(); await click(`查看回答：${WHY}`);
+  expect(editor().value).toBe('生成的虚构回答。补的一句。'); await click('填入网页'); expect(questions[0]!.value).toBe('生成的虚构回答。补的一句。');
 });
 it('两道题标题一样、网站重画过：认不准就不填', async () => {
   await writeJobs([job({ openAnswers: [answer('请说明')] })]); questions = [ask('请说明', { fieldToken: 'a' }), ask('请说明', { fieldToken: 'b' })]; await show(); await act(async () => host.querySelectorAll<HTMLElement>('[aria-label="查看回答：请说明"]')[1]!.click()); await wait(); expect(find('填入网页')).toBeTruthy();

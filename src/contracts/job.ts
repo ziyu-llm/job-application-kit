@@ -75,8 +75,10 @@ export interface OpenAnswer {
   sentences: SourcedSentence[];
   /** 资料里没有、要用户自己补的一件事（一句中文问话），界面单独给一个框，可以不填。没有 = 不用补，或者 2026-12-12 前生成的 */
   ask?: string;
-  /** 用户对 ask 的回答，接在回答最后。是用户自己写的 */
+  /** 用户对 ask 的回答，接在回答最后。是用户自己写的。2026-12-18 前的做法，新的补充放 notes，旧数据照样显示 */
   userAddition?: string;
+  /** 用户告诉 AI 的自己的情况，按先后存（2026-12-18 加，ADR 0014）。重新生成时都带上，模型照着把回答改成用户自己的 */
+  notes?: string[];
   /** 用户手改后的整段文字（已经包含 userAddition）。有它就以它为准 */
   userText?: string;
   createdAt: string;
@@ -233,6 +235,16 @@ export function openAnswerBlanks(answer: OpenAnswer): string[] {
 export function openAnswerBlocked(answer: OpenAnswer): boolean {
   return !openAnswerText(answer).trim() || openAnswerBlanks(answer).length > 0;
 }
+
+/** 正文里还留着的某种句子（example 示例、world 模型自己知道的公司信息）。用户手改时删掉了的不算 */
+function stillHas(answer: OpenAnswer, kind: 'example' | 'world'): boolean {
+  const text = openAnswerText(answer);
+  return openAnswerSentences(answer).some((s) => s.kind === kind && text.includes(s.text.trim()));
+}
+/** 参考答案里还有关于用户的示例，要提醒改成自己的 */
+export const openAnswerHasExample = (answer: OpenAnswer) => stillHas(answer, 'example');
+/** 还有岗位描述以外、模型凭自己知道写的公司信息，要提醒核对 */
+export const openAnswerHasWorld = (answer: OpenAnswer) => stillHas(answer, 'world');
 
 /** 一段句子拼成文字：中文直接连，英文用空格连 */
 export function joinSentences(sentences: readonly SourcedSentence[], lang: Lang): string {

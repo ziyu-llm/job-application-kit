@@ -35,6 +35,13 @@ export async function checkQuestions({ chrome, base, out, shots, profile, check,
   await click(tab, row('已填入', WHY)); await ready(tab); await type(tab, 'textarea.pan', '我补的一句。'); await sleep(400); check('直接改：存下来', (await answers()).some((a) => a.userText?.includes('我补的一句。')), (await answers()).map((a) => a.userText));
   await click(tab, '替换网页内容'); await shows(tab, '已填入网页'); check('　　改完更新到网页', (await values(tab)).why.includes('我补的一句。')); await tab.close();
 
+  await fresh(); tab = await visit(); await click(tab, row('生成回答', WHY)); await ready(tab);
+  check('参考答案：有示例就黄字提醒改成自己的，照样能填', (await says(tab)).includes('这是参考答案') && (await says(tab)).includes('填入网页'), await says(tab));
+  await sleep(1200); // 浮窗生成完还在变高，停稳了再点
+  await type(tab, 'textarea[aria-label="告诉 AI 你的情况"]', '我用过虚构的问答产品。'); await click(tab, '按补充重新生成'); await until(async () => (await pan(tab))?.includes('我用过虚构的问答产品。'), 15000);
+  check('告诉 AI 自己的情况：带着说过的和现在这一版重写，提醒没了，说过的列出来', claude.calls === 2 && claude.last.notes?.[0]?.text === '我用过虚构的问答产品。' && claude.last.previous?.includes('我在课程项目里做过评测') && !(await says(tab)).includes('这是参考答案') && (await says(tab)).includes('我用过虚构的问答产品。'), { 调用: claude.calls, 发去: { notes: claude.last.notes, previous: claude.last.previous }, 浮窗: await says(tab) });
+  check('　　存进这道题', (await answers())[0]?.notes?.[0] === '我用过虚构的问答产品。', await answers()); await tab.close();
+
   for (const [name, leave] of [['关掉浮窗', async (t) => { await icon(t); await gone(t); await sleep(4500); await icon(t); }], ['刷新', (t) => t.send('Page.reload')], ['跳走再回来', async (t) => { await t.send('Page.navigate', { url: `${base}/plain` }); await sleep(4500); await t.send('Page.navigate', { url: `${base}/ask` }); }]]) {
     await fresh(); claude.wait = 4000; tab = await visit(); await click(tab, row('生成回答', WHY)); await shows(tab, '正在生成回答'); await leave(tab);
     const back = await until(() => chrome.press(tab, row('查看回答', WHY)), 15000); check(`生成中${name}：回答还在，只调用一次`, !!back && !!await ready(tab) && claude.calls === 1 && (await answers()).length === 1, { 调用: claude.calls, 回答: (await answers()).length }); await tab.close();
@@ -62,7 +69,7 @@ export async function checkQuestions({ chrome, base, out, shots, profile, check,
 
   if (shots) for (const theme of ['dark', 'light']) {
     const shoot = async (one, name) => { await one.mouse('mouseMoved', 10, 790, 0); await sleep(600); await one.shot(join(out, `ask-${name}-${theme}.png`)); };
-    await fresh({ theme }); tab = await visit(); await shoot(tab, 'list'); claude.wait = 4000; await click(tab, row('生成回答', WHY)); await shows(tab, '正在生成'); await shoot(tab, 'run'); await ready(tab); await shoot(tab, 'done'); await type(tab, 'textarea.pan', '很长的一段补充。'.repeat(40)); await shoot(tab, 'over');
+    await fresh({ theme }); tab = await visit(); await shoot(tab, 'list'); claude.wait = 4000; await click(tab, row('生成回答', WHY)); await shows(tab, '正在生成'); await shoot(tab, 'run'); await ready(tab); await shoot(tab, 'done'); await sleep(1200); await type(tab, 'textarea[aria-label="告诉 AI 你的情况"]', '我用过虚构的问答产品。'); await shoot(tab, 'tell'); await click(tab, '按补充重新生成'); await until(async () => (await pan(tab))?.includes('我用过虚构的问答产品。'), 15000); await shoot(tab, 'told'); await type(tab, 'textarea.pan', '很长的一段补充。'.repeat(40)); await shoot(tab, 'over');
     await click(tab, '重新生成'); await shows(tab, '会替换'); await shoot(tab, 'confirm'); await click(tab, '取消'); await tab.close();
     await fresh({ theme, profile: { ...profile, thoughts: [{ id: 't', topic: 'other', lang: 'zh', title: WHY, text: '我做过两年虚构的校园问答，想把它做给更多人用。这一段是自己写好的回答。', updatedAt: '' }] } }); tab = await visit(); await click(tab, row('查看回答', WHY)); await shoot(tab, 'own'); await tab.close();
     await fresh({ theme, packs: [] }); tab = await visit(); await click(tab, row('生成回答', WHY)); await shoot(tab, 'nojob'); await tab.close();

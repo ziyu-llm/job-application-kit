@@ -1,7 +1,7 @@
 import {
   type EngineApi, type JsonSchema, type Lang, type Profile, type SourcedSentence, type TailoringChange, type OpenAnswer,
   HONESTY_RULES, TAILORING_RULES, OPEN_ANSWER_RULES, OPEN_ANSWER_COMPRESS_RULES, MissingResumeError,
-  generatedSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
+  generatedSentenceSchema, openAnswerSentenceSchema, tailoringOutputSchema, openAnswerOutputSchema,
   hasResume, profileToSources, resumeText, sourceId, validateSchema, countByUnit, limitOverBy, openAnswerText,
 } from '../contracts';
 import { findQuoteSpan } from '../honesty';
@@ -32,8 +32,8 @@ function entries(output: unknown, schema: JsonSchema, key: string, error: string
   return (output as Record<string, unknown[]>)[key]!;
 }
 
-function sentence(value: unknown, id: string): SourcedSentence | null {
-  if (validateSchema(generatedSentenceSchema, value).length) return null;
+function sentence(value: unknown, id: string, schema: JsonSchema = generatedSentenceSchema): SourcedSentence | null {
+  if (validateSchema(schema, value).length) return null;
   const result = { ...(value as Omit<SourcedSentence, 'id' | 'placeholder'>), placeholder: null, id };
   return result.text.trim() ? result : null;
 }
@@ -41,7 +41,7 @@ function sentence(value: unknown, id: string): SourcedSentence | null {
 function answerSentences(output: unknown, answerId: string, error: string): SourcedSentence[] {
   const sentences: SourcedSentence[] = [];
   for (const candidate of entries(output, openAnswerOutputSchema, 'sentences', error)) {
-    const parsed = sentence(candidate, `answer:${answerId}:${sentences.length + 1}`);
+    const parsed = sentence(candidate, `answer:${answerId}:${sentences.length + 1}`, openAnswerSentenceSchema);
     if (parsed) sentences.push(parsed);
   }
   return sentences;
@@ -81,12 +81,18 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
         dropped,
       };
     },
-    async buildOpenAnswer({ jd, profile, lang, question, limit }) {
+    async buildOpenAnswer({ jd, profile, lang, question, limit, notes: given, previous }) {
       const { sources } = material(profile, lang);
       const error = 'Claude 返回的开放题回答格式不正确，请重试';
+      const notes = trimmed([...(given ?? [])]);
+      const told = notes.map((text, i) => ({ id: `note:${i + 1}`, text }));
+      const rules = `${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`;
       const output = await structuredOutput(model, {
-        system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
-        prompt: JSON.stringify({ lang, jd, sources, question, ...(limit !== null ? { limit } : {}) }),
+        system: rules,
+        prompt: JSON.stringify({
+          lang, jd, sources, question, ...(limit !== null ? { limit } : {}),
+          ...(told.length ? { notes: told } : {}), ...(previous?.trim() ? { previous: previous.trim() } : {}),
+        }),
         schema: openAnswerOutputSchema,
       }, error);
       const id = crypto.randomUUID();
@@ -95,12 +101,13 @@ export function createApplyEngine(model: ModelCall): Pick<EngineApi, 'buildTailo
       };
       const ask = (output as { ask: string | null }).ask?.trim();
       if (ask) answer.ask = ask;
+      if (notes.length) answer.notes = notes;
       const previousText = openAnswerText(answer);
       if (limit && limitOverBy(previousText, limit) > 0) {
         const compressed = await structuredOutput(model, {
-          system: `${HONESTY_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
+          system: `${OPEN_ANSWER_RULES}\n\n${OPEN_ANSWER_COMPRESS_RULES}\n回答用${lang === 'zh' ? '中文' : '英文'}写。`,
           prompt: JSON.stringify({
-            lang, jd, sources, question, limit,
+            lang, jd, sources, question, limit, ...(told.length ? { notes: told } : {}),
             previous: answer.sentences.map(({ text, kind, citations }) => ({ text, kind, citations })),
           }),
           schema: openAnswerOutputSchema,

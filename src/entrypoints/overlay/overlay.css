@@ -97,6 +97,8 @@ body { font-size: 14px; line-height: 1.5; }
 .pad b { font-size: 13px; }
 .pad textarea { display: block; width: 100%; margin-top: 8px; border: 0; border-radius: 12px; background: var(--card2); padding: 10px 12px; font-size: 13.5px; line-height: 1.6; resize: none; }
 .pad .lnk { margin-top: 8px; }
+.pad .lnk:disabled { opacity: .45; cursor: default; }
+.pad .told { margin: 8px 0 0; padding-left: 16px; font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
 .pan.sk i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 12%, transparent); margin: 7px 0 14px; animation: pu 1.1s ease-in-out infinite alternate; }
 .pop small.wn { color: var(--wt); }
 .pop .note { margin: 10px 0 0; }
