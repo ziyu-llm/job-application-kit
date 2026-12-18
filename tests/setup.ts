@@ -1,5 +1,11 @@
 import { beforeEach } from 'vitest';
 
+// pdf.js 取绘制指令（认加粗，任务单 21）要用 Map 的 getOrInsertComputed，Chrome 有，这个版本的 Node 还没有
+for (const proto of [Map.prototype, WeakMap.prototype] as { getOrInsertComputed?: unknown; getOrInsert?: unknown; has(k: unknown): boolean; get(k: unknown): unknown; set(k: unknown, v: unknown): unknown }[]) {
+  proto.getOrInsertComputed ??= function (this: typeof proto, key: unknown, make: (key: unknown) => unknown) { if (!this.has(key)) this.set(key, make(key)); return this.get(key); };
+  proto.getOrInsert ??= function (this: typeof proto, key: unknown, value: unknown) { if (!this.has(key)) this.set(key, value); return this.get(key); };
+}
+
 /** happy-dom 没有 navigator.locks；每个测试给一份新的，上个测试没跑完的查询不会占着锁。只做到代码用到的：排队、ifAvailable、谁占着 */
 function fakeLocks() {
   const tails = new Map<string, Promise<unknown>>();

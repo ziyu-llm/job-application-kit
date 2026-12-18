@@ -3,7 +3,7 @@
 import type { Lang } from './common';
 import { entriesIn, hasEntries, inOrder, notRecognized, legacyView, normalizeProfile, type Entry } from './entries';
 import type { TailoringResult } from './job';
-import { fieldId, FORM_INFO_KEYS, formInfoFieldId, type FieldSection, type Profile, type ProfileField } from './profile';
+import { fieldId, FORM_INFO_KEYS, formInfoFieldId, type FieldSection, type LineMark, type Profile, type ProfileField } from './profile';
 import { sourceId, type Source } from './source';
 import { descriptionLines, foldText, valueSpans } from './tailor-map';
 
@@ -12,15 +12,16 @@ import { descriptionLines, foldText, valueSpans } from './tailor-map';
 /** 简历上的一行。entry 是经历的标题行；bullet 带圆点；text 是普通一行。fieldIds 说明这一行用了哪几个字段 */
 export type ResumeLine = { fieldIds: string[]; /** 几格拼成一行时，拼的时候各格是什么。照定稿填网申时靠它拆回去 */ parts?: Record<string, string> } & (
   | { kind: 'entry'; org: string; role: string; date: string; /** 原文里名称和职位（专业）之间的分隔符，例如「|」；没有就照平常排 */ sep?: string; /** 职位那格是专业、学位两格拼的：拼的时候中间放的什么 */ join?: string;
-    /** 地点（location 那格），没有就不印 */ place?: string; /** 照原文怎么摆，见 entryRows；没有就照平常排 */ layout?: EntryLayout;
+    /** 地点（location 那格），没有就不印 */ place?: string; /** 地点和时间在同一行时，原文两者中间的分隔符，例如「|」 */ rsep?: string; /** 照原文怎么摆，见 entryRows；没有就照平常排 */ layout?: EntryLayout;
     /** role 不是哪一格，是原文标题行上剩下的字（例如项目名后面的技术栈）。填网申时不拿去当职位 */ free?: true }
   | { kind: 'bullet' | 'text'; text: string; /** 行首带着用户自己打的「- 」等符号时，原样的那一行 */ raw?: string;
+    /** 原件上这一行加粗的几段字（任务单 21）；没有这一项的照 lineLead 的规则只加粗行首小标题，见 boldSpans */ bold?: string[];
     /** 获奖照原文写成一行、放在别的段里（例如教育背景下面「荣誉奖项：A，B」）：of 是 award，label 是行首的叫法，sep 是各项之间的分隔 */ of?: 'award'; label?: string; sep?: string;
     /** 原文里有、但没对上「我的资料」任何一格的行（layoutResume）。只印在简历上，填网申时不拿去填；用户在纸上新加的行没有这个记号 */ free?: true }
 );
 /** 经历标题行照原文怎么摆（2026-12-17）：职位在前、职位另起一行、时间和地点各在第几行、同一行时地点在时间前面 */
 export interface EntryLayout { first?: 'role'; split?: boolean; date?: 1 | 2; place?: 1 | 2; placeFirst?: boolean }
-type EntryHead = { org: string; role: string; date: string; place?: string; sep?: string; layout?: EntryLayout };
+type EntryHead = { org: string; role: string; date: string; place?: string; sep?: string; rsep?: string; layout?: EntryLayout };
 /**
  * 经历标题行摆成一两行：左边第一行是 first（加粗），第二格和它同一行（split 为 false）或在第二行；右边每行放时间、地点。
  * PDF 和改简历页的纸面都照这个摆。原文没告诉怎么摆的：中文一行，英文有分隔符一行、没有就职位另起一行；时间在第一行，地点跟着第二格。
@@ -162,6 +163,20 @@ export function linkOf(text: string): string | null {
 /** 简历正文里的一行是不是链接：先得带「/」「@」或 www.，免得「Node.js」也算网址 */
 export const lineLink = (text: string): string | null => (/@|\/|^www\./i.test(text) ? linkOf(text) : null);
 export const lineLead = (text: string): number => (lineLink(text) ? 0 : leadOf(text));
+/**
+ * 这一行哪几段加粗，纸面和 PDF 共用（任务单 21）。原件上读到加粗的（bold）照原件；
+ * 没读到的（粘贴的、以前导入的、用户自己加的一句）照 lineLead 只加粗行首小标题。
+ * 改过的句子里原来加粗的字一个都不在了，照 lineLead 认新的小标题；原件这一行本来没加粗（bold 是空的）就不加粗。整行是链接的不加粗
+ */
+export function boldSpans(text: string, bold?: readonly string[]): [number, number][] {
+  if (lineLink(text)) return [];
+  const rule = (): [number, number][] => { const lead = leadOf(text); return lead ? [[0, lead]] : []; };
+  if (!bold) return rule();
+  const out: [number, number][] = []; let from = 0;
+  for (const b of bold) { const at = b ? text.indexOf(b, from) : -1; if (at < 0) continue; out.push([at, at + b.length]); from = at + b.length; }
+  if (!out.length && bold.length) return rule();
+  return out;
+}
 /** 分隔符两边放不放空格：中文标点不放，「,」「;」后面放一个，其余两边各一个 */
 export const spaced = (sep: string): string => (/^[　-〿＀-￯、]+$/u.test(sep) ? sep : /^[,;]$/.test(sep) ? `${sep} ` : ` ${sep} `);
 
@@ -530,6 +545,9 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const ids = new Set<string>(); for (let i = 0; i < m[0].length; i++) { const n = covered[m.index + i]!; if (n >= 0) ids.add(fields[n]!.id); }
     return { start: m.index, text: m[0], ids };
   });
+  // 原件上每一行怎么摆（任务单 21）。行数对不上（存的字后来变过）就都不用，照认出来的格子推断
+  const marks = profile.resumes[lang]?.marks; const markAt = new Map<number, LineMark>();
+  if (marks && marks.length === lines.length) lines.forEach((l, n) => markAt.set(l.start, marks[n]!));
   const titles = titleLines(original, fields); const isTitle = (l: { start: number }) => titles.has(l.start);
   const byId = new Map(fields.map((f) => [f.id, f]));
   // 每段经历的标题行：盖住名称、职位、时间、地点的头一两行（不带圆点；职位从要点里认出来的不算）
@@ -556,54 +574,74 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
   }
   const ORG = new Set(['school', 'company', 'name']); const ROLE = new Set(['title', 'role', 'major', 'degree']); const DATE = new Set(['start', 'end']);
   /**
-   * 标题行取原文的字：时间、地点拆出来放右边，左边照原文留着，名称那格是加粗的一格，后面的是第二格。
-   * 别的字段盖住的字（同一行的「GPA 3.8」）另起一行；左边剩下的、哪一格都不是的字（技术栈）留在第二格，标明不是职位。
+   * 标题行取原文的字，左边照原文留着，名称那格是加粗的一格，后面的是第二格；右边放时间、地点。
+   * 原件上哪一截靠右（导入时读到的 marks.right，任务单 21）就把哪一截放右边，不看认出来的是哪一格；没读到的（粘贴的、以前导入的）照认出来的时间、地点拆。
+   * 同一行上别的字段盖住的字（「GPA:3.71」）照原文留在这一行，不另起一行。
+   * 怎么摆（几行、时间和地点各在第几行）照这一段自己的标题行，不照别的段。
    */
-  const headOf = (head: (typeof heads)[number], rows: number[]): { line: ResumeLine & { kind: 'entry' }; extra: { text: string; ids: string[] }[] } => {
+  const headOf = (head: (typeof heads)[number], rows: number[]): ResumeLine & { kind: 'entry' } => {
     const of = sameAs(head); const HEAD_KEYS = new Set([...ORG, ...ROLE, ...DATE, 'location']);
     // 这段经历自己的链接写在名称那一行（「项目名（GitHub: …）」）：照原文留在这一行，不另起一行
     const self = byId.get(head.fieldIds[0] ?? ''); const ownLink = (f: ProfileField) => f.key === 'link' && !!self && f.section === self.section && f.index === self.index;
-    // 这一格是这段经历的哪一格；别的字段盖住的：是标题行那几种（另一段写在同一行的名称、时间）照原文留在左边，其余（绩点等）是 null，另起一行
+    // 这一格是这段经历的哪一格；别的字段盖住的是 null
     const keyAt = (at: number) => { const n = covered[at]!; if (n < 0) return undefined; const f = fields[n]!; return of(f.id) ?? (ownLink(f) ? 'link' : HEAD_KEYS.has(f.key) ? undefined : null); };
-    const lefts: { text: string; org?: string }[] = []; let date = ''; let place = ''; const extra: { text: string; ids: string[] }[] = []; const on = new Set<string>();
-    for (const n of rows) {
+    const lefts: { text: string; row: number; org?: string }[] = []; let date = ''; let place = ''; let dateRow = 0; let placeRow = 0; let rsep = ''; let placeFirst = false;
+    const on = new Set<string>(); const others = new Set<string>();
+    const clean = (t: string) => t.split('\u0000').map((x) => x.trim()).filter((x) => !FILLER.test(x)).join(' ').replace(/^[|｜,，;；/·•\s–—-]+|[|｜,，;；/·•\s–—-]+$/gu, '').trim();
+    rows.forEach((n, row) => {
       const { start, text: raw } = lines[n]!; const kinds = [...raw].map((_, i) => keyAt(start + i));
-      kinds.forEach((k, i) => { const n2 = covered[start + i]!; if (k && n2 >= 0) on.add(fields[n2]!.id); });
-      const span = (pick: (k: string | null | undefined) => boolean) => { const at = kinds.flatMap((k, i) => (pick(k) ? [i] : [])); return at.length ? [at[0]!, at.at(-1)! + 1] as const : undefined; };
+      kinds.forEach((k, i) => { const n2 = covered[start + i]!; if (n2 < 0) return; if (k) on.add(fields[n2]!.id); else if (k === null) others.add(fields[n2]!.id); });
+      const span = (pick: (k: string | null | undefined) => boolean, from = 0, to = raw.length) => { const at = kinds.flatMap((k, i) => (i >= from && i < to && pick(k) ? [i] : [])); return at.length ? [at[0]!, at.at(-1)! + 1] as const : undefined; };
+      // 原件上靠右的那一截
+      const right = markAt.get(start)?.right; const end = raw.trimEnd().length; const cut = right ? raw.lastIndexOf(right, end - right.length) : -1;
+      if (right && cut > 0 && cut + right.length === end && raw.slice(0, cut).trim()) {
+        const r = raw.slice(cut, end); const d = span((k) => !!k && DATE.has(k), cut, end); const m = d ? undefined : DATE_TAIL.exec(r);
+        const [ds, de] = d ? [d[0] - cut, d[1] - cut] : m ? [m.index + m[0].indexOf(m[1]!), m.index + m[0].indexOf(m[1]!) + m[1]!.length] : [-1, -1];
+        const theDate = ds >= 0 ? r.slice(ds, de).trim() : ''; const before = ds >= 0 ? r.slice(0, ds) : r; const after = ds >= 0 ? r.slice(de) : '';
+        const thePlace = clean(before + '\u0000' + after);
+        if (theDate && !date) { date = theDate; dateRow = row + 1; }
+        if (thePlace && !place) { place = thePlace; placeRow = row + 1; if (theDate && clean(before)) { placeFirst = true; const s = before.slice(before.indexOf(thePlace) + thePlace.length).trim(); if (s && FILLER.test(s)) rsep = s; } }
+        const o = head.fieldIds.map((id) => byId.get(id)).find((f) => !!f && ORG.has(f.key) && raw.slice(0, cut).includes(f.value.trim()));
+        lefts.push({ text: clean(raw.slice(0, cut)), row: row + 1, ...(o ? { org: o.value.trim() } : {}) });
+        return;
+      }
       const d = span((k) => !!k && DATE.has(k)); const pl = span((k) => k === 'location');
-      if (d) date ||= raw.slice(d[0], d[1]).trim(); if (pl) place ||= raw.slice(pl[0], pl[1]).trim();
-      let left = ''; let other = ''; const otherIds = new Set<string>();
-      [...raw].forEach((ch, i) => {
-        if ((d && i >= d[0] && i < d[1]) || (pl && i >= pl[0] && i < pl[1])) { left += '\u0000'; return; }
-        if (kinds[i] === null) { other += ch; otherIds.add(fields[covered[start + i]!]!.id); left += '\u0000'; return; }
-        left += ch;
-      });
-      const clean = (t: string) => t.split('\u0000').map((x) => x.trim()).filter((x) => !FILLER.test(x)).join(' ').replace(/^[|｜,，;；/·•\s–—-]+|[|｜,，;；/·•\s–—-]+$/gu, '').trim();
+      if (d && !date) { date = raw.slice(d[0], d[1]).trim(); dateRow = row + 1; }
+      if (pl && !place) { place = raw.slice(pl[0], pl[1]).trim(); placeRow = row + 1; if (d && pl[1] <= d[0]) { placeFirst = true; const s = raw.slice(pl[1], d[0]).trim(); if (s && FILLER.test(s)) rsep = s; } }
+      const left = [...raw].map((ch, i) => ((d && i >= d[0] && i < d[1]) || (pl && i >= pl[0] && i < pl[1]) ? '\u0000' : ch)).join('');
       const o = head.fieldIds.map((id) => byId.get(id)).find((f) => !!f && ORG.has(f.key) && raw.includes(f.value.trim()));
-      lefts.push({ text: clean(left), ...(o ? { org: o.value.trim() } : {}) });
-      if (clean(other)) extra.push({ text: clean(other), ids: [...otherIds] });
-    }
+      lefts.push({ text: clean(left), row: row + 1, ...(o ? { org: o.value.trim() } : {}) });
+    });
     // 识别时漏了起止时间：标题行末尾像时间的字照样放右边，免得算进职位、学位
-    if (!date) for (const l of lefts) { const m = DATE_TAIL.exec(l.text); if (m) { date = m[1]!.trim(); l.text = l.text.slice(0, m.index).replace(/[|｜,，;；/·•\s–—-]+$/u, '').trim(); break; } }
+    if (!date) for (const l of lefts) { const m = DATE_TAIL.exec(l.text); if (m) { date = m[1]!.trim(); dateRow = l.row; l.text = l.text.slice(0, m.index).replace(/[|｜,，;；/·•\s–—-]+$/u, '').trim(); break; } }
     let org = ''; let role = ''; let sep: string | undefined;
     // 只有时间、地点的那一行左边是空的，不算
     for (let i = lefts.length - 1; i >= 0; i--) if (!lefts[i]!.text) lefts.splice(i, 1);
     const withOrg = lefts.find((l) => l.org && l.text.startsWith(l.org));
+    let orgRow = lefts[0]?.row ?? 1; let roleRow = orgRow;
     // 标题行占两行：名称那一行整行是第一格（名称后面跟着的字照原文留着），另一行是第二格
-    if (lefts.length >= 2 && lefts.some((l) => l.org)) { const first = lefts.find((l) => l.org)!; org = first.text; role = lefts.filter((l) => l !== first).map((l) => l.text).join(' '); }
+    if (lefts.length >= 2 && lefts.some((l) => l.org)) { const first = lefts.find((l) => l.org)!; org = first.text; orgRow = first.row; const others2 = lefts.filter((l) => l !== first); role = others2.map((l) => l.text).join(' '); roleRow = others2[0]!.row; }
     else if (withOrg) {
-      org = withOrg.org!; const rest = withOrg.text.slice(org.length); const m = /^\s*([|｜,，/·–—-]{1,3})\s*/u.exec(rest);
-      if (m) sep = m[1]; role = [m ? rest.slice(m[0].length).trim() : rest.trim(), ...lefts.filter((l) => l !== withOrg).map((l) => l.text)].filter(Boolean).join(' ');
-    } else [org = '', role = ''] = [lefts[0]?.text ?? '', lefts.slice(1).map((l) => l.text).join(' ')];
+      org = withOrg.org!; orgRow = withOrg.row; const rest = withOrg.text.slice(org.length); const m = /^\s*([|｜,，/·–—-]{1,3})\s*/u.exec(rest);
+      if (m) sep = m[1]; const more = lefts.filter((l) => l !== withOrg); role = [m ? rest.slice(m[0].length).trim() : rest.trim(), ...more.map((l) => l.text)].filter(Boolean).join(' ');
+      roleRow = rest.trim() || !more.length ? withOrg.row : more[0]!.row;
+    } else { [org = '', role = ''] = [lefts[0]?.text ?? '', lefts.slice(1).map((l) => l.text).join(' ')]; roleRow = lefts[1]?.row ?? orgRow; }
     const found = new Set([...on].map((id) => of(id)));
     const hasRole = [...found].some((key) => ROLE.has(key ?? ''));
-    const { sep: _s, free: _f, ...rest } = head;
+    const { sep: _s, free: _f, layout: _l, ...rest } = head;
     const links = [...on].filter((id) => { const f = byId.get(id); return !!f && ownLink(f); });
-    const line: ResumeLine & { kind: 'entry' } = { ...rest, org, role, date, ...(place ? { place } : {}), fieldIds: [...head.fieldIds.filter((id) => found.has(byId.get(id)?.key)), ...links],
-      ...(links.length ? { parts: { ...rest.parts, link: byId.get(links[0]!)!.value.trim() } } : {}),
-      ...(sep ? { sep } : {}), ...(role && !hasRole ? { free: true as const } : {}) };
+    // 这一段自己的摆法：第二格和名称不在同一行就另起一行；时间、地点各在第几行
+    // 印出来第一行是原文上面那一行（职位在上就是职位那一行），时间、地点跟着原文所在的那一行
+    const split = !!role && roleRow !== orgRow; const top = Math.min(orgRow, roleRow); const rowOf = (r: number): 1 | 2 => (split && r > top ? 2 : 1);
+    const layout: EntryLayout = { ...(split && roleRow < orgRow ? { first: 'role' as const } : {}), split, ...(date && split ? { date: rowOf(dateRow) } : {}), ...(place && split ? { place: rowOf(placeRow) } : {}), ...(placeFirst ? { placeFirst: true } : {}) };
+    // 同一行上别的字段（绩点）照原文留着，填网申时靠 parts 拆出来
+    const extra = [...others].filter((id) => ['gpa'].includes(byId.get(id)?.key ?? ''));
+    const more = parts(extra);
+    const line: ResumeLine & { kind: 'entry' } = { ...rest, org, role, date, ...(place ? { place } : {}), layout, fieldIds: [...head.fieldIds.filter((id) => found.has(byId.get(id)?.key)), ...links, ...extra],
+      ...(links.length || Object.keys(more).length ? { parts: { ...rest.parts, ...more, ...(links.length ? { link: byId.get(links[0]!)!.value.trim() } : {}) } } : {}),
+      ...(sep ? { sep } : {}), ...(rsep ? { rsep } : {}), ...(role && !hasRole ? { free: true as const } : {}) };
     if (!place) delete line.place;
-    return { line, extra };
+    return line;
   };
   const parts = (ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => { const f = byId.get(id); return f && ['gpa', 'courses', 'link'].includes(f.key) ? [[f.key, f.value.trim()]] : []; }));
   // 经历描述里一行都没带列表符号的（圆点是画出来的），每行都画圆点，和 descriptionLines 一样
@@ -617,8 +655,9 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
       if (label && spots.length) { const sep = spots[1] ? between(original, spots[0], spots[1]) : undefined; return { kind: 'text', text, fieldIds: ids, of: 'award', label, ...(sep ? { sep } : {}) }; }
     }
     const bullet = MARKED.test(l.text) || drawn(l.ids);
-    const more = parts(ids);
-    return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
+    const more = parts(ids); const mark = markAt.get(l.start);
+    const bold = mark ? (mark.bold ?? []).filter((b) => text.includes(b)) : undefined;
+    return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(bold ? { bold } : {}), ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
   };
   // 名字和联系方式：第一个段标题前面盖住姓名、电话、邮箱、链接的行；其余写在前面的内容放进一段不印标题的
   const first = lines.findIndex((l) => isTitle(l));
@@ -651,9 +690,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const items = sections.at(-1)!.items; const head = headAt.get(n);
     if (head) {
       const rows = [n]; while (rows.length < 3 && used.has(rows.at(-1)! + 1) && !headAt.has(rows.at(-1)! + 1)) rows.push(rows.at(-1)! + 1);
-      const { line: entry, extra } = headOf(head, rows);
-      items.push(entry);
-      for (const x of extra) items.push({ kind: 'text', text: x.text, fieldIds: x.ids, ...(Object.keys(parts(x.ids)).length ? { parts: parts(x.ids) } : {}), ...(x.ids.length ? {} : { free: true as const }) });
+      items.push(headOf(head, rows));
       continue;
     }
     if (used.has(n)) continue;

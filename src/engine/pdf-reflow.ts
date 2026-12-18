@@ -1,6 +1,9 @@
 import type { TextItem, TextMarkedContent } from 'pdfjs-dist/types/src/display/api';
 
-type Item = Pick<TextItem, 'str' | 'transform' | 'width' | 'height' | 'hasEOL'>;
+type Item = Pick<TextItem, 'str' | 'transform' | 'width' | 'height' | 'hasEOL'> & { /** str 里每个字是不是加粗（pdf-bold.ts） */ bold?: readonly boolean[] };
+
+/** 读出来的一行：字、靠右放的那一截（原文里靠右对齐的时间、地点）、加粗的几段字（任务单 21） */
+export interface MarkedLine { text: string; right?: string; bold: string[] }
 
 interface Bounds {
   left: number;
@@ -11,6 +14,10 @@ interface Bounds {
 
 interface Line {
   text: string;
+  /** text 里每个字是不是加粗 */
+  flags: boolean[];
+  /** 每块字从 text 的第几个字开始、左右边在哪 */
+  segs: { from: number; left: number; right: number; size: number }[];
   bounds?: Bounds;
   bulletBody?: Bounds;
   columnGap: boolean;
@@ -43,10 +50,10 @@ function itemBounds(item: Item): Bounds | undefined {
 
 function collectLines(items: readonly (Item | TextMarkedContent)[]): Line[] {
   const lines: Line[] = [];
-  let line: Line = { text: '', columnGap: false };
+  let line: Line = { text: '', flags: [], segs: [], columnGap: false };
   const flush = () => {
     lines.push(line);
-    line = { text: '', columnGap: false };
+    line = { text: '', flags: [], segs: [], columnGap: false };
   };
 
   for (const item of items) {
@@ -71,7 +78,9 @@ function collectLines(items: readonly (Item | TextMarkedContent)[]): Line[] {
         };
       } else line.bounds = bounds;
     }
+    if (bounds) line.segs.push({ from: line.text.length + (item.str.length - item.str.trimStart().length), left: bounds.left, right: bounds.right, size: bounds.size });
     line.text += item.str;
+    line.flags.push(...Array.from(item.str, (_, i) => !!item.bold?.[i]));
     if (item.hasEOL) flush();
   }
   if (line.text) flush();
@@ -135,19 +144,73 @@ function isContinuation(previous: Line, next: Line, rightEdge: RightEdge, bullet
     && !SECTION_HEADING.test(next.text.trim());
 }
 
-function joinText(previous: string, next: string): string {
-  const end = previous.trimEnd();
-  const start = next.trimStart();
-  const hadSpace = end.length !== previous.length || start.length !== next.length;
-  const cjk = CJK_BOUNDARY.test(end.match(/.$/u)?.[0] ?? '')
-    || CJK_BOUNDARY.test(start.match(/^./u)?.[0] ?? '');
-  return end + (hadSpace || !cjk ? ' ' : '') + start;
+/** 换字（去掉空格、换圆点）时，加粗记号跟着字走 */
+interface Marked { text: string; flags: boolean[] }
+function replaceKept(line: Marked, pattern: RegExp, replace: (match: string) => string): Marked {
+  const out: Marked = { text: '', flags: [] }; let from = 0;
+  const global = pattern.global ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
+  for (const m of line.text.matchAll(global)) {
+    out.text += line.text.slice(from, m.index); out.flags.push(...line.flags.slice(from, m.index));
+    const to = replace(m[0]); const kept = m[0].replaceAll(' ', '') === to;
+    out.text += to;
+    if (kept) [...m[0]].forEach((ch, k) => { if (ch !== ' ') out.flags.push(line.flags[m.index + k]!); });
+    else out.flags.push(...Array.from(to, () => false));
+    from = m.index + m[0].length;
+    if (!pattern.global) break;
+  }
+  out.text += line.text.slice(from); out.flags.push(...line.flags.slice(from));
+  return out;
 }
 
-export function reflowPdfPage(
+function joinMarked(previous: Marked, next: Marked): Marked {
+  const end = previous.text.trimEnd();
+  const start = next.text.trimStart();
+  const hadSpace = end.length !== previous.text.length || start.length !== next.text.length;
+  const cjk = CJK_BOUNDARY.test(end.match(/.$/u)?.[0] ?? '')
+    || CJK_BOUNDARY.test(start.match(/^./u)?.[0] ?? '');
+  const gap = hadSpace || !cjk ? ' ' : '';
+  const skipped = next.text.length - start.length;
+  const flags = [...previous.flags.slice(0, end.length), ...(gap ? [!!previous.flags[end.length - 1] && !!next.flags[skipped]] : []), ...next.flags.slice(skipped)];
+  return { text: end + gap + start, flags };
+}
+
+/** 加粗的几段：连着加粗的字，去掉两头空白；只有标点的不算 */
+function boldRuns({ text, flags }: Marked): string[] {
+  const out: string[] = []; let run = '';
+  // 空格跟着两边走：前后的字都加粗，空格也算在里面（「Data Tools:」中间的空格常常是单独一块读出来的）
+  const on = (i: number) => {
+    if (flags[i]) return true; if (text[i]!.trim()) return false;
+    let a = i - 1; while (a >= 0 && !text[a]!.trim()) a--; let b = i + 1; while (b < text.length && !text[b]!.trim()) b++;
+    return a >= 0 && b < text.length && !!flags[a] && !!flags[b];
+  };
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && on(i)) { run += text[i]; continue; }
+    if (run.trim() && /[\p{L}\p{N}]/u.test(run)) out.push(run.trim());
+    run = '';
+  }
+  return out;
+}
+
+/**
+ * 这一行靠右放的那一截：前面隔着一大段空白（两个字以上），右边贴着正文的右边界。
+ * 例如「Lakeshore Polytechnic ⟶ Duluth, MN」「Northfield Grain Co. | Analytics Intern ⟶ Fargo, ND | 06/2023-09/2023」。
+ */
+function rightPart(line: Line, rightEdge: RightEdge): number | undefined {
+  if (!line.bounds || line.segs.length < 2) return;
+  if (Math.abs(rightEdge.x - line.bounds.right) > 1.5 * line.bounds.size) return;
+  let best: number | undefined; let widest = 0;
+  for (let k = 1; k < line.segs.length; k++) {
+    const gap = line.segs[k]!.left - Math.max(...line.segs.slice(0, k).map((x) => x.right));
+    if (gap > 2 * line.segs[k]!.size && gap > widest) { widest = gap; best = line.segs[k]!.from; }
+  }
+  return best;
+}
+
+/** 一页读成一行一行，每行带着靠右的那一截和加粗的字（任务单 21） */
+export function reflowPdfPageMarked(
   items: readonly (Item | TextMarkedContent)[],
   page: Pick<Bounds, 'left' | 'right'>,
-): string {
+): MarkedLine[] {
   const lines = collectLines(items);
   const textLeft = lines.reduce((left, line) => Math.min(left, line.bounds?.left ?? Infinity), Infinity);
   const measuredRight = measureRightEdge(lines);
@@ -155,19 +218,34 @@ export function reflowPdfPage(
     x: measuredRight ?? page.right - (textLeft - page.left),
     measured: measuredRight !== undefined,
   };
-  const paragraphs: string[] = [];
+  const paragraphs: (Marked & { tail?: string; rows: number })[] = [];
   let previous: Line | undefined;
   let bulletStart: Line | undefined;
   for (const line of lines) {
-    line.text = line.text.replace(HAN_SPACING, (spaced) => spaced.replaceAll(' ', ''));
-    const text = line.text.replace(line.bulletBody ? /^\s*\S\s+/u : BULLET, '- ');
+    const split = rightPart(line, rightEdge);
+    // 靠右那一截单独去空格，最后整行末尾正好是它才算
+    const tail = split === undefined ? undefined : line.text.slice(split).replace(HAN_SPACING, (m) => m.replaceAll(' ', '')).trim();
+    const spaced = replaceKept({ text: line.text, flags: line.flags }, HAN_SPACING, (m) => m.replaceAll(' ', ''));
+    line.text = spaced.text;
+    const text = replaceKept(spaced, line.bulletBody ? /^\s*\S\s+/u : BULLET, () => '- ');
     if (previous && isContinuation(previous, line, rightEdge, bulletStart)) {
-      paragraphs[paragraphs.length - 1] = joinText(paragraphs.at(-1)!, text);
+      const last = paragraphs.at(-1)!;
+      Object.assign(last, joinMarked(last, text), { rows: last.rows + 1 });
     } else {
-      paragraphs.push(text);
+      paragraphs.push({ ...text, ...(tail ? { tail } : {}), rows: 1 });
       bulletStart = line.bulletBody ? line : undefined;
     }
     previous = line;
   }
-  return paragraphs.join('\n').trim();
+  return paragraphs.map((p) => {
+    const body = p.text.trimEnd(); const right = p.rows === 1 && p.tail && body.endsWith(p.tail) && body.slice(0, -p.tail.length).trim() ? p.tail : '';
+    return { text: p.text, ...(right ? { right } : {}), bold: boldRuns(p) };
+  });
+}
+
+export function reflowPdfPage(
+  items: readonly (Item | TextMarkedContent)[],
+  page: Pick<Bounds, 'left' | 'right'>,
+): string {
+  return reflowPdfPageMarked(items, page).map((p) => p.text).join('\n').trim();
 }

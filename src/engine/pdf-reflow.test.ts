@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { reflowPdfPage } from './pdf-reflow';
+import { reflowPdfPage, reflowPdfPageMarked } from './pdf-reflow';
 
 const page = { left: 0, right: 340 };
 
@@ -121,4 +121,19 @@ it('左对齐、右边参差的段落：上一行剩的地方放不下下一行�
     item('Statistics', 30, 55, 45),
   ], { left: 0, right: 400 });
   expect(text).toBe('A curious statistics graduate who enjoys turning messy survey data into clear charts. Keen to help a small team ship careful analysis.\nNorthfield University\nStatistics');
+});
+
+it('靠右对齐的那一截（地点、时间）单独记下；加粗的字按段记下（任务单 21）', () => {
+  const bold = (str: string) => Array.from(str, () => true);
+  const lines = reflowPdfPageMarked([
+    { ...item('Ridgeview College', 40, 100, 80, false), bold: bold('Ridgeview College') },
+    item(' ', 120, 100, 100, false),
+    item('Boise, ID | 2024 – 2026', 220, 100, 80),
+    { ...item('Tools:', 40, 85, 25, false), bold: bold('Tools:') },
+    item(' R, Python', 65, 85, 50),
+  ], page);
+  expect(lines).toEqual([
+    { text: 'Ridgeview College Boise, ID | 2024 – 2026', right: 'Boise, ID | 2024 – 2026', bold: ['Ridgeview College'] },
+    { text: 'Tools: R, Python', bold: ['Tools:'] },
+  ]);
 });

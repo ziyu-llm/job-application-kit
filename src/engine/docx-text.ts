@@ -9,32 +9,47 @@ interface TextRun {
   bold: boolean;
 }
 
+import type { MarkedLine } from './pdf-reflow';
+
+/** 一行里最后一个制表符后面这一截，在 Word 里通常是用右对齐制表位推到右边的（时间、地点）；太长的不算 */
+const RIGHT_MAX = 40;
+
 export function docxHtmlToText(html: string): string {
-  const lines: string[] = [];
+  return docxHtmlToLines(html).map((l) => l.text).join('\n');
+}
+
+/** Word 读成一行一行，每行带着靠右的那一截和加粗的字（任务单 21） */
+export function docxHtmlToLines(html: string): MarkedLine[] {
+  const lines: MarkedLine[] = [];
   let runs: TextRun[] = [];
   let boldDepth = 0;
   let listDepth = 0;
   let listStart = false;
   let paragraph = false;
 
-  const writeLine = (line: string) => {
-    const text = line.replace(/\s+/gu, ' ').trim();
+  const squash = (x: string) => x.replace(/\s+/gu, ' ');
+  const writeLine = (parts: TextRun[]) => {
+    const raw = parts.map((p) => p.text).join('');
+    const text = squash(raw).trim();
     if (!text) return;
-    lines.push(listStart && !text.startsWith('- ') ? '- ' + text : text);
+    const tab = raw.trimEnd().lastIndexOf('\t'); const tail = tab >= 0 ? squash(raw.slice(tab + 1)).trim() : '';
+    const right = tail && tail.length <= RIGHT_MAX && squash(raw.slice(0, tab)).trim() ? tail : undefined;
+    const bold = parts.filter((p) => p.bold).map((p) => squash(p.text).trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
+    lines.push({ text: listStart && !text.startsWith('- ') ? '- ' + text : text, ...(right ? { right } : {}), bold });
     listStart = false;
   };
 
   const flush = () => {
-    let line = '';
+    let line: TextRun[] = [];
     runs.forEach((run, index) => {
-      if (paragraph && listDepth === 0 && run.bold && line.trim()) {
+      if (paragraph && listDepth === 0 && run.bold && line.some((p) => p.text.trim())) {
         const colon = runs[index + 1]?.text.match(LEADING_COLON)?.[0] ?? '';
         if (BOLD_LABEL.test(run.text + colon)) {
           writeLine(line);
-          line = '';
+          line = [];
         }
       }
-      line += run.text;
+      line.push(run);
     });
     writeLine(line);
     runs = [];
@@ -62,5 +77,5 @@ export function docxHtmlToText(html: string): string {
     }
   }
   flush();
-  return lines.join('\n');
+  return lines;
 }

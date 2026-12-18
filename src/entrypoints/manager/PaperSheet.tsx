@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, entryRows, sectionKey, isPending, lineLead, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, boldSpans, entryRows, sectionKey, isPending, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间', place: '地点' };
@@ -17,19 +17,29 @@ function putCaret(el: HTMLElement, offset: number) {
   for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) { last = node; if (left <= node.length) { getSelection()?.collapse(node, left); return; } left -= node.length; }
   getSelection()?.collapse(last ?? el, last ? last.length : 0);
 }
-/** 写进去：开头的小标题放在 <b> 里，和 PDF 一样加粗 */
-function render(el: HTMLElement, value: string, lead: number) {
-  if (!lead) { el.textContent = value; return; }
-  const bold = document.createElement('b'); bold.textContent = value.slice(0, lead); el.replaceChildren(bold, value.slice(lead));
+type Spans = readonly (readonly [number, number])[];
+/** 写进去：加粗的几段放在 <b> 里，和 PDF 一样（contracts 的 boldSpans） */
+function render(el: HTMLElement, value: string, spans: Spans) {
+  if (!spans.length) { el.textContent = value; return; }
+  const nodes: (Node | string)[] = []; let at = 0;
+  for (const [a, b] of spans) { if (a > at) nodes.push(value.slice(at, a)); const bold = document.createElement('b'); bold.textContent = value.slice(a, b); nodes.push(bold); at = b; }
+  if (at < value.length) nodes.push(value.slice(at));
+  el.replaceChildren(...nodes);
 }
-/** 一处能改的文字。内容由浏览器自己编辑，只有和这边对不上时才写回去，光标才不会跳；加粗的小标题在不打字的时候才重新划分 */
-function Editable({ spot, value, label, className = '', lead = 0, onInput }: { spot: PaperSpot; value: string; label: string; className?: string; lead?: number; onInput: (spot: PaperSpot, value: string, caret: number) => void }) {
-  const el = useRef<HTMLSpanElement>(null);
+/** 现在纸上哪几段是加粗的 */
+function shownSpans(el: HTMLElement): string {
+  const out: [number, number][] = []; let at = 0;
+  for (const node of el.childNodes) { const n = node.textContent?.length ?? 0; if (node.nodeName === 'B' && n) out.push([at, at + n]); at += n; }
+  return JSON.stringify(out);
+}
+/** 一处能改的文字。内容由浏览器自己编辑，只有和这边对不上时才写回去，光标才不会跳；加粗的几段在不打字的时候才重新划分 */
+function Editable({ spot, value, label, className = '', spans = [], onInput }: { spot: PaperSpot; value: string; label: string; className?: string; spans?: Spans; onInput: (spot: PaperSpot, value: string, caret: number) => void }) {
+  const el = useRef<HTMLSpanElement>(null); const want = JSON.stringify(spans);
   useLayoutEffect(() => {
-    const now = el.current!; const bold = now.querySelector('b')?.textContent.length ?? 0;
-    if (now.textContent !== value || (bold !== lead && document.activeElement !== now)) render(now, value, lead);
+    const now = el.current!;
+    if (now.textContent !== value || (shownSpans(now) !== want && document.activeElement !== now)) render(now, value, spans);
   });
-  return <span ref={el} className={`e ${className}`} onBlur={event => { if ((event.currentTarget.querySelector('b')?.textContent.length ?? 0) !== lead) render(event.currentTarget, value, lead); }} contentEditable="plaintext-only" suppressContentEditableWarning spellCheck={false} role="textbox" tabIndex={0} data-spot={spotKey(spot)} data-ph={label} aria-label={label}
+  return <span ref={el} className={`e ${className}`} onBlur={event => { if (shownSpans(event.currentTarget) !== want) render(event.currentTarget, value, spans); }} contentEditable="plaintext-only" suppressContentEditableWarning spellCheck={false} role="textbox" tabIndex={0} data-spot={spotKey(spot)} data-ph={label} aria-label={label}
     onInput={event => { const text = event.currentTarget.textContent ?? ''; if (!text) event.currentTarget.textContent = ''; onInput(spot, text, caretOf(event.currentTarget)); }} />;
 }
 
@@ -120,11 +130,12 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
   const tools = (line: PaperLine) => <span className="tl">{reopen.has(line.id) && <button type="button" title="重新查看建议" aria-label="重新查看建议" onClick={() => { const id = reopen.get(line.id)!; state.edit(reopenOnPaper(state.current(), id)); onPick(id); }}>↺</button>}
     <button type="button" title="在下面加一句" aria-label="在下面加一句" onClick={() => add(line.id)}>＋</button>
     <button type="button" title={line.kind === 'entry' ? '删除这一段' : '删除这一句'} aria-label={line.kind === 'entry' ? '删除这一段' : '删除这一句'} onClick={() => remove(line)}>×</button></span>;
-  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} lead={key === 'text' ? lineLead(value) : 0} onInput={input} />;
+  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} spans={key === 'text' && line.kind !== 'entry' ? boldSpans(value, line.bold) : []} onInput={input} />;
   // 经历标题行：和 PDF 一样照 entryRows 摆，左边一两行，右边时间、地点
   const head = (line: PaperLine & { kind: 'entry' }) => {
     const { first, second, split, right } = entryRows(line, doc.lang);
-    const side = (keys: readonly ('date' | 'place')[]) => <span className="rt">{keys.map(key => <Fragment key={key}>{field(line, key, line[key] ?? '', key === 'date' ? 'dt' : 'pl')}</Fragment>)}</span>;
+    // 地点和时间在同一行、原文中间有分隔符的，照原文印上（和 PDF 一样）
+    const side = (keys: readonly ('date' | 'place')[]) => <span className="rt">{keys.map((key, n) => <Fragment key={key}>{n > 0 && line.rsep && line.place && line.date && <i className="sp">{spaced(line.rsep)}</i>}{field(line, key, line[key] ?? '', key === 'date' ? 'dt' : 'pl')}</Fragment>)}</span>;
     return <>
       <span className="lf">{field(line, first, line[first], first)}{!split && <>{line.sep && line.org && line.role && <i className="sp">{spaced(line.sep)}</i>}{field(line, second, line[second], line.sep || line[second].startsWith('（') ? second : `${second} gap`)}</>}</span>
       {side(right[0])}

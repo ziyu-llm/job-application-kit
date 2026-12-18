@@ -35,7 +35,8 @@ function splitPair(text: string, first: string, second: string, by: string, was:
   if (text.startsWith(a + by)) return { [first]: a, [second]: text.slice((a + by).length).trim() };
   return {};
 }
-const ONE_DATE = /^(?:\d{4}(?:[./-]\d{1,2}|年(?:\d{1,2}月?)?)?|[a-z]{3,9}\.?,? \d{4})$/i;
+/** 一个时间：2024、2024.09、2024年9月、Sep 2024，和「月/年」写法的 09/2024 */
+const ONE_DATE = /^(?:\d{4}(?:[./-]\d{1,2}|年(?:\d{1,2}月?)?)?|\d{1,2}[./]\d{4}|[a-z]{3,9}\.?,? \d{4})$/i;
 function splitDates(text: string, was: Values): Values {
   const ongoing = /^(.+?)\s*(?:[–—~～-]|to|到|至)?\s*(至今|现在|present|now|current)$/i.exec(text);
   if (ongoing) return { start: ongoing[1]!.trim(), end: ongoing[2] };
@@ -63,14 +64,17 @@ const LINK = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?$/i;
 /** 标题行里的网址（「项目名（GitHub: https://…）」），到空格或括号为止 */
 const LINK_IN = /(?:https?:\/\/|www\.)[^\s（）()，,]+/i;
 /** 手写的那行要以分数或等级开头才算，「GPA 排名 3/120」不算 */
-const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*[|｜]|$)/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
+const GPA = /^GPA\s*[:：]?\s*(.+?)(?=\s*[|｜]|$)/i; const GPA_TAIL = /[\s,，;；|｜]*(?:GPA|绩点|平均绩点)\s*[:：]?\s*(\S+?)\s*$/i; const SCORE = /^(?:\d|[A-F][+-]?(?![a-z]))/i;
 /** 课程那一行：叫法照原文（「相关课程：」「Relevant Coursework:」），所以从课程那格来的，冒号前面是什么都算；自己在纸上加的只认常见叫法 */
 const COURSES = /(?:^|[|｜]\s*)(?!GPA)[^|｜:：]{1,20}?\s*[:：]\s*(.+)$/i; const COURSES_NAMED = /(?:^|[|｜]\s*)(?:主修课程|相关课程|核心课程|课程|(?:relevant |core )?course(?:work|s))\s*[:：]\s*(.+)$/i;
 
 /** 一段经历：标题行，和它下面的几行 */
 function entryValues(section: FieldSection, head: ResumeLine & { kind: 'entry' }, lines: readonly Exclude<ResumeLine, { kind: 'entry' }>[], was: Values, zh: boolean): Values {
   const out: Values = { ...splitDates(head.date, was), ...(head.place && section !== 'project' ? { location: head.place } : {}) }; const rest: string[] = [];
-  if (section === 'education') Object.assign(out, { school: head.org }, head.join ? splitPair(head.role, 'major', 'degree', spaced(head.join), was) : zh ? splitPair(head.role, 'major', 'degree', ' ', was) : splitPair(head.role, 'degree', 'major', ' in ', was));
+  // 绩点照原文写在学位那一行（「M.S. in …, GPA:3.71」，任务单 21）：拆出来，剩下的才是专业、学位
+  let role = head.role;
+  if (section === 'education') { const m = GPA_TAIL.exec(role); if (m && (m[1] === was.gpa || SCORE.test(m[1]!))) { out.gpa = m[1]; role = role.slice(0, m.index).trim(); } }
+  if (section === 'education') Object.assign(out, { school: head.org }, head.join ? splitPair(role, 'major', 'degree', spaced(head.join), was) : zh ? splitPair(role, 'major', 'degree', ' ', was) : splitPair(role, 'degree', 'major', ' in ', was));
   else if (section === 'experience') Object.assign(out, { company: head.org, title: head.role });
   else Object.assign(out, { name: head.org, role: head.role.replace(/^[（(](.*)[）)]$/, '$1') });
   lines.forEach((line, n) => {

@@ -17,7 +17,14 @@ export interface ResumeDoc {
   importedAt: string; // ISO 时间
   /** 原文里没进任何条目的行，按原来的先后（unrecognizedLines）。没有这一项 = 任务单 15 以前识别的，没记过 */
   unrecognized?: string[];
+  /**
+   * 原文每一行（不算空行）在原件上怎么摆：靠右放的那一截、加粗的几段字（任务单 21，从 Word / PDF 读出来）。
+   * 和 text 的非空行按先后一一对应。粘贴的、任务单 21 以前导入的没有，排版时照旧靠认出来的格子推断
+   */
+  marks?: LineMark[];
 }
+/** 原文一行在原件上怎么摆。right 是这一行末尾靠右对齐的那一截原字；bold 是加粗的几段原字，按先后 */
+export interface LineMark { right?: string; bold?: string[] }
 
 /** award 是证书和获奖；link 中英文共用一份 */
 export type FieldSection = 'basic' | 'intro' | 'education' | 'experience' | 'project' | 'skill' | 'award' | 'language' | 'link';

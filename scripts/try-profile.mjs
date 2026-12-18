@@ -86,5 +86,13 @@ try {
   await click('添加实习或工作'); await shot('12-entry'); await click('取消');
   for (const width of [1024, 1440, 1920]) { await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(200); check(`${width} 宽没有横向滚动条`, await page.ev('document.documentElement.scrollWidth <= innerWidth')); if (width === 1024) await shot('13-1024'); }
   await page.send('Emulation.clearDeviceMetricsOverride', {});
+  // 任务单 21：真插件里读 PDF 也记下每行靠右的那一截和加粗的字（marks.en.pdf 是插件模板排的虚构简历，地点、时间靠右，学校名、小标题加粗）
+  mode = 'ok'; fields = [f('basic', 0, 'name', 'Mira Castell')];
+  await page.ev("location.hash = '#resume/en'"); await until(async () => (await card()).includes('上传英文简历'), 15000);
+  await choose(join(resumes, 'marks.en.pdf')); await until(async () => !!(await saved())?.resumes?.en, 20000);
+  const en = (await saved())?.resumes?.en; const lines = (en?.text ?? '').split('\n').filter((l) => l.trim()); const at = (part) => en?.marks?.[lines.findIndex((l) => l.includes(part))];
+  check('读 PDF：每行都记下原件上怎么摆', en?.marks?.length === lines.length);
+  check('读 PDF：靠右的地点、时间', at('Lakeshore')?.right === 'Duluth, MN' && at('Northfield')?.right === 'Fargo, ND | 06/2023-09/2023');
+  check('读 PDF：加粗的学校名和小标题', at('Lakeshore')?.bold?.[0] === 'Lakeshore Polytechnic' && at('Modeling')?.bold?.[0] === 'Modeling & Tools:');
 } finally { await chrome.close(); }
 console.log(failed ? `\n${failed} 项不过` : '\n全部通过'); process.exit(failed ? 1 : 0);

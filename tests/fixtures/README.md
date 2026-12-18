@@ -9,6 +9,7 @@
 | `resumes/*.docx`、`resumes/*.pdf` | 同一份简历原文生成的 Word 和 PDF，给 engine 测试「读 Word / PDF」用。原文以 `personas/*.ts` 为准 |
 | `resumes/wrap.{zh,en}.pdf` | 会折行的虚构简历（林晓），用同名 `.html` 在 Chrome 里打印成 PDF：两端对齐的长句折行、一行被拉宽、日期靠右、画出来的圆点和打出来的「•」。给 `tests/acceptance/pdf-reflow.test.ts` 用（2026-11-23 加，真简历读出来句子断开） |
 | `resumes/dash.{zh,en}.pdf` | 照产品负责人插件截图猜的排版做的虚构简历（后来量了真 PDF，真排版不是这样，见下一行；这几份留着防退步）（内容全是编的）：手打「- 」续行顶格、「学校 \| 专业 \| 学历 日期」一行、一行「相关课程：」恰好写满、下一行「荣誉奖项：」。2026-11-23 第二轮加。`dash-asym{1,2}.zh.pdf` 是同一份改了左右页边距（20/15mm、15/22mm） |
+| `resumes/marks.en.pdf` | 插件自己的简历模板排的虚构英文简历（Mira Castell，内容和 `tests/contracts/resume-marks.test.ts` 一样，每句新写）：学校和地点一行、学位带绩点和时间一行，地点、时间靠右，学校名和小标题加粗。给 `npm run try-profile` 在真插件里核对读 PDF 时记下的位置和加粗（任务单 21，2026-12-17 加） |
 | `resumes/list.{zh,en}.docx` | 结构照产品负责人真简历的 Word 做的虚构简历（林晓）：bullet 是 Word 的项目符号列表、「项目概览」「技术栈」是普通段落、「相关课程」和「荣誉奖项」之间是软回车、日期前是一长串空格或 Tab、技能在表格里。用同目录 `make-list-docx.py` 生成。给 `tests/acceptance/docx-structure.test.ts` 用（2026-11-23 第三轮加）。真 PDF 的排版（圆点贴左、正文悬挂缩进 2 个字、英文圆点读出来是 U+009F）没法用 Chrome 打印出来，直接把量到的位置写在 `tests/acceptance/pdf-hanging.test.ts` 里 |
 | `resumes/expected/*.docx.txt` | 原来 6 份 Word 测试简历应该读出来的样子：字和原来一样，去掉空行和多余空白 |
 | `resumes/expected/*.pdf.txt` | 6 份不折行的 PDF 在 2026-11-23 改读法之前读出来的文字，用来确认改读法后它们一字不变 |
