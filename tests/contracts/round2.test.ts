@@ -15,6 +15,8 @@ import {
   openAnswerAsk,
   openAnswerBlanks,
   openAnswerBlocked,
+  openAnswerHasExample,
+  openAnswerHasWorld,
   openAnswerOutputSchema,
   openAnswerText,
   profileToSources,
@@ -115,6 +117,17 @@ describe('开放题', () => {
     expect(openAnswerBlocked({ ...mixed, userText: 'I cut the runtime by【填:多少】.' })).toBe(true);
     expect(openAnswerBlocked({ ...mixed, userText: 'I cut the runtime by half.' })).toBe(false);
     expect(openAnswerBlocked({ ...answer, sentences: [sentence('answer:a1:0', '【填：why】')] })).toBe(true);
+  });
+
+  it('示例、模型自知的公司信息：只改标点空白提醒还在，改了内容或删掉才没', () => {
+    const ref = { ...answer, lang: 'zh' as const, sentences: [sentence('1', '我玩了200小时。', 'example'), sentence('2', '公司去年发了新游戏。', 'world')] };
+    expect(openAnswerHasExample(ref)).toBe(true); expect(openAnswerHasWorld(ref)).toBe(true);
+    const punct = { ...ref, userText: '我玩了 200 小时！公司去年发了新游戏…' };
+    expect(openAnswerHasExample(punct)).toBe(true); expect(openAnswerHasWorld(punct)).toBe(true);
+    const en = { ...answer, sentences: [sentence('1', 'I have played for 200 hours.', 'example')] };
+    expect(openAnswerHasExample({ ...en, userText: 'I have played for 200 hours!' })).toBe(true);
+    expect(openAnswerHasExample({ ...ref, userText: '我玩了300小时。' })).toBe(false);
+    expect(openAnswerHasWorld({ ...ref, userText: '我玩了200小时。' })).toBe(false);
   });
 
   it('字数按字符算，汉字和字母都算 1', () => {

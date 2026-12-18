@@ -32,9 +32,17 @@ export const runAnswer = (ask: AnswerAsk, engineFor: (apiKey: string) => EngineA
     jd: job.jd, profile, lang, question, limit: ask.limit, notes: now?.notes ?? [],
     ...(ask.polish && now ? { previous: openAnswerText(now) } : {}),
   });
-  let found: 'gone' | 'kept' | 'saved' = 'gone';
-  await updateJobs([jobId], latest => { if (keep(latest)) { found = 'kept'; return latest; } found = 'saved'; return withOpenAnswer(latest, result); });
+  let found: 'gone' | 'kept' | 'saved' = 'gone'; let missed = false;
+  await updateJobs([jobId], latest => {
+    if (keep(latest)) { found = 'kept'; return latest; }
+    found = 'saved';
+    // 生成期间别的页面又告诉了 AI 新情况：补充只会越来越多，存最新的那份，这一版还没用上的提醒用户再生成
+    const told = answerTo(latest, question, lang)?.notes ?? [];
+    missed = told.length > (now?.notes?.length ?? 0);
+    return withOpenAnswer(latest, told.length ? { ...result, answer: { ...result.answer, notes: told } } : result);
+  });
   if (found as string === 'kept') return { text: '生成期间你修改了回答，已保留你的版本，未替换。' };
+  if (missed) return { text: '生成期间你又告诉了 AI 新的情况，这一版还没用上，请再点「按补充重新生成」。' };
   // 两道题可能同时生成完，排队写
   if (found as string === 'gone') await withLock(`answerLate:${jobId}`, async () => late(jobId).write([...(await late(jobId).read() ?? []), result.answer]));
   return null;

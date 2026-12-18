@@ -236,10 +236,12 @@ export function openAnswerBlocked(answer: OpenAnswer): boolean {
   return !openAnswerText(answer).trim() || openAnswerBlanks(answer).length > 0;
 }
 
-/** 正文里还留着的某种句子（example 示例、world 模型自己知道的公司信息）。用户手改时删掉了的不算 */
+/** 只留字母、数字、汉字：用户只改标点、空格时，句子还算在 */
+const bare = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+/** 正文里还留着的某种句子（example 示例、world 模型自己知道的公司信息）。用户手改时删掉或改了内容的不算 */
 function stillHas(answer: OpenAnswer, kind: 'example' | 'world'): boolean {
-  const text = openAnswerText(answer);
-  return openAnswerSentences(answer).some((s) => s.kind === kind && text.includes(s.text.trim()));
+  const text = bare(openAnswerText(answer));
+  return openAnswerSentences(answer).some((s) => s.kind === kind && !!bare(s.text) && text.includes(bare(s.text)));
 }
 /** 参考答案里还有关于用户的示例，要提醒改成自己的 */
 export const openAnswerHasExample = (answer: OpenAnswer) => stillHas(answer, 'example');

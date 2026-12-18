@@ -40,6 +40,11 @@ it('生成途中用户改了回答：留用户改的', async () => {
   await updateJobs(['one'], now => ({ ...now, openAnswers: [answer({ userText: '刚写的' })] })); finish();
   expect((await run)?.text).toContain('未替换'); expect((await answers())![0]).toMatchObject({ id: 'a1', userText: '刚写的' });
 });
+it('生成途中别的页面又告诉了 AI 新情况：不丢，提醒再生成一次', async () => {
+  await writeJobs([{ ...job, openAnswers: [answer({ notes: ['甲'] })] }]); const finish = hold(answer({ id: 'a9', notes: ['甲'] })); const run = runAnswer({ ...ask, again: true }, engine); await asked();
+  await updateJobs(['one'], now => ({ ...now, openAnswers: [answer({ notes: ['甲', '乙'] })] })); finish();
+  expect((await run)?.text).toContain('再'); expect((await answers())![0]).toMatchObject({ id: 'a9', notes: ['甲', '乙'] });
+});
 it('没有 key、没有这种语言的简历：说得出去哪补，补好就不再提醒', async () => {
   await writeSettings({ apiKey: null }); expect(await runAnswer(ask, engine)).toMatchObject({ fix: 'key' });
   await writeSettings({ apiKey: 'fixture-only' }); expect((await readAnswerRuns()).problems).toEqual({});
