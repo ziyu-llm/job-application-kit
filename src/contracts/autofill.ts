@@ -127,7 +127,7 @@ const SPONSOR_QUESTION = /^(do|will|would) you (now |currently |ever )?.{0,60}\b
 const RELOCATE_QUESTION = /^(are|would) you (be )?(open|willing|able) to (relocat\w+|moving)\b|^(您|你)?是否(愿意|接受|能够)(搬家|异地|换城市)/i;
 const START_QUESTION = /^(when|what) (is|would be) (the|your) earliest\b.{0,40}\b(start|begin|available)|^when (can|could|would) you (be able to )?(start|begin)\b|^(earliest|desired|preferred|available|expected) start date$|^notice period (or|\/) availability$/i;
 /** 是非题里带着否定词（Do you NOT require…、是否不需要…）：答案要反过来，认不准，整道题不填 */
-const NEGATED = /\b(not|never|no longer|without|cannot|unable|unwilling|ineligible|unauthori[sz]ed)\b|n['’]t\b|[不无勿非未]|没有|拒绝/i;
+const NEGATED = /\b(not|never|no|without|cannot|unable|unwilling|ineligible|unauthori[sz]ed)\b|n['’]t\b|[不无勿非未]|没有|拒绝/i;
 /** 问人现在在哪。「打算在哪工作」「在不在某地」问的是别的事 */
 const LOCATED_QUESTION = /^(where are you|what city are you) (currently |presently )?(located|based)( in)?$|^where do you (currently |presently )?(live|reside)$/i;
 const US = /\b(united states|usa)\b|\bU\.S\.|\bUS\b|美国/;
@@ -167,7 +167,8 @@ export function isPerJobQuestion(title: string): boolean {
 export function strictTargets(label: string): { targets: FillTargetKey[]; part: DatePart | null } {
   const asked = label.replace(/\s+/g, ' ').trim();
   if (isPerJobQuestion(asked)) return { targets: [], part: null };
-  if ([TRANSFER_QUESTION, AUTH_QUESTION, SPONSOR_QUESTION, RELOCATE_QUESTION].some((re) => re.test(asked)) && NEGATED.test(asked)) return { targets: [], part: null };
+  // 题目里附带的「(Yes / No)」不算否定词
+  if ([TRANSFER_QUESTION, AUTH_QUESTION, SPONSOR_QUESTION, RELOCATE_QUESTION].some((re) => re.test(asked)) && NEGATED.test(asked.replace(/\b(yes|no)\s*(\/|\||or)\s*(yes|no)\b/gi, ''))) return { targets: [], part: null };
   if (TRANSFER_QUESTION.test(asked)) return { targets: ['form.acceptTransfer'], part: null };
   if (AUTH_QUESTION.test(asked) && !/sponsor/i.test(asked)) return { targets: ['form.usWorkAuth'], part: null };
   if (SPONSOR_QUESTION.test(asked)) return { targets: ['form.usSponsorship'], part: null };

@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/overlay/autofill';
+import { runAutofill, timing } from '../entrypoints/overlay/autofill';
 import { createAutofill } from './autofill';
+
+// 填完不等网站再改（真插件里等 0.8 秒）
+timing.settle = 0;
 
 const en = { ...pivot, resumes: { ...pivot.resumes, en: { ...pivot.resumes.en!, file: { id: 'f1', name: 'Resume_Xu.pdf', type: 'application/pdf' } } } };
 // happy-dom 的上传框不收自己拼的文件列表，换成能存的

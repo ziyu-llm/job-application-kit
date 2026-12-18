@@ -15,12 +15,16 @@ export async function readProfile(): Promise<Profile> {
 export async function writeProfile(profile: Profile): Promise<void> {
   await storage.setItem(STORAGE_KEYS.profile, profile);
 }
+/** 要存的资料是照旧的那份改的：别处已经换掉了，没存 */
+export class StaleProfileError extends Error { constructor() { super('简历已在别处更新，本次导入未使用。'); } }
 /**
  * 主页面改资料：读本机现在的 → 只把这一页改过的放上去 → 存，都在一把锁里，两个主页面同时改不会互相覆盖。返回存进去的那份。
  * base 等排到了再取：连着打字时前一次还没存完，取早了会把它当成没存过
  */
-export const saveProfile = (base: () => Profile, mine: Profile) => withLock('profile', async () => {
+export const saveProfile = (base: () => Profile, mine: Profile, still?: (latest: Profile) => boolean) => withLock('profile', async () => {
   const latest = await readProfile();
+  // 存之前要核对的（比如这份简历别处没换过），在锁里核对：核对完、存之前，别处不能插进来
+  if (still && !still(latest)) throw new StaleProfileError();
   const next = mergeProfile(base(), mine, latest);
   await writeProfile(next);
   await dropResumeFiles(resumeFileIds(latest, []), resumeFileIds(next, []));

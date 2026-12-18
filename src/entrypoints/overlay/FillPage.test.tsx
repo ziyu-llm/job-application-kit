@@ -12,6 +12,10 @@ import { rememberApplyTab } from '../../storage/apply-tabs';
 import { fillSlot } from '../../storage/fill-tabs';
 import type { PanelConnection } from './connection';
 import { Overlay } from './Overlay';
+import { timing } from './autofill';
+
+// 填完不等网站再改（真插件里等 0.8 秒，见 autofill.ts）；等的那一段另有测试
+timing.settle = 0;
 
 type Box = { fieldToken: string; label: string; value?: string; tag?: string; fileLang?: string; section?: string; block?: number };
 let host: HTMLDivElement; let root: Root; let connection: PanelConnection;

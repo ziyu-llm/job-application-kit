@@ -1,6 +1,6 @@
 // 浮窗：顶部能拖、中间随网页变、底部两个入口。照原型 app.html 的 ?p=side
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { managerHash, textLang, type ManagerRoute, type OverlayMessage } from '../../contracts';
+import { managerHash, textLang, type Job, type ManagerRoute, type OverlayMessage } from '../../contracts';
 import { looksLikeJobUrl } from '../../page/job-page';
 import { useTheme } from '../../ui/theme';
 import { readJobs, watchJobs } from '../../storage';
@@ -33,8 +33,11 @@ function Content({ tabId, connection }: { tabId: number; connection: PanelConnec
   const jd = read?.jd ?? null;
   const collected = page && jobs.value ? collectedOn(jobs.value, { url: page.url, jd, picked: pickedOn(read), opened: id => applyTabs?.[id] === tabId }) : undefined;
   const guessed = page && jobs.value && applyTabs ? jobOnPage(jobs.value, page, tabId, applyTabs) : undefined;
+  // 页面上没有描述、也没选中字，只是网址和某个岗位收的那页一样：这个标签页是从另一个岗位点「打开投递页」开的、投递链接也对得上，算那个（几个岗位共用一个投递页）
+  const opened = (one?: Job) => !!one && applyTabs?.[one.id] === tabId;
+  const byUrlOnly = !!collected && jd === null && !pickedOn(read) && !opened(collected);
   // 网页上写着另一份岗位描述，就不是猜的那个岗位。同一个岗位在两个网站上写法会有出入，所以放宽到一半；语言不同的没法比，不因此否掉
-  const job = collected ?? (guessed && jd && textLang(jd) === textLang(guessed.jd.text) && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
+  const job = (byUrlOnly && opened(guessed) ? guessed : collected) ?? (guessed && jd && textLang(jd) === textLang(guessed.jd.text) && !sameJd(guessed.jd.text, jd, .5) ? undefined : guessed);
   const seen = useMemo(() => seenFormSlot(tabId), [tabId]);
   const form = useFormWatch(connection, page ? tabId : undefined, page?.url ?? '', page ? langOn(page, job) : 'zh', job, seen);
   const { focused, forget } = useFocused(tabId, page?.url);

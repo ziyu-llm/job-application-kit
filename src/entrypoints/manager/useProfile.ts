@@ -1,7 +1,7 @@
 // 个人资料：读、改了就存、别处改了跟着变。两个主页面同时改不同的地方都留得住（存的时候只放自己改过的，见 storage 的 saveProfile）。
 import { useEffect, useRef, useState } from 'react';
 import type { Profile } from '../../contracts';
-import { readProfile, saveProfile, watchProfile } from '../../storage';
+import { readProfile, saveProfile, StaleProfileError, watchProfile } from '../../storage';
 
 export function useProfile({ onEdit, onError }: { /** 开始存一次修改 */ onEdit: () => void; onError: (message: string) => void }) {
   const [profile, setProfile] = useState<Profile>();
@@ -23,18 +23,20 @@ export function useProfile({ onEdit, onError }: { /** 开始存一次修改 */ o
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  async function change(next: Profile) {
+  /** still：存之前在锁里核对本机现在的资料，不对就不存、抛出 StaleProfileError */
+  async function change(next: Profile, still?: (latest: Profile) => boolean) {
     setProfile(next); setDirty(true); onEdit();
     const version = ++saveVersion.current;
     // 马上存，不等防抖定时器或关页事件。
     saving.current++;
     try {
-      const saved = await saveProfile(() => synced.current ?? next, next);
+      const saved = await saveProfile(() => synced.current ?? next, next, still);
       if (version === saveVersion.current) { synced.current = saved; setProfile(saved); setDirty(false); }
       // 存的时候又打了字：画面上还没有别处改的，对照用这一页自己的，否则下次存会把别处改的当成这边删的
       else synced.current = next;
       return true;
-    } catch {
+    } catch (problem) {
+      if (problem instanceof StaleProfileError) { if (version === saveVersion.current) { void readProfile().then(load).catch(() => {}); setDirty(false); } throw problem; }
       if (version === saveVersion.current) onError('资料自动保存失败，请保持页面打开并重新修改后重试。');
       return false;
     } finally { saving.current--; }

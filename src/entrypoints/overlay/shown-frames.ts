@@ -7,35 +7,44 @@
 
 interface Told { kids: Record<string, boolean>; mine: string[] }
 type Run = <A extends unknown[], R>(func: (...args: A) => R, args: A) => Promise<{ frameId: number; result?: R }[]>;
+/** 一个 frame 里只放一个监听；每次量（tag）各记各的：填写和浮窗每秒一次的查看会同时在量，不能互相盖掉。只留最近几次的 */
+interface Hub { states: Map<string, Told> }
 
 /* v8 ignore start -- 这三个函数整个搬进网页里跑，真插件测试（npm run try-overlay -- --fill）里验 */
 function listen(tag: string): void {
-  const w = window as unknown as { __intoaiFrames?: Told & { tag: string } };
-  if (w.__intoaiFrames?.tag === tag) return;
-  const state = w.__intoaiFrames = { tag, kids: {} as Record<string, boolean>, mine: [] as string[] };
-  const all = (root: Document | ShadowRoot): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('*')).flatMap((e) => [...(e.matches('iframe, frame, object, embed') ? [e] : []), ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
-  const shown = (frame: HTMLElement): boolean => {
-    const box = frame.getBoundingClientRect();
-    if (box.width < 8 || box.height < 8 || box.right <= 0 || box.bottom + scrollY <= 0) return false;
-    for (let node: Element | null = frame; node; node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null) {
-      const style = getComputedStyle(node);
-      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.1 || /inset\((?:50|100)%/.test(style.clipPath) || /rect\(0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?\)/.test(style.clip)) return false;
-      if (node !== frame && style.overflow !== 'visible') { const outer = node.getBoundingClientRect(); if (outer.width < 8 || outer.height < 8) return false; }
-    }
-    return true;
-  };
-  addEventListener('message', (event) => {
-    const data = event.data as { intoaiFrame?: string; ask?: boolean; key?: string } | null;
-    if (!data || typeof data !== 'object' || data.intoaiFrame !== tag) return;
-    if (data.ask && event.source && event.source !== window) {
-      const frame = all(document).find((f) => (f as HTMLIFrameElement).contentWindow === event.source);
-      const key = crypto.randomUUID(); state.kids[key] = !!frame && shown(frame);
-      (event.source as Window).postMessage({ intoaiFrame: tag, key }, '*');
-    } else if (typeof data.key === 'string' && parent !== window && event.source === parent) state.mine.push(data.key);
-  }, true);
+  const w = window as unknown as { __intoaiFrameHub?: Hub };
+  let hub = w.__intoaiFrameHub;
+  if (!hub) {
+    const made: Hub = hub = w.__intoaiFrameHub = { states: new Map() };
+    const all = (root: Document | ShadowRoot): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('*')).flatMap((e) => [...(e.matches('iframe, frame, object, embed') ? [e] : []), ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+    const shown = (frame: HTMLElement): boolean => {
+      const box = frame.getBoundingClientRect();
+      // 在页面外：滚回去也看不到。外面几层自己能滚的，滚过的距离也算上（只有里面一层能滚的网页，填的时候会往下滚）
+      let up = scrollY; let left = scrollX;
+      for (let node = frame.parentElement; node; node = node.parentElement) { up += node.scrollTop; left += node.scrollLeft; }
+      if (box.width < 8 || box.height < 8 || box.right + left <= 0 || box.bottom + up <= 0) return false;
+      for (let node: Element | null = frame; node; node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.1 || /inset\(\s*(?:[5-9]\d|100)(?:\.\d+)?%|(?:circle|ellipse)\(\s*0(?:px|%)?(?![.\d])/.test(style.clipPath) || /rect\(0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?\)/.test(style.clip)) return false;
+        if (node !== frame && style.overflow !== 'visible') { const outer = node.getBoundingClientRect(); if (outer.width < 8 || outer.height < 8) return false; }
+      }
+      return true;
+    };
+    addEventListener('message', (event) => {
+      const data = event.data as { intoaiFrame?: string; ask?: boolean; key?: string } | null;
+      const state = data && typeof data === 'object' && typeof data.intoaiFrame === 'string' ? made.states.get(data.intoaiFrame) : undefined;
+      if (!state) return;
+      if (data!.ask && event.source && event.source !== window) {
+        const frame = all(document).find((f) => (f as HTMLIFrameElement).contentWindow === event.source);
+        const key = crypto.randomUUID(); state.kids[key] = !!frame && shown(frame);
+        (event.source as Window).postMessage({ intoaiFrame: data!.intoaiFrame, key }, '*');
+      } else if (typeof data!.key === 'string' && parent !== window && event.source === parent) state.mine.push(data!.key);
+    }, true);
+  }
+  if (!hub.states.has(tag)) { hub.states.set(tag, { kids: {}, mine: [] }); for (const old of hub.states.keys()) if (hub.states.size > 8) hub.states.delete(old); }
 }
 function askUp(tag: string): void { if (parent !== window) parent.postMessage({ intoaiFrame: tag, ask: true }, '*'); }
-function told(tag: string): Told | null { const state = (window as unknown as { __intoaiFrames?: Told & { tag: string } }).__intoaiFrames; return state?.tag === tag ? { kids: state.kids, mine: state.mine } : null; }
+function told(tag: string): Told | null { return (window as unknown as { __intoaiFrameHub?: Hub }).__intoaiFrameHub?.states.get(tag) ?? null; }
 /* v8 ignore stop */
 
 /** 各层报上来的，算出哪些 frame 用户看得见。最外层（0）总是算 */

@@ -65,6 +65,9 @@ export function createAutofill(doc: Document) {
   /** 扫到过的开放题 */
   const asked = new Map<string, HTMLElement>();
   let busy = false;
+  /** 正在填的这一会儿，网页不管从哪里提交（按下鼠标就提交的、点了按钮过一会儿才提交的）一律拦住。letThrough：收进列表的那张小表单，要让它提交 */
+  let letThrough: Element | null = null;
+  doc.defaultView?.addEventListener('submit', (e) => { if (busy && e.target !== letThrough) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   // 用户亲手动过的框，里面的内容一律不换
   const touched = new WeakSet<Element>();
   for (const type of ['pointerdown', 'keydown']) doc.addEventListener(type, (e) => { if (e.isTrusted && e.target instanceof doc.defaultView!.Element) for (let n: Element | null = e.target, i = 0; n && i < 8; n = n.parentElement, i++) touched.add(n); }, true);
@@ -76,7 +79,11 @@ export function createAutofill(doc: Document) {
   // 收到简历后解析出来的（Moka），或者选了年份就自动把月份设成 1 月
   let baseline = new Map<Element, string>(); let acted = 0;
   const ACTING = 20_000;
-  const isParsed = (element: HTMLElement, value: string) => !!value && Date.now() - acted < ACTING && !touched.has(element) && !mine.has(element) && (baseline.get(element) ?? '') !== value;
+  /** 我们填完那一刻框里是什么；refilled：网站后来又改掉、我们已经重填过一次的 */
+  const wrote = new WeakMap<Element, string>(); const refilled = new WeakSet<Element>();
+  // 我们填好的框，网站后来又改掉了（Moka 选完年份，过一会儿把已经选好的月份改回 1 月）：也算网站改的，重填一次。只重填一次，不跟网站来回改
+  const isParsed = (element: HTMLElement, value: string) => !!value && Date.now() - acted < ACTING && !touched.has(element)
+    && (mine.has(element) ? wrote.has(element) && wrote.get(element) !== value && !refilled.has(element) : (baseline.get(element) ?? '') !== value);
   const tokenOf = (element: HTMLElement) => {
     const old = tokens.get(element); if (old) return old;
     const token = fieldToken(); tokens.set(element, token); return token;
@@ -271,11 +278,11 @@ export function createAutofill(doc: Document) {
       draft.button.scrollIntoView?.({ block: 'center' });
       // Oracle 这个按钮没写类型，又在整页的大表单里，浏览器会当成提交按钮：点的这一下，整页的提交一律拦住
       const form = (draft.button as HTMLButtonElement).form; const whole = !!form && !draft.box.contains(form) && Array.from(form.querySelectorAll<HTMLElement>(FIELDS)).some((e) => controlKind(e) && !draft.box.contains(e));
-      if (whole) noSubmit(() => draft.button.click()); else draft.button.click();
+      if (whole) noSubmit(() => draft.button.click()); else { letThrough = (draft.button as HTMLButtonElement).form; draft.button.click(); }
       const gone = () => !draft.button.isConnected || !seen(draft.button);
       if (!await waitFor(gone, 10_000)) return fail('网站没有收下这一段');
       await sleep(300); return ok;
-    } finally { busy = false; acted = Date.now(); }
+    } finally { busy = false; letThrough = null; acted = Date.now(); }
   }
 
   /** 小标题管到哪：往外找到第一个装着框或「添加」按钮的盒子 */
@@ -295,7 +302,7 @@ export function createAutofill(doc: Document) {
     busy = true; acted = Date.now(); const had = !!currentValue(element, kind);
     try {
       const result = await write(element, kind, value, had);
-      if (result.ok) mine.add(element);
+      if (result.ok) { if (mine.has(element)) refilled.add(element); mine.add(element); wrote.set(element, currentValue(element, kind)); }
       return result;
     } catch {
       return fail('这个框填写失败');
@@ -698,7 +705,10 @@ export function createAutofill(doc: Document) {
     const win = doc.defaultView!;
     // 嵌在网页里的小框架本身没有大小（藏起来的）：里面的都不算
     if (win.top !== win && (win.innerWidth < 8 || win.innerHeight < 8)) return false;
-    if (box.width <= 2 || box.height <= 2 || box.right <= 0 || box.bottom + win.scrollY <= 0) return false;
+    // 在页面外：滚回去也看不到。外面几层自己能滚的，滚过的距离也算上（只有里面一层能滚的网页，填的时候会往下滚，上面填过的框就到了顶上）
+    let up = win.scrollY; let left = win.scrollX;
+    for (let node = element.parentElement; node; node = node.parentElement) { up += node.scrollTop; left += node.scrollLeft; }
+    if (box.width <= 2 || box.height <= 2 || box.right + left <= 0 || box.bottom + up <= 0) return false;
     return !tucked(element);
   }
   /**
@@ -708,12 +718,12 @@ export function createAutofill(doc: Document) {
    */
   function tucked(element: HTMLElement): boolean {
     const win = doc.defaultView!;
-    const widget = element.matches('[role="combobox"], [readonly], [aria-haspopup], input[type="file"], input[type="radio"], input[type="checkbox"]');
+    const widget = element.matches('[role="combobox"], [readonly], [aria-haspopup]:not([aria-haspopup="false"]), input[type="file"], input[type="radio"], input[type="checkbox"]');
     const shell = (node: Element) => node === element || (!compact(node.textContent ?? '') && node.querySelectorAll('input, textarea, select').length === 1);
     for (let node: Element | null = element; node; node = node.parentElement) {
       const style = win.getComputedStyle(node);
       if (Number(style.opacity) < 0.1 && !(widget && shell(node))) return true;
-      if (/inset\((?:50|100)%/.test(style.clipPath) || /rect\(0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?\)/.test(style.clip)) return true;
+      if (/inset\(\s*(?:[5-9]\d|100)(?:\.\d+)?%|(?:circle|ellipse)\(\s*0(?:px|%)?(?![.\d])/.test(style.clipPath) || /rect\(0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?[, ]+0(?:px)?\)/.test(style.clip)) return true;
       if (node !== element && style.overflow !== 'visible' && style.display !== 'inline' && style.display !== 'contents') { const outer = node.getBoundingClientRect(); if (outer.width <= 2 || outer.height <= 2) return true; }
     }
     return false;

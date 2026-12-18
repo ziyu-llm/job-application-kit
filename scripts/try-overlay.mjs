@@ -262,7 +262,7 @@ async function fill() {
   check('　　重试填完', !!await shows(tab, '已填好', 30000) && await same(tab)); await tab.close();
 
   tab = await openForm('trap'); await click(tab, '自动填写这一页'); await shows(tab, '已填好', 30000); await sleep(800); const trapped = await tab.ev('filled()');
-  check('藏起来的框不填：透明、裁掉、没有高度的盒子、挪到页面外', trapped.框.join() === '姓名,邮箱', trapped.框);
+  check('藏起来的框不填：透明、裁掉、没有高度的盒子、挪到页面外；里面一层滚过的照填', trapped.框.sort().join() === ['电话', '姓名', '邮箱'].sort().join(), trapped.框);
   check('嵌进来的别家网站：看得见的照填，藏起来的不填', trapped.小框架.join() === '看得见', trapped.小框架); await tab.close();
 
   tab = await openForm(); await halfway(tab); await tab.send('Page.navigate', { url: `${base}/apply?next` }); check('填到一半跳到另一张表：可以重新填', !!await shows(tab, '自动填写这一页'));

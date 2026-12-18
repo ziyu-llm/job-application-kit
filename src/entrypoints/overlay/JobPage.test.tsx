@@ -141,6 +141,12 @@ it('两个岗位的投递链接一样：从哪个岗位打开的标签页，就�
   // 网址更具体的那个仍然优先：在这个标签页里翻到了另一个岗位的投递页
   expect(jobOnPage([job({ id: 'aa', applyUrl: 'https://jobs.example.com/apply/12' }), job({ id: 'bb', applyUrl: 'https://jobs.example.com/apply' })], { url: 'https://jobs.example.com/apply/12', title: '' }, 7, { bb: 7 })?.id).toBe('aa');
 });
+it('甲在投递页上收的，乙的投递链接也是这一页：从乙打开的标签页、页面上没有描述，算乙（复审发现）', async () => {
+  const apply = 'https://jobs.example.com/apply';
+  await writeJobs([job({ id: 'aa', role: '语音算法工程师', jd: { ...job().jd, url: apply } }), job({ id: 'bb', role: '渡轮调度分析师', createdAt: '2026-11-01T00:00:00Z', jd: { ...job().jd, text: OTHER, url: 'https://jobs.example.com/b' }, applyUrl: apply })]);
+  await rememberApplyTab('bb', 7); url = apply; reads[0] = { ...nothing }; form = true;
+  await show(); expect(body()).toContain('渡轮调度分析师'); expect(body()).not.toContain('语音算法工程师');
+});
 it('Moka 的岗位编号在 # 后面：同一家公司收了两个，不认错', () => {
   const moka = (id: string) => job({ id, jd: { ...job().jd, url: `https://moka.example.com/apply/x/1#/job/${id}` } });
   const page = (hash: string) => ({ url: `https://moka.example.com/apply/x/1${hash}`, title: '' });

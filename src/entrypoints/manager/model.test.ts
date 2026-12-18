@@ -171,8 +171,10 @@ describe('手动写的不丢、不重复（任务单 16 审查）', () => {
     const p = load([...name, ...f('basic', 0, { city: '苏州' }), ...f('link', 0, { url: 'github.com/x' }, 'shared'), ...f('project', 0, { link: 'p.example.com' }, 'shared')]);
     expect(compareResume(p, text(name), name).map(d => [d.kind, d.now, d.use])).toEqual([['missing', '苏州', false], ['missing', 'p.example.com', false], ['missing', 'github.com/x', false]]);
   });
-  it('文字一样：顺序不同算一样；数字、说法换了位置不算', () => {
-    expect(sameResumeText('甲公司 2024.10\n负责评测', '负责评测\n甲公司\n2024.10')).toBe(true);
+  it('文字一样：换行不同算一样；先后换了不算（甲乙两段互换了技能，复审发现）', () => {
+    expect(sameResumeText('甲公司 2024.10\n负责评测', '甲公司\n2024.10\n负责评测')).toBe(true);
+    expect(sameResumeText('甲公司 2024.10\n负责评测', '负责评测\n甲公司\n2024.10')).toBe(false);
+    expect(sameResumeText('甲公司\n用 Java 写接口\n乙公司\n用 Python 做报表', '甲公司\n用 Python 写接口\n乙公司\n用 Java 做报表')).toBe(false);
     expect(sameResumeText('GPA 3.86 2024.10', 'GPA 3.68 2024.01')).toBe(false); expect(sameResumeText('负责甲，参与乙', '参与甲，负责乙')).toBe(false);
   });
   it('文字一样：只差空格和换行算一样；差一个符号（C++ 和 C#）不算', () => {

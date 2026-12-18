@@ -38,7 +38,13 @@ export function useDraft({ job, profile, lang, onError }: { job: Job; profile: P
         const kept = !!latest.tailoring && latest.tailoring.lang !== lang && there?.doc.lang === lang;
         if (kept) list.current = latest.tailoring?.createdAt;
         else if (latest.tailoring?.createdAt !== started) {
-          replaced = true; if (latest.tailoring && latest.tailoring.lang !== lang) return latest;
+          replaced = true;
+          if (latest.tailoring && latest.tailoring.lang !== lang) {
+            // 这份草稿没用过任何建议（另一种语言的建议正在生成时，换过来改的字）：和新建议无关，照常存，不丢。
+            // 用过建议的，是照被换掉的那份建议改的，点生成之前说明过会换掉
+            if (Object.keys(sent.done).length || Object.keys(sent.marks).length) return latest;
+            stored = sent; list.current = latest.tailoring.createdAt; return withDraft(latest, sent);
+          }
           const theirs = there?.doc.lang === lang ? there : startDraft(profileNow.current, lang, latest);
           stored = carryOver(from, sent, theirs) ?? theirs; list.current = latest.tailoring?.createdAt;
           return withDraft(latest, stored);

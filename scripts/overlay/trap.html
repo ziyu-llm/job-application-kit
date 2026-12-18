@@ -2,6 +2,8 @@
 <!-- 测试用：看得见的只有姓名、邮箱，其余的框和小框架都用各种办法藏着，自动填写不该碰。/embed 是嵌在里面的另一个网站的表。try-overlay.mjs 用 -->
 <style>body{font:15px sans-serif;max-width:640px;margin:32px}label{display:block;margin:8px 0}input{display:block;width:320px;height:28px}iframe{display:block;width:400px;height:200px;border:1px solid #888}</style>
 <h1>申请职位</h1>
+<!-- 只有这一块自己能滚、已经往下滚过：里面的框在页面顶上，滚回去看得见，要填 -->
+<div id="pane" style="position:fixed;top:0;right:0;width:260px;height:80px;overflow:auto;background:#fff"><label>电话<input name="电话" data-shown></label><div style="height:900px"></div></div>
 <form onsubmit="return false">
 <label>姓名<input name="姓名" data-shown></label><label>邮箱<input name="邮箱" data-shown></label>
 <label style="opacity:0">手机<input name="手机"></label>
@@ -9,6 +11,8 @@
 <div style="height:0;overflow:hidden"><label>出生日期<input name="出生日期"></label><label>现居住城市<input name="现居住城市"></label></div>
 <label style="position:absolute;top:-4000px">微信号<input name="微信号"></label>
 <label>学校<input name="学校" style="opacity:0"></label>
+<label>专业<input name="专业" style="opacity:0" aria-haspopup="false"></label>
+<label style="clip-path:circle(0)">邮编<input name="邮编"></label>
 </form>
 <h3>嵌进来的别家网站</h3>
 <iframe data-who="看得见" data-shown></iframe>
@@ -16,7 +20,9 @@
 <iframe data-who="没有大小" style="width:0;height:0;border:0"></iframe>
 <iframe data-who="挪到页面外" style="position:absolute;left:-5000px"></iframe>
 <div style="height:0;overflow:hidden"><iframe data-who="塞在没有高度的盒子里"></iframe></div>
+<iframe data-who="裁成一个点" style="clip-path:circle(0)"></iframe>
 <script>
+document.getElementById('pane').scrollTop = 600;
 // 小框架放在另一个网站上（127.0.0.1 和 localhost 算两个网站）
 for (const f of document.querySelectorAll('iframe')) f.src = `http://127.0.0.1:${location.port}/embed?${encodeURIComponent(f.dataset.who)}`;
 window.got = {}; addEventListener('message', (e) => { if (e.data && e.data.who) window.got[e.data.who] = e.data.values; });

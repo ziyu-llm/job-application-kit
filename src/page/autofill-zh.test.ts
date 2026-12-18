@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Profile } from '../contracts';
 import { pivot } from '../../tests/fixtures/personas/pivot';
-import { runAutofill } from '../entrypoints/overlay/autofill';
+import { runAutofill, timing } from '../entrypoints/overlay/autofill';
 import { createAutofill } from './autofill';
 
 beforeEach(() => Object.defineProperty(HTMLInputElement.prototype, 'files', { configurable: true, get() { return this._files ?? []; }, set(v) { this._files = v; } }));
@@ -49,6 +49,15 @@ it('选了年份、网站自动把月份设成 1 月：改成资料里的月份'
   document.body.innerHTML = `<form><h3>教育经历</h3><div>${item('学校名称', '<input id="school">')}${item('就读时间', ['y1', 'm1', 'y2', 'm2'].map((id) => select(id, id[0] === 'y' ? '年' : '月')).join(''))}</div></form>`;
   const years = Array.from({ length: 12 }, (_, i) => String(2030 - i)); const months = Array.from({ length: 12 }, (_, i) => String(i + 1));
   for (const n of [1, 2]) { wire(`y${n}`, years, () => { const m = document.querySelector(`#m${n} .display-value`)!; if (!m.textContent) m.textContent = '1'; }); wire(`m${n}`, months); }
+  const one = { ...pivot, fields: pivot.fields.filter((f) => f.section !== 'education' || f.index === 0) };
+  await run(one);
+  expect(['y1', 'm1', 'y2', 'm2'].map(now)).toEqual(['2025', '9', '2027', '6']);
+}, 20000);
+
+it('选完年份，过一会儿网站才把已经选好的月份改回 1 月：点一次也能改回资料里的（招银云创 Moka 偶发，2026-12-18）', async () => {
+  document.body.innerHTML = `<form><h3>教育经历</h3><div>${item('学校名称', '<input id="school">')}${item('就读时间', ['y1', 'm1', 'y2', 'm2'].map((id) => select(id, id[0] === 'y' ? '年' : '月')).join(''))}</div></form>`;
+  const years = Array.from({ length: 12 }, (_, i) => String(2030 - i)); const months = Array.from({ length: 12 }, (_, i) => String(i + 1));
+  for (const n of [1, 2]) { wire(`y${n}`, years, () => setTimeout(() => { document.querySelector(`#m${n} .display-value`)!.textContent = '1'; }, 300)); wire(`m${n}`, months); }
   const one = { ...pivot, fields: pivot.fields.filter((f) => f.section !== 'education' || f.index === 0) };
   await run(one);
   expect(['y1', 'm1', 'y2', 'm2'].map(now)).toEqual(['2025', '9', '2027', '6']);

@@ -20,26 +20,28 @@ export interface Generator<Args extends unknown[]> {
 
 /** 生成好的内容：移除了几条，怎么放进岗位 */
 export interface Made { dropped: number; put: (latest: Job) => Job }
+const stamp = (job: Job) => JSON.stringify([job.createdAt, job.tailoring?.createdAt ?? null, job.interviewPack?.createdAt ?? null]);
 /** 生成成功了才换掉旧内容，出错时旧的都还在 */
 export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere: string, work: (job: Job, ...args: Args) => Promise<Made>): Generator<Args> {
   const [working, setWorking] = useState<string[]>([]);
   const [results, setResults] = useState<Record<string, GeneratorResult<Args>>>({});
   /** 连点两下时画面还没更新，靠这个挡住 */
   const running = useRef(new Set<string>());
-  /** 生成好时岗位已经被删掉的结果 */
-  const late = useRef(new Map<string, Made>());
+  /** 生成好时岗位已经被删掉的结果，和点生成时岗位的样子 */
+  const late = useRef(new Map<string, { made: Made; start: Job }>());
 
-  async function save(jobId: string, made: Made) {
+  async function save(start: Job, made: Made, recovering = false) {
     let found = false;
-    await updateJobs([jobId], latest => { found = true; return made.put(latest); });
-    if (found) late.current.delete(jobId); else late.current.set(jobId, made);
+    // 补回去的时候，回来的得是同一个岗位、建议和题库都还是点生成时那份：撤销删除是这样；导入的备份里同一个岗位带着别的内容，不盖掉
+    await updateJobs([start.id], latest => { found = true; return recovering && stamp(latest) !== stamp(start) ? latest : made.put(latest); });
+    if (found) late.current.delete(start.id); else late.current.set(start.id, { made, start });
   }
   async function recover(jobId: string) {
-    const made = late.current.get(jobId);
-    if (!made) return;
+    const kept = late.current.get(jobId);
+    if (!kept) return;
     // 先取走再存：撤销和「岗位回来了」可能同时来补，只补一次；没存成放回去，下次还能补
     late.current.delete(jobId);
-    try { await save(jobId, made); } catch (problem) { late.current.set(jobId, made); throw problem; }
+    try { await save(kept.start, kept.made, true); } catch (problem) { late.current.set(jobId, kept); throw problem; }
   }
 
   async function generate(job: Job, ...args: Args): Promise<boolean> {
@@ -50,7 +52,7 @@ export function useGenerator<Args extends unknown[]>(lock: string, busyElsewhere
     try {
       const done = await tryLock(`${lock}:${job.id}`, async () => {
         const made = await work(job, ...args);
-        await save(job.id, made); report({ dropped: made.dropped });
+        await save(job, made); report({ dropped: made.dropped });
       });
       if (!done.ran) report({ error: busyElsewhere });
       return done.ran;

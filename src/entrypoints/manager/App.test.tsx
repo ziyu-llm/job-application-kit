@@ -418,6 +418,19 @@ describe('面试准备页', () => {
     expect(engine.buildInterviewPack).toHaveBeenCalledTimes(1);
   });
 
+  it('生成到一半岗位被删，之后导入的备份里有同一个岗位、带着别的题库：不当成撤销，备份的题库不被盖掉（复审发现）', async () => {
+    const pack: InterviewPack = { lang: 'zh', noteIds: [], createdAt: '2026-12-15T00:00:00Z', questions: [], drillDowns: [] };
+    const backup: InterviewPack = { ...pack, createdAt: '2026-11-01T00:00:00Z' };
+    const generation = Promise.withResolvers<{ dropped: number; interviewPack: InterviewPack }>();
+    vi.mocked(engine.buildInterviewPack).mockReturnValueOnce(generation.promise);
+    await writeSettings({ apiKey: 'fixture-interview-only' });
+    await openPrep(jobFixture('gone', { group: 'interviewing', company: '纸杉科技' }));
+    await click('生成模拟面试题库');
+    await act(async () => { await removeJob('gone'); });
+    await act(async () => generation.resolve({ dropped: 0, interviewPack: pack })); await settle();
+    await act(async () => { await writeJobs([jobFixture('gone', { group: 'interviewing', company: '纸杉科技', interviewPack: backup })]); }); await settle();
+    expect((await readJobs())[0]!.interviewPack).toEqual(backup);
+  });
   it('这一页生成到一半，另一个页面删了岗位又撤销：题库补回来，不用再生成', async () => {
     const pack: InterviewPack = { lang: 'zh', noteIds: [], createdAt: '2026-12-15T00:00:00Z', questions: [], drillDowns: [] };
     const generation = Promise.withResolvers<{ dropped: number; interviewPack: InterviewPack }>();
@@ -731,7 +744,7 @@ describe('我的资料', () => {
   const swap = async () => { vi.mocked(engine.extractResumeText).mockResolvedValueOnce(next); await mockResumeFile('pdf')(); await settle(); };
   it('更换：文字相同只换文件，不识别', async () => {
     await writeProfile(eng); await key(); await mount(); const old = eng.resumes.zh!;
-    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').reverse().join(' \n') }); await mockResumeFile('pdf')(); await settle();
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...old, text: old.text.split('\n').join(' \n  ') }); await mockResumeFile('pdf')(); await settle();
     const saved = await readProfile(); expect(saved.resumes.zh).toEqual({ ...old, fileName: 'fixture.pdf', file: expect.objectContaining({ name: 'fixture.pdf' }) }); expect(saved.fields).toEqual(eng.fields); expect(engine.splitFields).not.toHaveBeenCalled();
   });
   it('更换 PDF：和上次读出来的一样，只换文件，不整理也不识别（不花钱）', async () => {
@@ -774,12 +787,32 @@ describe('我的资料', () => {
     await click('重试'); await settle(); expect(engine.tidyResume).toHaveBeenCalledTimes(1); expect(engine.splitFields).toHaveBeenCalledTimes(2);
     expect(vi.mocked(engine.splitFields).mock.calls[1]![0]).toMatchObject({ text: next.text, read: next.text }); expect(card('简历文件').querySelector('[role=alert]')).toBeNull();
   });
+  it('中文 PDF 整理好了、识别失败，又去换了英文 PDF：回来重试中文，不再整理一遍（复审发现）', async () => {
+    await writeProfile(eng); await key(); await mount();
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...next, origin: 'pdf' }); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上'));
+    await mockResumeFile('pdf')(); await settle(); expect(card('简历文件').textContent).toContain('连不上');
+    await clickElement('.seg [href="#resume/en"]'); await settle();
+    vi.mocked(engine.extractResumeText).mockResolvedValueOnce({ ...eng.resumes.en!, text: `${eng.resumes.en!.text}\nOne more line`, origin: 'pdf' }); vi.mocked(engine.splitFields).mockRejectedValueOnce(new Error('连不上'));
+    await mockResumeFile('pdf')(); await settle(); expect(engine.tidyResume).toHaveBeenCalledTimes(2);
+    await clickElement('.seg [href="#resume/zh"]'); await settle(); await click('重试'); await settle();
+    expect(engine.tidyResume).toHaveBeenCalledTimes(2); expect(engine.splitFields).toHaveBeenCalledTimes(3);
+  });
   it('第一次导入、正在对照页面整理版面：不能导入备份；这时别处换了简历，整理完不覆盖', async () => {
     await key(); await mount(); const tidying = Promise.withResolvers<ResumeDoc>(); vi.mocked(engine.tidyResume).mockReturnValueOnce(tidying.promise);
     await mockResumeFile('pdf')(); await settle(); expect(card('简历文件').textContent).toContain('正在对照页面整理版面');
     await hash('#backup'); expect(button('选择备份文件').disabled).toBe(true); await hash('#resume');
     await act(async () => { await writeProfile(algo); }); // 另一个主页面导入了备份
     await act(async () => { tidying.resolve({ ...eng.resumes.zh!, origin: 'pdf', read: eng.resumes.zh!.text }); }); await settle();
+    expect((await readProfile()).resumes.zh).toEqual(algo.resumes.zh); expect(engine.splitFields).not.toHaveBeenCalled(); expect(card('简历文件').textContent).toContain('简历已在别处更新');
+  });
+  it('第一次导入、核对完正在存文件时，别处导入了备份：不覆盖（复审发现）', async () => {
+    await key(); await mount();
+    const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local); let once = true;
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementation(async (items: Record<string, unknown>) => {
+      if (once && Object.keys(items).some(k => k.startsWith('resumeFile:'))) { once = false; await set(items); await writeProfile(algo); return; }
+      return set(items);
+    });
+    await mockResumeFile('pdf')(); await settle();
     expect((await readProfile()).resumes.zh).toEqual(algo.resumes.zh); expect(engine.splitFields).not.toHaveBeenCalled(); expect(card('简历文件').textContent).toContain('简历已在别处更新');
   });
   it('另一个页面删除了 key：这一页不再用旧 key 整理、识别', async () => {

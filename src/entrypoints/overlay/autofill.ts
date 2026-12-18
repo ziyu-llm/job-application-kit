@@ -18,6 +18,8 @@ export const PAGE_GONE = '网页已刷新或跳转，请重试。';
 const ADDING: Partial<Record<AutofillPlan['adds'][number]['section'], string>> = { website: '添加一个网址', social: '添加一个社交账号', works: '添加作品', language: '添加一门语言', self: '添加自我评价', award: '添加一个奖项' };
 /** 一个 frame 最多扫几遍：加一段、填一格都可能让网页冒出新的框；设上限免得和网页互相追着跑 */
 const MAX_ROUNDS = 48;
+/** 填完一个 frame 后等多久再看一遍。组件测试里设成 0 */
+export const timing = { settle: 800 };
 
 /**
  * 把一个标签页里拿得准的框都填上，返回填了几格，以及这一页问到、资料里还没有的几项。
@@ -29,6 +31,8 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
   const result = (): AutofillResult => ({ filled, missing: [...missing], noMonth: [...noMonth], ...(uploaded.length ? { uploaded } : {}), ...(resumeProblem ? { resumeProblem, resumeLang } : {}) });
   for (const frameId of await connection.frames(tabId)) {
     const failed = new Set<string>(); const stuck = new Set<string>(); const added = new Map<string, number>();
+    /** 填好后又被网站改掉、重填过的（只重填一次）；waited：这个 frame 填完后等过一会儿、再看过一遍 */
+    const retried = new Set<string>(); let waited = false; const before = filled;
     const ask: typeof connection.ask = async (...message) => {
       const answer = await connection.ask(...message);
       if (!answer && !signal.aborted) throw new Error(PAGE_GONE);
@@ -53,7 +57,8 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         if (answer?.type !== 'FILL_RESULT' || !answer.ok) stuck.add(add.section); else added.set(add.section, add.left);
         continue;
       }
-      let todo = plan.fills.filter((f) => !failed.has(keyOf(f)));
+      // 填好的框被网站改掉了（页面那边标成 parsed，这里带着 replace）：重填一次
+      let todo = plan.fills.filter((f) => !failed.has(keyOf(f)) || (f.replace && !retried.has(keyOf(f))));
       total = Math.max(total, done + todo.length + (upload ? 1 : 0));
       // 这一段能填的都填过了：必填的没空着才收进列表，空着就留给用户自己补
       const keep = plan.keeps.find((k) => !stuck.has(k.token)); const open = keep && form.fields.filter((f) => keep.fields.includes(f.fieldToken));
@@ -63,6 +68,8 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         stuck.add(keep.token);
       }
       // 嵌在网页里的别家小框（订阅邮件、客服）常常只有一个邮箱，不当成网申表
+      // 这一页都填过了：等一会儿再看一遍。有的网站选完一格，过一会儿才去改另一格（Moka 选完年份把月份改回 1 月）
+      if (!todo.length && !upload && filled > before && !waited && !signal.aborted) { waited = true; await new Promise((r) => setTimeout(r, timing.settle)); continue; }
       if ((!todo.length && !upload) || (frameId !== 0 && round === 0 && plan.fills.length + plan.uploads.length < 2)) { if (plan.resumeProblem && !resumeProblem && frameOk(frameId, form)) { resumeProblem = plan.resumeProblem; resumeLang = plan.resumeLang; } break; }
       if (upload && (!todo.length || upload.parses)) {
         failed.add(upload.fieldToken);
@@ -87,7 +94,7 @@ export async function runAutofill({ connection, tabId, profile, lang, job, signa
         // 飞书这类日历要点到哪个月，资料里只有年份
         else if (item.yearOnly) noMonth.add(item.yearOnly);
         // 填不进去的不再试；填进去又被网页清掉的也只填一次
-        failed.add(keyOf(item));
+        if (failed.has(keyOf(item))) retried.add(keyOf(item)); failed.add(keyOf(item));
       }
     }
   }

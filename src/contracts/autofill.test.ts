@@ -121,6 +121,11 @@ describe('下拉框只选唯一对得上的', () => {
     expect(pick(['Boston, MA, USA', 'Toronto, ON, Canada'], 'Portland, OR, USA', 'basic.city')).toBeNull();
     expect(pick(['Salem, OR', 'Portland, ME'], 'Portland, OR', 'basic.city')).toBeNull();
     expect(pick(['Boston, MA, USA', 'Portland, OR, USA'], 'Portland, OR, USA', 'basic.city')).toBe('Portland, OR, USA');
+    // 最后一截是国家的，不拿国家比（复审发现）
+    expect(pick(['上海，中国', '北京，中国'], '广州，中国', 'basic.city')).toBeNull();
+    expect(pick(['上海，中国', '北京，中国'], '广州，中国', 'form.expectedCity')).toBeNull();
+    expect(pick(['上海·中国', '广州·中国'], '广州', 'form.expectedCity')).toBe('广州·中国');
+    expect(pick(['上海，中国', '广州，中国'], '广州，中国', 'basic.city')).toBe('广州，中国');
     expect(pick(['广东·深圳市', '广东·广州市'], '深圳', 'basic.city')).toBe('广东·深圳市');
     const cambridge = ['Cambridge, England, United Kingdom', 'Cambridge, Massachusetts, United States', 'Cambridge, Maryland, United States'];
     expect(pick(cambridge, 'Cambridge', 'basic.city')).toBeNull();
@@ -326,9 +331,11 @@ describe('换个问法也认得出', () => {
     expect(ask('Do you require visa sponsorship?', 'Analyst\nUnited States')).toEqual(['Yes']);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nSydney, Australia')).toEqual([]);
     expect(ask('Do you require visa sponsorship?', 'Analyst\nNew York, NY')).toEqual(['Yes']);
+    // 题目里写着「Yes / No」的不算反着问
+    expect(ask('Will you require sponsorship to work in the US? (Yes / No)')).toEqual(['Yes']);
   });
   it('反着问的是非题（NOT、don\'t、without、不需要、无需）：拿不准，不填', () => {
-    for (const q of ['Do you NOT require visa sponsorship to work in the US?', "Do you not need sponsorship to work in the United States?", 'Will you never require sponsorship to work in the US?', 'Would you no longer need visa sponsorship to work in the US?',
+    for (const q of ['Do you NOT require visa sponsorship to work in the US?', "Do you not need sponsorship to work in the United States?", 'Will you never require sponsorship to work in the US?', 'Would you no longer need visa sponsorship to work in the US?', 'Do you require no visa sponsorship to work in the US?',
       "Are you authorized to work in the United States, or don't you have a permit yet?", 'Are you legally authorized to work in the United States without restrictions?', 'Are you willing to relocate if we cannot offer remote work?', "Are you open to relocating, or would you rather not move?"]) {
       expect(strictTargets(q).targets).toEqual([]); expect(ask(q, 'Analyst\nNew York, NY')).toEqual([]);
     }

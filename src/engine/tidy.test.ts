@@ -47,6 +47,15 @@ describe('checkLine：数字的意思不能变（审查发现）', () => {
     expect(checkLine('Error rate 20%', ['Error rate −20%'])).toBe(false);
     expect(checkLine('Error rate -20%', ['Error rate 20%'])).toBe(false);
     expect(checkLine('Error rate -20%', ['Error rate −20%'])).toBe(true);
+    // 汉字后面紧跟的负号也算（复审发现）
+    expect(checkLine('同比20%', ['同比−20%'])).toBe(false);
+    expect(checkLine('同比20%', ['同比-20%'])).toBe(false);
+    expect(checkLine('同比 −20%', ['同比−20%'])).toBe(true);
+  });
+  it('分数、比例两边的空格可以调（复审发现）', () => {
+    expect(checkLine('GPA 3.8/4.0', ['GPA 3.8 / 4.0'])).toBe(true);
+    expect(checkLine('GPA 3.8 / 4.0', ['GPA 3.8/4.0'])).toBe(true);
+    expect(checkLine('GPA 3.84.0', ['GPA 3.8 / 4.0'])).toBe(false);
   });
   it('数和字母之间的连字符照旧可以补、可以接', () => {
     expect(checkLine('a 3-year plan with the T5-base model', ['a 3 year plan with the T5 base model'])).toBe(true);
@@ -64,6 +73,14 @@ describe('applyTidy：不能把一句话挪到别处，也不能写两遍（审�
   it('同一行写了两遍：只留一遍', () => {
     const result = applyTidy(doc(rows), { lines: [line([1], rows[0]!), line([2], rows[1]!), line([3], rows[2]!), line([2], rows[1]!), line([4], rows[3]!)], dropped: [] });
     expect(text(result)).toEqual(rows);
+  });
+  it('不挨着的两行不能并成一行：业绩不能挪到另一家公司下面（复审发现）', () => {
+    const result = applyTidy(doc(rows), { lines: [line([1], rows[0]!), line([2, 4], `${rows[1]!} ${rows[3]!.slice(2)}`), line([3], rows[2]!)], dropped: [] });
+    expect(text(result)).toEqual(rows);
+  });
+  it('拆开的一截没通过：整行换回读出来的，不丢后半截（复审发现）', () => {
+    const merged = ['Lakeview University GPA 3.8 / 4.0', 'Education'];
+    expect(text(applyTidy(doc(merged), { lines: [line([1], 'Lakeview University'), line([1], 'GPA 3.9/4.0'), line([2], 'Education')], dropped: [] }))).toEqual(merged);
   });
   it('一行拆成两行照旧可以，前后两截不能重叠', () => {
     const merged = ['Lin Qiao lin.qiao@example.com', 'Education'];

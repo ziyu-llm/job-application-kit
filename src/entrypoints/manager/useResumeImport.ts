@@ -14,15 +14,15 @@ export interface ResumeReview { lang: Lang; differences: Difference[]; /** 第�
 export interface ResumeProblem { text: string; picked?: File }
 
 export function useResumeImport({ lang, engine, change, setPending, setNotice }: {
-  lang: Lang; /** 不调模型的（读文件）不用给 key */ engine: (apiKey?: string) => EngineApi; change: (next: Profile) => Promise<boolean>;
+  lang: Lang; /** 不调模型的（读文件）不用给 key */ engine: (apiKey?: string) => EngineApi; change: (next: Profile, still?: (latest: Profile) => boolean) => Promise<boolean>;
   setPending: (work: PendingWork | null) => void; setNotice: (text: string) => void;
 }) {
   const [problems, setProblems] = useState<Partial<Record<Lang, ResumeProblem>>>({});
   const [review, setReview] = useState<ResumeReview>();
   /** 正在做一件：连点不重复识别，免得多花钱 */
   const working = useRef(false);
-  /** 更换时整理好的那一份：识别没成功、点重试时接着用，不再调一次模型 */
-  const tidied = useRef<{ file: File; lang: Lang; resume: ResumeDoc }>(undefined);
+  /** 更换时整理好的那一份，中英文各记各的：识别没成功、点重试时接着用，不再调一次模型 */
+  const tidied = useRef<Partial<Record<Lang, { file: File; resume: ResumeDoc }>>>({});
   /** 每次调模型前读本机现在的 key：别的页面删掉或换了 key，这一页不能还用打开时的那个 */
   const keyNow = async () => (await readSettings()).apiKey;
   async function only(work: () => Promise<void>) {
@@ -39,9 +39,11 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
     return engine(apiKey).splitFields(resume);
   }
   /** 第一次导入这种语言，或者上次没识别成：先存好原文和文件，再识别。没识别成，原文也在，能直接重试 */
-  async function fill(resume: ResumeDoc, unsaved = '') {
+  /** was：开始导入时本机这种语言的简历（没有就是 undefined）。存的时候已经不是它了，说明别处换过，不存 */
+  async function fill(resume: ResumeDoc, unsaved = '', was?: { resume: ResumeDoc | undefined }) {
     const before = await readProfile();
-    if (!await change({ ...before, resumes: { ...before.resumes, [lang]: resume } })) return;
+    const same = (latest: Profile) => !was || JSON.stringify(latest.resumes[lang]) === JSON.stringify(was.resume);
+    if (!await change({ ...before, resumes: { ...before.resumes, [lang]: resume } }, same)) return;
     let count: number; let left: Difference[];
     try {
       const found = await recognize(resume);
@@ -49,7 +51,7 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
       if (now?.importedAt !== resume.importedAt || now.text !== resume.text) throw new Error('简历已在别处更新，本次识别结果未使用。');
       left = compareResume(latest, resume, found);
       const next = mergeResume(latest, now, found); count = countChanged(latest, next);
-      if (!await change(next)) return;
+      if (!await change(next, latest => latest.resumes[lang]?.importedAt === resume.importedAt && latest.resumes[lang]?.text === resume.text)) return;
       if (left.length) setReview({ lang, differences: left, first: true, resume: now, found });
     } catch (problem) { throw new Error([errorText(problem), unsaved].filter(Boolean).join(' ')); }
     if (!left.length) setNotice(count ? `已从简历填入 ${count} 项内容，请核对。` : '简历中没有识别出可填入的内容。');
@@ -61,7 +63,7 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
     try { found = await recognize(resume); } catch (problem) { setProblems(now => ({ ...now, [lang]: { text: errorText(problem), picked } })); return; }
     const differences = compareResume(await readProfile(), resume, found);
     const next: ResumeReview = { lang, differences, first: false, resume, found, picked };
-    tidied.current = undefined;
+    delete tidied.current[lang];
     if (differences.length) setReview(next); else if (await apply(next, {})) setNotice(picked ? '简历已更换，内容与现有资料一致。' : '识别完成，内容与现有资料一致。');
   }
   async function apply({ resume, found, picked, first }: ResumeReview, picks: Record<string, boolean>): Promise<boolean> {
@@ -70,7 +72,7 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
     if (!now || (!picked && now.text !== resume.text)) throw new Error('简历已在别处更新，本次识别结果未使用。');
     const doc = file ? { ...resume, file } : { ...resume, file: now.file, fileName: now.fileName };
     const next = mergeResume(latest, doc, found, picks, first);
-    return change(next);
+    return change(next, after => !!after.resumes[resume.lang] && (!!picked || after.resumes[resume.lang]!.text === resume.text));
   }
   const upload = (file: File) => only(async () => {
     if (!/\.(docx|pdf)$/i.test(file.name)) throw new Error('请选择 .docx 或 .pdf 文件。');
@@ -86,7 +88,7 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
       if (!apiKey) return resume;
       setPending('tidying-resume');
       const done = await engine(apiKey).tidyResume({ resume, data });
-      tidied.current = { file, lang, resume: done };
+      tidied.current[lang] = { file, resume: done };
       return done;
     };
     if (first) {
@@ -95,11 +97,11 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
       if (JSON.stringify((await readProfile()).resumes[lang]) !== JSON.stringify(before.resumes[lang])) throw new Error('简历已在别处更新，本次导入未使用。');
       // 存不下（太大）不挡着导入，导完再说明
       const kept = tooBig ? undefined : await saveResumeFile(file);
-      await fill({ ...resume, ...(kept ? { file: kept } : {}) }, tooBig ? `文件未保存，网申时无法自动上传：${tooBig}` : '');
+      await fill({ ...resume, ...(kept ? { file: kept } : {}) }, tooBig ? `文件未保存，网申时无法自动上传：${tooBig}` : '', { resume: before.resumes[lang] });
       return;
     }
     // 上次整理好了、识别没成功，重试的还是那个文件：直接识别
-    const ready = tidied.current?.file === file && tidied.current.lang === lang ? tidied.current.resume : undefined;
+    const ready = tidied.current[lang]?.file === file ? tidied.current[lang].resume : undefined;
     if (ready) return compare(ready, file);
     let resume: ResumeDoc;
     try {
@@ -138,6 +140,6 @@ export function useResumeImport({ lang, engine, change, setPending, setNotice }:
       finally { working.current = false; }
     },
     cancel: () => setReview(undefined),
-    reset: () => { setProblems({}); setReview(undefined); tidied.current = undefined; },
+    reset: () => { setProblems({}); setReview(undefined); tidied.current = {}; },
   };
 }

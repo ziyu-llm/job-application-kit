@@ -52,10 +52,13 @@ const fold = (x: string) => foldCjkRadicals(x.normalize('NFKC'));
 const squash = (x: string) => fold(x).replace(HYPHENS, '').replace(/\s/gu, '');
 /** 两个数中间的短横线（「2–3」「2021.09 - 2022.06」）、数前面的负号（「−20%」）：删了、加了意思就变了，算在数里面 */
 const BETWEEN = '\uE000'; const MINUS = '\uE001';
+// 负号：前面不是数、不是外文字母（「T5-base」「COVID-19」里的是连字符）。汉字后面的照样是负号（「同比−20%」）
 const marked = (x: string) => fold(x)
   .replace(/(?<=\p{N})\s*[-\u2010-\u2015\u2212]\s*(?=\p{N})/gu, BETWEEN)
-  .replace(/(?<![\p{L}\p{N}\uE000])[-\u2010-\u2015\u2212](?=\p{N})/gu, MINUS)
-  .replace(HYPHENS, '');
+  .replace(/(?<![\p{N}\uE000]|(?!\p{Script=Han})\p{L})[-\u2010-\u2015\u2212](?=\p{N})/gu, MINUS)
+  .replace(HYPHENS, '')
+  // 分数、比例（「3.8 / 4.0」）两边的空格不算：照页面调空格是允许的
+  .replace(/(?<=\p{N})\s*\/\s*(?=\p{N})/gu, '/');
 /** 读出来的字切成一块一块：一个数（带小数点、斜杠、上面两种横线）、一串汉字、一个外文词、一个标点。模型要删只能整块删，「3.66」删不成「3.6」 */
 const TOKEN = /\uE001?\p{N}[\p{N}.,/:%\uE000]*|\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{M}])+|\S/gu;
 const tokens = (x: string) => marked(x).match(TOKEN) ?? [];
@@ -113,9 +116,15 @@ export function applyTidy(resume: ResumeDoc, output: TidyOutput): ResumeDoc | un
     const from = [...new Set(line.from.filter(valid))].sort((a, b) => a - b); const text = foldCjkRadicals(line.text).replace(/\s+/gu, ' ').trim();
     return { from, text, right: foldCjkRadicals(line.right).trim(), ok: from.length > 0 && checkLine(text, from.map((n) => source[n - 1]!)) };
   });
+  // 并成一行的只能是挨着的几行：隔着别的行并起来，就是把一句话挪到了别的经历下面
+  for (const line of checked) if (line.from.some((n, k) => k && n !== line.from[k - 1]! + 1)) line.ok = false;
+  // 拆开的几截有一截没通过，几截都换回读出来的：不然那一行算「用过了」，没通过的那截就丢了
+  const spread = () => { for (let more = true; more;) { more = false; const bad = new Set(checked.flatMap((l) => (l.ok ? [] : l.from))); for (const l of checked) if (l.ok && l.from.some((n) => bad.has(n))) { l.ok = false; more = true; } } };
+  spread();
   // 先后照读出来的：一行用到的最小行号不能比前一行用到的最大行号小（一行拆成几行时相等）。挪到前面去的、写了第二遍的都不算
   let reached = 0;
   for (const line of checked) { if (!line.ok) continue; if (line.from[0]! < reached) line.ok = false; else reached = line.from[line.from.length - 1]!; }
+  spread();
   // 共用同一行的几行（拆开的）：接起来也得通过核对，不然前后两截可以重叠着各写一遍
   for (let i = 0; i < checked.length;) {
     const group = [checked[i]!]; let j = i + 1;
@@ -123,6 +132,7 @@ export function applyTidy(resume: ResumeDoc, output: TidyOutput): ResumeDoc | un
     if (group.length > 1 && !checkLine(group.map((l) => l.text).join(' '), [...new Set(group.flatMap((l) => l.from))].sort((a, b) => a - b).map((n) => source[n - 1]!))) for (const l of group) l.ok = false;
     i = group.length > 1 ? j : i + 1;
   }
+  spread();
   const covered = new Set(checked.flatMap((l) => (l.ok ? l.from : [])));
   const gone = new Set(output.dropped.filter((d) => valid(d.line) && (DROP_REASONS as readonly string[]).includes(d.why) && !covered.has(d.line)).map((d) => d.line));
   if (!checked.some((l) => l.ok)) return;

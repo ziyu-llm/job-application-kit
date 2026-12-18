@@ -250,3 +250,32 @@ it('没写类型的按钮画的下拉框和选项在表单里：点开、选中�
   expect([scan.adders, count]).toEqual([[], 1]);
   expect(submitted).not.toHaveBeenCalled();
 });
+
+it('网页在按下鼠标（mousedown）时就提交表单：填写的整个过程中都拦住（复审发现）', async () => {
+  document.body.innerHTML = `<form id="whole"><label id="cl">Country*</label><button type="button" id="country" aria-haspopup="listbox" aria-labelledby="cl">Select One</button><div id="menu"></div></form>`;
+  const form = document.getElementById('whole') as HTMLFormElement; const submitted = vi.fn(); form.addEventListener('submit', (e) => { submitted(); e.preventDefault(); });
+  const country = document.getElementById('country')!; const menu = document.getElementById('menu')!;
+  country.addEventListener('mousedown', () => form.requestSubmit());
+  country.addEventListener('click', () => { menu.innerHTML = ['China', 'United States'].map((o) => `<div role="option">${o}</div>`).join(''); });
+  menu.addEventListener('mousedown', (e) => { form.requestSubmit(); country.textContent = (e.target as HTMLElement).textContent; menu.innerHTML = ''; });
+  const auto = createAutofill(document); const field = auto.scan().fields.find((x) => x.label.includes('Country'))!;
+  await auto.fill(field.fieldToken, { target: 'basic.country', value: 'China' });
+  expect(submitted).not.toHaveBeenCalled();
+  // 不在填的时候，网页自己的提交照常
+  form.requestSubmit(); expect(submitted).toHaveBeenCalledTimes(1);
+});
+
+it('网站在选了年份以后过一会儿把月份改回 1 月：再扫一遍时看得出来，重填一次（招银云创 Moka 偶发，2026-12-18）', async () => {
+  document.body.innerHTML = `<form><label for="y">开始年份</label><select id="y"><option value=""></option><option>2025</option><option>2026</option></select>
+    <label for="m">开始月份</label><select id="m"><option value=""></option>${Array.from({ length: 12 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></form>`;
+  const year = document.getElementById('y') as HTMLSelectElement; const month = document.getElementById('m') as HTMLSelectElement;
+  let at = 0; year.addEventListener('change', () => { at = Date.now(); setTimeout(() => { month.value = '1'; }, 400); });
+  const auto = createAutofill(document); const fields = auto.scan().fields; const token = (label: string) => fields.find((f) => f.label.includes(label))!.fieldToken;
+  expect((await auto.fill(token('年份'), { target: 'education.start', value: '2026' })).ok).toBe(true);
+  expect((await auto.fill(token('月份'), { target: 'education.start', value: '9' })).ok).toBe(true);
+  expect(Date.now() - at).toBeLessThan(400); await new Promise((done) => setTimeout(done, 450)); expect(month.value).toBe('1');
+  const again = auto.scan().fields; expect(again.find((f) => f.label.includes('月份'))).toMatchObject({ value: '1', parsed: true }); expect(again.find((f) => f.label.includes('年份'))!.parsed).toBeUndefined();
+  expect((await auto.fill(token('月份'), { target: 'education.start', value: '9', replace: true })).ok).toBe(true); expect(month.value).toBe('9');
+  // 只重填一次：网站又改回去，就不再跟它来回改
+  month.value = '1'; expect(auto.scan().fields.find((f) => f.label.includes('月份'))!.parsed).toBeUndefined();
+});
