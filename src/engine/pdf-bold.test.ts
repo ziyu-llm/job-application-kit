@@ -24,3 +24,13 @@ it('LaTeX 的粗体字体（CMBX10）也算加粗，斜体（CMTI10）不算', (
   const names: Record<string, string> = { a: 'UAQLQL+CMBX10', b: 'CRTFCD+CMTI10' };
   expect(drawnChars(ops, (ref) => names[ref]).map((c) => c.bold)).toEqual([true, false]);
 });
+
+// 2026-12-17 公开简历（LaTeX ctex、Word）：中文正文用宋体，加粗的字换成黑体（SimHei、Adobe Heiti），字体名里没有 Bold
+it('正文是宋体、楷体时，黑体的字算加粗；整页都是黑体、雅黑的不算', () => {
+  const show = (...pairs: [string, string][]) => ({ fnArray: pairs.flatMap(() => [OPS.setFont, OPS.showText]), argsArray: pairs.flatMap(([f, t]) => [[f, 10], [glyphs(t)]]) });
+  const names: Record<string, string> = { s: 'KILAPC+SimSun', h: 'CTVNTO+SimHei', a: 'AAAAAA+AdobeHeitiStd-Regular', k: 'BBBBBB+AdobeSongStd-Light', y: 'CCCCCC+MicrosoftYaHei', t: 'DDDDDD+TimesNewRomanPSMT' };
+  const marks = (ops: ReturnType<typeof show>) => drawnChars(ops, (ref) => names[ref]).map((c) => `${c.ch}${c.bold ? '*' : ''}`).join('');
+  expect(marks(show(['h', '大学'], ['s', '课程'], ['t', 'A']))).toBe('大*学*课程A');
+  expect(marks(show(['a', '项目'], ['k', '正文']))).toBe('项*目*正文');
+  expect(marks(show(['h', '标题'], ['t', 'B'], ['y', '正文']))).toBe('标题B正文');
+});

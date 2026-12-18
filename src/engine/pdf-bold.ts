@@ -7,6 +7,10 @@ import { OPS } from 'pdfjs-dist';
 /** 字体名里表示粗体的叫法；LaTeX 的粗体叫 CMBX10、SFBX1000、ECBX1200 这类（bx = bold extended） */
 const BOLD_NAME = /bold|black|heavy|semibold|demibold|demi\b|extrabold|ultrabold|w[6-9]\b|^[a-z]{0,4}bx\d+$|^cmb\d+$/i;
 
+/** 中文简历常用黑体当粗体（LaTeX ctex 在 Windows 上是 SimHei，billryan 模板是 Adobe Heiti）；这页正文有宋体、楷体、仿宋时，黑体的字才算加粗 */
+const HEI = /hei|黑/i;
+const SONG = /song|simsun|kai|fangsong|mincho|宋|楷|仿宋/i;
+
 export interface DrawnText {
   fnArray: readonly number[];
   argsArray: readonly unknown[];
@@ -17,7 +21,9 @@ type Glyph = { unicode?: string } | number | null;
 export function drawnChars(ops: DrawnText, fontName: (ref: string) => string | undefined): { ch: string; bold: boolean }[] {
   const out: { ch: string; bold: boolean }[] = [];
   let font = ''; let mode = 0; const named = new Map<string, boolean>();
-  const boldFont = (ref: string) => { if (!named.has(ref)) named.set(ref, BOLD_NAME.test((fontName(ref) ?? '').replace(/^[A-Z]{6}\+/, ''))); return named.get(ref)!; };
+  const nameOf = (ref: string) => (fontName(ref) ?? '').replace(/^[A-Z]{6}\+/, '');
+  const songBody = ops.fnArray.some((fn, i) => fn === OPS.setFont && SONG.test(nameOf(String((ops.argsArray[i] as unknown[] | null)?.[0] ?? ''))));
+  const boldFont = (ref: string) => { if (!named.has(ref)) { const n = nameOf(ref); named.set(ref, BOLD_NAME.test(n) || (songBody && HEI.test(n) && !SONG.test(n))); } return named.get(ref)!; };
   // 画法存在「保存 / 恢复」里，恢复时要退回去
   const saved: number[] = [];
   ops.fnArray.forEach((fn, i) => {
