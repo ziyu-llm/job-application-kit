@@ -292,7 +292,9 @@ def cmd_push(remote: str) -> int:
         if local_ref.startswith('refs/tags/'):
             meta = git('cat-file', '-p', local_sha).decode(errors='ignore')
             c.check_text(f'标签 {local_ref}', meta)
-        rng = [local_sha] + ([f'^{remote_sha}'] if remote_sha != zero else []) + [f'^{k}' for k in known]
+        # 改写过历史再强制推送时，远程原来那个提交本机已经没有了：不排除它，把要推的全部提交都查一遍
+        have = lambda sha: subprocess.run(['git', 'cat-file', '-e', f'{sha}^{{commit}}'], capture_output=True).returncode == 0
+        rng = [local_sha] + ([f'^{remote_sha}'] if remote_sha != zero and have(remote_sha) else []) + [f'^{k}' for k in known if have(k)]
         total += scan_revs(c, rng)
     return c.finish(f'要推送的 {total} 个提交')
 
