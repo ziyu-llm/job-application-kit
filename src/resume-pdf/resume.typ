@@ -22,7 +22,7 @@
 // 一段文字是几小块，块和块之间可以换行（超长网址不能伸出纸外）
 #let put(pieces) = pieces.map(p => if pieces.len() > 1 and p.clusters().len() == 1 { box(baseline: 0.2em, p) } else { p }).join()
 #let linked(it) = if it.url != none { link(it.url, put(it.text)) } else { put(it.text) }
-// 一行开头的小标题加粗（「项目概览：」「Tech stack:」，规则见 contracts 的 leadOf）
+// 一行开头的小标题加粗（「项目概览：」「Tech stack:」，规则见 contracts 的 lineLead，改简历的纸面也用它）
 #let row(it) = { if it.lead.len() > 0 { strong(put(it.lead)) }; linked(it) }
 
 #align(center, {

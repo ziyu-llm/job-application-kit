@@ -1,6 +1,6 @@
 // 简历照原简历的段和行（ADR 0012，任务单 20）。原文是虚构的，每句都是新写的
 import { describe, expect, it } from 'vitest';
-import { addPaperLine, composedText, layoutResume, paperBasis, staleContact, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
+import { addPaperLine, composedText, layoutResume, lineLead, unrecognizedLines, paperBasis, staleContact, profileForFill, removePaperLine, resumeOf, setPaperText, startDraft, type Job, type PaperDoc, type Profile } from '../../src/contracts';
 import { f, layoutEn, profileOf } from '../fixtures/layout-en';
 import { layoutZh as zh } from '../fixtures/layout-zh';
 
@@ -64,6 +64,42 @@ describe('简历照原简历的段和行', () => {
   it('在「我的资料」里手动加的一段经历不进简历', () => {
     const p = { ...zh, fields: [...zh.fields, { ...f('zh', 'experience', 0, 'company', '手动加的公司'), quote: '', entry: 'm2' }] };
     expect(JSON.stringify(layoutResume(p, 'zh'))).not.toContain('手动加的公司');
+  });
+});
+
+describe('段标题不在常见叫法里也认得', () => {
+  // 「工具与外语」不在常见叫法里：短、没进任何格、上面是项目下面是技能，就是段标题
+  const text = ['林可', '电话：138-0000-1357', '项目经历', '湖岸鸟类计数小程序 2025.02 – 2025.06', '主要工作', '- 搭了记录表单，给 3 位同学一起用', '工具与外语', '数据分析与可视化工具：R、Tableau，做过课程/社团的周报', '外语：英语（四级 560）'].join('\n');
+  const head = '湖岸鸟类计数小程序 2025.02 – 2025.06';
+  const p = profileOf('zh', text, [f('zh', 'basic', 0, 'name', '林可'), f('zh', 'basic', 0, 'phone', '138-0000-1357', '电话：138-0000-1357'),
+    f('zh', 'project', 0, 'name', '湖岸鸟类计数小程序', head), f('zh', 'project', 0, 'start', '2025.02', head), f('zh', 'project', 0, 'end', '2025.06', head),
+    f('zh', 'project', 0, 'description', '- 搭了记录表单，给 3 位同学一起用'), f('zh', 'skill', 0, 'skills', '数据分析与可视化工具：R、Tableau，做过课程/社团的周报'),
+    f('zh', 'language', 0, 'name', '英语', '外语：英语（四级 560）'), f('zh', 'language', 0, 'score', '四级 560', '外语：英语（四级 560）')]);
+  it('照原文单独成一段，标题照原文', () => {
+    expect(view(p)).toEqual([
+      ['项目经历', '# 湖岸鸟类计数小程序||2025.02 – 2025.06', '主要工作', '- 搭了记录表单，给 3 位同学一起用'],
+      ['工具与外语', '数据分析与可视化工具：R、Tableau，做过课程/社团的周报', '外语：英语（四级 560）'],
+    ]);
+    expect(layoutResume(p, 'zh')!.sections.map((s) => s.section)).toEqual(['project', 'skill']);
+  });
+  it('两栏简历读出来的零散短行（挨着的不是内容）不当标题，一行都不丢', () => {
+    const scattered = text.replace('工具与外语', '工具与外语\nA\nHTML • CSS •');
+    const q = { ...p, resumes: { zh: { ...p.resumes.zh!, text: scattered } } };
+    // 「工具与外语」下面挨着的是零散的「A」，看不出是标题，照旧留在上一段；没有一行丢掉
+    expect(view(q)).toEqual([['项目经历', '# 湖岸鸟类计数小程序||2025.02 – 2025.06', '主要工作', '- 搭了记录表单，给 3 位同学一起用', '工具与外语', 'A', 'HTML • CSS •', '数据分析与可视化工具：R、Tableau，做过课程/社团的周报', '外语：英语（四级 560）']]);
+  });
+  it('段标题不算没认出来的行；同一段里夹着的小标题（主要工作）照旧算', () => {
+    expect(unrecognizedLines(text, p.fields)).toEqual(['主要工作']);
+  });
+});
+
+describe('行首小标题加粗：预览和导出用同一条规则', () => {
+  it('句子里有「/」照样加粗', () => expect(lineLead('数据分析与可视化工具：R、Tableau，做过课程/社团的周报')).toBe('数据分析与可视化工具：'.length));
+  it('整行是网址、邮箱的不加粗', () => {
+    expect(lineLead('主页：https://example.com/a')).toBe('主页：'.length);
+    expect(lineLead('https://example.com/a')).toBe(0);
+    expect(lineLead('邮箱：lin.k@example.com')).toBe(0);
+    expect(lineLead('框架：Node.js')).toBe('框架：'.length);
   });
 });
 

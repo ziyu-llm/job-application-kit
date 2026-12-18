@@ -147,6 +147,21 @@ export function leadOf(text: string): number {
   if (!m || !/\p{L}/u.test(m[1]!) || /^(?:https?|www|mailto)$/i.test(m[1]!) || (!/[\u4e00-\u9fff]/u.test(m[1]!) && m[1]!.trim().split(/\s+/).length > 5)) return 0;
   return m[0].length;
 }
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const URL_ONLY = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#]\S*)?$/i;
+/** 整行就是一个网址，或者里面有邮箱：点得开的链接；不是返回 null */
+export function linkOf(text: string): string | null {
+  const email = text.match(EMAIL)?.[0];
+  if (email && !text.includes('/')) return `mailto:${email}`;
+  return URL_ONLY.test(text) && /[a-z]/i.test(text) ? (/^https?:/i.test(text) ? text : `https://${text}`) : null;
+}
+/**
+ * 一行开头加粗的小标题有几个字。导出（resume-pdf/doc.ts）和改简历的纸面（PaperSheet）都用这一个，两边才一样。
+ * 整行是链接的不加粗；句子里有「/」（「工作流/Agent」）照样加粗。
+ */
+/** 简历正文里的一行是不是链接：先得带「/」「@」或 www.，免得「Node.js」也算网址 */
+export const lineLink = (text: string): string | null => (/@|\/|^www\./i.test(text) ? linkOf(text) : null);
+export const lineLead = (text: string): number => (lineLink(text) ? 0 : leadOf(text));
 /** 分隔符两边放不放空格：中文标点不放，「,」「;」后面放一个，其余两边各一个 */
 export const spaced = (sep: string): string => (/^[　-〿＀-￯、]+$/u.test(sep) ? sep : /^[,;]$/.test(sep) ? `${sep} ` : ` ${sep} `);
 
@@ -167,7 +182,8 @@ type Spot = { start: number; end: number };
  * 一段里的条目原文分在几个标题下面（例如「实践经历」「科研经历」都认成了项目），用平常的叫法。
  */
 function titlesOf(fields: readonly ProfileField[], original: string, lang: Lang): Partial<Record<FieldSection, string>> {
-  const heads = [...original.matchAll(/[^\r\n]+/g)].filter((m) => SECTION_TITLE.test(m[0].trim().normalize('NFKC'))).map((m) => ({ at: m.index, text: m[0].trim().replace(/\s*[:：]$/, '') }));
+  const titles = titleLines(original, fields);
+  const heads = [...original.matchAll(/[^\r\n]+/g)].filter((m) => titles.has(m.index)).map((m) => ({ at: m.index, text: m[0].trim().replace(/\s*[:：]$/, '') }));
   const spots = new Map<FieldSection, number[]>();
   for (const f of fields) {
     if (f.lang !== lang || !(f.section in TITLES)) continue;
@@ -399,6 +415,34 @@ function coverOf(whole: string, fields: readonly Pick<ProfileField, 'value' | 'q
   return covered;
 }
 
+/** 像段标题的一行：短、不像句子（没有逗号句号、数字、网址），可以带编号和结尾的冒号 */
+const TITLE_LIKE = /^(?:[一二三四五六七八九十\d]{1,2}[.、．)）]\s*)?([^\d，。,.;；:：!?！？@|｜()（）[\]【】•·●▪■◆]+?)\s*[:：]?$/u;
+/**
+ * 原文里哪几行是段标题（返回行首的位置）。常见的叫法（SECTION_TITLE）直接算；
+ * 不在里面的（「技能与语言」「工具与外语」），一个字都没进任何格、像标题、紧挨着的上一行和下一行都进了格而且是两种内容（上面是项目、下面是技能）也算。
+ * 要紧挨着：两栏的简历读出来一堆零散的短行（「A」「HTML •」），挨着的不是内容，不能当标题，不然下面没东西的段整段丢掉。
+ * 为什么（2026-12-17）：只认常见叫法，没见过的段标题会被当成上一段的一行，整段都排进上一段。
+ * 同一段里夹着的小标题（「主要工作」）上下是同一种内容，不算。
+ */
+function titleLines(whole: string, fields: readonly (Pick<ProfileField, 'value' | 'quote'> & Partial<Pick<ProfileField, 'section'>>)[]): Set<number> {
+  const covered = coverOf(whole, fields);
+  const lines = [...whole.matchAll(/[^\r\n]+/g)].filter((m) => m[0].trim()).map((m) => {
+    const kinds = new Set<string>(); let bare = true;
+    for (let i = 0; i < m[0].length; i++) { const n = covered[m.index + i]!; if (n >= 0) { bare = false; const k = fields[n]!.section; if (k) kinds.add(k); } }
+    return { start: m.index, text: m[0].trim().normalize('NFKC'), kinds, bare };
+  });
+  const out = new Set<number>();
+  lines.forEach((l, n) => {
+    if (SECTION_TITLE.test(l.text)) { out.add(l.start); return; }
+    const m = TITLE_LIKE.exec(l.text); const name = m?.[1]?.trim() ?? '';
+    const short = /[\u4e00-\u9fff]/u.test(name) ? [...name].length >= 2 && [...name].length <= 12 : (name.match(/\p{L}/gu)?.length ?? 0) >= 3 && name.split(/\s+/).length <= 5 && name.length <= 40;
+    if (!l.bare || !m || !short || !/\p{L}/u.test(name) || MARKED.test(l.text)) return;
+    const above = lines[n - 1]; const below = lines[n + 1];
+    if (above?.kinds.size && below?.kinds.size && ![...below.kinds].some((k) => above.kinds.has(k))) out.add(l.start);
+  });
+  return out;
+}
+
 const BULLET_LINE = /^\s*[-•·*]\s/;
 /**
  * 识别时漏掉的要点补回去：紧跟在某段经历（教育、实习、项目）下面、带圆点、一个字都没进任何字段的几行，
@@ -441,12 +485,12 @@ export function attachLeftovers(whole: string, fields: readonly ProfileField[], 
   return out;
 }
 
-export function unrecognizedLines(whole: string, fields: readonly Pick<ProfileField, 'value' | 'quote'>[]): string[] {
-  const covered = coverOf(whole, fields);
+export function unrecognizedLines(whole: string, fields: readonly (Pick<ProfileField, 'value' | 'quote'> & Partial<Pick<ProfileField, 'section'>>)[]): string[] {
+  const covered = coverOf(whole, fields); const titles = titleLines(whole, fields);
   const out: string[] = [];
   for (const match of whole.matchAll(/[^\r\n]+/g)) {
     const line = match[0].trim();
-    if (!line || !/[\p{L}\p{N}]/u.test(line) || SECTION_TITLE.test(line.normalize('NFKC'))) continue;
+    if (!line || !/[\p{L}\p{N}]/u.test(line) || titles.has(match.index)) continue;
     // 盖住的换成分隔符，剩下的一小段一小段看
     let left = ''; let any = false;
     for (let i = 0; i < match[0].length; i++) { const on = covered[match.index + i]! >= 0; any ||= on; left += on ? '\u0000' : match[0][i]!; }
@@ -462,7 +506,6 @@ export function unrecognizedLines(whole: string, fields: readonly Pick<ProfileFi
 
 /** 夹在两格中间、不算内容的字：空白和分隔符 */
 const FILLER = /^[\s|｜·•,，;；:：/\\()（）[\]【】<>《》–—~～-]*$/u;
-const isTitle = (line: string) => SECTION_TITLE.test(line.trim().normalize('NFKC'));
 /** 行首的列表符号：「- 」「* 」「· 」后面要有空格（「***项目」不算），画出来的圆点可以不带 */
 const MARKED = /^\s*(?:[-·*]\s+|[•●▪■◆]\s*)/u;
 const MONTH = String.raw`(?:\d{4}(?:\s*[./年-]\s*\d{1,2}\s*月?)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{4})`;
@@ -487,6 +530,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     const ids = new Set<string>(); for (let i = 0; i < m[0].length; i++) { const n = covered[m.index + i]!; if (n >= 0) ids.add(fields[n]!.id); }
     return { start: m.index, text: m[0], ids };
   });
+  const titles = titleLines(original, fields); const isTitle = (l: { start: number }) => titles.has(l.start);
   const byId = new Map(fields.map((f) => [f.id, f]));
   // 每段经历的标题行：盖住名称、职位、时间、地点的头一两行（不带圆点；职位从要点里认出来的不算）
   const headAt = new Map<number, (typeof heads)[number]>(); const used = new Set<number>();
@@ -497,7 +541,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
   };
   for (const head of heads) {
     const of = sameAs(head); const org = (l: (typeof lines)[number]) => [...l.ids].some((id) => ['school', 'company', 'name'].includes(head.fieldIds.includes(id) ? byId.get(id)!.key : ''));
-    const ok = (l: (typeof lines)[number], n: number) => !used.has(n) && !MARKED.test(l.text) && !isTitle(l.text);
+    const ok = (l: (typeof lines)[number], n: number) => !used.has(n) && !MARKED.test(l.text) && !isTitle(l);
     // 先找盖着名称那一行；名称那一行已经是别的经历的标题行（两段写在同一行），这一段不另起标题行
     const named = lines.findIndex((l) => org(l));
     if (named >= 0 && used.has(named)) continue;
@@ -577,7 +621,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
     return { kind: bullet ? 'bullet' : 'text', text, fieldIds: ids, ...(raw !== text && bullet ? { raw } : {}), ...(Object.keys(more).length ? { parts: more } : {}), ...(ids.length ? {} : { free: true as const }) };
   };
   // 名字和联系方式：第一个段标题前面盖住姓名、电话、邮箱、链接的行；其余写在前面的内容放进一段不印标题的
-  const first = lines.findIndex((l) => isTitle(l.text));
+  const first = lines.findIndex((l) => isTitle(l));
   if (first < 0) return null;
   const top = lines.slice(0, first);
   // 姓名也照原文：资料里后来改了姓名，简历上还是原文那一行（ADR 0012：资料改了不进简历）
@@ -603,7 +647,7 @@ export function layoutResume(profile: Profile, lang: Lang): ComposedResume | nul
   if (intro.length) sections.push({ key: 's0', section: kindOf(intro), title: '', items: intro });
   for (let n = first; n < lines.length; n++) {
     const l = lines[n]!;
-    if (isTitle(l.text)) { sections.push({ key: `s${sections.length}`, section: 'skill', title: l.text.trim().replace(/\s*[:：]$/, ''), items: [] }); continue; }
+    if (isTitle(l)) { sections.push({ key: `s${sections.length}`, section: 'skill', title: l.text.trim().replace(/\s*[:：]$/, ''), items: [] }); continue; }
     const items = sections.at(-1)!.items; const head = headAt.get(n);
     if (head) {
       const rows = [n]; while (rows.length < 3 && used.has(rows.at(-1)! + 1) && !headAt.has(rows.at(-1)! + 1)) rows.push(rows.at(-1)! + 1);

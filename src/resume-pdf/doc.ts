@@ -1,5 +1,5 @@
 // 拼好的简历（contracts/resume-doc.ts）→ 排版模板要的数据；找出印不出来的字。
-import { entryRows, leadOf, spaced, type ComposedResume } from '../contracts';
+import { entryRows, lineLead, lineLink, linkOf, spaced, type ComposedResume } from '../contracts';
 import RANGES from './glyphs.json';
 
 interface Text { text: string[]; url: string | null }
@@ -27,20 +27,11 @@ function pieces(text: string): string[] {
   out[out.length - 1] += rest;
   return out;
 }
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const URL_ONLY = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:[/?#]\S*)?$/i;
-/** 整段就是一个网址，或者里面有邮箱，点得开 */
-function linkTo(text: string): string | null {
-  const email = text.match(EMAIL)?.[0];
-  if (email && !text.includes('/')) return `mailto:${email}`;
-  return URL_ONLY.test(text) && /[a-z]/i.test(text) ? (/^https?:/i.test(text) ? text : `https://${text}`) : null;
-}
-
 export function typstDoc(resume: ComposedResume): TypstDoc {
   const put = (text: string) => pieces(clean(text));
   return {
     lang: resume.lang, name: clean(resume.name), heading: put(resume.name),
-    contact: resume.contact.map((text) => ({ text: put(text), url: linkTo(clean(text)) })),
+    contact: resume.contact.map((text) => ({ text: put(text), url: linkOf(clean(text)) })),
     sections: resume.sections.map(({ title, items }) => ({
       title,
       items: items.map((item) => {
@@ -48,7 +39,7 @@ export function typstDoc(resume: ComposedResume): TypstDoc {
           const { first, second, split, right } = entryRows(item, resume.lang); const side = (keys: readonly ('date' | 'place')[]) => keys.map((k) => clean(item[k] ?? '')).filter(Boolean);
           return { kind: item.kind, a: put(item[first]), b: put(item[second]), sep: item.sep && item.org && item.role ? spaced(item.sep) : null, split, r1: side(right[0]), r2: side(right[1]) };
         }
-        const url = item.kind === 'text' && /@|\/|^www\./i.test(item.text) ? linkTo(clean(item.text)) : null; const text = clean(item.text); const lead = url ? 0 : leadOf(text);
+        const text = clean(item.text); const url = item.kind === 'text' ? lineLink(text) : null; const lead = lineLead(text);
         return { kind: item.kind, lead: put(text.slice(0, lead)), text: put(text.slice(lead)), url };
       }),
     })),

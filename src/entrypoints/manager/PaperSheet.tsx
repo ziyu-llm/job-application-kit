@@ -1,6 +1,6 @@
 // 纸面：字体、字号、边距和 resume.typ 一样，每处文字点进去就能改。
 import { Fragment, useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { addPaperLine, entryRows, sectionKey, isPending, leadOf, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
+import { addPaperLine, entryRows, sectionKey, isPending, lineLead, NAME, spaced, removePaperLine, reopenable, reopenOnPaper, setPaperText, type PaperField, type PaperLine, type PaperSpot } from '../../contracts';
 import type { Caret, Draft, DraftStep } from './useDraft';
 
 const PLACEHOLDER: Record<PaperField, string> = { text: '输入内容', org: '名称', role: '职位或专业', date: '时间', place: '地点' };
@@ -120,7 +120,7 @@ export function PaperSheet({ draft: state, ids, currentId, onPick, onNotice }: {
   const tools = (line: PaperLine) => <span className="tl">{reopen.has(line.id) && <button type="button" title="重新查看建议" aria-label="重新查看建议" onClick={() => { const id = reopen.get(line.id)!; state.edit(reopenOnPaper(state.current(), id)); onPick(id); }}>↺</button>}
     <button type="button" title="在下面加一句" aria-label="在下面加一句" onClick={() => add(line.id)}>＋</button>
     <button type="button" title={line.kind === 'entry' ? '删除这一段' : '删除这一句'} aria-label={line.kind === 'entry' ? '删除这一段' : '删除这一句'} onClick={() => remove(line)}>×</button></span>;
-  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} lead={key === 'text' && !/@|\/|^www\./i.test(value) ? leadOf(value) : 0} onInput={input} />;
+  const field = (line: PaperLine, key: PaperField, value: string, className: string) => <Editable spot={{ id: line.id, field: key }} value={value} label={PLACEHOLDER[key]} className={className} lead={key === 'text' ? lineLead(value) : 0} onInput={input} />;
   // 经历标题行：和 PDF 一样照 entryRows 摆，左边一两行，右边时间、地点
   const head = (line: PaperLine & { kind: 'entry' }) => {
     const { first, second, split, right } = entryRows(line, doc.lang);
