@@ -1,0 +1,380 @@
+[
+ {
+  "section": "basic",
+  "index": 0,
+  "key": "name",
+  "value": "Qingyue GU",
+  "quote": "Qingyue GU",
+  "lang": "en",
+  "id": "en.basic.0.name"
+ },
+ {
+  "section": "basic",
+  "index": 0,
+  "key": "phone",
+  "value": "+86 139-0000-6375",
+  "quote": "Tel.: +86 139-0000-6375",
+  "lang": "shared",
+  "id": "shared.basic.0.phone"
+ },
+ {
+  "section": "basic",
+  "index": 0,
+  "key": "email",
+  "value": "qingyue.gu@example.com",
+  "quote": "Email: qingyue.gu@example.com",
+  "lang": "shared",
+  "id": "shared.basic.0.email"
+ },
+ {
+  "section": "basic",
+  "index": 0,
+  "key": "city",
+  "value": "Nanjing, China",
+  "quote": "Email: qingyue.gu@example.com | Nanjing, China",
+  "lang": "en",
+  "id": "en.basic.0.city"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "school",
+  "value": "Canglan University",
+  "quote": "Canglan University Nanjing, China",
+  "lang": "en",
+  "id": "en.education.0.school"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "location",
+  "value": "Nanjing, China",
+  "quote": "Canglan University Nanjing, China",
+  "lang": "en",
+  "id": "en.education.0.location"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "degree",
+  "value": "M.Eng.",
+  "quote": "M.Eng. in Artificial Intelligence, GPA: 3.82/4.0 Sep 2025 – Jun 2027",
+  "lang": "en",
+  "id": "en.education.0.degree"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "major",
+  "value": "Artificial Intelligence",
+  "quote": "M.Eng. in Artificial Intelligence, GPA: 3.82/4.0 Sep 2025 – Jun 2027",
+  "lang": "en",
+  "id": "en.education.0.major"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "gpa",
+  "value": "3.82/4.0",
+  "quote": "M.Eng. in Artificial Intelligence, GPA: 3.82/4.0 Sep 2025 – Jun 2027",
+  "lang": "en",
+  "id": "en.education.0.gpa"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "start",
+  "value": "Sep 2025",
+  "quote": "M.Eng. in Artificial Intelligence, GPA: 3.82/4.0 Sep 2025 – Jun 2027",
+  "lang": "en",
+  "id": "en.education.0.start"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "end",
+  "value": "Jun 2027",
+  "quote": "M.Eng. in Artificial Intelligence, GPA: 3.82/4.0 Sep 2025 – Jun 2027",
+  "lang": "en",
+  "id": "en.education.0.end"
+ },
+ {
+  "section": "education",
+  "index": 0,
+  "key": "courses",
+  "value": "Deep Learning, Natural Language Processing, Information Retrieval, Reinforcement Learning, Distributed Systems, Optimization",
+  "quote": "Courses: Deep Learning, Natural Language Processing, Information Retrieval, Reinforcement Learning, Distributed Systems, Optimization",
+  "lang": "en",
+  "id": "en.education.0.courses"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "school",
+  "value": "Dongyu University of Foreign Studies",
+  "quote": "Dongyu University of Foreign Studies Ningbo, China",
+  "lang": "en",
+  "id": "en.education.1.school"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "location",
+  "value": "Ningbo, China",
+  "quote": "Dongyu University of Foreign Studies Ningbo, China",
+  "lang": "en",
+  "id": "en.education.1.location"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "degree",
+  "value": "B.Mgt.",
+  "quote": "B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0 Sep 2021 – Jun 2025",
+  "lang": "en",
+  "id": "en.education.1.degree"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "major",
+  "value": "Information Management and Information Systems",
+  "quote": "B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0 Sep 2021 – Jun 2025",
+  "lang": "en",
+  "id": "en.education.1.major"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "gpa",
+  "value": "3.79/4.0",
+  "quote": "B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0 Sep 2021 – Jun 2025",
+  "lang": "en",
+  "id": "en.education.1.gpa"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "start",
+  "value": "Sep 2021",
+  "quote": "B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0 Sep 2021 – Jun 2025",
+  "lang": "en",
+  "id": "en.education.1.start"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "end",
+  "value": "Jun 2025",
+  "quote": "B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0 Sep 2021 – Jun 2025",
+  "lang": "en",
+  "id": "en.education.1.end"
+ },
+ {
+  "section": "education",
+  "index": 1,
+  "key": "courses",
+  "value": "Database Principles, Management Information Systems, Operations Research, Discrete Mathematics, Java Programming",
+  "quote": "Courses: Database Principles, Management Information Systems, Operations Research, Discrete Mathematics, Java Programming",
+  "lang": "en",
+  "id": "en.education.1.courses"
+ },
+ {
+  "section": "experience",
+  "index": 0,
+  "key": "company",
+  "value": "Qi'an Logistics Technology",
+  "quote": "Qi'an Logistics Technology | Algorithm Intern May 2026 – Oct 2026",
+  "lang": "en",
+  "id": "en.experience.0.company"
+ },
+ {
+  "section": "experience",
+  "index": 0,
+  "key": "title",
+  "value": "Algorithm Intern",
+  "quote": "Qi'an Logistics Technology | Algorithm Intern May 2026 – Oct 2026",
+  "lang": "en",
+  "id": "en.experience.0.title"
+ },
+ {
+  "section": "experience",
+  "index": 0,
+  "key": "start",
+  "value": "May 2026",
+  "quote": "Qi'an Logistics Technology | Algorithm Intern May 2026 – Oct 2026",
+  "lang": "en",
+  "id": "en.experience.0.start"
+ },
+ {
+  "section": "experience",
+  "index": 0,
+  "key": "end",
+  "value": "Oct 2026",
+  "quote": "Qi'an Logistics Technology | Algorithm Intern May 2026 – Oct 2026",
+  "lang": "en",
+  "id": "en.experience.0.end"
+ },
+ {
+  "section": "experience",
+  "index": 0,
+  "key": "description",
+  "value": "- Designed a two-stage parser for messy, hand-typed shipping addresses: rules split the obvious parts first, then an LLM fills in province, city and district, with every result checked against an official administrative-division table; structured-address accuracy rose from 88% to 96% across roughly 400,000 waybills a day.\n- Built per-route delivery-time models with LightGBM on six months of route, weather and depot-load data, adding features such as holidays and the number of cross-province transfers; mean absolute error fell 19% versus the rule-of-thumb estimates customer service had used before.\n- Set up an offline evaluation set and a daily regression script that tracks error by route and weather bucket and alerts the owner in the team chat when a bucket drifts past its threshold; within two months it caught three data shifts caused by depot changes before customers noticed.\n- Wrote the hand-over notes and a short runbook for both models so the next intern could retrain them, and presented the address-parsing results at the department's monthly tech sharing session.",
+  "quote": "- Designed a two-stage parser for messy, hand-typed shipping addresses: rules split the obvious parts first, then an LLM fills in province, city and district, with every result checked against an official administrative-division table; structured-address accuracy rose from 88% to 96% across roughly 400,000 waybills a day.\n- Built per-route delivery-time models with LightGBM on six months of route, weather and depot-load data, adding features such as holidays and the number of cross-province transfers; mean absolute error fell 19% versus the rule-of-thumb estimates customer service had used before.\n- Set up an offline evaluation set and a daily regression script that tracks error by route and weather bucket and alerts the owner in the team chat when a bucket drifts past its threshold; within two months it caught three data shifts caused by depot changes before customers noticed.\n- Wrote the hand-over notes and a short runbook for both models so the next intern could retrain them, and presented the address-parsing results at the department's monthly tech sharing session.",
+  "lang": "en",
+  "id": "en.experience.0.description"
+ },
+ {
+  "section": "project",
+  "index": 0,
+  "key": "name",
+  "value": "Paper Reading Assistant (Retrieval-Augmented Q&A)",
+  "quote": "Paper Reading Assistant (Retrieval-Augmented Q&A) Feb 2026 – Apr 2026",
+  "lang": "en",
+  "id": "en.project.0.name"
+ },
+ {
+  "section": "project",
+  "index": 0,
+  "key": "start",
+  "value": "Feb 2026",
+  "quote": "Paper Reading Assistant (Retrieval-Augmented Q&A) Feb 2026 – Apr 2026",
+  "lang": "en",
+  "id": "en.project.0.start"
+ },
+ {
+  "section": "project",
+  "index": 0,
+  "key": "end",
+  "value": "Apr 2026",
+  "quote": "Paper Reading Assistant (Retrieval-Augmented Q&A) Feb 2026 – Apr 2026",
+  "lang": "en",
+  "id": "en.project.0.end"
+ },
+ {
+  "section": "project",
+  "index": 0,
+  "key": "description",
+  "value": "- Built a question-answering assistant for graduate students reading research papers: PDFs are split by layout into body text, formulas and tables, chunked along section headings, and retrieved with hybrid vector and keyword search plus re-ranking; hit rate on a self-built 300-question test set rose from 71% to 89%.\n- Required the model to cite a source for every sentence, then had code check that each quoted snippet really appears in the paper; sentences without a verifiable source are greyed out, which sharply cut made-up experimental numbers in answers.\n- Wrote batch evaluation scripts comparing chunk sizes and prompt versions, with results written to a comparison table; packaged the service with Docker for one-command setup, and 15 labmates now use it for daily reading.",
+  "quote": "- Built a question-answering assistant for graduate students reading research papers: PDFs are split by layout into body text, formulas and tables, chunked along section headings, and retrieved with hybrid vector and keyword search plus re-ranking; hit rate on a self-built 300-question test set rose from 71% to 89%.\n- Required the model to cite a source for every sentence, then had code check that each quoted snippet really appears in the paper; sentences without a verifiable source are greyed out, which sharply cut made-up experimental numbers in answers.\n- Wrote batch evaluation scripts comparing chunk sizes and prompt versions, with results written to a comparison table; packaged the service with Docker for one-command setup, and 15 labmates now use it for daily reading.",
+  "lang": "en",
+  "id": "en.project.0.description"
+ },
+ {
+  "section": "project",
+  "index": 1,
+  "key": "name",
+  "value": "Rule-Breaking Listing Detection for a Campus Second-Hand Market",
+  "quote": "Rule-Breaking Listing Detection for a Campus Second-Hand Market Sep 2024 – Jan 2025",
+  "lang": "en",
+  "id": "en.project.1.name"
+ },
+ {
+  "section": "project",
+  "index": 1,
+  "key": "start",
+  "value": "Sep 2024",
+  "quote": "Rule-Breaking Listing Detection for a Campus Second-Hand Market Sep 2024 – Jan 2025",
+  "lang": "en",
+  "id": "en.project.1.start"
+ },
+ {
+  "section": "project",
+  "index": 1,
+  "key": "end",
+  "value": "Jan 2025",
+  "quote": "Rule-Breaking Listing Detection for a Campus Second-Hand Market Sep 2024 – Jan 2025",
+  "lang": "en",
+  "id": "en.project.1.end"
+ },
+ {
+  "section": "project",
+  "index": 1,
+  "key": "description",
+  "value": "- Worked with the platform's student moderators to define violation types such as paid homework, resold ID documents and fake low prices, wrote labeling guidelines, and organized three classmates to label 8,000 past listings with pairwise agreement checks.\n- Fine-tuned a Chinese RoBERTa multi-label classifier, handling scarce violation samples with oversampling and per-class thresholds; recall on high-risk classes reached 93% with false alarms kept under 5%.\n- Served the model through a Flask API connected to the mini-program's admin panel; moderator decisions flow back as new training samples for a monthly retrain, and over one semester it flagged more than 1,100 rule-breaking listings.",
+  "quote": "- Worked with the platform's student moderators to define violation types such as paid homework, resold ID documents and fake low prices, wrote labeling guidelines, and organized three classmates to label 8,000 past listings with pairwise agreement checks.\n- Fine-tuned a Chinese RoBERTa multi-label classifier, handling scarce violation samples with oversampling and per-class thresholds; recall on high-risk classes reached 93% with false alarms kept under 5%.\n- Served the model through a Flask API connected to the mini-program's admin panel; moderator decisions flow back as new training samples for a monthly retrain, and over one semester it flagged more than 1,100 rule-breaking listings.",
+  "lang": "en",
+  "id": "en.project.1.description"
+ },
+ {
+  "section": "project",
+  "index": 2,
+  "key": "name",
+  "value": "Lecture Video Search with Speech Recognition",
+  "quote": "Lecture Video Search with Speech Recognition Jun 2025 – Aug 2025",
+  "lang": "en",
+  "id": "en.project.2.name"
+ },
+ {
+  "section": "project",
+  "index": 2,
+  "key": "start",
+  "value": "Jun 2025",
+  "quote": "Lecture Video Search with Speech Recognition Jun 2025 – Aug 2025",
+  "lang": "en",
+  "id": "en.project.2.start"
+ },
+ {
+  "section": "project",
+  "index": 2,
+  "key": "end",
+  "value": "Aug 2025",
+  "quote": "Lecture Video Search with Speech Recognition Jun 2025 – Aug 2025",
+  "lang": "en",
+  "id": "en.project.2.end"
+ },
+ {
+  "section": "project",
+  "index": 2,
+  "key": "description",
+  "value": "- Transcribed about 120 hours of recorded course lectures with Whisper, cleaned the transcripts with a domain word list for course terms, and aligned each sentence to its timestamp so a search result jumps straight to the right moment in the video.\n- Indexed transcripts and slide text in Elasticsearch with a small Vue front end; students can search a concept and see every lecture and minute where it was explained, ranked by how much time was spent on it.\n- Measured transcription quality on a hand-checked sample, reducing the word error rate from 14% to 9% after adding the term list, and collected feedback from 40 student users to prioritize the next features.",
+  "quote": "- Transcribed about 120 hours of recorded course lectures with Whisper, cleaned the transcripts with a domain word list for course terms, and aligned each sentence to its timestamp so a search result jumps straight to the right moment in the video.\n- Indexed transcripts and slide text in Elasticsearch with a small Vue front end; students can search a concept and see every lecture and minute where it was explained, ranked by how much time was spent on it.\n- Measured transcription quality on a hand-checked sample, reducing the word error rate from 14% to 9% after adding the term list, and collected feedback from 40 student users to prioritize the next features.",
+  "lang": "en",
+  "id": "en.project.2.description"
+ },
+ {
+  "section": "skill",
+  "index": 0,
+  "key": "skills",
+  "value": "- LLM Applications & Engineering: Python, SQL, PyTorch, Transformers, LangChain; retrieval-augmented generation, prompt design and structured output, fine-tuning and evaluation; FastAPI, Flask, Docker, Git, GitHub Actions.\n- Data & Machine Learning: pandas, NumPy, scikit-learn, LightGBM; FAISS, Elasticsearch; Tableau; feature engineering, A/B test analysis.",
+  "quote": "- LLM Applications & Engineering: Python, SQL, PyTorch, Transformers, LangChain; retrieval-augmented generation, prompt design and structured output, fine-tuning and evaluation; FastAPI, Flask, Docker, Git, GitHub Actions.\n- Data & Machine Learning: pandas, NumPy, scikit-learn, LightGBM; FAISS, Elasticsearch; Tableau; feature engineering, A/B test analysis.",
+  "lang": "en",
+  "id": "en.skill.0.skills"
+ },
+ {
+  "section": "language",
+  "index": 0,
+  "key": "name",
+  "value": "English",
+  "quote": "Languages: English (IELTS 7.5)",
+  "lang": "en",
+  "id": "en.language.0.name"
+ },
+ {
+  "section": "language",
+  "index": 0,
+  "key": "score",
+  "value": "IELTS 7.5",
+  "quote": "Languages: English (IELTS 7.5)",
+  "lang": "en",
+  "id": "en.language.0.score"
+ },
+ {
+  "section": "language",
+  "index": 1,
+  "key": "name",
+  "value": "Japanese",
+  "quote": "Japanese (JLPT N3)",
+  "lang": "en",
+  "id": "en.language.1.name"
+ },
+ {
+  "section": "language",
+  "index": 1,
+  "key": "score",
+  "value": "JLPT N3",
+  "quote": "Japanese (JLPT N3)",
+  "lang": "en",
+  "id": "en.language.1.score"
+ }
+]

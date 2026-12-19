@@ -1,6 +1,8 @@
 // 生成截图用的虚构数据（备份文件格式），给 scripts/shot-extension.mjs 灌进插件。
 // 不要直接跑，shot-extension.mjs 没收到 --seed 时会自动跑它。不调用模型。
 // 人物是 tests/fixtures/personas/pivot（虚构）；岗位描述轮着用 tests/fixtures/jds。SEED_BIG=1 时生成 200 个岗位、10 份简历文件。
+// SEED_PERSONA=demo 换成录演示视频用的虚构人物顾清越（personas/demo.ts，简历篇幅照真简历），连同两份简历 PDF 一起放进备份：npm run demo
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
@@ -8,7 +10,11 @@ import { emptyTodos, jobTodo, makeBackup, MATCH_DIMENSIONS, parseBackup, sourceI
 import { localDay } from '../../src/radar';
 import { matchFixture } from '../../tests/fixtures/match';
 import { jdSource, loadJds } from '../../tests/fixtures/load';
+import { demo, DEMO_FILES } from '../../tests/fixtures/personas/demo';
 import { pivot } from '../../tests/fixtures/personas/pivot';
+
+const forDemo = process.env.SEED_PERSONA === 'demo';
+const person = forDemo ? demo : pivot;
 
 const out = resolve(process.env.SEED_OUT ?? 'private/shot/seed.backup.json');
 
@@ -38,7 +44,7 @@ const PLAN: Plan[] = [
   { company: '望舒医疗', role: '医学影像算法工程师', group: 'ended', endReason: 'offer', days: 3, score: 62 },
 ];
 /** 匹配分析照真实长度写：每段只有一两句时，看不出排版有没有问题 */
-const analysis = (score: number) => score >= 70 ? {
+const analysis = (score: number) => forDemo ? demoAnalysis(score) : score >= 70 ? {
   overview: '整体方向很接近，问答系统项目能直接对应岗位的主要职责，学历和专业也符合要求。主要不足在大规模训练和线上性能，这两项在面试里很可能被问到。作为应届生，现有经历足以支撑一次认真的申请。',
   strengths: ['做过校园问答系统，从整理语料、微调模型到上线都参与过，和岗位的主要工作接近。', '熟悉 PyTorch 和常用微调方法，岗位列出的核心工具大多用过。', '硕士论文研究长文本摘要，专业方向符合自然语言处理的要求。'],
   gaps: ['没有多机多卡训练的经历，岗位把这一项写成了优先条件。', '项目用户量较小，缺少处理高并发请求的例子。', '没有发表过论文，和同类候选人相比少一项证明。'],
@@ -47,6 +53,18 @@ const analysis = (score: number) => score >= 70 ? {
   overview: '学历符合要求，编程基础也够用，但过往项目和这个岗位的日常工作重合不多。岗位更看重有行业背景的人，目前只有课程作业能沾上边，面试时需要花力气说明为什么能胜任。',
   strengths: ['Python 和常用机器学习工具用得熟，能较快上手基础工作。', '有完整的数据清洗和模型评测经验，可以迁移到这个岗位。'],
   gaps: ['没有做过同类型的项目，岗位写明需要相关实习经历。', '对所在行业的业务和常用指标了解较少。', '岗位要求的部署工具只在课程里接触过。'],
+  advice: '可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。',
+};
+/** 演示人物的匹配分析：照顾清越的简历写 */
+const demoAnalysis = (score: number) => score >= 70 ? {
+  overview: '方向很接近：论文阅读助手做过完整的检索增强问答，物流实习里也把大模型用进了真实业务，学历和专业都符合要求。主要不足是没有做过大规模模型训练，线上服务的并发经验也偏少。',
+  strengths: ['论文阅读助手从文档解析、混合检索到引用核对都是自己做的，并用 300 道测试题量过效果，和岗位的主要工作对得上。', '物流实习里用大模型补全地址并逐条校验，准确率从 88% 提到 96%，有把模型放进真实业务的经验。', '人工智能硕士在读，深度学习、自然语言处理、信息检索都系统学过。'],
+  gaps: ['没有多机多卡训练的经历，岗位把这一项写成了优先条件。', '项目用户量较小，缺少处理高并发请求的例子。', '没有发表过论文。'],
+  advice: '建议投递。简历里把论文阅读助手放在项目经历第一位，写清楚评测方法和命中率的提升；面试前补一遍分布式训练和推理加速的基础。',
+} : {
+  overview: '学历和编程基础符合要求，但过往项目以文本和检索为主，和这个岗位的日常工作重合不多，面试时需要说明为什么能胜任。',
+  strengths: ['Python 和 PyTorch 用得熟，能较快上手基础工作。', '有完整的数据标注、模型训练和评测经验，可以迁移到这个岗位。'],
+  gaps: ['没有做过同类型的项目，岗位写明需要相关经历。', '对所在行业的业务和常用指标了解较少。'],
   advice: '可以投，但不用排在前面。先补一个和岗位方向一致的小项目，再改简历会更有说服力。',
 };
 /** 今日待办：加三个不同进度的岗位，再写一句话 */
@@ -79,8 +97,8 @@ function radarSeed(): RadarData {
 }
 /** 拿虚构简历里的前几行当原句 */
 const seedChanges = (): TailoringResult => ({
-  lang: 'zh', resumeImportedAt: pivot.resumes.zh!.importedAt, createdAt: ago(1), perChange: true,
-  changes: pivot.resumes.zh!.text.split('\n').map(line => line.trim()).filter(line => line.length > 20).slice(0, 3).map((before, i) => ({
+  lang: 'zh', resumeImportedAt: person.resumes.zh!.importedAt, createdAt: ago(1), perChange: true,
+  changes: person.resumes.zh!.text.split('\n').map(line => line.trim()).filter(line => line.length > 20 && (!forDemo || line.startsWith('- '))).slice(0, 3).map(line => forDemo ? line.slice(2) : line).map((before, i) => ({
     id: `seed-change-${i}`, before, reason: '岗位描述提到这一项，改后把做法写在前面。', after: { id: `tailor:seed-change-${i}`, text: before, kind: 'fact', citations: [{ sourceId: sourceId.resume('zh'), quote: before }], placeholder: null },
   })),
 });
@@ -111,7 +129,8 @@ it('生成截图用的虚构数据', async () => {
       ...(big && i < 10 ? { resumeFile: { id: `seed-file-${i}`, name: `Resume_${i}.pdf`, type: 'application/pdf' as const } } : {}),
     };
   });
-  const backup = makeBackup({ profile: pivot, packs: jobs, settings: { apiKey: null }, radar: radarSeed(), todos: seedTodos(jobs), ...(big ? { files } : {}) });
+  if (forDemo) for (const lang of ['zh', 'en'] as const) files[DEMO_FILES[lang].id] = readFileSync(`tests/fixtures/resumes/demo.${lang}.pdf`).toString('base64');
+  const backup = makeBackup({ profile: person, packs: jobs, settings: { apiKey: null }, radar: radarSeed(), todos: seedTodos(jobs), ...(big || forDemo ? { files } : {}) });
   const parsed = parseBackup(JSON.stringify(backup));
   expect(parsed.ok ? '' : parsed.error).toBe('');
 

@@ -40,6 +40,7 @@
 - **改了简历 PDF 的版式、字体、编译器**：真插件里断网生成，读回来核对、计时、量安装包。`npm run try-pdf`。
 - **改了识别或简历模板，想看对真实简历的效果**：拿公开简历走一遍识别和导出，原件和导出的并排看。每份 PDF 放一个文件夹（`in.pdf`），`LIVE=1 DIR=<文件夹> npx vitest run tests/acceptance/public-resumes-live.test.ts`，每份调 2 次模型（对照页面整理、识别），结果缓存在 `raw-tidy.json`、`fields.json`；页面用 `pdftoppm` 画（`brew install poppler`）。
 - **简历读出来不对**：先在真文件上看读取结果和每块字的位置，再改代码、做虚构测试简历。`npm run read-resume -- <文件>`。
+- **录演示视频**：用虚构人物顾清越的数据，不露真资料。`npm run demo` 生成备份，新建一个 Chrome 用户加载插件后在「设置 → 备份」导入。人物说明见 `tests/fixtures/README.md`。
 - **提交被隐私检查拦下**：看拦的原因。`scripts/privacy-check.py`。
 
 ## 产品红线

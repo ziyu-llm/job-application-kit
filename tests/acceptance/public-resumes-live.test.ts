@@ -1,7 +1,7 @@
 // @vitest-environment node
 // 拿网上公开的简历走一遍：读 PDF → 对照页面整理（真调模型，每份 1 次，页面用 pdftoppm 画）→ 识别（真调模型，每份 1 次）→ 照原文的段和行拼成简历（resumeOf）→ 排 PDF，看导出的和原件差多少。
 // 每份一个文件夹，里面放 in.pdf，文件夹名带 .zh / .en 以外的都按 lang 文件判断（没有就看文字里有没有中文）。
-// 整理时模型回的原话存成 raw-tidy.json、识别结果存成 fields.json（模型原样返回的存成 raw.json，查哪一格被核对拦下），再跑一次不再调模型（删掉它才重新识别）。会花钱，默认跳过：
+// 整理时模型回的原话存成 raw-tidy.json、识别结果存成 fields.json、整理好的简历（带加粗、靠右）存成 resume.json（模型原样返回的存成 raw.json，查哪一格被核对拦下），再跑一次不再调模型（删掉它才重新识别）。会花钱，默认跳过：
 //   LIVE=1 DIR=private/public-resumes npx vitest run tests/acceptance/public-resumes-live.test.ts
 // 只看整理这一步（不识别、不排版）加 ONLY=tidy。
 // 公开简历和导出的结果只放在 private/（不提交）。
@@ -75,6 +75,7 @@ describe.skipIf(process.env.LIVE !== '1')('公开简历：识别后导出', () =
       writeFileSync(saved, JSON.stringify(fields, null, 1));
       const missed = unrecognizedLines(resume.text, fields);
       const profile: Profile = { resumes: { [lang]: { ...resume, unrecognized: missed } }, fields, thoughts: [], deepNotes: [] };
+      writeFileSync(join(here, 'resume.json'), JSON.stringify(profile.resumes[lang], null, 1));
       const composed = resumeOf(profile, lang);
       writeFileSync(join(here, 'out.pdf'), typeset(typstDoc(composed)));
       writeFileSync(join(here, 'report.txt'), [`【导入时的提示】\n${resume.warnings.join('\n')}`, `【读到的原文】\n${resume.text}`, `【识别出的字段】\n${fields.map((f) => `${f.id} = ${f.value.replace(/\n/g, ' ⏎ ')}`).join('\n')}`, `【没认出来的行】\n${missed.join('\n')}`, `【拼成的简历】\n${composedText(composed)}`, `【原文里有、简历上没印出来的字】\n${missing(resume.text, composedText(composed)).join(' ')}`].join('\n\n'));

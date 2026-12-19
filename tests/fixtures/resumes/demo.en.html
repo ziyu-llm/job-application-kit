@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>demo.en</title><style>
+@page{size:A4;margin:12mm 15mm}body{font-family:'Times New Roman';font-size:10pt;line-height:1.25;margin:0}
+h1{font-size:18pt;margin:0;text-align:center}.contact{text-align:center;margin:2px 0 4px}
+h2{font-size:11.5pt;margin:6px 0 3px;border-bottom:1px solid #000;text-transform:uppercase}
+p{margin:0;text-align:justify}.row{display:flex;justify-content:space-between}
+.li{padding-left:1.2em;text-indent:-1.2em}
+</style>
+<h1>Qingyue GU</h1>
+<p class="contact">Tel.: +86 139-0000-6375 | Email: qingyue.gu@example.com | Nanjing, China</p>
+<h2>Education</h2>
+<p class="row"><b>Canglan University</b><b>Nanjing, China</b></p>
+<p class="row"><span>M.Eng. in Artificial Intelligence, GPA: 3.82/4.0</span><span>Sep 2025 – Jun 2027</span></p>
+<p>Courses: Deep Learning, Natural Language Processing, Information Retrieval, Reinforcement Learning, Distributed Systems, Optimization</p>
+<p class="row"><b>Dongyu University of Foreign Studies</b><b>Ningbo, China</b></p>
+<p class="row"><span>B.Mgt. in Information Management and Information Systems, GPA: 3.79/4.0</span><span>Sep 2021 – Jun 2025</span></p>
+<p>Courses: Database Principles, Management Information Systems, Operations Research, Discrete Mathematics, Java Programming</p>
+<h2>Professional Experience</h2>
+<p class="row"><b>Qi'an Logistics Technology | Algorithm Intern</b><span>May 2026 – Oct 2026</span></p>
+<p class="li">•&nbsp; Designed a two-stage parser for messy, hand-typed shipping addresses: rules split the obvious parts first, then an LLM fills in province, city and district, with every result checked against an official administrative-division table; structured-address accuracy rose from 88% to 96% across roughly 400,000 waybills a day.</p>
+<p class="li">•&nbsp; Built per-route delivery-time models with LightGBM on six months of route, weather and depot-load data, adding features such as holidays and the number of cross-province transfers; mean absolute error fell 19% versus the rule-of-thumb estimates customer service had used before.</p>
+<p class="li">•&nbsp; Set up an offline evaluation set and a daily regression script that tracks error by route and weather bucket and alerts the owner in the team chat when a bucket drifts past its threshold; within two months it caught three data shifts caused by depot changes before customers noticed.</p>
+<p class="li">•&nbsp; Wrote the hand-over notes and a short runbook for both models so the next intern could retrain them, and presented the address-parsing results at the department's monthly tech sharing session.</p>
+<h2>Project Experience</h2>
+<p class="row"><b>Paper Reading Assistant (Retrieval-Augmented Q&amp;A)</b><span>Feb 2026 – Apr 2026</span></p>
+<p class="li">•&nbsp; Built a question-answering assistant for graduate students reading research papers: PDFs are split by layout into body text, formulas and tables, chunked along section headings, and retrieved with hybrid vector and keyword search plus re-ranking; hit rate on a self-built 300-question test set rose from 71% to 89%.</p>
+<p class="li">•&nbsp; Required the model to cite a source for every sentence, then had code check that each quoted snippet really appears in the paper; sentences without a verifiable source are greyed out, which sharply cut made-up experimental numbers in answers.</p>
+<p class="li">•&nbsp; Wrote batch evaluation scripts comparing chunk sizes and prompt versions, with results written to a comparison table; packaged the service with Docker for one-command setup, and 15 labmates now use it for daily reading.</p>
+<p class="row"><b>Rule-Breaking Listing Detection for a Campus Second-Hand Market</b><span>Sep 2024 – Jan 2025</span></p>
+<p class="li">•&nbsp; Worked with the platform's student moderators to define violation types such as paid homework, resold ID documents and fake low prices, wrote labeling guidelines, and organized three classmates to label 8,000 past listings with pairwise agreement checks.</p>
+<p class="li">•&nbsp; Fine-tuned a Chinese RoBERTa multi-label classifier, handling scarce violation samples with oversampling and per-class thresholds; recall on high-risk classes reached 93% with false alarms kept under 5%.</p>
+<p class="li">•&nbsp; Served the model through a Flask API connected to the mini-program's admin panel; moderator decisions flow back as new training samples for a monthly retrain, and over one semester it flagged more than 1,100 rule-breaking listings.</p>
+<p class="row"><b>Lecture Video Search with Speech Recognition</b><span>Jun 2025 – Aug 2025</span></p>
+<p class="li">•&nbsp; Transcribed about 120 hours of recorded course lectures with Whisper, cleaned the transcripts with a domain word list for course terms, and aligned each sentence to its timestamp so a search result jumps straight to the right moment in the video.</p>
+<p class="li">•&nbsp; Indexed transcripts and slide text in Elasticsearch with a small Vue front end; students can search a concept and see every lecture and minute where it was explained, ranked by how much time was spent on it.</p>
+<p class="li">•&nbsp; Measured transcription quality on a hand-checked sample, reducing the word error rate from 14% to 9% after adding the term list, and collected feedback from 40 student users to prioritize the next features.</p>
+<h2>Skills</h2>
+<p class="li">•&nbsp; <b>LLM Applications &amp; Engineering:</b> Python, SQL, PyTorch, Transformers, LangChain; retrieval-augmented generation, prompt design and structured output, fine-tuning and evaluation; FastAPI, Flask, Docker, Git, GitHub Actions.</p>
+<p class="li">•&nbsp; <b>Data &amp; Machine Learning:</b> pandas, NumPy, scikit-learn, LightGBM; FAISS, Elasticsearch; Tableau; feature engineering, A/B test analysis. Languages: English (IELTS 7.5), Japanese (JLPT N3).</p>
