@@ -4,7 +4,6 @@
 |---|---|
 | `personas/{algo,eng,data}.ts` | 3 份虚构应届生资料（偏算法 / 工程 / 数据）：中英文简历原文、确认过的字段、想法、中文深度履历。人名、学校、公司都是编的 |
 | `personas/pivot.ts` | 第 4 份虚构应届生资料（2026-12-10 任务单 11 加）：数据科学硕士转做 AI，投外企在华的全职岗。中英文简历、字段、想法、中文深度履历（三种「我做的 / 我参与的 / 团队做的」都有）、17 项网申常用资料全填。每一句从头写，人名、学校、公司都是编的。**演示数据（`npm run shot` 灌进插件的数据，见 `scripts/shot/make-seed.ts`）用的就是它**。`pivot.test.ts` 检查资料齐全、字段引用逐字在简历里、和另外 3 个人物不撞 |
-| `personas/demo.ts`、`personas/demo/*.json`、`resumes/demo.{zh,en}.{html,pdf}` | 录演示视频用的虚构人物顾清越（2026-12-18 加）：简历篇幅和结构照产品负责人真简历的样子（中文一页满，英文导出两页），每一句从头写。PDF 用同名 `.html` 在 Chrome 里打印；`demo/*.json` 是拿这两份 PDF 真走插件识别存下的整理结果和条目，改了简历要删掉 `private/demo/recog/<语言>/` 里的旧结果重新识别。`npm run demo` 生成可在「设置 → 备份」导入的演示备份（`private/demo/demo.backup.json`，带两份 PDF）。`demo.test.ts` 检查每行都认出来、字段出处、篇幅和不撞名 |
 | `layout-zh.ts`、`layout-en.ts`、`layout-draft.ts` | 虚构的照原文排的简历（任务单 19、20）：技能和语言写在一起、获奖写在教育背景下、项目标题行带技术栈、有没识别进条目的行；`layout-draft.ts` 是以前按类别拼的旧草稿。人名、学校、公司都是编的 |
 | `match.ts` | 一份虚构的匹配度（`matchFixture`），可以覆盖其中几项。给主页面、浮窗、后台生成匹配度的测试和截图用的演示数据（`scripts/shot/make-seed.ts`）用（2026-12-17 从侧边栏的文件夹挪来） |
 | `resumes/*.docx`、`resumes/*.pdf` | 同一份简历原文生成的 Word 和 PDF，给 engine 测试「读 Word / PDF」用。原文以 `personas/*.ts` 为准 |

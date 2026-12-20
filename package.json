@@ -14,7 +14,6 @@
     "check": "npm run compile && npm test && npm run build",
     "read-resume": "node scripts/read-resume.mjs",
     "shot": "node scripts/shot-extension.mjs",
-    "demo": "SEED_PERSONA=demo SEED_OUT=private/demo/demo.backup.json vitest run --config scripts/shot/vitest.config.ts --reporter=dot --disableConsoleIntercept",
     "try-fill": "node scripts/try-fill.mjs",
     "try-job": "node scripts/try-job.mjs",
     "try-overlay": "node scripts/try-overlay.mjs",
