@@ -1,10 +1,10 @@
 // 读 PDF 第三轮（2026-11-23 产品负责人：「前面的 bullet point 还是没有拆解到正常状态，每一段、每个句子都是断开的」）。
-// 这次在她本机用真简历量了每一行的位置，前两轮照截图猜的排版是错的。真排版（Word 导出的 PDF）是：
+// 前两轮照截图猜的排版是错的。Word 导出的 PDF 实际是：
 //   - 圆点是单独的一小块字，贴着左边距（x=36）；正文从 x≈56 开始，折行后的续行也从 x≈56 开始（悬挂缩进，约 2 个字宽）。
 //     现在续行最多只认 1.75 个字的缩进，所以每一条 bullet 都断成两三行。
 //   - 中文版的圆点是小一号的「•」；英文版的圆点用符号字体，读出来是 U+009F 这种不认识的字符，现在原样留在了行首。
-// 下面每一块字的位置（x、右端、基线 y、字号、hasEOL）都照真 PDF 的数字填，文字是虚构的林晓。
-// 真 PDF 里：折行的那一行最后一块 hasEOL=true；一段的最后一行 hasEOL=false，下一段开头先来一块空字符串、hasEOL=true。
+// 下面每一块字的位置（x、右端、基线 y、字号、hasEOL）都按 Word 导出的 PDF 填，文字是虚构的林晓。
+// Word 导出的 PDF 里：折行的那一行最后一块 hasEOL=true；一段的最后一行 hasEOL=false，下一段开头先来一块空字符串、hasEOL=true。
 import { describe, expect, it } from 'vitest';
 import { reflowPdfPage } from '../../src/engine/pdf-reflow';
 
@@ -21,7 +21,7 @@ class Page {
     }
     return this;
   }
-  /** 新的一段开头，真 PDF 会先出一块空字符串 */
+  /** 新的一段开头，Word 导出的 PDF 会先出一块空字符串 */
   gap(y: number, size = this.size) {
     return this.row(y, ['', 36, 36, { size, eol: true }]);
   }
@@ -29,12 +29,12 @@ class Page {
 
 const lines = (text: string) => text.split('\n').filter((line) => line.trim());
 
-describe('圆点贴左边、正文悬挂缩进 2 个字的 bullet，折行要接上（中文，位置照真 PDF）', () => {
+describe('圆点贴左边、正文悬挂缩进 2 个字的 bullet，折行要接上（中文，位置照 Word 导出的 PDF）', () => {
   const dot = (page: Page, y: number, ...rows: [string, number][]) => {
     page.gap(y, 7.4).row(y, ['•', 36, 39.4, { size: 7.4 }], [' ', 39.4, 41.6, { size: 7.4 }]);
     rows.forEach(([str, right], index) => {
       const last = index === rows.length - 1;
-      // 第一行字号 9.9、基线比圆点高 0.2；续行字号 10.1（真 PDF 就是这样差一点）
+      // 第一行字号 9.9、基线比圆点高 0.2；续行字号 10.1（Word 导出的 PDF 就是这样差一点）
       page.row(y + 0.2 - index * 15.3, [str, 55.9, right, { size: index ? 10.1 : 9.9, eol: !last }]);
     });
   };
@@ -120,7 +120,7 @@ describe('圆点贴左边、正文悬挂缩进 2 个字的 bullet，折行要接
   });
 });
 
-describe('英文版：圆点是符号字体，读出来是 U+009F；正文悬挂缩进（位置照真 PDF）', () => {
+describe('英文版：圆点是符号字体，读出来是 U+009F；正文悬挂缩进（位置照 Word 导出的 PDF）', () => {
   const build = (glyph: string) => {
     const page = new Page(10.6);
     const dot = (y: number, ...rows: [string, number][]) => {
@@ -151,7 +151,7 @@ describe('英文版：圆点是符号字体，读出来是 U+009F；正文悬挂
     return lines(reflowPdfPage(page.items, { left: 0, right: 595.2 }));
   };
 
-  // U+009F 是她真简历里的；后面几个是别的 Word / 模板常用的圆点，读法应该是同一条规则，不是只认这一个字符
+  // U+009F 是 Word 符号字体圆点读出来的；后面几个是别的模板常用的圆点，读法应该是同一条规则，不是只认这一个字符
   for (const glyph of ['\u009f', '', '➢', '○', '–']) {
     it(`圆点读出来是 U+${glyph.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}：统一成「- 」，三行的 bullet 接成一行`, () => {
       const got = build(glyph);
@@ -174,7 +174,7 @@ describe('英文版：圆点是符号字体，读出来是 U+009F；正文悬挂
   }
 });
 
-// 第三轮复验（2026-11-23）：真 PDF 里有一条 bullet 的第一行恰好以「；」结尾并写到右边界，续行没接上。
+// 第三轮复验（2026-11-23）：有一条 bullet 的第一行恰好以「；」结尾并写到右边界，续行没接上。
 // 悬挂缩进本身就说明了归属：续行从圆点后面正文的位置开始、自己没有圆点，就一定还是这一条，
 // 不管上一行是不是以「；」「。」结尾。顶格的普通段落没有这个信号，照旧遇到句末标点就不接。
 describe('悬挂缩进的 bullet：某一行恰好以「；」「。」结尾并写满，续行也要接上', () => {
@@ -210,7 +210,7 @@ describe('悬挂缩进的 bullet：某一行恰好以「；」「。」结尾并
   });
 });
 
-// 2026-12-17 产品负责人的英文简历：行尾是「minute-」、下一行接「level」，接起来成了「minute- level」。
+// 2026-12-17：英文简历里，行尾是「minute-」、下一行接「level」，接起来成了「minute- level」。
 // 行尾的连字符是词的一部分（复合词折在连字符后面），接的时候不加空格；行尾是「client-」、下一行是「and …」这种省略式写法才留空格。
 describe('英文 bullet 折在连字符后面，接起来不多出空格', () => {
   const page = new Page(10.5);

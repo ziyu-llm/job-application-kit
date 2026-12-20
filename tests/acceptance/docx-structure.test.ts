@@ -1,7 +1,7 @@
 // 读 Word 要留住结构（2026-11-23 产品负责人：「项目概览和技术栈不能和后面的 bullet points 混在一起……原始简历里项目概览和技术栈都不是放在 bullet points 里的」）。
 // 现在读 Word 只取纯文字：列表的圆点丢了（bullet 和普通段落分不出来）、软回车丢了（「投资学荣誉奖项」连成一行）、每段之间多一个空行、日期前一长串空格。
 // 要求读出来的格式和读 PDF 一样：一段一行；列表项行首是「- 」；软回车另起一行；行内连续空白（含 Tab）压成一个空格、行首行尾空白去掉；没有空行。
-// 测试简历 resumes/list.{zh,en}.docx 是虚构的，用同目录 make-list-docx.py 生成，结构照她真简历的 Word。
+// 测试简历 resumes/list.{zh,en}.docx 是虚构的，用同目录 make-list-docx.py 生成，结构按 Word 简历里常见的写法。
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { createEngine } from '../../src/engine';
@@ -85,7 +85,7 @@ describe('读 Word：列表项带「- 」，普通段落不带，软回车另起
   });
 
   // mammoth 的「Unrecognised paragraph style」「An unrecognised element was ignored」是英文的样式提示，
-  // 用户看不懂也用不上（真简历导入后「导入记录」里会出现 3 条），不要放进 warnings。
+  // 用户看不懂也用不上（导入后会出现在「导入记录」里），不要放进 warnings。
   it('Word 自定义样式的英文提示不进 warnings', async () => {
     expect((await extract('list.zh.docx')).warnings).toEqual([]);
   });

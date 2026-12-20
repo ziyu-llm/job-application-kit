@@ -7,10 +7,10 @@
 | `layout-zh.ts`、`layout-en.ts`、`layout-draft.ts` | 虚构的照原文排的简历（任务单 19、20）：技能和语言写在一起、获奖写在教育背景下、项目标题行带技术栈、有没识别进条目的行；`layout-draft.ts` 是以前按类别拼的旧草稿。人名、学校、公司都是编的 |
 | `match.ts` | 一份虚构的匹配度（`matchFixture`），可以覆盖其中几项。给主页面、浮窗、后台生成匹配度的测试和截图用的演示数据（`scripts/shot/make-seed.ts`）用（2026-12-17 从侧边栏的文件夹挪来） |
 | `resumes/*.docx`、`resumes/*.pdf` | 同一份简历原文生成的 Word 和 PDF，给 engine 测试「读 Word / PDF」用。原文以 `personas/*.ts` 为准 |
-| `resumes/wrap.{zh,en}.pdf` | 会折行的虚构简历（林晓），用同名 `.html` 在 Chrome 里打印成 PDF：两端对齐的长句折行、一行被拉宽、日期靠右、画出来的圆点和打出来的「•」。给 `tests/acceptance/pdf-reflow.test.ts` 用（2026-11-23 加，真简历读出来句子断开） |
-| `resumes/dash.{zh,en}.pdf` | 照产品负责人插件截图猜的排版做的虚构简历（后来量了真 PDF，真排版不是这样，见下一行；这几份留着防退步）（内容全是编的）：手打「- 」续行顶格、「学校 \| 专业 \| 学历 日期」一行、一行「相关课程：」恰好写满、下一行「荣誉奖项：」。2026-11-23 第二轮加。`dash-asym{1,2}.zh.pdf` 是同一份改了左右页边距（20/15mm、15/22mm） |
+| `resumes/wrap.{zh,en}.pdf` | 会折行的虚构简历（林晓），用同名 `.html` 在 Chrome 里打印成 PDF：两端对齐的长句折行、一行被拉宽、日期靠右、画出来的圆点和打出来的「•」。给 `tests/acceptance/pdf-reflow.test.ts` 用（2026-11-23 加，防止折行的句子读出来断开） |
+| `resumes/dash.{zh,en}.pdf` | 手打项目符号的虚构简历（内容全是编的）：手打「- 」续行顶格、「学校 \| 专业 \| 学历 日期」一行、一行「相关课程：」恰好写满、下一行「荣誉奖项：」。2026-11-23 第二轮加。`dash-asym{1,2}.zh.pdf` 是同一份改了左右页边距（20/15mm、15/22mm） |
 | `resumes/marks.en.pdf` | 插件自己的简历模板排的虚构英文简历（Mira Castell，内容和 `tests/contracts/resume-marks.test.ts` 一样，每句新写）：学校和地点一行、学位带绩点和时间一行，地点、时间靠右，学校名和小标题加粗。给 `npm run try-profile` 在真插件里核对读 PDF 时记下的位置和加粗（任务单 21，2026-12-17 加） |
-| `resumes/list.{zh,en}.docx` | 结构照产品负责人真简历的 Word 做的虚构简历（林晓）：bullet 是 Word 的项目符号列表、「项目概览」「技术栈」是普通段落、「相关课程」和「荣誉奖项」之间是软回车、日期前是一长串空格或 Tab、技能在表格里。用同目录 `make-list-docx.py` 生成。给 `tests/acceptance/docx-structure.test.ts` 用（2026-11-23 第三轮加）。真 PDF 的排版（圆点贴左、正文悬挂缩进 2 个字、英文圆点读出来是 U+009F）没法用 Chrome 打印出来，直接把量到的位置写在 `tests/acceptance/pdf-hanging.test.ts` 里 |
+| `resumes/list.{zh,en}.docx` | 按 Word 简历常见结构做的虚构简历（林晓）：bullet 是 Word 的项目符号列表、「项目概览」「技术栈」是普通段落、「相关课程」和「荣誉奖项」之间是软回车、日期前是一长串空格或 Tab、技能在表格里。用同目录 `make-list-docx.py` 生成。给 `tests/acceptance/docx-structure.test.ts` 用（2026-11-23 第三轮加）。Word 导出的 PDF 的排版（圆点贴左、正文悬挂缩进 2 个字、英文圆点读出来是 U+009F）没法用 Chrome 打印出来，直接把量到的位置写在 `tests/acceptance/pdf-hanging.test.ts` 里 |
 | `resumes/expected/*.docx.txt` | 原来 6 份 Word 测试简历应该读出来的样子：字和原来一样，去掉空行和多余空白 |
 | `resumes/expected/*.pdf.txt` | 6 份不折行的 PDF 在 2026-11-23 改读法之前读出来的文字，用来确认改读法后它们一字不变 |
 | `resumes/scanned-like.pdf` | 一页几乎没有文字的 PDF，模拟扫描件，应该报错 |
@@ -23,8 +23,7 @@
 | `load.ts` | 读取以上数据的辅助函数 |
 
 **这里的简历全部是虚构的，也可以直接在插件里导入，用来手动试**（读 PDF / Word、拆字段、改简历、填网申）。
-`wrap`、`dash`、`list` 这几份的排版是照真实简历量的，但文字是重新编的（2026-12-03 重写过一次：之前只换了人名、学校、公司，经历句子还是真简历的原句）。
-**照真实资料做虚构数据时，每一句都要重新写**；提交前 `scripts/privacy-check.py` 会拿本机真简历逐字对照，连续 20 个汉字或 40 个英文字符相同就拦下。
+**做虚构数据时，每一句都要从头写**，只换人名、学校、公司不算虚构；提交前 `scripts/privacy-check.py` 会拿本机真简历逐字对照，连续 20 个汉字或 40 个英文字符相同就拦下。
 
 **PDF 抽出来的文字和原文不会一字不差**（换行、空格会变）。engine 的测试只需检查关键内容都在，例如姓名、学校、每段经历的标题。
 例外：`wrap.*.pdf` 要求每条经历读出来是完整的一行（见 pdf-reflow.test.ts）。

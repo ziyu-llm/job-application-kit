@@ -77,9 +77,9 @@ describe('PDF 折行的句子接回去', () => {
   });
 });
 
-// 2026-11-23 第二轮：产品负责人的真简历导入后，「- 」开头、续行顶格的经历还是断的；
+// 2026-11-23 第二轮：「- 」开头、续行顶格的经历还是断的；
 // 「相关课程：……投资学」恰好写到右边，下一行「荣誉奖项：……」被接了上去。
-// resumes/dash.{zh,en}.pdf 照她的排版做（内容虚构）：手打「- 」不缩进、「学校 | 专业 | 学历 日期」一行、「标签：内容」的行。
+// resumes/dash.{zh,en}.pdf 是虚构的，排版特点：手打「- 」不缩进、「学校 | 专业 | 学历 日期」一行、「标签：内容」的行。
 const dash = {
   zh: {
     sentences: [
@@ -110,7 +110,7 @@ const dash = {
   },
 };
 
-describe('照产品负责人真简历排版做的 dash.*.pdf：手打「- 」续行顶格也要接上，「标签：」开头的新行不能被接走', () => {
+describe('dash.*.pdf：手打「- 」续行顶格也要接上，「标签：」开头的新行不能被接走', () => {
   for (const [lang, want] of Object.entries(dash)) {
     it(`dash.${lang}.pdf：每条是完整的一行`, async () => {
       const got = lines(await read(`dash.${lang}.pdf`));
