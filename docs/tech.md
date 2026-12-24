@@ -177,6 +177,23 @@ interface CompanyPack {
 
 ## 7. 开发环境
 
+**改了什么，跑哪条**（`npm run check` 每次都跑）：
+
+| 改了 | 跑 |
+|---|---|
+| 界面 | `npm run shot` 截图 |
+| 浮窗 | `npm run try-overlay` |
+| 取岗位描述 | `npm run try-job -- <网址>`，全文要人看过才算数 |
+| 自动填写 | `npm run try-fill -- <网址>` |
+| 我的资料 | `npm run try-profile` |
+| 改简历 | `npm run try-tailor` |
+| 定稿怎么用到填网申 | `npm run try-final`；真实网申表用 `npm run try-fill -- --final <网址>` |
+| 存储格式、manifest、权限 | `npm run try-upgrade` |
+| 简历 PDF 的版式、字体、编译器 | `npm run try-pdf` |
+| 简历识别或模板 | 公开简历对比（见下面） |
+| 主流程，或不确定影响到哪 | `npm run try-flow` |
+| README 配图 | `node scripts/readme-art.mjs`，中英文一起重画，用法在脚本开头 |
+
 **常用命令**：
 
 | 命令 | 做什么 |
@@ -191,9 +208,11 @@ interface CompanyPack {
 | `npm run try-upgrade` | 从 v0.2 覆盖升级：装 `.output/job-application-kit-0.2.0-chrome`、灌虚构数据，原地换成新版（和点 ↻ 一样），核对数据没变、权限、点图标开浮窗。要关掉沙箱 |
 | `npm run try-job -- <网址>` | 在真实岗位页上点「收进我的投递」，看取得全不全、混没混别的岗位。不填 key，不登录，全文存 `private/try-job/` |
 | `npm run try-fill -- --again <网址>` | 在真实网申表上用真插件和虚构资料试「自动填写这一页」，打出每格填了什么。提交类请求一律拦下，上传简历也拦，往云存储传的在本机假装成功。加 `--pick`：本机先不放简历文件，在卡片上现选一份。加 `--final`：每个网址带一份改过的定稿，看是不是照定稿填 |
-| `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/` |
+| `npm run read-resume -- <文件>` | 用插件的读取代码读一份简历，打出每一行；PDF 另存每块字的位置。默认存到 `private/read-resume/`。简历读出来不对时，先用它看真文件，再改代码、做虚构测试简历 |
 
-`npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面两个脚本的输出。
+**公开简历对比**：拿公开简历走一遍识别和导出，原件和导出的并排看。每份 PDF 放一个文件夹（`in.pdf`），跑 `LIVE=1 DIR=<文件夹> npx vitest run tests/acceptance/public-resumes-live.test.ts`。每份调 2 次模型（对照页面整理、识别），结果缓存在同一文件夹的 `raw-tidy.json`、`fields.json`。页面用 `pdftoppm` 画（`brew install poppler`）。
+
+`npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面这些脚本的输出。隐私检查拿本机真简历和私人关键词逐字对照，命中就拦下；拦的原因和用法见 `scripts/privacy-check.py` 开头。
 
 **踩过的坑**：
 - **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/intoai.css` 给 body 写了字号和字体，盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
