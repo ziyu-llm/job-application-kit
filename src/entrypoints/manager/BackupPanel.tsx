@@ -66,6 +66,7 @@ export function BackupPanel({ blocked, onRestore, notify }: { /** 正在识别�
       <dl><dt>备份内容</dt><dd>{summaryText(preview.backup.summary)}{exportedAt && Number.isFinite(exportedAt.getTime()) && <small>导出于 <time dateTime={preview.backup.exportedAt}>{exportedAt.toLocaleDateString('zh-CN')}</time></small>}</dd>
         <dt>现有内容</dt><dd>{preview.current}</dd></dl>
       <p className="sub">{preview.backup.data.radar ? '导入将覆盖现有资料、岗位和新岗位，API key 不变。' : '导入将覆盖现有资料和岗位，新岗位和 API key 不变。'}</p>
+      {preview.backup.lostFiles.length > 0 && <p className="fail" role="status">备份中缺少 {preview.backup.lostFiles.length} 份文件：{preview.backup.lostFiles.join('、')}。导入后需重新选择文件或保存定稿。</p>}
       {alert}
       <div className="acts"><button type="button" className="btn big2" disabled={busy} onClick={() => { setPreview(undefined); setError(''); }}>取消</button>
         <button type="button" className="btn pri big2" disabled={busy} onClick={() => run(async () => { await onRestore(preview.backup.data); setPreview(undefined); notify('备份已导入。'); })}>{busy ? '正在导入…' : '确认导入'}</button></div></div></Dialog>}

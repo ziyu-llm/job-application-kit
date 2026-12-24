@@ -13,6 +13,7 @@ import type { RadarData, RadarJob } from './radar';
 import { stripSecrets, type StoredData } from './settings';
 import type { Source } from './source';
 import { JOB_EVENT_KINDS } from './history';
+import { finalOf } from './paper';
 import { JOB_GROUPS } from './progress';
 import type { TodoState } from './todos';
 
@@ -81,7 +82,7 @@ export function summaryText(summary: BackupSummary): string {
 }
 
 export type ParsedBackup =
-  | { ok: true; exportedAt: string; data: StoredData; summary: BackupSummary }
+  | { ok: true; exportedAt: string; data: StoredData; summary: BackupSummary; /** 记录在、文件不在的简历，给用户看的叫法。导入后要重新选文件或保存定稿 */ lostFiles: string[] }
   /** error 是给用户看的中文 */
   | { ok: false; error: string };
 
@@ -245,6 +246,14 @@ function withoutLostFiles(profile: Profile, files: ResumeFileData): Profile {
   return { ...profile, resumes };
 }
 
+function lostFileNames(profile: Profile, jobs: Job[], files: ResumeFileData): string[] {
+  const lost = (id: string | undefined) => id !== undefined && files[id] === undefined;
+  return [
+    ...(['zh', 'en'] as const).filter((lang) => lost(profile.resumes[lang]?.file?.id)).map((lang) => `${lang === 'zh' ? '中文' : '英文'}简历文件`),
+    ...jobs.filter((job) => lost(job.resumeFile?.id)).map((job) => `${job.company}（${job.role}）的${finalOf(job) ? '定稿' : '专用简历'}`),
+  ];
+}
+
 /**
  * 读一份备份文件的文字。格式不对就整份拒绝（不做「能读多少算多少」，免得导进半份资料）。
  * 通过以后：API key 一律清成 null；岗位里不是 http / https 的网址去掉。
@@ -290,7 +299,7 @@ export function parseBackup(text: string): ParsedBackup {
     ...(data.radar !== undefined ? { radar: cleanRadar(data.radar as RadarData) } : {}),
     ...(data.todos !== undefined ? { todos: data.todos as TodoState } : {}),
   };
-  return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean) };
+  return { ok: true, exportedAt: isText(raw.exportedAt) ? raw.exportedAt : '', data: clean, summary: backupSummary(clean), lostFiles: lostFileNames(data.profile as Profile, data.packs as Job[], files) };
 }
 
 /** 导入：资料、岗位、雷达数据整份换成备份里的，API key 留着现在的；旧备份没有雷达数据时留着现在的 */

@@ -113,6 +113,18 @@ it('草稿和定稿进备份；坏的整份拒绝；重新生成只换掉草稿'
   const next = withTailoring(job, { tailoring: { lang: 'zh', resumeImportedAt: '', createdAt: '', changes: [] } }); expect(next.resumeDraft).toBeUndefined(); expect(next.finalResume).toEqual(final);
 });
 
+it('导入备份时文件缺了：说清是哪几份；文件都在就不提', () => {
+  const file = { id: 'f1', name: '定稿.pdf', type: 'application/pdf' }; const own = { id: 'f2', name: '专用.pdf', type: 'application/pdf' }; const mine = { id: 'f3', name: '简历.pdf', type: 'application/pdf' };
+  const draft = start([change('a', '写周报', null)]); const final = { doc: draft.doc, basis: draft.basis, fileId: 'f1', savedAt: '2026-12-16' };
+  const job = { id: 'j', company: '虚构公司', role: '实习生', lang: 'zh', jd: { id: 'jd:j', kind: 'jd', lang: 'zh', text: 'x' }, interviewNotes: [], stage: 'applying', createdAt: '2026-12-16' };
+  const profile = { ...p, resumes: { zh: { lang: 'zh', text: 'x', origin: 'pdf', warnings: [], importedAt: '', file: mine } } } as unknown as Profile;
+  const packs = [{ ...job, resumeFile: file, finalResume: final }, { ...job, id: 'k', company: '另一家', resumeFile: own }] as unknown as Job[];
+  const read = (files: Record<string, string>) => { const r = parseBackup(JSON.stringify(makeBackup({ profile, packs, files, settings: { apiKey: null } }))); if (!r.ok) throw new Error(r.error); return r; };
+  expect(read({}).lostFiles).toEqual(['中文简历文件', '虚构公司（实习生）的定稿', '另一家（实习生）的专用简历']);
+  expect(read({ f2: 'AAAA', f3: 'AAAA' }).lostFiles).toEqual(['虚构公司（实习生）的定稿']);
+  expect(read({ f1: 'AAAA', f2: 'AAAA', f3: 'AAAA' }).lostFiles).toEqual([]);
+});
+
 describe('各段照原简历的先后（2026-12-16）', () => {
   const text = '教育背景\n江临理工大学\n获奖\n校级三好学生\n实习经历\n云帆智能 后端实习生';
   const f = (section: Profile['fields'][number]['section'], key: string, value: string, quote = value) => ({ id: `zh.${section}.0.${key}`, section, index: 0, key, value, quote, lang: 'zh' as const });

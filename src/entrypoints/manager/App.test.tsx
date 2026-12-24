@@ -902,6 +902,13 @@ describe('备份设置', () => {
     expect(Object.keys(data.files ?? {})).toEqual([data.packs[0]!.resumeFile!.id]); expect((await readJobs())[0]!.resumeFile!.id).toBe('new');
   });
 
+  it('备份里缺了简历文件：确认之前说清是哪一份；不缺就不提', async () => {
+    await openBackup(); await chooseBackup(); await settle(); expect(host.querySelector('.bkp')!.textContent).not.toContain('备份中缺少'); await click('取消');
+    const lost = { ...incoming[0]!, resumeFile: { id: 'gone', name: '专用.pdf', type: 'application/pdf' as const } };
+    await chooseBackup(JSON.stringify(makeBackup({ profile: algo, packs: [lost], settings }, exportedAt))); await settle();
+    expect(host.querySelector('.bkp')!.textContent).toContain(`备份中缺少 1 份文件：${lost.company}（${lost.role}）的专用简历。导入后需重新选择文件或保存定稿。`);
+  });
+
   it('确认之前显示两份摘要；取消不写入，确认后换掉资料和岗位并刷新界面', async () => {
     await openBackup();
     await chooseBackup();
