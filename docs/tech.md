@@ -1,8 +1,6 @@
-# 技术方案 v0 — job-application-kit
+# 技术方案 — job-application-kit
 
-> 定稿日期：2026-11-18，2026-12-08 按 v0.1 结束时的状态整理（去掉 v0.1 多 agent 分工那套，加了「开发环境」一节）。产品需求以 `docs/product.md` 为准，本文只写怎么实现。
-> 2026-12-10 按 v0.2 拷问结论更新：加第 8 节「岗位雷达」，第 ② 层改成只怀疑，补已知风险。
-> 2026-12-17：v0.3 去掉侧边栏，只留浮窗和主页面（代码里叫 manager）；目录、权限、自动填写的文件位置跟着改。
+> 本文写的是现在怎么实现（v0.3，2026-12-23）。产品需求以 `docs/product.md` 为准。
 > 来源标注：【官方】官方文档、仓库或 npm，2026-11-18 查询；【推断】根据文档推出来的，还没实测。
 
 ## 1. 技术栈
@@ -15,7 +13,7 @@
 | 单元测试 | Vitest + WXT 的 `WxtVitest()` 和 fakeBrowser | Vitest 5.1.1【官方：wxt.dev/guide/essentials/unit-testing】 |
 | 读 Word | mammoth | 1.13.0，浏览器里能传入 arrayBuffer【官方：README】 |
 | 读 PDF | pdfjs-dist | 6.5.438。worker 必须打包进插件，不能从 CDN 加载，因为 MV3 的 CSP 不允许【推断：Chrome CSP 文档】 |
-| 调用 Claude | `@anthropic-ai/sdk`，开启 `dangerouslyAllowBrowser: true` | 官方 README 说明浏览器里默认禁用，原因是会暴露 key。本插件只有用户自己用、key 也是用户自己的，所以可以接受；**如果以后要给别人用，必须改成服务端代理** |
+| 调用 Claude | `@anthropic-ai/sdk`，开启 `dangerouslyAllowBrowser: true` | 官方 README 说明浏览器里默认禁用，原因是会暴露 key。本插件里 key 是用户自己填的、只存在用户自己电脑上，所以可以接受。**哪天改成我们出 key，必须先加服务端代理**（ADR 0001） |
 | 模型 | `claude-opus-5-5`，`thinking: {type: "adaptive"}`，`output_config.effort: "high"` | 写在 `src/config/model.ts` 一处。Opus 5.5 不能关闭 thinking，effort 的默认值是 medium，所以要显式设置 |
 | 浮窗 | 放进网页的 iframe，装插件自己的页面 | 用 `scripting` 放外壳，点图标靠 `action.onClicked`，不要额外权限。理由见 ADR 0009；v0.2 的侧边栏（`chrome.sidePanel`）在 v0.3 去掉，`sidePanel` 权限一起去掉 |
 
@@ -27,6 +25,7 @@ src/
   honesty/          ← 在原文里找引用的函数（三层诚实检查已删，见第 4 节）
   config/           ← 模型名、effort 等配置
   engine/           ← 调用 Claude、提示词、三个阶段的生成、读 Word/PDF、拆字段
+  resume-pdf/       ← 简历排成 PDF：版式、字体、调用 Typst 编译器（ADR 0011）
   storage/          ← 本地存储
   radar/            ← 岗位雷达：请求招聘接口、本地规则、查完怎么存、清单怎么列（v0.2，见第 8 节）
   overlay/          ← 浮窗的外壳、位置、后台开关和口令
@@ -155,7 +154,7 @@ interface CompanyPack {
 
 ## 5. 测试和验收
 
-**端到端实测**：用虚构简历和岗位描述（2026-12-10 之前用的是真实岗位描述，之后是虚构的），真的调用模型把三个阶段跑一遍，如实记录结果。要花钱，每次跑之前先告诉产品负责人。
+**端到端实测**：用虚构简历和岗位描述（2026-12-10 之前用的是真实岗位描述，之后是虚构的），真的调用模型把三个阶段跑一遍，如实记录结果。要花钱，跑完告诉产品负责人调了几次、花了多少。
 - **第 2 轮结果（2026-11-21，用的是旧的真实岗位描述）**：虚构的偏数据方向简历 + 一个中文数据岗 + 一个英文数据科学岗，各生成改动清单和 2 道开放题，共调用 12 次。原句全部是简历原文的精确片段，第 ① 层 0 处问题，三层都没有拦下任何一句。输出在 `docs/acceptance/v0.1/round-2-e2e-output.txt`（2026-12-12 删掉了里面引用的真实岗位描述）。
   - 发现的问题：「自我评价」限 200 字，写了 221 字（模型没守住上限）。
   - 两处在边界上、检查放过了：改动清单把想法里的「样本偏差」接到了实习那一条后面；英文把 Processed 改成了 Analyzed，并留了【填】。都能找到出处，但在面试里被追问时要能讲清楚。
@@ -212,7 +211,9 @@ interface CompanyPack {
 
 **公开简历对比**：拿公开简历走一遍识别和导出，原件和导出的并排看。每份 PDF 放一个文件夹（`in.pdf`），跑 `LIVE=1 DIR=<文件夹> npx vitest run tests/acceptance/public-resumes-live.test.ts`。每份调 2 次模型（对照页面整理、识别），结果缓存在同一文件夹的 `raw-tidy.json`、`fields.json`。页面用 `pdftoppm` 画（`brew install poppler`）。
 
-`npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面这些脚本的输出。隐私检查拿本机真简历和私人关键词逐字对照，命中就拦下；拦的原因和用法见 `scripts/privacy-check.py` 开头。
+`npm install` 会顺带执行 `git config core.hooksPath .githooks`，提交前 / 推送前的检查就生效了。`private/` 不提交，放隐私检查的配置和上面这些脚本的输出。隐私检查拿本机真简历和私人关键词逐字对照，命中就拦下；拦的原因和用法见 `scripts/privacy-check.py` 开头。没配置过的电脑（外部贡献者）自动跳过这一项。
+
+GitHub 上每个 PR 和 `main` 的每次推送都会跑 `npm run check`（`.github/workflows/check.yml`）。隐私检查要用本机文件，只在本机跑。
 
 **踩过的坑**：
 - **插件页面自带 75% 字号**：Chrome 给所有插件页面加 `body { font-family: system-ui; font-size: 75% }`，普通网页没有。`src/styles/intoai.css` 给 body 写了字号和字体，盖掉了；原型、假环境、组件测试都看不出这类问题，所以界面验收截图要用 `npm run shot`。
