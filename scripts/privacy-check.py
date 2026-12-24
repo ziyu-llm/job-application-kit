@@ -22,7 +22,9 @@
   privacy-check.py files PATH...     检查工作区里的这些文件
   privacy-check.py selftest          用简历里的一句话做一个假文件，确认会被拦下
 
+产品负责人的电脑上（git config privacy.required 为 true，或者有 private/.fingerprints.json）：
 找不到 private/privacy.json 或者读不了简历时，一律拦下（宁可多拦）。
+别人克隆的仓库没有这些私人配置，跳过隐私检查，只提示一句；类型检查和测试照跑。
 """
 from __future__ import annotations
 
@@ -326,11 +328,22 @@ def cmd_selftest() -> int:
     return 0 if ok else 1
 
 
+def configured() -> bool:
+    """这台机器要不要做隐私检查。不能只看 private/ 在不在：跑一次测试就会建出来。"""
+    d = private_dir()
+    required = git('config', '--type=bool', 'privacy.required', check=False).decode().strip() == 'true'
+    return required or (d / 'privacy.json').exists() or (d / '.fingerprints.json').exists()
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
     cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd in ('staged', 'message', 'push') and not configured():
+        if cmd != 'message':
+            print('[隐私检查] 这台机器没有配置私人关键词，跳过。', file=sys.stderr)
+        return 0
     if cmd == 'staged':
         return cmd_staged()
     if cmd == 'message':
