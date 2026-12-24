@@ -6,6 +6,12 @@ for (const proto of [Map.prototype, WeakMap.prototype] as { getOrInsertComputed?
   proto.getOrInsert ??= function (this: typeof proto, key: unknown, value: unknown) { if (!this.has(key)) this.set(key, value); return this.get(key); };
 }
 
+// 同样是 pdf.js 要用、Chrome 有的：Promise.try（Node 24 起有）、Uint8Array 的 toHex（Node 25 起有）
+const promise = Promise as unknown as { try?: unknown };
+promise.try ??= (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => new Promise((done) => { done(fn(...args)); });
+const bytes = Uint8Array.prototype as unknown as { toHex?: unknown };
+bytes.toHex ??= function (this: Uint8Array) { return Array.from(this, (b) => b.toString(16).padStart(2, '0')).join(''); };
+
 /** happy-dom 没有 navigator.locks；每个测试给一份新的，上个测试没跑完的查询不会占着锁。只做到代码用到的：排队、ifAvailable、谁占着 */
 function fakeLocks() {
   const tails = new Map<string, Promise<unknown>>();
