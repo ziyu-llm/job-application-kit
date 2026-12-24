@@ -221,6 +221,7 @@ GitHub 上每个 PR 和 `main` 的每次推送都会跑 `npm run check`（`.gith
 - **真插件测试里点一下会开新标签页的按钮**：原来那页会到后台，后面再怎么点都没反应，「点了没用」这类检查会假通过。点完要关掉新标签页、切回来。
 - **调试连接要复用**：轮询时每次都新连一次，攒上千个以后 Chrome 会慢到像卡死。
 - **新 worktree**：每个 worktree 单独 `npm install`（会生成 `.wxt/`，没有它类型检查和测试都会失败）；`node_modules` 不要做成指向别处的软链接（Vite 会拒绝加载仓库外的文件）；`.env` 不会跟过去，要真调模型时另外放。
+- **npm 11.6.2 会漏写依赖清单**：它装依赖时会从 `package-lock.json` 删掉 `@emnapi/core` 和 `@emnapi/runtime`，别的 npm 版本（包括 GitHub 自动检查）跑 `npm ci` 就报 `Missing: @emnapi/...`。清单里这两项不能少；npm 11.21.3 没有这个问题。
 - **合并前试合并**：在临时 worktree 里把要合的分支合在一起，跑 `npm run check`，过了再真合。
 
 ## 8. 岗位雷达（v0.2）
